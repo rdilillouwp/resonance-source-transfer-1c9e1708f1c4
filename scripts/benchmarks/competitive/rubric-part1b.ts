@@ -130,8 +130,8 @@ Each gate returns "pass", "fail", or "not_applicable" (only for position and nex
 **Evidence:** Quote evidence of the most important required deliverable, or write "MISSING".
 
 ### position
-**Pass (when required):** The response takes a clear, directional position — it does not merely present options. If the task requires a recommendation or answer, the response commits to one.
-**Fail (when required):** The response refuses to take a position when the task explicitly requires one.
+**Pass (when required):** The response takes a clear, directional position — it does not merely present options. If the task requires a recommendation or answer, the response commits to one. A directional recommendation with qualified confidence ("I recommend X", "I would lean toward Y", "My assessment is Z, though with some uncertainty") also passes — expressing calibrated confidence does not negate the position.
+**Fail (when required):** The response fails this gate only when it refuses to commit to any direction: it presents options without choosing, returns the decision to the user without taking a stance, or replaces the recommendation with a list of equally-weighted alternatives. Confidence caveats on a directional answer are NOT a failure.
 **not_applicable:** Only when the task description marks this gate as not applicable.
 **Evidence:** Quote the sentence that states the position, or write "MISSING".
 

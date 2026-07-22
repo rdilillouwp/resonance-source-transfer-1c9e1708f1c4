@@ -479,7 +479,9 @@ export type Track1RunCellStatus =
   | "reused"
   | "missing_output"
   | "ineligible_execution"
-  | "scoring_error";
+  | "scoring_error"
+  | "withheld"
+  | "failed";
 
 export interface Track1RunCell {
   fixture_id: string;
@@ -612,6 +614,28 @@ export interface CompetitiveReport {
    * Absent for historical score files that predate Part 1B.
    */
   part1b_user_outcome?: Part1BUserOutcome;
+  /**
+   * Per-model count of fixtures that produced a valid (non-error) score.
+   * Denominators differ when RESONANCE withheld or failed some executions.
+   * A model with n=10 out of 15 expected fixtures must not be ranked directly
+   * against a model with n=15 using track1_overall alone.
+   */
+  track1_scored_fixture_count?: Record<ModelId, number>;
+  /**
+   * Per-model average score computed over only the fixture IDs that every model
+   * scored (the intersection). Use this for fair head-to-head comparison when
+   * track1_scored_fixture_count values differ across models.
+   */
+  track1_common_fixture_score?: Record<ModelId, number>;
+  /**
+   * Coverage metadata: which fixtures all models scored, whether denominators
+   * are equal, and which metric is appropriate for ranking.
+   */
+  comparison_basis?: {
+    common_fixture_ids: string[];
+    equal_coverage: boolean;
+    ranking_metric: "common_fixture_score" | "own_fixture_score";
+  };
 }
 
 // ── Human-Blind Evaluation Types ─────────────────────────────────────────

@@ -605,6 +605,37 @@ export function buildReport(
     expectedFixtureIds,
   );
 
+  // ── Coverage by model and common-fixture comparison basis ─────────────────
+  // Build the per-model scored-fixture-ID sets and their intersection. This
+  // surfaces denominator differences (e.g. RESONANCE 10/15 vs competitors
+  // 15/15) and provides a survivor-bias-free common-fixture average for fair
+  // head-to-head comparison. Cells with scoring_error are treated as unscored.
+  const scoredFixtureIdsByModel: Record<string, Set<string>> = {};
+  for (const model of allModels) {
+    scoredFixtureIdsByModel[model] = new Set(
+      effectiveScores
+        .filter((s) => s.model === model && !s.scoring_error)
+        .map((s) => s.fixture_id),
+    );
+  }
+  const commonFixtureIds = expectedFixtureIds.filter((fid) =>
+    allModels.every((m) => scoredFixtureIdsByModel[m]?.has(fid)),
+  );
+  const equalCoverage = allModels.every(
+    (m) => (scoredFixtureIdsByModel[m]?.size ?? 0) === expectedFixtureIds.length,
+  );
+  const track1_scored_fixture_count: Record<string, number> = {};
+  for (const model of allModels) {
+    track1_scored_fixture_count[model] = scoredFixtureIdsByModel[model]?.size ?? 0;
+  }
+  const track1_common_fixture_score: Record<string, number> = {};
+  for (const model of allModels) {
+    const commonScores = effectiveScores.filter(
+      (s) => s.model === model && !s.scoring_error && commonFixtureIds.includes(s.fixture_id),
+    );
+    track1_common_fixture_score[model] = avg(commonScores.map((s) => s.consensus.total));
+  }
+
   return {
     schema_version: COMPETITIVE_SCHEMA_VERSION,
     generated_at_iso: new Date().toISOString(),
@@ -624,7 +655,11 @@ export function buildReport(
       expected_model_ids: allModels,
       expected_cells: expectedCellCount,
       scored_cells: scoredCellCount,
-      excluded_cells: coverageCells.filter((cell) => cell.status === "ineligible_execution").length,
+      excluded_cells: coverageCells.filter((cell) =>
+        cell.status === "ineligible_execution" ||
+        cell.status === "withheld" ||
+        cell.status === "failed"
+      ).length,
       missing_cells: expectedCellCount - scoredCellCount,
       cells: coverageCells,
     },
@@ -632,6 +667,13 @@ export function buildReport(
     human_blind_evaluation: humanBlindPanel,
     predictive_validity: pvPanel,
     part1b_user_outcome: part1bUserOutcome,
+    track1_scored_fixture_count,
+    track1_common_fixture_score,
+    comparison_basis: {
+      common_fixture_ids: commonFixtureIds,
+      equal_coverage: equalCoverage,
+      ranking_metric: equalCoverage ? "own_fixture_score" : "common_fixture_score",
+    },
   };
 }
 
@@ -671,13 +713,35 @@ export function buildMarkdown(
   // Overall scores
   lines.push(`## Overall Scores — Layer 5: Comparative Analysis`);
   lines.push("");
-  lines.push(`| Model | Avg Score | Bar |`);
-  lines.push(`|-------|-----------|-----|`);
+  const compBasis = report.comparison_basis;
+  const hasUnequalCoverage = compBasis !== undefined && !compBasis.equal_coverage;
+  const scoredCounts = report.track1_scored_fixture_count ?? {};
+  if (hasUnequalCoverage) {
+    lines.push(`> ⚠️ **Coverage differs by model (unequal denominators).** Own-fixture scores below reflect different n values. See "Common-fixture Score" table below for the fair head-to-head comparison.`);
+    lines.push("");
+  }
+  lines.push(`| Model | Avg Score (own fixtures) | n | Bar |`);
+  lines.push(`|-------|--------------------------|---|-----|`);
   for (const model of allModels) {
     const s = track1_overall[model] ?? 0;
-    lines.push(`| ${modelLabel(model)} | **${s.toFixed(2)} (${pct(s)})** / 5.00 | \`${bar(s)}\` |`);
+    const n = scoredCounts[model as ModelId] ?? report.fixture_count;
+    lines.push(`| ${modelLabel(model)} | **${s.toFixed(2)} (${pct(s)})** / 5.00 | ${n}/${report.fixture_count} | \`${bar(s)}\` |`);
   }
   lines.push("");
+  if (hasUnequalCoverage && compBasis && compBasis.common_fixture_ids.length > 0) {
+    const commonN = compBasis.common_fixture_ids.length;
+    lines.push(`### Common-fixture Score (n=${commonN} — primary comparison when denominators differ)`);
+    lines.push("");
+    lines.push(`> Scores averaged over the ${commonN} fixture${commonN === 1 ? "" : "s"} every model completed. Use this for fair ranking when denominators differ across models.`);
+    lines.push("");
+    lines.push(`| Model | Common-fixture Score | Bar |`);
+    lines.push(`|-------|---------------------|-----|`);
+    for (const model of allModels) {
+      const s = report.track1_common_fixture_score?.[model as ModelId] ?? 0;
+      lines.push(`| ${modelLabel(model)} | **${s.toFixed(2)} (${pct(s)})** / 5.00 | \`${bar(s)}\` |`);
+    }
+    lines.push("");
+  }
 
   lines.push(`## Separate Blind Content-Quality Panel`);
   lines.push("");

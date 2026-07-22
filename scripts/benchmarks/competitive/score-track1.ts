@@ -700,6 +700,32 @@ async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Pr
   };
 }
 
+// ── Scored-answer resolver ─────────────────────────────────────────────────
+/**
+ * Resolve which field was actually used as the scored text, returning both
+ * the text and its provenance source label atomically so they are always
+ * consistent.
+ *
+ * - `deliveredAnswer` (non-null, non-undefined): the canonical delivery-chain
+ *   output. Used when present (may be an empty string in edge cases).
+ * - `output_legacy` (null or absent): the raw collection output field.
+ *
+ * Uses `!= null` (catches both null and undefined) rather than the prior
+ * `!== undefined` check, which mislabeled `null` as "deliveredAnswer" while
+ * the `??` operator in the scoring call correctly fell back to `output`.
+ *
+ * Exported for unit tests that verify label/text consistency.
+ */
+export function resolveScoredAnswer(output: {
+  deliveredAnswer?: string | null;
+  output: string;
+}): { text: string; source: "deliveredAnswer" | "output_legacy" } {
+  if (output.deliveredAnswer != null) {
+    return { text: output.deliveredAnswer, source: "deliveredAnswer" };
+  }
+  return { text: output.output, source: "output_legacy" };
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────
 
 function ensureDir(dir: string): void {
@@ -1016,14 +1042,16 @@ async function main(): Promise<void> {
       }
 
       // Task #2380: record which field was used as the scored text for provenance.
-      const scoredAnswerSource: "deliveredAnswer" | "output_legacy" =
-        modelOutput.deliveredAnswer !== undefined ? "deliveredAnswer" : "output_legacy";
+      // resolveScoredAnswer atomically binds the text and its source label so they
+      // are always consistent: null deliveredAnswer → output_legacy (the prior
+      // `!== undefined` check mislabeled null as "deliveredAnswer" while `??` fell
+      // back to the raw output field).
+      const { text: officialScoredText, source: scoredAnswerSource } = resolveScoredAnswer(modelOutput);
 
       // Task #2380: diagnostic rawSynthesis scoring — score the pre-delivery-chain
       // synthesis if it is present and substantively different from the official
       // scored text. Emitted as rawSynthesis_diagnostic_scores (diagnostic: true).
       // NEVER used as the official score — only for delivery-chain divergence auditing.
-      const officialScoredText = modelOutput.deliveredAnswer ?? modelOutput.output;
       const rawSynthCandidateText =
         typeof modelOutput.rawSynthesis === "string" && modelOutput.rawSynthesis.trim().length > 50
           ? modelOutput.rawSynthesis

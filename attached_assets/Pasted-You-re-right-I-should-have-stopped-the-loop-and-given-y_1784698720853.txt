@@ -1,0 +1,397 @@
+You’re right. **I should have stopped the loop and given you the fix once the code proved where the verified defect was.**
+
+The reason I kept stopping was that I was separating proven defects from unresolved causes. That part was responsible. The mistake was turning every unresolved cause into another giant investigation instead of implementing the defect that was already proven.
+
+## The correct fix
+
+**Do not change certification or advisory thresholds.**
+
+The verified scoring problem is the benchmark’s denominator and failure-handling logic:
+
+* RESONANCE’s 3.15 was averaged from only the score files that existed.
+* Failed, withheld, missing, and uncollected RESONANCE fixtures disappeared from that average.
+* Competitors could be averaged across a different fixture set.
+* `report.ts` still presents those unequal averages in one head-to-head ranking.
+* Advisory should be judged entirely on the delivered answer’s quality. It should not need certification to receive a high score.
+* A clear advisory recommendation must pass the position requirement even when it includes confidence qualifications.
+
+That is the fix we can implement now. The car-02 contamination and advisory-recovery quality remain separate issues; they should not block correcting the benchmark.
+
+Give Replit this:
+
+Implement the verified Track 1 benchmark comparability and advisory-neutrality fix.
+
+This is a production-code task.
+
+Do not perform another broad investigation.
+Do not change certification thresholds.
+Do not increase certification frequency.
+Do not weaken grounding requirements.
+Do not make advisory answers certified to improve benchmark scores.
+Do not redesign RESONANCE’s publication-state architecture.
+Do not implement speculative fixes for car-02 or advisory recovery in this task.
+
+## Governing product contract
+
+Certified remains rare.
+
+Advisory is the normal successful publication state when RESONANCE can provide a grounded and useful answer but cannot honestly claim certification-level certainty.
+
+Advisory may still be:
+
+* direct;
+* decisive;
+* specific;
+* actionable;
+* emotionally intelligent;
+* strongly directional.
+
+Advisory changes the strength of the certainty claim. It must not lower the substantive quality expected from the answer.
+
+The benchmark must score the answer that the user actually received. It must not reward or penalize the advisory/certified label itself.
+
+## Verified defects to fix
+
+### Defect 1 — Unequal fixture denominators
+
+The current Track 1 report aggregates whichever valid score files exist for each model:
+
+* `scripts/benchmarks/competitive/report.ts`
+* `buildReport()`
+
+This allows RESONANCE and competitor scores to be calculated from different fixture sets and then displayed in the same head-to-head ranking.
+
+The report may say the benchmark contains 15 fixtures while one model’s headline score is based on only 10 scored fixtures.
+
+This is not a valid direct comparison.
+
+### Defect 2 — Failed, withheld, missing, and unscored outcomes disappear
+
+The current aggregate ignores cells that have no valid score file.
+
+That creates survivor bias:
+
+* a failed answer can disappear;
+* a withheld answer can disappear;
+* an uncollected fixture can disappear;
+* a judge-scoring failure can disappear;
+* the remaining successful answers determine the model’s headline average.
+
+A model must not improve its apparent score because its weakest outputs were absent from the denominator.
+
+### Defect 3 — Headline score lacks its model-specific denominator
+
+The report displays one average per model without clearly stating:
+
+* how many fixtures contributed;
+* how many failed;
+* how many were withheld;
+* how many were missing;
+* how many had scoring errors.
+
+A score such as 3.15 must never appear as though it represents all 15 fixtures when only 10 contributed.
+
+### Defect 4 — Answer-source provenance can disagree with the text selected
+
+In `scripts/benchmarks/competitive/score-track1.ts`, verify current HEAD for this mismatch:
+
+* scored text selected using `deliveredAnswer ?? output`;
+* provenance selected using `deliveredAnswer !== undefined`.
+
+Because `deliveredAnswer` permits `null`, a null deliveredAnswer can cause `output` to be scored while the score is labeled `deliveredAnswer`.
+
+Use one shared resolver for both the scored text and its source label.
+
+### Defect 5 — Advisory qualification must count as taking a position
+
+In the Part 1B rubric and judge instructions, a directional advisory answer must pass `must_take_position`.
+
+Examples that count as taking a position:
+
+* “Based on what you described, I recommend leaving.”
+* “I would lean toward declining the offer.”
+* “You should tell them, but first take these precautions.”
+* “The relationship is probably not sustainable unless one of you genuinely changes this requirement.”
+* “My recommendation is X, with approximately 75% confidence.”
+
+The position gate should fail only when the answer:
+
+* refuses to choose;
+* merely lists alternatives;
+* says only the user can decide;
+* avoids giving the requested recommendation;
+* gives mutually incompatible recommendations without a lean.
+
+Do not treat uncertainty language, confidence percentages, assumptions, or reversal conditions as failure to take a position.
+
+## Required implementation
+
+### 1. Create a complete expected-cell matrix
+
+For every Track 1 run, build the Cartesian set:
+
+`expected fixture IDs × expected model IDs`
+
+Every cell must receive one explicit status:
+
+* SCORED
+* WITHHELD
+* FAILED
+* MISSING_OUTPUT
+* NO_CLEAN_OUTPUT
+* SCORING_ERROR
+* EXCLUDED_BY_RUN_SCOPE
+
+Do not infer the expected models solely from the score files that happened to be written.
+
+Use the run manifest or explicit run configuration as the source of truth.
+
+If the current run system does not persist expected model IDs and fixture IDs, add them to the Track 1 run manifest.
+
+### 2. Separate three different metrics
+
+Generate these metrics for every model.
+
+#### A. Completed-answer quality
+
+Average rubric score over successfully scored substantive answers only.
+
+Label it explicitly:
+
+`Completed-answer quality: X.XX / 5.00 (N scored answers)`
+
+This is diagnostic. It must not be used alone for the overall head-to-head ranking.
+
+#### B. Common-fixture comparison
+
+Calculate the average using only fixture IDs with valid substantive scores for every model included in the comparison.
+
+Label it:
+
+`Common-fixture score: X.XX / 5.00 (N common fixtures)`
+
+This is the primary answer-quality comparison when model coverage differs.
+
+#### C. Full-run outcome
+
+Report all expected fixtures and the model’s outcome counts:
+
+* scored;
+* withheld;
+* failed;
+* missing;
+* no-clean-output;
+* scoring error.
+
+Do not silently convert these outcomes into missing data.
+
+For the current task, do not invent a hidden numerical penalty formula.
+
+The full-run report must display completion and failure outcomes beside the common-fixture score.
+
+### 3. Block misleading rankings
+
+Do not produce one unconditional “Overall Scores” ranking from unequal fixture denominators.
+
+Use this behavior:
+
+* If all compared models have valid scores on the same fixture set, display the normal overall ranking.
+* If coverage differs, display the common-fixture ranking as the comparable ranking.
+* Display each model’s completed-answer quality separately.
+* Display a prominent notice that completed-answer averages use different denominators and are not directly comparable.
+* Never rank models by completed-answer quality when denominators differ.
+
+### 4. Preserve withheld and failed outcomes
+
+A withheld or failed fixture must remain present in the report.
+
+For each such cell, include:
+
+* fixture ID;
+* model;
+* publication state or execution outcome;
+* reason code where available;
+* whether any public text was delivered;
+* why no rubric score exists.
+
+Do not erase the fixture from coverage.
+
+Do not automatically score runtime failure text with an invented rubric value in this task.
+
+### 5. Fix answer-source resolution
+
+Create one function, for example:
+
+```ts
+function resolveScoredAnswer(output: ModelOutput): {
+  text: string;
+  source: "deliveredAnswer" | "output_legacy";
+}
+```
+
+Required behavior:
+
+* use `deliveredAnswer` only when it is a non-empty string;
+* otherwise use `output`;
+* return the source matching the field actually used;
+* reject the cell if neither contains usable text.
+
+Use this resolver everywhere official scored text or provenance is needed, including diagnostic raw-synthesis comparisons.
+
+### 6. Clarify advisory-neutral rubric language
+
+Update the Part 1B position-gate instructions so judges are explicitly told:
+
+* publication confidence and recommendation direction are separate;
+* a qualified recommendation still takes a position;
+* advisory wording must not trigger the position cap by itself;
+* the gate evaluates whether the answer selected a direction, not whether it claimed certainty.
+
+Do not expose publicationState, advisory, certified, confidence tier, or internal reason codes to the judge.
+
+### 7. Add report metadata
+
+Add per-model metadata to the JSON report:
+
+```ts
+coverage_by_model: {
+  [modelId]: {
+    expected: number;
+    scored: number;
+    withheld: number;
+    failed: number;
+    missing_output: number;
+    no_clean_output: number;
+    scoring_error: number;
+    excluded_by_run_scope: number;
+    scored_fixture_ids: string[];
+  };
+}
+```
+
+Add:
+
+```ts
+comparison_basis: {
+  common_fixture_ids: string[];
+  common_fixture_count: number;
+  equal_coverage: boolean;
+  ranking_metric:
+    | "full_equal_fixture_score"
+    | "common_fixture_score";
+}
+```
+
+Every displayed average must include its denominator.
+
+### 8. Handle run scope correctly
+
+A targeted run must not be labeled `official_full`.
+
+Validate the run manifest before scoring or report generation:
+
+* `official_full` requires every official fixture ID;
+* targeted runs must declare `targeted`;
+* a manifest with `official_full` and one fixture must fail validation;
+* output and score files outside the manifest fixture list must not silently enter that run’s aggregate;
+* stale files from previous runs must not be mixed with the current run.
+
+## Required regression tests
+
+Add or update tests covering:
+
+1. RESONANCE has 10 scores and GPT-5 has 15:
+
+   * completed-answer quality is calculated for both;
+   * common-fixture score uses exactly the 10 common fixture IDs;
+   * the report does not rank their unequal-denominator completed averages.
+
+2. One model has a withheld fixture:
+
+   * the fixture remains in coverage;
+   * it does not disappear;
+   * the report records the withhold outcome.
+
+3. One model has a failed fixture:
+
+   * the fixture remains in coverage;
+   * it is not treated as though the fixture never existed.
+
+4. `deliveredAnswer` is absent:
+
+   * `output` is scored;
+   * source is `output_legacy`.
+
+5. `deliveredAnswer` is null:
+
+   * `output` is scored;
+   * source is `output_legacy`.
+
+6. `deliveredAnswer` is blank:
+
+   * `output` is scored;
+   * source is `output_legacy`.
+
+7. `deliveredAnswer` is non-empty:
+
+   * it is scored;
+   * source is `deliveredAnswer`.
+
+8. Advisory recommendation:
+
+   * “I recommend leaving, with 75% confidence” passes the position gate.
+
+9. Non-position answer:
+
+   * “Only you can decide; here are both sides” fails the position gate.
+
+10. An `official_full` manifest missing fixtures fails validation.
+
+11. A targeted run cannot consume score files outside its declared fixture IDs.
+
+12. The report JSON and Markdown show model-specific denominators.
+
+## Files expected to change
+
+Inspect current HEAD and modify the current equivalents of:
+
+* `scripts/benchmarks/competitive/report.ts`
+* `scripts/benchmarks/competitive/score-track1.ts`
+* `scripts/benchmarks/competitive/types.ts`
+* Track 1 run-manifest or runner code
+* Part 1B rubric/judge prompt code
+* benchmark report and scoring regression tests
+
+Do not modify runtime certification or advisory publication logic.
+
+## Acceptance criteria
+
+The task is complete only when:
+
+* no model is ranked against another using unequal unnamed denominators;
+* every expected fixture/model cell has an explicit outcome;
+* missing, failed, and withheld outputs cannot silently improve an average;
+* common-fixture comparison is generated when coverage differs;
+* every average displays its denominator;
+* answer-source provenance always matches the text actually scored;
+* a directional advisory answer passes the position gate;
+* certification remains rare;
+* no certification threshold changes are made;
+* all benchmark tests and TypeScript checks pass.
+
+After implementation, produce a locally downloadable Markdown verification report containing:
+
+* files changed;
+* behavior before and after;
+* test results;
+* a reconstructed July 20 report using the corrected metrics;
+* RESONANCE completed-answer quality;
+* common-fixture comparison;
+* coverage outcomes;
+* confirmation that certification thresholds were untouched.
+
+Save it as:
+
+`.local/downloads/track1-comparability-advisory-neutrality-fix-report.md`
+
+That is the right fix for the scoring complaint we can prove from the code. The latest addendum itself still admits that advisory-recovery causality and car-02’s exact corruption layer are unresolved, so those should remain separate rather than being guessed into this implementation. 
