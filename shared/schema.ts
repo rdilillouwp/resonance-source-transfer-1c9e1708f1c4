@@ -332,6 +332,17 @@ export const phaseExecutions = pgTable("phase_executions", {
   semanticVerdict: text("semantic_verdict"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  // Task #2439 — Phase C: phase attempt identity (all nullable, additive, migration 0098)
+  // phaseAttemptId: unique ID for the specific attempt that produced this canonical row.
+  // executionRunId: which server-side execution run this attempt belongs to.
+  // attemptOrdinal: 1-based attempt counter for this (sessionId, phaseId) pair.
+  // supersededByAttemptId: when this row was overwritten, the winning attempt's ID.
+  // terminalAttemptStatus: disposition of this attempt ("canonical" | "superseded").
+  phaseAttemptId: text("phase_attempt_id"),
+  executionRunId: text("execution_run_id"),
+  attemptOrdinal: integer("attempt_ordinal"),
+  supersededByAttemptId: text("superseded_by_attempt_id"),
+  terminalAttemptStatus: text("terminal_attempt_status"),
 }, (table) => ({
   sessionPhaseUnique: uniqueIndex("phase_executions_session_phase_unique").on(table.sessionId, table.phaseId),
 }));

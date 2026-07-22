@@ -593,6 +593,11 @@ export async function executePhase(
     executionMode: null,
     coherenceScore: null,
     semanticVerdict: null,
+    phaseAttemptId: null,
+    executionRunId: null,
+    attemptOrdinal: null,
+    supersededByAttemptId: null,
+    terminalAttemptStatus: null,
   });
 
   let result: PhaseExecutionResult;

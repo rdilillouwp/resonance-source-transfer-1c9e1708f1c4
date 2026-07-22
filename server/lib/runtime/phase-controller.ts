@@ -3100,6 +3100,11 @@ Return ONLY the question text, nothing else.`,
       providerUsed: null,
       executionUnitId: null,
       coherenceScore: null,
+      phaseAttemptId: null,
+      executionRunId: null,
+      attemptOrdinal: null,
+      supersededByAttemptId: null,
+      terminalAttemptStatus: null,
     });
     _synthPhaseExecId = _synthExec.id;
     console.log(`[SYNTHESIS] Session ${sessionId}: Created _synthesis phase execution (id=${_synthPhaseExecId})`);
@@ -3315,33 +3320,61 @@ Return ONLY the question text, nothing else.`,
       }).catch(logNonFatal(sessionId, "synthesis_duplicate_phase_candidates"));
       return deduped;
     })();
-    // FIX-002 (instrumentation): Scaffold-label source detection at synthesis input boundary.
-    // Checks each phase candidate's output for scaffold labels before they enter the
-    // synthesis prompt. Detection is fail-open (instrumentation only — does NOT block
-    // synthesis here; the delivery gate runs detectScaffoldLeak on the final output).
-    // Purpose: surface which phase(s) carry scaffold content so the dispatch root cause
-    // can be isolated without waiting for an operator query.
+    // FIX-002 (containment): Source-level scaffold containment at synthesis input boundary.
+    // Task #2439 Phase D upgrade: previously fail-open instrumentation only.
+    // Now actively strips scaffold labels from each phase candidate output BEFORE they
+    // enter the synthesis prompt. Candidates reduced to empty text are marked unusable.
+    // Fail-open: any exception reverts to the raw output — synthesis must not be blocked
+    // by containment errors. The delivery gate still runs detectScaffoldLeak on the final output.
     try {
-      const { detectScaffoldLeak: _detectLeak } = await import("./final-answer-resolver");
+      const { applyScaffoldContainment: _applyContainment } = await import("../output-sanitizer");
       const _scaffoldHits: string[] = [];
+      const _scaffoldOnly: string[] = [];
+      const _containedCandidates: typeof _synthArtifactCandidates = [];
       for (const _cand of _synthArtifactCandidates) {
-        const _leaked = typeof _cand.output === "string" ? _detectLeak(_cand.output) : null;
-        if (_leaked) _scaffoldHits.push(`${_cand.phaseId}:${_leaked.slice(0, 80)}`);
+        if (typeof _cand.output !== "string" || _cand.output.length === 0) {
+          _containedCandidates.push(_cand);
+          continue;
+        }
+        const _containment = _applyContainment(_cand.output);
+        if (_containment.transformationApplied) {
+          _scaffoldHits.push(`${_cand.phaseId}:${_containment.detectedMarkerClasses.join(",")}`);
+          if (_containment.rejectionCode === "scaffold_only") {
+            _scaffoldOnly.push(_cand.phaseId);
+            // Candidate fully consumed by scaffold — mark as unusable by nulling output.
+            // Do NOT remove from the list; evaluatePhaseArtifact handles empty output.
+            _containedCandidates.push({ ..._cand, output: "" });
+          } else {
+            _containedCandidates.push({ ..._cand, output: _containment.safeText });
+          }
+        } else {
+          _containedCandidates.push(_cand);
+        }
       }
       if (_scaffoldHits.length > 0) {
         console.warn(
-          `[SYNTHESIS] Session ${sessionId}: FIX-002 scaffold label detected in synthesis inputs — ` +
-          `${_scaffoldHits.length} phase candidate(s) contain scaffold content. ` +
+          `[SYNTHESIS] Session ${sessionId}: FIX-002 scaffold containment applied — ` +
+          `${_scaffoldHits.length} phase candidate(s) had scaffold stripped. ` +
+          `Scaffold-only rejections: ${_scaffoldOnly.length}. ` +
           `Hits: ${_scaffoldHits[0]}${_scaffoldHits.length > 1 ? ` … (${_scaffoldHits.length - 1} more)` : ""}`,
         );
-        logSessionEvent(sessionId, "synthesis_input_scaffold_detected", {
+        logSessionEvent(sessionId, "synthesis_input_scaffold_contained", {
           hitCount: _scaffoldHits.length,
+          scaffoldOnlyCount: _scaffoldOnly.length,
           hits: _scaffoldHits,
-          note: "fail-open: synthesis proceeding; delivery gate will re-check final output",
-        }).catch(logNonFatal(sessionId, "synthesis_input_scaffold_detected"));
+          scaffoldOnlyPhaseIds: _scaffoldOnly,
+          note: "scaffold stripped at source; delivery gate will re-check final output",
+        }).catch(logNonFatal(sessionId, "synthesis_input_scaffold_contained"));
       }
-    } catch (_scaffoldCheckErr) {
-      // Non-fatal: if the import or check fails, synthesis must proceed.
+      // Replace candidates with contained versions when any transformation was applied
+      if (_scaffoldHits.length > 0) {
+        (_synthArtifactCandidates as unknown as typeof _containedCandidates).splice(
+          0, _synthArtifactCandidates.length, ..._containedCandidates,
+        );
+      }
+    } catch (_scaffoldContainErr) {
+      // Fail-open: if containment errors, synthesis proceeds on raw candidates.
+      console.warn(`[SYNTHESIS] Session ${sessionId}: FIX-002 scaffold containment error (fail-open):`, _scaffoldContainErr);
     }
     const _synthEvaluated = _synthArtifactCandidates.map(c => evaluatePhaseArtifact(c));
     const _synthEligible = _synthEvaluated.filter(e => e.eligibility.eligible);
@@ -13091,6 +13124,11 @@ async function advanceSessionInner(
       executionMode: null,
       coherenceScore: null,
       semanticVerdict: null,
+      phaseAttemptId: null,
+      executionRunId: null,
+      attemptOrdinal: null,
+      supersededByAttemptId: null,
+      terminalAttemptStatus: null,
     });
     const { executePhase9B } = await import("./executors/phase-9b-executor");
     try {
@@ -13289,6 +13327,11 @@ async function advanceSessionInner(
       executionMode: null,
       coherenceScore: null,
       semanticVerdict: null,
+      phaseAttemptId: null,
+      executionRunId: null,
+      attemptOrdinal: null,
+      supersededByAttemptId: null,
+      terminalAttemptStatus: null,
     });
     const { executePhase15B } = await import("./executors/phase-15b-executor");
     const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);

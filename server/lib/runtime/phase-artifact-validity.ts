@@ -89,6 +89,60 @@ export interface PhaseCandidateMetadata {
     attempt: number;
   } | null;
   providerStatus?: string | null;
+  // Task #2439 — Phase C: attempt identity (nullable, populated from phase_executions)
+  phaseAttemptId?: string | null;
+  executionRunId?: string | null;
+  attemptOrdinal?: number | null;
+}
+
+/**
+ * Task #2439 — Canonical result selector.
+ *
+ * When the same phaseId has multiple phase_passed candidates (e.g., after a
+ * re-dispatch or a semantic rerun), select the single canonical result using
+ * the 5-step invariant:
+ *
+ *   1. Prefer the candidate with the highest attemptOrdinal.
+ *   2. Tie-break by latest createdAt timestamp.
+ *   3. Tie-break by highest auditLogId.
+ *   4. Log a structured event describing the rejected candidates.
+ *   5. Never discard the winner — return it as the canonical result.
+ *
+ * When there is only one candidate for a given phaseId, returns it directly
+ * without any tie-breaking overhead.
+ */
+export function selectCanonicalPhaseResult(
+  candidates: PhaseCandidateMetadata[],
+  sessionId?: number,
+): { canonical: PhaseCandidateMetadata; rejected: PhaseCandidateMetadata[] } {
+  if (candidates.length === 0) throw new Error("selectCanonicalPhaseResult: empty candidates array");
+  if (candidates.length === 1) return { canonical: candidates[0], rejected: [] };
+
+  const sorted = [...candidates].sort((a, b) => {
+    // Step 1: highest attemptOrdinal wins
+    const aOrd = a.attemptOrdinal ?? 0;
+    const bOrd = b.attemptOrdinal ?? 0;
+    if (bOrd !== aOrd) return bOrd - aOrd;
+    // Step 2: latest createdAt wins
+    const aTs = new Date(a.createdAt).getTime();
+    const bTs = new Date(b.createdAt).getTime();
+    if (bTs !== aTs) return bTs - aTs;
+    // Step 3: highest auditLogId wins
+    return b.auditLogId - a.auditLogId;
+  });
+  const canonical = sorted[0];
+  const rejected = sorted.slice(1);
+
+  // Step 4: structured log for observability
+  const ctx = sessionId != null ? `[Session ${sessionId}]` : "[unknown session]";
+  console.warn(
+    `[PHASE-ARTIFACT] ${ctx} selectCanonicalPhaseResult: phaseId=${canonical.phaseId} — ` +
+    `selected attemptOrdinal=${canonical.attemptOrdinal ?? "n/a"} auditLogId=${canonical.auditLogId}; ` +
+    `rejected ${rejected.length} candidate(s): ` +
+    rejected.map(r => `auditLogId=${r.auditLogId} ord=${r.attemptOrdinal ?? "n/a"}`).join(", "),
+  );
+
+  return { canonical, rejected };
 }
 
 export interface PhasePassedAuditLog {

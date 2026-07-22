@@ -220,6 +220,10 @@ export interface CollectionProvenance {
   commit_hash: string | null;
   /** Part 1B: canonical producer family derived from session_receipts.actual_provider */
   producer_provider_family?: string | null;
+  /** Task #2439 — run-scoped collection cohort identity */
+  collection_run_id?: string | null;
+  /** Task #2439 — SHA-256 of the evaluator context for reuse validation */
+  evaluator_context_hash?: string | null;
 }
 
 export interface ResonanceDiagnostics {
@@ -429,6 +433,9 @@ export interface Track1Score {
     actual_judge_model_a: string;
     actual_judge_model_b: string;
     panel_hash: string;
+    /** Task #2439 — cohort identity: which collection run produced the scored output */
+    score_run_id?: string | null;
+    source_collection_run_id?: string | null;
   };
   /**
    * Which field was used as the scored text.
@@ -498,6 +505,16 @@ export interface Track1RunManifest {
   started_at_iso: string;
   completed_at_iso: string | null;
   fixtures_version: string;
+  /** Task #2439 — collection cohort that produced the inputs to this scoring run */
+  source_collection_run_id?: string | null;
+  /** Task #2439 — identifier for this scoring run */
+  score_run_id?: string | null;
+  /** Task #2439 — report validity block: describes whether results are partial */
+  report_validity?: {
+    is_partial: boolean;
+    missing_cell_count: number;
+    partial_reason?: string;
+  } | null;
   fixture_ids: string[];
   model_ids: ModelId[];
   requested_judge_model_a: string;
@@ -525,6 +542,16 @@ export interface Track1RunManifest {
   part1b_unscored_cells?: number;
 }
 
+/**
+ * Task #2439 — Lifecycle status of a collection run.
+ * initialized: manifest written, collection not yet started.
+ * running:     collection in progress.
+ * partial:     collection completed with one or more missing cells.
+ * completed:   all expected cells collected successfully.
+ * failed:      collection aborted due to an unrecoverable error.
+ */
+export type CollectionStatus = "initialized" | "running" | "partial" | "completed" | "failed";
+
 export interface CollectionRunManifest {
   schema_version: string;
   run_id: string;
@@ -534,6 +561,15 @@ export interface CollectionRunManifest {
   fixture_ids: string[];
   model_ids: ModelId[];
   collection_protocol_version: string;
+  /** Task #2439 — first-class cohort identity for this run */
+  collection_run_id?: string | null;
+  /** Task #2439 — lifecycle status of this run */
+  collection_status?: CollectionStatus;
+  /**
+   * Task #2439 — per-(fixture_id × model) status map.
+   * Key format: "<fixture_id>::<model>". Values match cell.status.
+   */
+  per_cell_status?: Record<string, "collected" | "reused" | "ineligible" | "error" | "missing">;
   cells: Array<{
     fixture_id: string;
     model: ModelId;
@@ -541,7 +577,101 @@ export interface CollectionRunManifest {
     classification: ExecutionClassification;
     reason?: string;
     output_hash?: string;
+    /** Task #2439 — SHA-256 of the fixture prompt used at collection time */
+    prompt_hash?: string | null;
+    /** Task #2439 — SHA-256 of the evaluator_context at collection time */
+    evaluator_context_hash?: string | null;
+    /** Task #2439 — SHA-256 of the collected artifact (deliveredAnswer ?? output) */
+    artifact_hash?: string | null;
+    /** Task #2439 — marks cells intentionally reused from a prior cohort */
+    intentionally_reused?: boolean;
   }>;
+}
+
+/**
+ * Task #2439 — Report validity block written to CompetitiveReport and Track1RunManifest.
+ * is_partial: true when any expected scoring cell is missing.
+ * missing_cell_count: count of (fixture × model) pairs with no score.
+ * partial_reason: human-readable summary of why the report is partial.
+ */
+export interface ReportValidityBlock {
+  is_partial: boolean;
+  missing_cell_count: number;
+  partial_reason?: string;
+}
+
+/**
+ * Task #2439 — Failure classification enum for judge call diagnostics.
+ * Used in JudgeCallDiagnostic.finalClassification.
+ */
+export type JudgeFinalClassification =
+  | "success"
+  | "transport_error"
+  | "timeout"
+  | "quota_exhausted"
+  | "auth_error"
+  | "model_unavailable"
+  | "content_filter"
+  | "content_refusal"
+  | "empty_response"
+  | "truncated_response"
+  | "json_parse_error"
+  | "schema_validation_error"
+  | "fabricated_evidence"
+  | "cascade_exhausted"
+  | "raw_artifact_write_failure"
+  | "unknown";
+
+/**
+ * Task #2439 — Versioned diagnostic record for a single judge call attempt.
+ * Written atomically to diagnostics/judges/<fixture>/<slot>/attempt-NNN.json.
+ * Never contains API keys, request headers, or raw user prompt text.
+ */
+export interface JudgeCallDiagnostic {
+  /** Schema version — bump when adding required fields */
+  diagnosticSchemaVersion: "1.0.0";
+  diagnosticId: string;
+  collectionRunId: string | null;
+  scoreRunId: string | null;
+  fixtureId: string;
+  /** A = primary judge, B = cross-family judge, calibration = calibration probe */
+  judgeSlot: "A" | "B" | "calibration";
+  attemptNumber: number;
+  retryReason: string | null;
+  intendedProvider: string;
+  intendedModel: string;
+  actualProvider: string | null;
+  actualModel: string | null;
+  cascadeStep: number;
+  requestStartedAt: string;
+  responseReceivedAt: string | null;
+  requestHash: string | null;
+  responseHash: string | null;
+  httpStatus: number | null;
+  providerRequestId: string | null;
+  finishReason: string | null;
+  stopReason: string | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  truncated: boolean;
+  transportStatus: "ok" | "timeout" | "connection_error" | "http_error" | "unknown";
+  providerErrorClass: string | null;
+  /** Redacted — no credentials, keys, or PII */
+  providerErrorMessage: string | null;
+  /** Path to the raw response artifact file (not the content) */
+  rawResponseRef: string | null;
+  rawResponseHash: string | null;
+  jsonExtractionStatus: "ok" | "no_fenced_json" | "multiple_candidates" | "fallback_slice" | "failed";
+  jsonExtractionMethod: string | null;
+  parseStatus: "ok" | "failed";
+  parseError: string | null;
+  schemaValidationStatus: "ok" | "failed" | "skipped";
+  schemaValidationIssues: string[];
+  finalClassification: JudgeFinalClassification;
+  retriedAfter: string | null;
+  fallbackAfter: string | null;
+  adoptedModel: string | null;
+  previousDiagnosticId: string | null;
 }
 
 export interface CompetitiveReport {
@@ -614,6 +744,12 @@ export interface CompetitiveReport {
    * Absent for historical score files that predate Part 1B.
    */
   part1b_user_outcome?: Part1BUserOutcome;
+  /**
+   * Task #2439 — Report validity block. Present when the report is generated;
+   * is_partial: true means at least one expected scoring cell is missing.
+   * Missing scores remain missing and are never treated as zero.
+   */
+  report_validity?: ReportValidityBlock | null;
   /**
    * Per-model count of fixtures that produced a valid (non-error) score.
    * Denominators differ when RESONANCE withheld or failed some executions.

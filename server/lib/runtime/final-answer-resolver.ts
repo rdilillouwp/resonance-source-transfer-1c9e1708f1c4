@@ -863,6 +863,72 @@ export function detectScaffoldLeak(text: string): string | null {
   return null;
 }
 
+/**
+ * Task #2439 — Canonical public answer resolver with 5-step invariant.
+ *
+ * Implements the clean-public-answer selection contract used by benchmark
+ * collectors and scoring to pick the single answer text to score.
+ *
+ * Step 1: Prefer presentation.resolvedPublicAnswer when resolutionApplied is true.
+ * Step 2: Fall back to the top-level answer field.
+ * Step 3: Fall back to synthesizedOutput when neither of the above is present.
+ * Step 4: Reject any candidate that is null/undefined/empty after trimming.
+ * Step 5: Reject any candidate that contains a scaffold leak (detectScaffoldLeak).
+ *
+ * Returns:
+ *   { text, source, scaffoldLeakFound } where text is the first passing candidate
+ *   or null if no candidate passes. source is a machine-readable label naming
+ *   which field was used. scaffoldLeakFound is true when a candidate was rejected
+ *   for containing scaffold content.
+ *
+ * This function does NOT transform or strip the answer — it only selects it.
+ * Stripping must happen upstream via applyScaffoldContainment.
+ */
+export function resolveCleanPublicAnswer(
+  publicResponse: {
+    answer?: string | null;
+    synthesizedOutput?: string | null;
+    presentation?: {
+      resolvedPublicAnswer?: string | null;
+      resolutionApplied?: boolean;
+    } | null;
+  } | null,
+): { text: string | null; source: string; scaffoldLeakFound: boolean } {
+  if (!publicResponse) {
+    return { text: null, source: "no_public_response", scaffoldLeakFound: false };
+  }
+
+  let scaffoldLeakFound = false;
+
+  const candidates: Array<{ text: string | null | undefined; source: string }> = [];
+
+  // Step 1: resolvedPublicAnswer when resolutionApplied
+  if (publicResponse.presentation?.resolutionApplied) {
+    candidates.push({
+      text: publicResponse.presentation.resolvedPublicAnswer,
+      source: "presentation.resolvedPublicAnswer",
+    });
+  }
+  // Step 2: top-level answer
+  candidates.push({ text: publicResponse.answer, source: "answer" });
+  // Step 3: synthesizedOutput
+  candidates.push({ text: publicResponse.synthesizedOutput, source: "synthesizedOutput" });
+
+  for (const { text, source } of candidates) {
+    // Step 4: null/empty rejection
+    if (text == null || typeof text !== "string" || text.trim().length === 0) continue;
+    // Step 5: scaffold leak rejection
+    const leak = detectScaffoldLeak(text);
+    if (leak) {
+      scaffoldLeakFound = true;
+      continue;
+    }
+    return { text, source, scaffoldLeakFound };
+  }
+
+  return { text: null, source: "all_candidates_rejected", scaffoldLeakFound };
+}
+
 // Emit a structured log event for resolver decisions.
 function emitResolverEvent(
   event:

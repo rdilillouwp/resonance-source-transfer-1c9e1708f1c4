@@ -108,6 +108,10 @@ export function panelHash(args: {
 export function buildCollectionProvenance(
   fixture: CompetitiveFixture,
   output: Pick<ModelOutput, "model" | "output" | "deliveredAnswer" | "model_version" | "commit_hash">,
+  opts?: {
+    collectionRunId?: string | null;
+    evaluatorContextHash?: string | null;
+  },
 ) {
   return {
     collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
@@ -118,6 +122,11 @@ export function buildCollectionProvenance(
     output_hash: outputHash(output),
     model_version: output.model_version ?? null,
     commit_hash: output.commit_hash ?? null,
+    // Task #2439 — cohort identity fields
+    collection_run_id: opts?.collectionRunId ?? null,
+    evaluator_context_hash: opts?.evaluatorContextHash ?? (
+      fixture.evaluator_context != null ? sha256(fixture.evaluator_context) : null
+    ),
   };
 }
 
@@ -126,6 +135,7 @@ export function isReusableCollectedOutput(
   fixture: CompetitiveFixture,
   expectedModel: ModelId,
   currentCommitHash: string,
+  currentCollectionRunId?: string | null,
 ): { reusable: boolean; reason: string } {
   if (output.error) return { reusable: false, reason: "prior_collection_error" };
   if (output.model !== expectedModel) {
@@ -144,6 +154,16 @@ export function isReusableCollectedOutput(
     return { reusable: false, reason: "fixture_provenance_mismatch" };
   }
   if (p.prompt_hash !== sha256(fixture.prompt)) return { reusable: false, reason: "prompt_hash_mismatch" };
+  // Task #2439 — reject reuse when evaluator_context changed
+  const expectedEvalCtxHash = fixture.evaluator_context != null ? sha256(fixture.evaluator_context) : null;
+  if (
+    p.evaluator_context_hash !== undefined &&
+    p.evaluator_context_hash !== null &&
+    expectedEvalCtxHash !== null &&
+    p.evaluator_context_hash !== expectedEvalCtxHash
+  ) {
+    return { reusable: false, reason: "evaluator_context_hash_mismatch" };
+  }
   if (p.collector_hash !== collectionFingerprint(output.model)) {
     return { reusable: false, reason: "collector_mismatch" };
   }
@@ -156,6 +176,15 @@ export function isReusableCollectedOutput(
     return { reusable: false, reason: "resonance_commit_mismatch" };
   }
   if (!output.execution) return { reusable: false, reason: "missing_execution_classification" };
+  // Task #2439 — reject cross-cohort reuse when a current run ID is supplied
+  // and the stored artifact was from a different completed run.
+  if (
+    currentCollectionRunId &&
+    p.collection_run_id &&
+    p.collection_run_id !== currentCollectionRunId
+  ) {
+    return { reusable: false, reason: "collection_run_id_mismatch" };
+  }
   return { reusable: true, reason: "provenance_match" };
 }
 
@@ -176,6 +205,12 @@ export function validateCollectedArtifact(
   if (p.collection_protocol_version !== COLLECTION_PROTOCOL_VERSION) return { valid: false, reason: "collection protocol mismatch" };
   if (p.fixtures_version !== FIXTURES_VERSION || p.fixture_hash !== fixtureHash(fixture)) return { valid: false, reason: "fixture provenance mismatch" };
   if (p.prompt_hash !== sha256(fixture.prompt)) return { valid: false, reason: "prompt hash mismatch" };
+  // Task #2439 — verify evaluator_context hash when both sides are present
+  if (p.evaluator_context_hash && fixture.evaluator_context != null) {
+    if (p.evaluator_context_hash !== sha256(fixture.evaluator_context)) {
+      return { valid: false, reason: "evaluator context hash mismatch" };
+    }
+  }
   if (p.collector_hash !== collectionFingerprint(output.model)) return { valid: false, reason: "collector fingerprint mismatch" };
   if (p.output_hash !== outputHash(output)) return { valid: false, reason: "output hash mismatch" };
   return { valid: true, reason: "artifact provenance valid" };

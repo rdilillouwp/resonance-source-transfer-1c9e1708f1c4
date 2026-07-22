@@ -198,6 +198,12 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "subscription_plans", column: "pass_price" },
   // Task #2410: Credit double-grant guard (migration 0097)
   { table: "organizations", column: "credits_granted_at" },
+  // Task #2439: Phase attempt identity (migration 0098)
+  { table: "phase_executions", column: "phase_attempt_id" },
+  { table: "phase_executions", column: "execution_run_id" },
+  { table: "phase_executions", column: "attempt_ordinal" },
+  { table: "phase_executions", column: "superseded_by_attempt_id" },
+  { table: "phase_executions", column: "terminal_attempt_status" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

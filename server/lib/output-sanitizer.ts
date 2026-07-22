@@ -1,3 +1,5 @@
+import { createHash as _nodeCreateHash } from "crypto";
+
 const INTERNAL_SECTION_PATTERNS = [
   /^[-\s]*GPT FAILURE\b/i,
   /^[-\s]*WHAT NORMAL AI WOULD DO\b/i,
@@ -336,6 +338,107 @@ export function sanitizeProtocolOutput(raw: string | null): string | null {
   let cleaned = stripInternalSections(combined);
   cleaned = cleaned.replace(/\n{3,}/g, "\n\n");
   return cleaned && cleaned.length >= 20 ? cleaned : null;
+}
+
+/**
+ * Task #2439 — Phase D: Source-level scaffold containment at the synthesis input boundary.
+ *
+ * Takes a single phase candidate output and strips all scaffold labels from it
+ * before the text enters the synthesis prompt. Unlike the delivery-gate
+ * detectScaffoldLeak check (which runs on the final output after synthesis),
+ * this function operates at the source — on each phase artifact individually —
+ * so scaffold content can never propagate into the synthesis prompt.
+ *
+ * Returns a structured result:
+ *   rawText:             original unmodified text.
+ *   safeText:            text with scaffold content stripped. Equals rawText when
+ *                        no scaffold is detected (transformationApplied === false).
+ *   rawHash:             sha256 of rawText (hex). Null if rawText is empty.
+ *   safeHash:            sha256 of safeText (hex). Null if safeText is empty.
+ *   detectedMarkerClasses: sorted list of matched marker pattern names for auditability.
+ *   transformationApplied: true when rawText !== safeText.
+ *   rejectionCode:       "scaffold_only" when safeText is empty after stripping,
+ *                        indicating the candidate is unusable for synthesis.
+ *
+ * Fail-open guarantee:
+ *   Any exception thrown by the stripping logic must be caught by the caller.
+ *   The caller MUST fall back to rawText and set transformationApplied=false.
+ *   This is the same fail-open contract as the existing FIX-002 instrumentation.
+ */
+export interface ScaffoldContainmentResult {
+  rawText: string;
+  safeText: string;
+  rawHash: string | null;
+  safeHash: string | null;
+  detectedMarkerClasses: string[];
+  transformationApplied: boolean;
+  rejectionCode?: "scaffold_only";
+}
+
+function _sha256Hex(text: string): string {
+  return _nodeCreateHash("sha256").update(text, "utf8").digest("hex");
+}
+
+export function applyScaffoldContainment(rawText: string): ScaffoldContainmentResult {
+  const rawHash = rawText.length > 0 ? _sha256Hex(rawText) : null;
+
+  const lines = rawText.split("\n");
+  const detectedMarkerClasses: string[] = [];
+  let inScaffoldBlock = false;
+  const safeLines: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+
+    // FINAL OUTPUT PACKAGE resets scaffold mode — check BEFORE INTERNAL_SECTION_PATTERNS
+    // because "FINAL OUTPUT PACKAGE" appears in both lists. Content following FOP is valid.
+    if (FINAL_OUTPUT_MARKERS.some(p => p.test(trimmed))) {
+      inScaffoldBlock = false;
+      continue; // skip the marker line itself
+    }
+
+    // Check full INTERNAL_SECTION_PATTERNS list
+    const isFullMatch = INTERNAL_SECTION_PATTERNS.some(p => p.test(trimmed));
+    if (isFullMatch) {
+      inScaffoldBlock = true;
+      const name = INTERNAL_SECTION_PATTERNS.find(p => p.test(trimmed))?.source ?? "unknown";
+      if (!detectedMarkerClasses.includes(name)) detectedMarkerClasses.push(name);
+      continue;
+    }
+
+    // SESSION ARCHIVE and RUNTIME TERMINATION MARKERS end valid content
+    if (SESSION_ARCHIVE_MARKERS.some(p => p.test(trimmed)) || RUNTIME_TERMINATION_MARKERS.some(p => p.test(trimmed))) {
+      inScaffoldBlock = true;
+      const name = "session_archive_or_termination";
+      if (!detectedMarkerClasses.includes(name)) detectedMarkerClasses.push(name);
+      continue;
+    }
+
+    if (!inScaffoldBlock) {
+      safeLines.push(line);
+    }
+  }
+
+  const safeText = safeLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const transformationApplied = safeText !== rawText.trim();
+  const safeHash = safeText.length > 0 ? _sha256Hex(safeText) : null;
+
+  detectedMarkerClasses.sort();
+
+  const result: ScaffoldContainmentResult = {
+    rawText,
+    safeText,
+    rawHash,
+    safeHash,
+    detectedMarkerClasses,
+    transformationApplied,
+  };
+
+  if (safeText.length === 0 && rawText.trim().length > 0) {
+    result.rejectionCode = "scaffold_only";
+  }
+
+  return result;
 }
 
 /**
