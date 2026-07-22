@@ -824,6 +824,31 @@ export function clearParSynthSettlementBarrier(sessionId: number): void {
 // Entries are cleaned up after session finalization.
 const _slflContextBlockBySession = new Map<number, string>();
 
+// FIX-001 (Layer A): Per-session in-flight phase execution tracker.
+// Maps sessionId → Set of phaseIds currently executing within this process.
+// Prevents two concurrent advanceSession calls from executing the same phase
+// simultaneously (concurrent in-process duplicate). Each phaseId is added to
+// the Set just before execution begins and removed in the advanceSessionInner
+// finally block only when _registeredInFlight is true (ownership flag). Test
+// helpers exported for state inspection and reset between tests.
+const _sessionInFlightPhases = new Map<number, Set<string>>();
+export function clearSessionInFlightPhases(sessionId: number): void {
+  _sessionInFlightPhases.delete(sessionId);
+}
+export function __resetSessionInFlightPhasesForTests(): void {
+  _sessionInFlightPhases.clear();
+}
+/** Test helper: seed a phase as in-flight without going through advanceSessionInner. */
+export function __addInFlightForTests(sessionId: number, phaseId: string): void {
+  let s = _sessionInFlightPhases.get(sessionId);
+  if (!s) { s = new Set<string>(); _sessionInFlightPhases.set(sessionId, s); }
+  s.add(phaseId);
+}
+/** Test helper: inspect whether a phase is currently registered as in-flight. */
+export function __hasInFlightForTests(sessionId: number, phaseId: string): boolean {
+  return _sessionInFlightPhases.get(sessionId)?.has(phaseId) ?? false;
+}
+
 /**
  * Targeted in-process phase re-execution invoked by the cross-phase
  * contradiction referee's repair cycle (Task #835 §I).
@@ -11140,6 +11165,13 @@ async function advanceSessionInner(
     }
   }, HEARTBEAT_INTERVAL_MS);
 
+  // FIX-001 (Layer A): ownership flag — only the invocation that successfully
+  // registers the phase as in-flight should remove it in finally. Without this,
+  // a duplicate-discard invocation (Call B) that returns early without calling
+  // _inFlight.add() would still execute the finally and delete Call A's entry,
+  // allowing Call C to enter and execute the phase concurrently with Call A.
+  let _registeredInFlight = false;
+
   try {
   const priorLogs = await storage.getAuditLogs(sessionId);
   // Treat all skip variants as "prerequisite satisfied" — including
@@ -11201,6 +11233,73 @@ async function advanceSessionInner(
         completionSignal: blockSignal,
         dependencyViolation: true,
       };
+  }
+
+  // FIX-001 (Layer A): Phase dispatch idempotency guard.
+  // Prevents duplicate phase execution under two concurrent conditions:
+  //   1. Sequential duplicate: a stale or retry request picks up an already-completed
+  //      phase (e.g. server restart with a stale session.currentPhaseIndex, or two
+  //      concurrent HTTP requests where the second one started before the first
+  //      advanced the phase index).
+  //   2. In-process concurrent duplicate: two advanceSession calls in the same process
+  //      execute the same phase simultaneously (e.g. both passed the lock at different
+  //      moments, both saw the same currentPhaseIndex before either wrote phase_passed).
+  //
+  // Both checks are evaluated before any execution begins so the duplicate LLM call
+  // is never made and no duplicate audit entries are produced.
+  // Layer B (synthesis-boundary dedup at collectPhasePassedCandidates) remains as a
+  // second line of defense for entries that pre-date this guard.
+  const _existingPhasePassedEntry = priorLogs.find(
+    l =>
+      l.action === "phase_passed" &&
+      typeof l.details === "object" &&
+      l.details !== null &&
+      (l.details as Record<string, unknown>).phaseId === currentPhase.id,
+  );
+  if (_existingPhasePassedEntry) {
+    console.warn(
+      `[FIX-001-LAYER-A] Session ${sessionId}: Duplicate dispatch of phase ${currentPhase.id} — ` +
+      `phase already has a phase_passed entry (audit_log_id=${_existingPhasePassedEntry.id}). Discarding.`,
+    );
+    logSessionEvent(sessionId, "phase_duplicate_dispatch_discarded", {
+      phaseId: currentPhase.id,
+      existingAuditLogId: _existingPhasePassedEntry.id,
+      reason: "phase_already_completed_sequential_duplicate",
+    }).catch(logNonFatal(sessionId, "phase_duplicate_dispatch_discarded"));
+    return {
+      success: true,
+      hardlocked: false,
+      sessionComplete: false,
+      nextPhaseIndex: currentPhaseIndex,
+      message: `Phase ${currentPhase.id} already completed — sequential duplicate discarded (FIX-001 Layer A).`,
+    };
+  }
+
+  {
+    let _inFlight = _sessionInFlightPhases.get(sessionId);
+    if (_inFlight === undefined) {
+      _inFlight = new Set<string>();
+      _sessionInFlightPhases.set(sessionId, _inFlight);
+    }
+    if (_inFlight.has(currentPhase.id)) {
+      console.warn(
+        `[FIX-001-LAYER-A] Session ${sessionId}: Concurrent in-flight duplicate for phase ${currentPhase.id} — ` +
+        `phase is already executing in this process. Discarding concurrent duplicate.`,
+      );
+      logSessionEvent(sessionId, "phase_duplicate_dispatch_discarded", {
+        phaseId: currentPhase.id,
+        reason: "phase_currently_in_flight_concurrent_duplicate",
+      }).catch(logNonFatal(sessionId, "phase_duplicate_dispatch_discarded"));
+      return {
+        success: true,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex,
+        message: `Phase ${currentPhase.id} is currently in-flight — concurrent duplicate discarded (FIX-001 Layer A).`,
+      };
+    }
+    _inFlight.add(currentPhase.id);
+    _registeredInFlight = true;
   }
 
   const phaseIds = phases.map((p: any) => p.id);
@@ -14698,6 +14797,13 @@ async function advanceSessionInner(
   };
   } finally {
     clearInterval(heartbeatInterval);
+    // FIX-001 (Layer A): Release the in-flight registration for this phase so
+    // subsequent legitimate dispatches (e.g. retry after failure) are not blocked.
+    // Only delete if THIS invocation registered the phase (not a duplicate-discard
+    // caller that returned early before ever calling _inFlight.add()).
+    if (_registeredInFlight) {
+      _sessionInFlightPhases.get(sessionId)?.delete(currentPhase.id);
+    }
   }
 }
 
