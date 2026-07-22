@@ -4188,3 +4188,33 @@ id = "mNjDWoCxYmWprli8cTQfE"
 uri = "file://.local/downloads/resonance-current-head-seven-pass-audit.zip"
 type = "unspecified"
 title = "RESONANCE Seven-Pass Audit — HEAD 0ae9a8a7d"
+
+[[outputs]]
+id = "dKpmY5RpYkWFYhK4tYY5k"
+uri = "file://.local/downloads/resonance-post-fix-diagnostic.zip"
+type = "unspecified"
+title = "resonance-post-fix-diagnostic.zip"
+
+[[outputs]]
+id = "yUmAjPAnnbJ5ZvIQ2-O4R"
+uri = "file://.local/downloads/resonance-post-fix-corrected-diagnostic.zip"
+type = "unspecified"
+title = "resonance-post-fix-corrected-diagnostic.zip"
+
+[[outputs]]
+id = "LmY1HUDQQLdmFEFAZP-Bj"
+uri = "file://.local/downloads/resonance-post-fix-fix-ready-diagnostic.zip"
+type = "unspecified"
+title = "resonance-post-fix-fix-ready-diagnostic.zip — 21-file fix-ready forensic package"
+
+[[outputs]]
+id = "rlaR-ejf5Wk9cz9eb5aQ5"
+uri = "file://.local/downloads/task-2434-followon-completion-report.md"
+type = "text"
+title = "Task #2434 Follow-On Completion Report"
+
+[[outputs]]
+id = "dkQkUv_8q4PHnc7rN2QCZ"
+uri = "file://.local/downloads/qa-report-task-2434-followon.md"
+type = "text"
+title = "QA Report — Task #2434 Follow-On (CONDITIONAL)"

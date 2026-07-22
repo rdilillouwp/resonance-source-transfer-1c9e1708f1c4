@@ -1319,7 +1319,15 @@ export async function writeSessionReceipt(
     });
 
     const notes: string[] = [];
+    // FIX-005: Explicit not-applicable reason when confidenceTier is null.
+    // A null confidence_tier is valid for advisory, withheld, and failed sessions
+    // where truthIntegrityMetadata was never written (no TIM = no measurement).
+    // The explicit reason distinguishes "not measured" from "measured as null"
+    // so downstream readers do not have to re-derive the cause from first principles.
+    const confidenceNotApplicableReason: string | null =
+      confidenceTier === null ? "no_truth_integrity_metadata" : null;
     if (confidenceTier === null && coherenceScore === null) notes.push("no truthIntegrityMetadata persisted for this session");
+    if (confidenceNotApplicableReason !== null) notes.push(`confidence_tier_not_applicable_reason: ${confidenceNotApplicableReason}`);
     if (proofRootHash === null) notes.push("no proof-bearing phase executions (no stored step hashes)");
     if (!anyDoc) notes.push("no document ingestion events (no attachment processed)");
 

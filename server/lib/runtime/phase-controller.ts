@@ -1357,6 +1357,39 @@ export async function finalizeSession(
     const gatePassedPhaseCount = _reachableGateCounts.gateNumerator;
     const gateTotalRoutePhases = _reachableGateCounts.gateDenominator;
 
+    // FIX-003: Finalization eligibility barrier.
+    // The hard phase gate must not claim a terminal publication decision while the
+    // active execution run still has planned phases that are queued, running, or
+    // otherwise capable of producing evidence. Gate failure based on
+    // passedPhaseCount===0 is premature when there are unsettled planned phases.
+    // This check mirrors the orphaned-phase guard in the synthesis block (line ~3199)
+    // but runs BEFORE the hard phase gate so the gate never fires with stale counts.
+    // Invariant: finalization may only evaluate the gate against settled execution state.
+    if (gatePassedPhaseCount === 0 && _planForGate?.phaseEligibility?.length) {
+      const _eligibilityUnsettled = findOrphanedPlannedPhaseIds(
+        _planForGate.phaseEligibility,
+        executedLogs,
+      );
+      if (_eligibilityUnsettled.length > 0) {
+        console.warn(
+          `[PHASE-GATE] Session ${sessionId}: finalization eligibility barrier — ` +
+          `${_eligibilityUnsettled.length} planned phase(s) have no terminal disposition yet; ` +
+          `hard phase gate deferred. Unsettled: ` +
+          `${_eligibilityUnsettled.slice(0, 5).join(", ")}` +
+          `${_eligibilityUnsettled.length > 5 ? ` … (${_eligibilityUnsettled.length - 5} more)` : ""}`,
+        );
+        await logSessionEvent(sessionId, "finalization_eligibility_deferred", {
+          unsettledPhaseIds: _eligibilityUnsettled,
+          unsettledCount: _eligibilityUnsettled.length,
+          gatePassedPhaseCount,
+          gateTotalRoutePhases,
+          reason: "planned_phases_unsettled_at_finalization_entry",
+        }).catch(logNonFatal(sessionId, "finalization_eligibility_deferred"));
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
+      }
+    }
+
     const phaseGateState = getHardWithholdState({
       passedPhaseCount: gatePassedPhaseCount,
       totalRoutePhases: gateTotalRoutePhases,
@@ -3223,7 +3256,68 @@ Return ONLY the question text, nothing else.`,
       computeSynthesisCoverage,
     } = await import("./phase-artifact-validity");
 
-    const _synthArtifactCandidates = collectPhasePassedCandidates(synthLogs);
+    const _synthArtifactCandidatesRaw = collectPhasePassedCandidates(synthLogs);
+    // FIX-001 (Layer B): Synthesis-boundary phase-result idempotency.
+    // If a phase produced multiple phase_passed entries (e.g., from a re-dispatch race
+    // or a semantic rerun), keep only the last temporal entry per phaseId. The
+    // chronological sort in collectPhasePassedCandidates ensures the last Map.set wins.
+    // Emit a structured audit event when duplicates are found so the dispatch mechanism
+    // can be investigated separately. Duplicate admission doubles the synthesis prompt
+    // size, corrupts coverage scoring, and inflates the answer body without adding
+    // independent evidence.
+    const _synthDupPhaseIds: string[] = [];
+    const _synthArtifactCandidates = (() => {
+      const byPhase = new Map<string, (typeof _synthArtifactCandidatesRaw)[0]>();
+      for (const c of _synthArtifactCandidatesRaw) {
+        if (byPhase.has(c.phaseId) && !_synthDupPhaseIds.includes(c.phaseId)) {
+          _synthDupPhaseIds.push(c.phaseId);
+        }
+        byPhase.set(c.phaseId, c);
+      }
+      if (_synthDupPhaseIds.length === 0) return _synthArtifactCandidatesRaw;
+      const deduped = _synthArtifactCandidatesRaw.filter(c => byPhase.get(c.phaseId) === c);
+      console.warn(
+        `[SYNTHESIS] Session ${sessionId}: FIX-001 synthesis boundary dedup — ` +
+        `${_synthDupPhaseIds.length} phase(s) had duplicate successful completions; ` +
+        `keeping last temporal entry per phaseId. ` +
+        `Duplicate phaseIds: ${_synthDupPhaseIds.join(", ")}`,
+      );
+      logSessionEvent(sessionId, "synthesis_duplicate_phase_candidates", {
+        duplicatePhaseIds: _synthDupPhaseIds,
+        rawCandidateCount: _synthArtifactCandidatesRaw.length,
+        dedupedCandidateCount: deduped.length,
+        note: "dispatch re-entry cause unresolved; boundary dedup applied",
+      }).catch(logNonFatal(sessionId, "synthesis_duplicate_phase_candidates"));
+      return deduped;
+    })();
+    // FIX-002 (instrumentation): Scaffold-label source detection at synthesis input boundary.
+    // Checks each phase candidate's output for scaffold labels before they enter the
+    // synthesis prompt. Detection is fail-open (instrumentation only — does NOT block
+    // synthesis here; the delivery gate runs detectScaffoldLeak on the final output).
+    // Purpose: surface which phase(s) carry scaffold content so the dispatch root cause
+    // can be isolated without waiting for an operator query.
+    try {
+      const { detectScaffoldLeak: _detectLeak } = await import("./final-answer-resolver");
+      const _scaffoldHits: string[] = [];
+      for (const _cand of _synthArtifactCandidates) {
+        const _leaked = typeof _cand.output === "string" ? _detectLeak(_cand.output) : null;
+        if (_leaked) _scaffoldHits.push(`${_cand.phaseId}:${_leaked.slice(0, 80)}`);
+      }
+      if (_scaffoldHits.length > 0) {
+        console.warn(
+          `[SYNTHESIS] Session ${sessionId}: FIX-002 scaffold label detected in synthesis inputs — ` +
+          `${_scaffoldHits.length} phase candidate(s) contain scaffold content. ` +
+          `Hits: ${_scaffoldHits[0]}${_scaffoldHits.length > 1 ? ` … (${_scaffoldHits.length - 1} more)` : ""}`,
+        );
+        logSessionEvent(sessionId, "synthesis_input_scaffold_detected", {
+          hitCount: _scaffoldHits.length,
+          hits: _scaffoldHits,
+          note: "fail-open: synthesis proceeding; delivery gate will re-check final output",
+        }).catch(logNonFatal(sessionId, "synthesis_input_scaffold_detected"));
+      }
+    } catch (_scaffoldCheckErr) {
+      // Non-fatal: if the import or check fails, synthesis must proceed.
+    }
     const _synthEvaluated = _synthArtifactCandidates.map(c => evaluatePhaseArtifact(c));
     const _synthEligible = _synthEvaluated.filter(e => e.eligibility.eligible);
     const _synthRejected = _synthEvaluated.filter(e => !e.eligibility.eligible);

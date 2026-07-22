@@ -1,0 +1,721 @@
+You are correct. **Certified is not a target volume.** It should occur only when the system can fully ground the material conclusions. Advisory output—with an honest confidence percentage—is the expected result whenever meaningful uncertainty remains.
+
+So the diagnostic’s “zero certified sessions” finding is wrong. It is not a defect unless a specific session actually satisfied the certification standard and the code incorrectly downgraded it.
+
+What remains is a **correction and evidence-verification pass**. The biggest issue is that the package contains at least one provable prompt/output mismatch: the `car-01` fixture asks about a $180K salary increase and international relocation, while the attached RESONANCE answer discusses having $180K in savings and taking a sabbatical. That means the fixture-to-session-to-answer-to-score chain must be rebuilt before we can trust the prompt-level diagnosis.
+
+Paste this into Replit:
+
+```text
+Perform a corrective forensic pass on the completed post-fix benchmark diagnostic.
+
+Use only the benchmark artifacts, session records, audit records, application logs, source code, Git history, and diagnostic package that already exist. Do not execute another benchmark, competitor request, or judge call.
+
+The repository is read-only for this task. Create all generated files outside the repository in:
+
+/tmp/resonance-post-fix-corrected-diagnostic/
+
+Package the result as:
+
+/tmp/resonance-post-fix-corrected-diagnostic.zip
+
+Return the ZIP as a downloadable Replit attachment or artifact.
+
+The purpose of this task is to correct unsupported or incorrect conclusions in the existing diagnostic, rebuild the exact prompt/session/output/score lineage, and supply the remaining evidence needed for a final independent diagnosis.
+
+Treat the existing diagnostic package as a collection of claims to verify, not as an authoritative source.
+
+Do not use old conceptual, structural-master, Sellable Edition, or marketing documents as the technical baseline. Use the benchmarked code, current code, current governance, recent implementation records, runtime evidence, and exact benchmark artifacts.
+
+===============================================================================
+1. APPLY THE CORRECT PUBLICATION-STATE SEMANTICS
+===============================================================================
+
+The previous diagnostic incorrectly treated “zero certified sessions” as a defect.
+
+Use this governing clarification:
+
+- Certified is intentionally the rarest publication state.
+- Certified is appropriate only when all material conclusions satisfy the system’s grounding and verification requirements.
+- Advisory is the normal valid publication state when the system can provide a useful answer but material uncertainty remains.
+- Advisory output should communicate its confidence honestly, including a confidence percentage when the current output contract requires one.
+- The number or percentage of certified sessions is not, by itself, a success metric.
+- A session is defective only if its publication state conflicts with the evidence and the implemented publication rules.
+
+Remove all claims that:
+
+- Zero certification is inherently a defect.
+- Advisory output is inherently degraded.
+- Advisory output is inherently lower quality than certified output.
+- A benchmark should be expected to produce certified sessions.
+- Advisory scores can be estimated as some number of points below a hypothetical certified score.
+
+Delete the unsupported estimate that advisory publication reduced scores by 0.5–1.5 points.
+
+Reconstruct the actual publication semantics from the benchmarked code.
+
+Identify the exact:
+
+- Publication-state enum or taxonomy
+- Certification requirements
+- Advisory requirements
+- Withhold requirements
+- Failure requirements
+- Grounding requirements
+- Confidence requirements
+- Confidence-percentage calculation
+- Confidence display rules
+- Finalization rules
+- Publication-authority rules
+- Conditions that forbid certification
+- Conditions that validly produce advisory output
+
+For each item provide:
+
+- Benchmark-commit SHA
+- File
+- Function or symbol
+- Exact line range
+- Relevant condition
+- Input values
+- Output state produced
+
+For every RESONANCE benchmark session, determine:
+
+- Whether advisory was the correct state
+- Whether certified would have been forbidden
+- Whether the confidence percentage was calculated
+- The calculated confidence value
+- The persisted confidence value
+- The confidence shown in the delivered answer
+- Whether those values agree
+- Whether the confidence was supported by the grounding record
+- Whether advisory was produced through normal publication logic or an exceptional rescue path
+- Whether `completed_with_errors` represents an actual runtime error independently of the valid advisory state
+
+Classify each session as:
+
+- Correct certified publication
+- Correct advisory publication
+- Incorrectly certified
+- Incorrectly downgraded to advisory
+- Correctly withheld
+- Incorrectly withheld
+- Correctly failed
+- Incorrectly failed
+- Unresolved due to missing evidence
+
+Do not treat advisory as a failure merely because it is advisory.
+
+===============================================================================
+2. REBUILD THE FIXTURE → SESSION → OUTPUT → SCORE IDENTITY CHAIN
+===============================================================================
+
+The existing diagnostic contains at least one apparent prompt/output mismatch that must be resolved.
+
+Example requiring explicit investigation:
+
+- Fixture `car-01` prompt: a job offering $180K more per year, international relocation, longer hours, an existing team, and family considerations.
+- The RESONANCE output shown for that fixture discusses having $180K in savings, disliking a current job, and taking a year-long travel sabbatical.
+- These are different scenarios.
+
+Audit every fixture and every model for this class of mismatch.
+
+Do not associate data using filenames alone.
+
+For every fixture/model cell create the complete identity chain:
+
+1. Fixture ID
+2. Fixture-definition source
+3. Exact fixture prompt
+4. Fixture-prompt SHA-256
+5. Evaluator context
+6. Expected model
+7. Benchmark dispatch record
+8. Session ID
+9. Run ID
+10. Exact `sessions.user_input` or equivalent persisted request
+11. Session-input SHA-256
+12. Output artifact path
+13. Prompt stored in the output artifact
+14. Output-artifact prompt SHA-256
+15. Full collected answer
+16. Collected-answer SHA-256
+17. Score artifact path
+18. Session ID recorded in the score
+19. Prompt supplied to the judge
+20. Judge-prompt SHA-256
+21. Answer supplied to the judge
+22. Judge-answer SHA-256
+23. Scored-answer-source field
+24. Consensus score
+25. Report cell consuming that score
+
+Compare the hashes and exact text at every transition.
+
+Classify each cell as:
+
+- Fully aligned
+- Fixture-to-session mismatch
+- Session-to-output mismatch
+- Output-to-score mismatch
+- Score-to-report mismatch
+- Artifact overwritten after scoring
+- Diagnostic packaging mismatch
+- Missing evidence
+- Unresolved
+
+For every mismatch identify the first exact point where the identity chain diverges.
+
+Determine whether the `car-01` problem was caused by:
+
+- The wrong prompt being dispatched
+- The wrong session ID being attached to the fixture
+- The runtime answering a different prompt than it received
+- An output file being overwritten
+- The score referencing an older session
+- The diagnostic reading the wrong output file
+- A fixture-index or filename mapping defect
+- Another proven mechanism
+
+Do not choose among those explanations without evidence.
+
+Audit all fixtures, not only `car-01`.
+
+===============================================================================
+3. RECOVER THE EXACT ANSWERS THAT WERE ACTUALLY SCORED
+===============================================================================
+
+The main output directory was modified after the July 20 report was generated. Therefore, current output files cannot automatically be treated as the answers used by the main report.
+
+For every primary-run RESONANCE score:
+
+- Read the session ID from the score provenance.
+- Retrieve the exact persisted input and output for that session.
+- Retrieve the raw judge input when available.
+- Retrieve any stored answer hash.
+- Retrieve collection receipts and score receipts.
+- Compare all available answer hashes.
+- Establish the exact answer the judges scored.
+
+Search existing read-only evidence in:
+
+- Score files
+- Raw judge records
+- Score provenance
+- Session database rows
+- Synthesized-output fields
+- Delivered-answer fields
+- Public-answer fields
+- Output receipts
+- Publication receipts
+- Audit logs
+- Application logs
+- Benchmark state files
+- Historical artifact directories
+- Existing backups
+- Git history, if benchmark artifacts were committed
+
+For each main-run fixture provide:
+
+- Exact July 20 session ID
+- Exact July 20 prompt
+- Exact July 20 answer
+- Exact answer source
+- Answer hash
+- Score artifact
+- Judge-input hash
+- Whether the answer and score are conclusively paired
+
+Do not substitute a July 21 output for a July 20 scored answer.
+
+Do not reconstruct an answer from memory or from a similar fixture.
+
+When the exact answer cannot be recovered, mark:
+
+`ORIGINAL_SCORED_ANSWER_NOT_RECOVERABLE`
+
+Explain precisely what evidence is missing.
+
+A prompt-level scorebook cannot be labeled canonical when the exact scored answer is unavailable or mispaired.
+
+===============================================================================
+4. VERIFY THE CURRENT DIAGNOSTIC’S SCOREBOOK
+===============================================================================
+
+Audit every row and section of the existing:
+
+- `03-FULL-PROMPT-SCOREBOOK.md`
+- `full-prompt-scorebook.json`
+- `prompt-score-matrix.csv`
+- `comparative-deltas.csv`
+- `diagnostic-summary.json`
+
+For every fixture/model cell verify:
+
+- Correct prompt
+- Correct evaluator context
+- Correct session
+- Correct answer
+- Correct judge input
+- Correct Judge A score
+- Correct Judge B score
+- Correct consensus
+- Correct ranking
+- Correct historical comparison
+
+List every incorrect, mispaired, unsupported, or unverifiable entry.
+
+Rebuild the scorebook only from identity chains classified as fully aligned.
+
+Cells with missing or mismatched lineage must remain visible but must be marked invalid for prompt-level qualitative diagnosis.
+
+===============================================================================
+5. PROVE OR WITHDRAW EACH CLAIMED CODE DEFECT
+===============================================================================
+
+The previous package labeled several findings as confirmed without proving the executed branch.
+
+Re-evaluate each one.
+
+Do not infer that a route is wrong merely because the fixture domain name differs from the route-family name. First establish the intended routing architecture from the benchmarked code and current governance.
+
+For every alleged defect, classify it as:
+
+- Confirmed expected behavior
+- Confirmed executed path
+- Confirmed causal defect
+- Partially confirmed
+- Unsupported claim
+- Unresolved due to missing instrumentation
+
+Do not use “most likely” as a final conclusion.
+
+### A. Routing claims
+
+For every benchmark session extract:
+
+- Exact input text
+- Normalized routing input
+- Problem model supplied to routing
+- Classifier output
+- Route candidates
+- Route scores
+- Confidence
+- Overrides
+- Fallbacks
+- Final route family
+- Phase route
+- Route-specific contracts actually executed
+
+For each session show:
+
+- Exact routing function
+- Exact condition evaluated
+- Exact branch taken
+- Runtime evidence proving it
+- Whether that route was expected under the implemented architecture
+- Whether the chosen route prevented required capabilities from running
+
+Only call routing defective when the executed route contradicts the implemented routing contract or provably prevented required processing.
+
+### B. `WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE`
+
+For every affected session identify:
+
+- Exact gate function
+- Exact gate input
+- Exact rule that failed
+- Exact threshold, when one exists
+- Exact failure code
+- Exact audit event
+- Exact output representation evaluated
+- Exact reason the output failed
+
+Do not claim that 201 characters is “below the output-contract floor” unless the benchmarked code contains a proven length requirement that was actually evaluated.
+
+Determine whether 201 characters was:
+
+- The raw synthesis
+- A canned withhold envelope
+- A truncated output
+- A placeholder
+- A diagnostic message
+- Another representation
+
+### C. `NO_APPLICABLE_PUBLICATION_PATH` for `rel-01`
+
+Trace:
+
+- Session input
+- Route
+- Phase results
+- Validation results
+- Candidate publication states
+- Publication predicates
+- Exact function returning no applicable path
+- Exact inputs to that function
+- Exact branch that rejected each candidate
+- Final failure write
+
+Identify the exact causal code defect only if the full branch is proven.
+
+### D. `biz-01` 76,294-character output
+
+Determine exactly how the 76,294-character value was constructed.
+
+Trace:
+
+- Every write to the relevant session output fields
+- Initial synthesis
+- Continuations
+- Retries
+- Corrections
+- Concatenations
+- Phase outputs
+- Rescue output
+- Final delivered output
+- Collected answer
+- Judge input
+
+Determine whether:
+
+- The value contains repeated content
+- Multiple phase outputs were concatenated
+- A continuation loop failed to terminate
+- The database field accumulated writes
+- The benchmark collector selected an internal package instead of the public answer
+- The diagnostic measured the wrong field
+- The judges actually received all 76,294 characters
+- Truncation occurred before judging
+
+Show deterministic repetition and segment analysis.
+
+### E. `completed_with_errors`
+
+For every session carrying this status identify:
+
+- The exact errors
+- Phase IDs
+- Error codes
+- Retry results
+- Provider results
+- Degradation markers
+- Whether the error affected the answer
+- Whether the answer validly remained advisory
+- Whether the status is expected under partial uncertainty or represents a runtime defect
+
+Do not equate `completed_with_errors`, advisory, degraded, and rescue unless the code explicitly makes them equivalent.
+
+===============================================================================
+6. RECONCILE ALL HISTORICAL NUMBERS
+===============================================================================
+
+The current diagnostic reports conflicting historical values for `eth-03`:
+
+- 4.75 in one section
+- 5.06 in another section
+
+Resolve this and audit every historical score used in the comparison.
+
+For every historical fixture score provide:
+
+- Run label
+- Date
+- Commit
+- Fixture ID
+- Score artifact
+- Judge mode
+- Judge models
+- Score
+- Exact source
+- Whether the score is comparable to the post-fix score
+
+Recalculate all historical deltas from their source artifacts.
+
+Do not copy numbers from memory files without checking the underlying score evidence when it exists.
+
+When only a memory record exists, label the value as memory-derived rather than artifact-verified.
+
+Do not compare:
+
+- Different fixture definitions
+- Different prompt text
+- Different scoring dimensions
+- Different judge methodology
+- Different answer-source rules
+- Different model versions
+
+without clearly marking the comparison as partial.
+
+===============================================================================
+7. CORRECT THE SEVERITY AND VALIDITY CLASSIFICATIONS
+===============================================================================
+
+Rebuild the findings without the false certification premise.
+
+Apply these rules:
+
+- Zero certified sessions is not a finding.
+- Correct advisory publication is not degradation.
+- Missing or incorrect confidence disclosure may be a finding.
+- `completed_with_errors` may be a finding only when the underlying error is established.
+- A mixed output directory is an artifact-provenance hazard. It invalidates the report only if the report actually consumed mixed artifacts.
+- A single fixture failure is not automatically a P0 benchmark-validity failure.
+- `rel-01` ineligibility is a runtime or coverage finding unless it invalidated the benchmark methodology itself.
+- Unsupported score-impact estimates must be removed.
+- A route-family label mismatch is not a defect without proof that routing violated the implemented contract.
+- Recommendations to rerun or rescore do not belong in this evidence-extraction task.
+
+Use:
+
+- P0: The published benchmark result itself is invalid or the system delivered materially corrupted content to users.
+- P1: Confirmed systematic production defect with major impact.
+- P2: Confirmed material but limited defect.
+- P3: Reporting, artifact hygiene, or observability defect.
+- Expected behavior: Correct operation that was previously mislabeled.
+- Unresolved: Evidence does not prove the cause.
+
+For each finding provide:
+
+- Finding ID
+- Correct priority or expected-behavior classification
+- Exact evidence
+- Actual causal status
+- Affected cells
+- Whether benchmark scores remain usable
+- Whether prompt-level qualitative analysis remains usable
+- What remains unknown
+
+===============================================================================
+8. RECOMPUTE THE TRUSTWORTHY RESULTS
+===============================================================================
+
+After rebuilding the identity chains, calculate three distinct result sets:
+
+### A. Published-report reproduction
+
+Reproduce exactly what the existing report calculated from its own score cohort.
+
+### B. Proven-lineage result
+
+Calculate scores only from fixture/model cells whose prompt, session, answer, judge input, score, and report lineage are fully aligned.
+
+### C. Supplemental-run result
+
+Calculate the July 21 supplemental results separately.
+
+Never merge these cohorts into one headline score.
+
+For each result set show:
+
+- Expected cells
+- Valid cells
+- Invalid cells
+- Missing cells
+- Coverage
+- Model averages
+- Dimension averages
+- Domain averages
+- Rankings
+- RESONANCE wins, ties, and losses
+- Comparability limitations
+
+State separately whether:
+
+- The published numeric aggregate is reproducible
+- The prompt-level answer analysis is trustworthy
+- The historical deltas are trustworthy
+- The root-cause diagnosis is trustworthy
+
+===============================================================================
+9. CREATE THE CORRECTED DOWNLOADABLE PACKAGE
+===============================================================================
+
+Create all files only in:
+
+/tmp/resonance-post-fix-corrected-diagnostic/
+
+Create:
+
+### `00-CORRECTED-EXECUTIVE-DIAGNOSIS.md`
+
+Include:
+
+- Correct publication-state interpretation
+- Exact run cohorts
+- Published-report reproducibility
+- Proven-lineage result
+- Supplemental result
+- Corrected P0–P3 findings
+- Expected behaviors previously mislabeled as defects
+- Confirmed causal defects
+- Unresolved findings
+- Exact remaining evidence gaps
+
+### `01-PUBLICATION-AND-CONFIDENCE-SEMANTICS.md`
+
+Include:
+
+- Certified rules
+- Advisory rules
+- Withhold rules
+- Failure rules
+- Confidence calculation
+- Confidence display
+- Per-session publication classification
+- Per-session confidence values
+- Any confidence-calibration defects
+
+### `02-FIXTURE-SESSION-ANSWER-SCORE-LINEAGE.md`
+
+Include the complete identity chain for every fixture/model cell and every mismatch.
+
+### `03-CORRECTED-FULL-PROMPT-SCOREBOOK.md`
+
+Include only properly paired prompt-level evidence.
+
+Every invalid or unresolved cell must remain listed with its exact lineage defect.
+
+### `04-EXACT-EXECUTED-CODE-PATHS.md`
+
+Include:
+
+- Proven routing paths
+- Proven publication paths
+- Proven gate failures
+- Proven failure paths
+- Proven output-construction paths
+- Partially proven paths
+- Unsupported prior claims
+- Missing instrumentation
+
+### `05-CORRECTED-SCORES-AND-COMPARISONS.md`
+
+Include:
+
+- Published-report reproduction
+- Proven-lineage scores
+- Supplemental scores
+- Correct historical comparisons
+- Corrected win/tie/loss calculations
+- Corrected rankings
+
+### `06-CORRECTED-PRIORITIZED-FINDINGS.md`
+
+Include expected behavior, P0–P3 defects, and unresolved findings.
+
+### `07-PRIOR-DIAGNOSTIC-ERRATA.md`
+
+List every incorrect or unsupported statement in the original diagnostic package, including:
+
+- Zero-certification claims
+- Advisory-quality assumptions
+- Unsupported score-impact estimates
+- Prompt/output mismatches
+- Unsupported code-path conclusions
+- Incorrect severity assignments
+- Historical-score inconsistencies
+
+For every erratum include the original claim and corrected conclusion.
+
+### `corrected-scorebook.json`
+
+Canonical corrected prompt-level record.
+
+### `lineage-matrix.csv`
+
+One row per fixture/model with all prompt, session, answer, judge-input, score, and report hashes.
+
+### `publication-confidence-matrix.csv`
+
+One row per RESONANCE session containing:
+
+- Fixture
+- Session
+- Status
+- Publication state
+- Publication reason
+- Grounding state
+- Calculated confidence
+- Persisted confidence
+- Displayed confidence
+- Certification eligibility
+- Correct publication classification
+- Error status
+
+### `execution-proof.json`
+
+For every claimed execution path include:
+
+- Session
+- Function
+- Branch
+- Input
+- Output
+- Runtime evidence
+- Code source
+- Proof status
+- Missing evidence
+
+### `corrected-diagnostic-summary.json`
+
+Include:
+
+- Correct run conclusions
+- Valid score cohorts
+- Lineage-valid cell counts
+- Corrected model scores
+- Corrected historical deltas
+- Confirmed defects
+- Expected behavior
+- Unresolved findings
+- Removed claims
+
+Package the directory as:
+
+/tmp/resonance-post-fix-corrected-diagnostic.zip
+
+===============================================================================
+10. VALIDATION
+===============================================================================
+
+Before completion verify:
+
+- Every fixture prompt is paired with the correct session input.
+- Every session input is paired with the correct output.
+- Every scored answer matches the answer supplied to the judge.
+- Every report cell matches its score artifact.
+- No July 21 output is presented as the July 20 scored output.
+- No missing answer is reconstructed.
+- No advisory session is labeled defective solely for being advisory.
+- No certification count is used as a quality metric.
+- Every confidence percentage is traced to its source.
+- Every confirmed code path has runtime evidence.
+- Every unproven path is labeled unresolved.
+- Every historical score has one authoritative value or a documented unresolved conflict.
+- Every JSON file parses.
+- Every CSV is valid.
+- No repository file changed.
+- The ZIP opens and contains every required file.
+
+===============================================================================
+11. FINAL REPLIT RESPONSE
+===============================================================================
+
+Return:
+
+1. Whether the published report’s numeric aggregates are reproducible
+2. Number of fixture/model cells with fully proven lineage
+3. Number and identities of mispaired cells
+4. Whether `car-01` was benchmark corruption, overwritten evidence, or diagnostic-packaging error
+5. Correct interpretation of certified versus advisory
+6. Any confirmed confidence-calculation or confidence-display defects
+7. Confirmed causal code defects
+8. Prior claims withdrawn as unsupported
+9. Corrected P0 and P1 findings
+10. ZIP filename, size, SHA-256, and downloadable attachment
+11. Confirmation that the repository remained unchanged
+
+Do not provide proposed fixes or create implementation tasks. This pass exists to establish the correct evidence for the final diagnosis.
+```

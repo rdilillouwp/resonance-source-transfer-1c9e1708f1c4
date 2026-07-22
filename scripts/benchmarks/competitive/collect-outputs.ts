@@ -101,10 +101,40 @@ function outputPath(model: ModelId, fixtureId: string): string {
   return path.join(OUTPUT_DIR, `${model}--${fixtureId}.json`);
 }
 
+// FIX-004: Collection run identifier — generated once at process startup.
+// Written into provenance so all artifacts from a single invocation share a
+// common run_id even when they are written to the same flat output directory.
+// Format: "run-<ISO-timestamp-compact>" — sortable and human-readable.
+const COLLECTION_RUN_ID = `run-${new Date().toISOString().replace(/[:.]/g, "-").replace("T", "_")}`;
+
 function saveOutput(output: ModelOutput, fixture: CompetitiveFixture): void {
   output.execution ??= classifyOutputForScoring(output);
   output.provenance = buildCollectionProvenance(fixture, output);
-  fs.writeFileSync(outputPath(output.model, output.fixture_id), JSON.stringify(output, null, 2));
+  // FIX-004: Stamp the collection run ID into provenance so artifacts from
+  // different invocations are distinguishable even in the same output directory.
+  if (output.provenance && typeof output.provenance === "object") {
+    (output.provenance as Record<string, unknown>).collection_run_id = COLLECTION_RUN_ID;
+  }
+  const destPath = outputPath(output.model, output.fixture_id);
+  // FIX-004: Archive-before-overwrite immutability guard.
+  // When OVERWRITE mode is active and a prior artifact exists at the destination
+  // path, preserve the original under a timestamped archive sidecar BEFORE writing
+  // the new artifact. This prevents run N from silently destroying the evidence
+  // from run N-1, which is critical for forensic diagnosis of fixture regressions.
+  if (OVERWRITE && fs.existsSync(destPath)) {
+    const archiveStamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const archivePath = destPath.replace(/\.json$/, `.archive.${archiveStamp}.json`);
+    try {
+      fs.copyFileSync(destPath, archivePath);
+      console.log(`  [ARCHIVE] ${path.basename(destPath)} → ${path.basename(archivePath)}`);
+    } catch (archiveErr: unknown) {
+      console.warn(
+        `  [ARCHIVE-WARN] Could not archive ${destPath} before overwrite: ` +
+        `${archiveErr instanceof Error ? archiveErr.message : String(archiveErr)}`,
+      );
+    }
+  }
+  fs.writeFileSync(destPath, JSON.stringify(output, null, 2));
 }
 
 // ── Task #2226 step 7 — locked per-session receipt sidecar ─────────────────

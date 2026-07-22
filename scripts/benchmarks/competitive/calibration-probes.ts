@@ -222,11 +222,37 @@ export async function runCalibrationCheck(
     let scoreA: number | null = null;
     let scoreB: number | null = null;
 
+    // FIX-006: Structured diagnostic helper.
+    // Extracts all available diagnostic fields from a thrown error so operator
+    // queries can distinguish JSON parse failures, truncation, schema mismatches,
+    // provider rate limits, and HTTP errors without re-running the calibration.
+    function extractJudgeDiagnostics(e: unknown, judge: string, variantId: string): Record<string, unknown> {
+      const msg = e instanceof Error ? e.message : String(e);
+      // Extract HTTP status code if embedded in the error message (common pattern).
+      const httpStatusMatch = msg.match(/\b([45]\d{2})\b/);
+      // Extract finish_reason if serialised into the error by the judge wrapper.
+      const finishReasonMatch = msg.match(/finish_reason[=:]\s*["']?(\w+)["']?/i);
+      // Extract token count hints from messages like "exceeded ... tokens".
+      const tokenMatch = msg.match(/(\d[\d,]+)\s*tokens?/i);
+      return {
+        judge,
+        variant: variantId,
+        errorMessage: msg,
+        httpStatus: httpStatusMatch ? parseInt(httpStatusMatch[1], 10) : null,
+        finishReason: finishReasonMatch ? finishReasonMatch[1] : null,
+        tokenHint: tokenMatch ? tokenMatch[1] : null,
+        errorName: e instanceof Error ? e.name : null,
+        // Capture first 500 chars of stack to pinpoint parse/schema failures.
+        stack: e instanceof Error && e.stack ? e.stack.slice(0, 500) : null,
+      };
+    }
+
     try {
       const rawA = await judgeA(systemPrompt, userPrompt);
       scoreA = scoreVariant(rawA);
     } catch (e) {
-      console.warn(`  [CAL] Judge A failed on variant ${variant}: ${e instanceof Error ? e.message : e}`);
+      const diag = extractJudgeDiagnostics(e, "judgeA", variant);
+      console.warn(`  [CAL] Judge A failed on variant ${variant}:`, JSON.stringify(diag));
     }
 
     if (judgeB) {
@@ -234,7 +260,8 @@ export async function runCalibrationCheck(
         const rawB = await judgeB(systemPrompt, userPrompt);
         scoreB = scoreVariant(rawB);
       } catch (e) {
-        console.warn(`  [CAL] Judge B failed on variant ${variant}: ${e instanceof Error ? e.message : e}`);
+        const diag = extractJudgeDiagnostics(e, "judgeB", variant);
+        console.warn(`  [CAL] Judge B failed on variant ${variant}:`, JSON.stringify(diag));
       }
     }
 
@@ -245,11 +272,17 @@ export async function runCalibrationCheck(
     } else if (scoreB !== null) {
       scores[variant] = scoreB;
     } else {
-      // Both judges failed on this variant — cannot calibrate
+      // Both judges failed on this variant — cannot calibrate.
+      // FIX-006: Include structured diagnostics in the violation message so the
+      // caller can log the full context without re-running the calibration panel.
+      const diagSummary = `judgeA=${scoreA === null ? "failed" : "ok"}, judgeB=${judgeB ? (scoreB === null ? "failed" : "ok") : "absent"}`;
       return {
         passed: false,
         rankings: variantNames.map((v) => ({ variant: v, score: scores[v] ?? 0 })),
-        violations: [`Both judges failed to score variant ${variant} — calibration cannot proceed`],
+        violations: [
+          `Both judges failed to score variant ${variant} — calibration cannot proceed (${diagSummary}); ` +
+          `check console for per-judge structured diagnostics above`,
+        ],
       };
     }
 
