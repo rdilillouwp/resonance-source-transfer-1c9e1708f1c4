@@ -4224,3 +4224,9 @@ id = "KlH0i-ZoHaV4K6MHsWO0k"
 uri = "file://.local/downloads/resonance-latest-benchmark-deliverable.zip"
 type = "unspecified"
 title = "RESONANCE Track 1 Benchmark Deliverable (Task #2441)"
+
+[[outputs]]
+id = "v74NtNj4vnLVXvD1lFuTr"
+uri = "file://.local/downloads/resonance-latest-benchmark-evidence-recovery.zip"
+type = "unspecified"
+title = "RESONANCE Track 1 — Evidence Recovery Package"
