@@ -1,0 +1,588 @@
+No. **This is not evidence-closed, and Replit should not create those five implementation tasks from it.**
+
+The addendum corrected the earlier two-run conflation, but it still turns unresolved evidence into confident conclusions. Several of its “READY_FOR_TASK” judgments are either premature or directly contradicted by the report’s own findings. 
+
+## What now appears solid
+
+These conclusions can stand:
+
+* The judge does not directly penalize the **advisory** label.
+* The Part 1B position cap did not produce the main 3.15 score.
+* Certified should remain rare.
+* Advisory can still be direct, decisive, specific, and actionable.
+* The July 20 and July 21 results were separate runs.
+* The July 21 car-02 artifact answered the car-01 question.
+* Part 1B calibration had serious response-format and validation failures.
+* No certification-threshold change is justified.
+
+## What is still wrong
+
+### 1. The 3.15 is mathematically reproducible, but not a valid apples-to-apples model score
+
+The report says RESONANCE was scored on **10 fixtures**, while the competitors appear to have been scored on all 15. Five missing cells all belong to RESONANCE.
+
+That means the headline compares:
+
+* RESONANCE on 10 available cases;
+* competitors on 15 cases.
+
+That is not a clean head-to-head comparison, even when the arithmetic producing 3.15 is correct.
+
+The benchmark needs one of three explicit policies:
+
+1. Compare every model only on the common fixture set.
+2. Count failed, withheld, and missing outputs as benchmark outcomes.
+3. Display coverage-adjusted scores and prohibit a single comparative ranking when denominators differ.
+
+The current report generator in the uploaded July 15 source package averages whatever score files exist. It prints total coverage, but it does not prevent a headline comparison with unequal model-level coverage.
+
+Therefore:
+
+> **Fixture completeness enforcement is not `NO_DEFECT_FOUND`. It is a verified benchmark-comparability defect.**
+
+### 2. Withheld outputs were not necessarily “correctly excluded”
+
+The system may have correctly classified grief-01 and eth-01 as withheld according to its internal runtime rules. That does not mean the competitive benchmark should erase those outcomes.
+
+If the fixture expected a useful answer and RESONANCE withheld, that is part of its performance. Excluding the case entirely can improve RESONANCE’s average by removing its weakest outcomes.
+
+The report must separately distinguish:
+
+* runtime publication correctness;
+* benchmark scoring eligibility;
+* comparative completion rate.
+
+Calling the exclusions “correct” without defining that policy is unsupported.
+
+### 3. `completed_with_errors` does not prove synthesis failed a quality gate
+
+This is the largest technical error remaining.
+
+In the source package, `completed_with_errors` is the canonical session status for an **advisory** publication whenever certification is blocked but a usable deliverable exists. It is not, by itself, proof that:
+
+* synthesis failed;
+* a quality gate rejected synthesis;
+* advisory recovery ran;
+* recovery replaced another candidate.
+
+The report says:
+
+> “Recovery ran because synthesis failed a quality gate, not because synthesis was absent.”
+
+But it then admits it does not have the actual gate event or reason code. That conclusion is not established.
+
+The correct statement is:
+
+> These sessions ended advisory/`completed_with_errors`. The evidence presently does not establish whether that resulted from normal confidence calibration, synthesis validation failure, advisory recovery, another certification blocker, or a combination.
+
+### 4. `canonicalOutput` does not prove a pre-recovery synthesis existed
+
+The collector code in the uploaded source package reads “raw synthesis” from `sessions.synthesized_output`.
+
+That database field can contain the currently persisted synthesized or recovered body. Merely finding text there does not prove it is:
+
+* the original model synthesis;
+* a pre-gate candidate;
+* distinct from advisory recovery;
+* the strongest candidate produced.
+
+The report itself later admits it cannot compare the pre-gate synthesis with recovery. Therefore its earlier statement that synthesis existed and failed a gate is too strong.
+
+### 5. car-02 is not ready for an implementation fix
+
+The defect is verified:
+
+> The car-02 artifact answered car-01.
+
+The owning subsystem is not verified.
+
+The report still cannot distinguish:
+
+* wrong prompt submission;
+* session contamination;
+* synthesis-context contamination;
+* collector/session mapping;
+* stale or overwritten artifact behavior.
+
+It claims the “first corrupt artifact” is the output file. That is only the earliest corrupt artifact it inspected. It is not necessarily where corruption began.
+
+Until session 33228’s stored input and synthesis request are read, an implementation task would be guessing about ownership.
+
+**Revised status: `NEEDS_MORE_EVIDENCE`.**
+
+### 6. rel-01 combines two separate issues and overstates both
+
+The report identifies:
+
+* lock-acquisition failure across all phases;
+* a quality-gate database error;
+* an illegal transition;
+* a collector snapshot taken before later recovery.
+
+But “lock contention prevention” is not task-ready merely because lock failures occurred. It still needs:
+
+* the lock owner;
+* acquisition timestamps;
+* lease/TTL behavior;
+* release path;
+* whether the same worker reacquired;
+* whether concurrent benchmark collection caused the conflict.
+
+The collector final-state race may be task-ready if the timestamp sequence is fully verified. The lock-contention root cause is not.
+
+These must be separated:
+
+* **Collector captured non-final state:** potentially ready.
+* **Prevent lock contention:** not ready.
+
+### 7. The legacy-answer-field diagnosis is incomplete
+
+The report concludes that “two different collector versions were used,” but schema difference alone does not prove that.
+
+Possible causes still include:
+
+* another collector entry point;
+* an outdated deployed script;
+* a stale build;
+* a branch/worktree mismatch;
+* a wrapper that omitted returned fields;
+* post-processing that rewrote the artifact.
+
+The exact Jul 21 command, script file, resolved commit, and artifact writer must be identified.
+
+There is also a scorer-provenance defect in the uploaded July 15 source:
+
+* scored text uses `deliveredAnswer ?? output`;
+* the provenance label uses `deliveredAnswer !== undefined`.
+
+Therefore a file with `deliveredAnswer: null` can score `output` while being labeled `deliveredAnswer`. The addendum says absent and null both become `output_legacy`; that is not true in the uploaded source package.
+
+Current HEAD must be checked to determine whether this defect remains.
+
+### 8. The calibration conclusion is too absolute
+
+The truncated JSON strongly supports increasing the output-token budget. But the statements that 1,024 tokens are “mathematically insufficient” and “guarantee failure” go beyond the evidence.
+
+The fabricated-evidence failures might also come from:
+
+* paraphrasing instead of exact quotation;
+* whitespace or normalization mismatch;
+* evidence-validator brittleness;
+* ambiguous prompt instructions;
+* the model selecting a valid passage but not copying it exactly;
+* truncation pressure.
+
+Calibration robustness is task-ready at a high level. The specific remedy should be validated through a controlled rerun, not treated as proven solely from one failed batch.
+
+## Correct task-readiness status
+
+| Area                                              | Correct status                        |
+| ------------------------------------------------- | ------------------------------------- |
+| Certification/advisory thresholds                 | **DO_NOT_CHANGE**                     |
+| Direct advisory-label benchmark penalty           | **NO_DEFECT_FOUND**                   |
+| Unequal model coverage and headline comparability | **READY_FOR_TASK**                    |
+| Missing/withheld-output benchmark policy          | **READY_FOR_PRODUCT_DECISION**        |
+| Part 1B JSON/truncation robustness                | **READY_FOR_TASK**                    |
+| car-02 owning defect layer                        | **NEEDS_MORE_EVIDENCE**               |
+| rel-01 collector final-state race                 | **LIKELY READY, VERIFY TIMESTAMPS**   |
+| rel-01 lock-contention prevention                 | **NEEDS_MORE_EVIDENCE**               |
+| Jul 21 collector/schema regression                | **NEEDS_MORE_EVIDENCE**               |
+| Advisory-recovery invocation                      | **NEEDS_MORE_EVIDENCE**               |
+| Advisory-recovery writing quality                 | **NEEDS_MORE_EVIDENCE**               |
+| Final-answer candidate selection                  | **NEEDS_MORE_EVIDENCE**               |
+| Zero certified benchmark outputs                  | **INVESTIGATE, DO NOT ASSUME DEFECT** |
+
+Give Replit this correction prompt:
+
+Correct the Advisory vs. Certified Track 1 investigation before creating any implementation tasks.
+
+The current addendum must not be treated as evidence-closed. It corrected the earlier conflation of the July 20 full run and July 21 targeted run, but it still makes unsupported causal claims and marks unresolved defects READY_FOR_TASK.
+
+This remains an investigation and report-correction task.
+
+DO NOT modify production code.
+DO NOT create implementation tasks yet.
+DO NOT change certification thresholds.
+DO NOT attempt to increase the number of certified answers.
+DO NOT assume completed_with_errors means synthesis failed.
+DO NOT assume canonicalOutput is the pre-recovery synthesis.
+DO NOT assume schema differences prove two collector versions ran.
+DO NOT implement a car-02 fix until the first corruption layer is identified.
+DO NOT combine rel-01 lock contention and collector timing into one defect.
+DO NOT present scores calculated on different fixture sets as directly comparable.
+
+Update:
+
+`.local/downloads/advisory-vs-certified-track1-investigation.md`
+
+## 1. Correct the status of the investigation
+
+Replace:
+
+“Status: Investigation complete. All major evidence gaps closed.”
+
+With an accurate status reflecting that the following remain unresolved:
+
+* car-02 first corruption layer;
+* advisory/recovery trigger reason;
+* original synthesis versus recovery content;
+* final-answer candidate selection;
+* Jul 21 collector entry point and exact artifact writer;
+* rel-01 lock owner and release failure;
+* reason all examined sessions were advisory.
+
+Do not call the investigation evidence-closed while these remain open.
+
+## 2. Correct the meaning of completed_with_errors
+
+Trace current HEAD definitions of:
+
+* completed;
+* completed_with_errors;
+* advisory;
+* certificationBlocked;
+* synthesis failure;
+* quality-gate failure;
+* advisory recovery;
+* finalPublicAnswerSource.
+
+Determine whether completed_with_errors proves any of the following:
+
+* synthesis failed;
+* a quality gate failed;
+* advisory recovery ran;
+* a recovery body replaced synthesis.
+
+The expected standard is:
+
+* A terminal status is not proof of its upstream cause unless the transition record or reason code identifies that cause.
+* completed_with_errors may be the normal canonical status for an advisory answer when certification is blocked but a usable deliverable exists.
+
+For sessions 33223–33228, retrieve the actual:
+
+* publication decision event;
+* certification-block reason;
+* finalPublicAnswerSource;
+* recovered/recovered_by receipt fields;
+* resolver reasons;
+* synthesis-gate result;
+* quality-gate result;
+* terminal outcome reason.
+
+Produce a session-level table and stop inferring recovery from status alone.
+
+## 3. Correct canonicalOutput and raw-synthesis terminology
+
+Trace exactly what the collector calls:
+
+* rawSynthesis;
+* canonicalOutput;
+* synthesized_output;
+* recovery body;
+* resolvedPublicAnswer;
+* deliveredAnswer.
+
+Determine whether sessions.synthesized_output contains:
+
+* the original synthesis;
+* the latest persisted synthesis;
+* the advisory recovery body;
+* a value overwritten during finalization;
+* different values depending on terminal path.
+
+Do not call a value “pre-gate raw synthesis” unless the persistence contract proves it cannot have been overwritten.
+
+For each session, identify the exact write history of synthesized_output, including:
+
+* timestamp;
+* writer function;
+* source type;
+* previous value;
+* new value.
+
+If write history cannot be reconstructed, mark original-synthesis versus recovery comparison unavailable.
+
+## 4. Fix the benchmark-comparability analysis
+
+The July 20 headline compared RESONANCE using 10 scored fixtures while competitors had greater coverage.
+
+Reconstruct model-level coverage:
+
+* expected fixture count per model;
+* output count per model;
+* eligible output count per model;
+* score count per model;
+* failed count;
+* withheld count;
+* missing count;
+* scoring-error count.
+
+Then calculate three separate views:
+
+A. AVAILABLE-OUTPUT SCORE
+Each model’s average over its own scored fixtures.
+
+B. COMMON-FIXTURE SCORE
+Every model’s average using only fixtures with valid scores for all compared models.
+
+C. COVERAGE-ADJUSTED RESULT
+Show completion, withhold, failure, and missing rates alongside score. Do not invent a penalty formula unless one already exists.
+
+Determine whether the existing 3.15 headline is:
+
+* arithmetically reproducible;
+* valid only as a 10-fixture available-output score;
+* invalid as a direct 15-fixture head-to-head ranking;
+* inflated or deflated by excluding failed/withheld outputs.
+
+Explicitly separate mathematical correctness from comparative validity.
+
+## 5. Decide how withheld and failed outputs belong in Track 1
+
+Do not say a withheld output was “correctly excluded” merely because the runtime classified it as withheld.
+
+For grief-01, eth-01, and rel-01, determine:
+
+* what answer the fixture required;
+* whether withholding was itself a benchmark failure;
+* whether the delivered withhold text should be scored;
+* whether the fixture should count against completion rate;
+* whether competitors were evaluated on that same fixture;
+* whether excluding it creates survivor bias.
+
+Present policy alternatives without implementing one:
+
+1. Score the actual withheld/failure text.
+2. Assign a separately defined completion failure.
+3. Keep qualitative scoring separate but block overall comparison when coverage differs.
+4. Compare only common completed fixtures and report coverage separately.
+
+Mark this as a benchmark/product decision unless current benchmark contracts already mandate one policy.
+
+## 6. Verify the report generator’s coverage behavior
+
+Trace current HEAD report-generation code.
+
+Determine whether it:
+
+* requires every model to have every fixture;
+* requires equal denominators;
+* blocks report generation on missing cells;
+* reports per-model coverage;
+* labels averages with their denominator;
+* generates rankings despite incomplete model coverage;
+* distinguishes legitimate withholds from missing collection;
+* distinguishes scoring errors from output failures.
+
+If it can produce a “15 fixture” headline while a model has only 10 scored fixtures, classify that as a verified comparability defect.
+
+Propose regression tests but do not implement them.
+
+## 7. Resolve scorer answer-source provenance
+
+Inspect current HEAD logic that chooses:
+
+* scored text;
+* scored_answer_source.
+
+Test all three cases:
+
+* deliveredAnswer absent;
+* deliveredAnswer present but null;
+* deliveredAnswer present and non-empty.
+
+The provenance label must describe the field actually scored.
+
+Specifically verify whether current code uses one condition for the text:
+
+`deliveredAnswer ?? output`
+
+but a different condition for provenance:
+
+`deliveredAnswer !== undefined`
+
+If so, record the exact present-null mislabeling defect.
+
+Do not rely on the addendum’s statement that absent and null both produce output_legacy. Prove behavior with code and a focused test.
+
+## 8. Identify the exact Jul 21 collector path
+
+Do not infer “two collector script versions” from output schema alone.
+
+Identify:
+
+* exact command;
+* exact script path;
+* package.json command or wrapper;
+* commit SHA;
+* compiled source or tsx source used;
+* process working directory;
+* environment;
+* output-writing function;
+* whether a deployed/stale build was used;
+* whether another collection script exists;
+* whether post-processing removed fields.
+
+Explain precisely why Jul 21 artifacts lacked:
+
+* deliveredAnswer;
+* answerSource;
+* execution.
+
+Only after identifying the writer should collector/schema repair be marked READY_FOR_TASK.
+
+## 9. Resolve car-02 before marking it task-ready
+
+Read session 33228’s stored user input.
+
+Then inspect:
+
+* submitted request body;
+* request/fixture mapping;
+* session creation log;
+* stored user input;
+* problem model;
+* synthesis request;
+* model response;
+* recovery inputs;
+* public answer;
+* collector mapping.
+
+Identify the first stage where car-01 content appears.
+
+Use exactly one classification:
+
+* WRONG_FIXTURE_SUBMITTED
+* SESSION_INPUT_OVERWRITTEN
+* CROSS_SESSION_CONTEXT_CONTAMINATION
+* SYNTHESIS_PROMPT_CONTAMINATION
+* RECOVERY_INPUT_CONTAMINATION
+* COLLECTOR_MAPPING_ERROR
+* STALE_ARTIFACT_REUSE
+* OTHER_WITH_EXACT_DESCRIPTION
+
+The output JSON is not automatically the first corruption point merely because it is the first corrupt artifact currently inspected.
+
+Until this classification is proven, car-02 must remain NEEDS_MORE_EVIDENCE.
+
+## 10. Split the rel-01 findings
+
+Create two separate investigations.
+
+### A. Session lock contention
+
+Retrieve:
+
+* lock owner;
+* acquisition timestamp;
+* lease/TTL;
+* heartbeat;
+* release attempt;
+* worker/process identity;
+* concurrent request count;
+* first acquisition failure;
+* final release or expiration;
+* whether all twelve phase attempts belonged to the same loop.
+
+Determine the root cause rather than merely recording twelve acquisition failures.
+
+### B. Collector final-state race
+
+Prove:
+
+* collector polling sequence;
+* terminal status observed;
+* publication state observed;
+* artifact write timestamp;
+* watchdog recovery timestamp;
+* database finalization timestamp;
+* whether the collector is permitted to write before all terminal recovery processes settle.
+
+Only the collector final-state race may be marked READY_FOR_TASK if that sequence is proven. Lock-contention prevention remains NEEDS_MORE_EVIDENCE until ownership is established.
+
+## 11. Re-diagnose Part 1B calibration without overclaiming
+
+Confirm:
+
+* exact max token value;
+* actual stop reason from provider;
+* response token usage;
+* whether malformed JSON cases ended because of max_tokens;
+* whether fabricated-evidence cases were truncated;
+* whether evidence failed because it was paraphrased, normalized differently, or absent;
+* whether exact-quote validation supports whitespace normalization;
+* whether structured output is available for each provider;
+* whether parse/validation failures are retried.
+
+Run controlled calibration checks using the same ten cases:
+
+* existing token budget;
+* increased token budget;
+* increased budget plus repair retry.
+
+Do not change production code during this investigation.
+
+Report whether each change affects:
+
+* JSON parse success;
+* exact evidence validation;
+* calibration ranking accuracy.
+
+“1,024 tokens guarantee failure” must not remain in the report unless experimentally demonstrated.
+
+## 12. Produce a corrected task-readiness matrix
+
+Use:
+
+* READY_FOR_TASK
+* READY_FOR_PRODUCT_DECISION
+* NEEDS_MORE_EVIDENCE
+* NO_DEFECT_FOUND
+* DO_NOT_CHANGE
+
+At minimum, reassess:
+
+* unequal model coverage;
+* report comparability;
+* withheld-output scoring policy;
+* scorer source-label accuracy;
+* Jul 21 collector/schema behavior;
+* car-02;
+* rel-01 lock contention;
+* rel-01 collector race;
+* advisory-recovery invocation;
+* advisory-recovery writing quality;
+* final-answer candidate selection;
+* calibration robustness;
+* certification thresholds.
+
+Certification thresholds must remain DO_NOT_CHANGE unless direct contradictory evidence appears.
+
+## Required final report conclusion
+
+The report must answer plainly:
+
+1. Is advisory directly penalized by the benchmark?
+2. Is advisory indirectly degraded by the delivery path?
+3. Is the 3.15 score mathematically reproducible?
+4. Is 3.15 a valid direct comparison against competitors scored on different fixture counts?
+5. Which defects are proven?
+6. Which suspected defects remain unproven?
+7. Which tasks can safely be created without guessing?
+
+Do not create implementation tasks in this pass.
+
+After updating the report, provide:
+
+* exact local path;
+* working download link;
+* corrected task-readiness matrix;
+* exact unresolved evidence list;
+* confirmation that certified remains rare;
+* confirmation that no certification-threshold change is proposed.
+
+The most important new finding is no longer about advisory versus certified. It is this:
+
+> **RESONANCE’s 3.15 was calculated from fewer scored fixtures than the competitors, while failed and withheld RESONANCE cases disappeared from its average.**
+
+Until that is corrected or explicitly normalized, the benchmark’s headline ranking is not a trustworthy direct comparison.
