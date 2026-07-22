@@ -1,0 +1,53 @@
+Implement the post-#2434 hardening work against the current repository.
+
+Task #2434 has already passed against its defined specification. Do not reopen, undo, or relitigate that task. This work adds stronger system guarantees on top of it.
+
+Do not stop after inspecting the code or presenting a plan. Inspect current HEAD, verify each assumption against the live implementation, make the justified code changes, add tests, reconcile structural audit baselines, run validation, and report exactly what changed.
+
+Do not create implementation tasks for someone else to perform later unless an individual item is genuinely blocked by missing architecture or evidence. Complete everything that current code supports directly.
+
+Do not run the competitive benchmark.
+Do not create RESONANCE benchmark sessions.
+Do not invoke competitor models.
+Do not invoke live LLM judges.
+Do not change fixture prompts or existing benchmark scores.
+Do not change certification thresholds, advisory thresholds, confidence thresholds, or publication semantics.
+Do not use the old Sellable Edition, structural master, marketing documents, or original protocol prose as the technical baseline.
+
+Current executable code, current tests, current schemas, current governance, Task #2434’s accepted implementation, and current HEAD are authoritative.
+
+===============================================================================
+MISSION
+===============================================================================
+
+Implement four hardening capabilities:
+
+1. Source-level containment of internal scaffold and comparison artifacts.
+2. Immutable benchmark cohorts with complete prompt, answer, judge, score, and report lineage.
+3. Durable provider-level diagnostics for benchmark judges and Part 1B calibration.
+4. Explicit phase-attempt identity and canonical phase-result selection across retries, continuations, duplicate completions, and execution runs.
+
+These are system-level invariants. Do not implement fixture-specific patches.
+
+The completed system must make these statements true:
+
+- Internal control scaffolding cannot enter a normal public answer.
+- Every benchmark score can be traced to one immutable prompt and one exact answer.
+- Every judge or calibration failure can be classified from durable evidence.
+- Exactly one canonical successful result per phase and execution run can enter synthesis.
+- Authorized retries and continuations remain functional.
+- Task #2434’s accepted protections continue to pass.
+- Advisory remains a normal successful publication state.
+- Certified remains intentionally rare.
+- No benchmark result is silently altered or made to look complete when it is partial.
+
+===============================================================================
+0. PRE-IMPLEMENTATION VERIFICATION
+===============================================================================
+
+First capture:
+
+```bash
+git status --short
+git rev-parse HEAD
+git log -15 --oneline

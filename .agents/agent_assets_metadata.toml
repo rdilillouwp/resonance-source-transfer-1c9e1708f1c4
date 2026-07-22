@@ -4182,3 +4182,9 @@ id = "pYpuy1IjASC8w_GfVxXwY"
 uri = "file://.local/downloads/advisory-vs-certified-track1-investigation.md"
 type = "text"
 title = "Advisory vs. Certified — Track 1 Investigation (Corrected)"
+
+[[outputs]]
+id = "mNjDWoCxYmWprli8cTQfE"
+uri = "file://.local/downloads/resonance-current-head-seven-pass-audit.zip"
+type = "unspecified"
+title = "RESONANCE Seven-Pass Audit — HEAD 0ae9a8a7d"
