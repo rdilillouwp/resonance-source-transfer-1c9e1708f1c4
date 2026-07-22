@@ -1,0 +1,573 @@
+Got it—you need pre-run instructions, so Replit captures the right evidence while the benchmark runs and produces the correct package afterward.
+
+Use this before starting the benchmark:
+
+Prepare the next benchmark run so that its results are fully diagnosable and exportable after completion.
+Do not change benchmark fixtures, scoring rubrics, judge models, runtime publication rules, certification rules, advisory rules, confidence thresholds, or competitor methodology.
+Do not modify production behavior just to improve benchmark performance.
+The goal is to run the benchmark normally while ensuring that every prompt, session, output, judge input, score, runtime event, and report can be traced afterward.
+===============================================================================
+1. PRE-RUN SAFETY CHECK
+===============================================================================
+Before launching the benchmark, record:
+- Current repository HEAD SHA
+- Current build ID
+- Current branch
+- Current git status
+- Any pre-existing uncommitted changes
+- Benchmark command that will be used
+- Fixture set
+- Model set
+- Judge model set
+- Track 1 configuration
+- Part 1B configuration
+- Track 2 configuration
+- Expected fixture/model cell count
+- Collection root
+- Score root
+- Report root
+- Collection run ID
+- Score run ID, if separate
+- Report run ID, if separate
+Confirm that:
+- The run will use a new unique collection cohort.
+- Existing benchmark artifacts will not be overwritten.
+- Outputs, scores, reports, and diagnostics will carry the same source collection run ID.
+- The expected fixture list is frozen before execution.
+- Missing cells will remain visible.
+- Partial completion cannot be mislabeled as a full run.
+- Reused competitor artifacts, if allowed, are explicitly identified by source run and hash.
+- No old conceptual or Sellable Edition document is being used as the technical baseline.
+Do not begin the benchmark until these checks pass.
+===============================================================================
+2. CREATE THE RUN MANIFEST BEFORE COLLECTION
+===============================================================================
+Create a run manifest outside the source code or in the benchmark’s existing run-scoped artifact area.
+The manifest must include:
+- Schema version
+- Collection run ID
+- Start timestamp
+- Repository commit SHA
+- Build ID
+- Fixture-definition version
+- Full expected fixture list
+- Full expected model list
+- Expected fixture/model cells
+- Benchmark command
+- Collection configuration
+- Environment classification
+- Whether competitor outputs are new or reused
+- Source run IDs for reused artifacts
+- Per-cell initial status
+- Output paths
+- Receipt paths
+- Diagnostic paths
+- Score paths
+- Report paths
+Initial status for every expected cell must be `pending`.
+Do not infer the expected set after the run from whichever files happen to exist.
+===============================================================================
+3. CAPTURE FULL COLLECTION LINEAGE
+===============================================================================
+For every fixture/model request, preserve:
+- Fixture ID
+- Domain
+- Full prompt
+- Prompt SHA-256
+- Full evaluator context
+- Evaluator-context SHA-256
+- Model ID
+- Requested model version
+- Actual model version
+- Collection run ID
+- Request timestamp
+- Response timestamp
+- Duration
+- Session ID for RESONANCE
+- Runtime run ID
+- Output artifact path
+- Output artifact SHA-256
+- Receipt path
+- Receipt SHA-256
+- Error classification
+- Terminal cell status
+For RESONANCE, preserve all available answer representations separately:
+- Raw synthesis
+- Corrected synthesis
+- Canonical output
+- Delivered answer
+- Rendered public answer
+- Benchmark-collected answer
+- Selected answer source
+- SHA-256 hash for each representation
+Do not overwrite one representation with another.
+Use explicit non-empty answer selection. An answer candidate is usable only when:
+```ts
+typeof candidate === "string" && candidate.trim().length > 0
+
+Record:
+
+* Selected answer
+* Selected source
+* Selected-answer hash
+* Rejected candidate sources and reasons
+
+Do not rely on preferred ?? fallback for empty-string handling.
+
+===============================================================================
+4. CAPTURE RESONANCE RUNTIME EVIDENCE
+
+For every RESONANCE session, preserve enough evidence to reconstruct the actual execution path.
+
+Capture:
+
+* Session ID
+* Runtime run ID
+* Exact persisted user input
+* Route family
+* Route candidates
+* Route scores
+* Route overrides
+* Final phase route
+* Phase IDs entered
+* Phase IDs completed
+* Phase IDs failed
+* Phase-attempt IDs
+* Retry lineage
+* Continuation lineage
+* Provider calls
+* Actual provider models
+* Timeouts
+* Rate limits
+* Quota failures
+* Empty responses
+* Queue delays
+* Degradation events
+* Synthesis attempts
+* Correction attempts
+* Recovery path
+* Rescue path
+* Finalization state
+* Publication state
+* Publication reason
+* Confidence inputs
+* Calculated confidence
+* Persisted confidence
+* Displayed confidence
+* Certification eligibility
+* Advisory eligibility
+* Withhold reason
+* Failure reason
+* Output receipt
+* Publication receipt
+
+Preserve all relevant audit and application logs keyed by session ID and runtime run ID.
+
+Do not classify advisory as failure.
+
+Do not treat certified volume as a success target.
+
+===============================================================================
+5. CAPTURE PHASE-ATTEMPT AND SYNTHESIS LINEAGE
+
+For every phase execution preserve:
+
+* Session ID
+* Runtime run ID
+* Phase ID
+* Logical phase execution ID
+* Phase-attempt ID
+* Attempt ordinal
+* Retry reason
+* Continuation ordinal
+* Provider call ID
+* Start timestamp
+* Completion timestamp
+* Terminal status
+* Superseded attempt ID
+* Canonical-result status
+* Artifact hash
+* Synthesis eligibility
+
+For every synthesis input record:
+
+* Exact canonical phase results selected
+* Phase ID
+* Attempt ID
+* Artifact hash
+* Selection reason
+* Rejected duplicate candidates
+* Rejected noncanonical candidates
+* Rejected invalid artifacts
+* Input ordering
+* Total input size
+
+If duplicate successful phase candidates occur, record all identities and the canonical-selection reason.
+
+Do not silently deduplicate without preserving evidence.
+
+===============================================================================
+6. CAPTURE INTERNAL-SCAFFOLD EVIDENCE
+
+At the phase-to-synthesis and final public-output boundaries, record:
+
+* Detected scaffold marker classes
+* Source phase ID
+* Source phase-attempt ID
+* Raw artifact hash
+* Safe artifact hash
+* Whether transformation occurred
+* Whether the artifact remained synthesis-eligible
+* Whether a public candidate was rejected or corrected
+* Whether admin-only raw content remained available
+
+Do not expose internal scaffolding publicly.
+
+Do not destroy the raw diagnostic evidence.
+
+===============================================================================
+7. CAPTURE JUDGE AND CALIBRATION DIAGNOSTICS
+
+For every Judge A, Judge B, and Part 1B calibration attempt, preserve:
+
+* Diagnostic record ID
+* Collection run ID
+* Score or calibration run ID
+* Fixture or calibration case ID
+* Judge slot
+* Attempt number
+* Intended provider
+* Intended model
+* Actual provider
+* Actual model
+* Cascade step
+* Request timestamp
+* Response timestamp
+* Duration
+* Full judge-input hash
+* Raw-response hash
+* Raw-response artifact path
+* HTTP status
+* Provider request ID
+* Finish reason
+* Token usage
+* Truncation indicator
+* Transport status
+* Provider error class
+* Parse status
+* Parse error
+* Schema-validation status
+* Schema-validation errors
+* Retry history
+* Fallback history
+* Final adopted result
+* Final failure classification
+
+Distinguish:
+
+* timeout
+* rate limit
+* quota exhaustion
+* provider unavailable
+* empty response
+* truncated response
+* malformed JSON
+* JSON not found
+* parse error
+* schema validation error
+* refusal
+* content filter
+* cascade exhausted
+* unknown failure
+
+Write durable diagnostics, not only console warnings.
+
+Do not expose credentials or secrets.
+
+===============================================================================
+8. SCORING INTEGRITY
+
+Before scoring each cell, verify:
+
+* Output belongs to the selected collection run.
+* Prompt hash matches the run manifest.
+* Evaluator-context hash matches.
+* Output artifact hash matches.
+* Selected-answer hash matches.
+* Selected-answer source is recorded.
+* Judge input uses the exact selected answer.
+
+For every score artifact record:
+
+* Score run ID
+* Source collection run ID
+* Fixture ID
+* Model ID
+* Actual model version
+* Prompt hash
+* Evaluator-context hash
+* Selected-answer hash
+* Selected-answer source
+* Output artifact path and hash
+* Judge A input hash
+* Judge B input hash
+* Judge models
+* Judge mode
+* All dimension scores
+* Full judge reasoning
+* Consensus method
+* Consensus score
+* Score validity
+* Comparability status
+* Score timestamp
+
+Do not:
+
+* Convert missing scores to zero.
+* Mirror one judge into another.
+* Call single-judge scoring dual.
+* Hide invalid cells.
+* Score a different answer than the collector selected.
+
+===============================================================================
+9. REPORT INTEGRITY
+
+Before generating reports:
+
+* Verify all score artifacts belong to one compatible collection cohort.
+* Verify expected fixture/model coverage.
+* Verify no stale or mixed artifacts.
+* Verify score hashes and output hashes.
+* Verify missing cells remain visible.
+* Verify partial runs are labeled PARTIAL.
+* Verify supplemental runs are labeled SUPPLEMENTAL.
+* Verify a report cannot present itself as complete unless the full expected cell set reached terminal status and all required scoring cells are valid or explicitly governed exclusions.
+
+The report must include:
+
+* Expected fixture count
+* Expected model count
+* Expected cell count
+* Collected cell count
+* Valid score count
+* Invalid score count
+* Missing cell count
+* Withheld count
+* Failed count
+* No-clean-public-output count
+* Provider-unavailable count
+* Reused competitor count
+* Coverage percentage
+* Exact denominator
+
+Do not silently average only the intersection while displaying full-run language.
+
+===============================================================================
+10. COMPLETE THE BENCHMARK NORMALLY
+
+After the pre-run checks and instrumentation are confirmed, run the benchmark using the intended benchmark command and normal methodology.
+
+Do not alter fixtures or runtime behavior during execution.
+
+Do not stop early because one cell fails.
+
+Allow every expected cell to reach a terminal classification.
+
+Do not rerun isolated failed cells inside the same cohort unless the benchmark’s governed resume mechanism explicitly permits it and records the retry lineage.
+
+===============================================================================
+11. POST-RUN DELIVERABLE
+
+After collection, scoring, and report generation finish, create a complete downloadable package outside the repository at:
+
+/tmp/resonance-latest-benchmark-deliverable/
+
+Package it as:
+
+/tmp/resonance-latest-benchmark-deliverable.zip
+
+The package must include:
+
+00-RUN-SUMMARY.md
+
+* Exact run IDs
+* Commit and build
+* Run status
+* Fixture/model coverage
+* Overall scores
+* RESONANCE wins, ties, and losses
+* Judge modes
+* Part 1B calibration status
+* Track 2 status
+* Major failures and anomalies
+* Whether the run is trustworthy
+
+01-RUN-MANIFEST.json
+
+The final complete run manifest.
+
+02-FULL-PROMPT-SCOREBOOK.md
+
+For every fixture:
+
+* Full prompt
+* Full evaluator context
+* Full answer from every model
+* Full Judge A result
+* Full Judge B result
+* Consensus
+* Rankings
+* Per-dimension scores
+* RESONANCE deltas
+* Runtime and publication diagnosis
+
+Do not truncate text.
+
+03-RUNTIME-FORENSICS.md
+
+For every RESONANCE session:
+
+* Exact execution path
+* Route
+* Phases
+* Attempts
+* Retries
+* Provider calls
+* Synthesis
+* Correction
+* Recovery
+* Finalization
+* Publication
+* Confidence
+* Receipts
+* Errors
+* Relevant logs
+
+04-JUDGE-AND-CALIBRATION-DIAGNOSTICS.md
+
+* Every judge attempt
+* Every calibration attempt
+* Raw-response references
+* Parse and schema results
+* Retry and cascade lineage
+* Exact failure classifications
+
+05-ARTIFACT-AND-COHORT-INTEGRITY.md
+
+* Expected-versus-found matrix
+* Hash verification
+* Cohort verification
+* Reused artifacts
+* Missing cells
+* Invalid cells
+* Mixed/stale artifact checks
+* Report validity
+
+06-COMPARATIVE-SCORES.md
+
+* Overall scores
+* Domain scores
+* Dimension scores
+* Prompt rankings
+* Win/tie/loss tables
+* Judge disagreement
+* Coverage
+* Original 1–5 values
+* Percentage equivalents
+
+07-TRACK2-RESULTS.md
+
+Every completed Track 2 result and metric.
+
+full-prompt-scorebook.json
+
+Canonical machine-readable record containing:
+
+* Run manifest
+* Fixtures
+* Prompts
+* Evaluator contexts
+* Answers
+* RESONANCE answer representations
+* Session lineage
+* Phase-attempt lineage
+* Judge records
+* Consensus
+* Rankings
+* Comparative deltas
+* Runtime evidence
+* Publication evidence
+* Confidence evidence
+* Track 2
+* Integrity findings
+
+fixture-model-lineage.csv
+
+One row per expected fixture/model cell.
+
+session-runtime-lineage.csv
+
+One row per RESONANCE session.
+
+judge-attempts.csv
+
+One row per judge or calibration attempt.
+
+artifact-manifest.json
+
+Every artifact path, hash, run ID, and integrity result.
+
+diagnostic-summary.json
+
+Compact headline metrics and findings.
+
+Return the ZIP as a downloadable attachment or artifact.
+
+Do not store the package in the source repository.
+
+===============================================================================
+12. FINAL VALIDATION
+
+Before returning the package:
+
+* Confirm every expected cell appears.
+* Confirm category counts equal the expected cell count.
+* Confirm every prompt hash matches the manifest.
+* Confirm every selected answer hash matches the judge input.
+* Confirm every score references the correct collection run.
+* Confirm no stale cohort was mixed in.
+* Confirm no missing value became zero.
+* Confirm no single judge was represented as dual.
+* Confirm every JSON parses.
+* Confirm every CSV is valid.
+* Confirm all Markdown totals reproduce from machine-readable data.
+* Confirm no text was truncated.
+* Confirm the ZIP opens.
+* Confirm the repository was unchanged except for benchmark artifacts in the existing governed external/run-scoped artifact location.
+* Calculate ZIP size and SHA-256.
+
+===============================================================================
+13. FINAL REPLIT RESPONSE
+
+Return:
+
+1. Collection run ID
+2. Score run ID
+3. Report run ID
+4. Commit and build
+5. Full, partial, failed, or supplemental status
+6. Exact coverage breakdown
+7. Score for every model
+8. RESONANCE wins, ties, and losses
+9. Judge mode counts
+10. Part 1B calibration result
+11. Track 2 headline results
+12. Every invalid or missing cell
+13. Major runtime anomalies
+14. Whether the run is trustworthy
+15. ZIP filename
+16. ZIP size
+17. ZIP SHA-256
+18. Downloadable attachment
+
+This is the correct instruction for **before** the run: it tells Replit what must be captured during execution and exactly what deliverable to return afterward.
