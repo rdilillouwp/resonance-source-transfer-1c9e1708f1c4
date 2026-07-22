@@ -1,0 +1,171 @@
+You’re right. I kept repackaging the same architecture-level explanation instead of separating what the source proves from what I was still guessing.
+
+Here is what the code actually proves—not another benchmark interpretation.
+
+Four concrete defects are already located
+
+1. Advisory recovery does not sanitize its extracted fragments
+
+In server/lib/runtime/decision-recovery.ts:
+
+* pickBottomLine() consumes preBakedDecisionFrame at lines 471–473.
+* pickLean() consumes preBakedRecommendedAction at lines 503–505.
+* Both call this helper at lines 621–623:
+
+function sanitize(s: string): string {
+  return s.replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+That is not a public-output sanitizer. It only collapses whitespace and truncates.
+
+Therefore an extracted fragment such as:
+
+<!-- BLOCK_EXECUTIVE_BRIEF --> Accept the investment...
+
+survives and becomes the advisory bottomLine or recommendedAction.
+
+Required correction: replace this helper with a fragment sanitizer that invokes the existing block-marker and internal-scaffold sanitation before truncation. Reject the fragment when scaffold remains after cleaning.
+
+⸻
+
+2. The final answer resolver publishes selected text without a final public-boundary check
+
+In server/lib/runtime/final-answer-resolver.ts, returnDelivered() starts around line 2159. It constructs the final result with:
+
+const artifact = tagArtifact(text, "user_final_answer", source);
+const delivered: FinalAnswerResolverResult = {
+  finalPublicAnswer: text,
+  finalPublicAnswerSource: source,
+  ...
+};
+
+The selected text is published directly.
+
+That means sanitation performed earlier on synthesizedOutput does not protect:
+
+* publicDecisionOutput
+* advisory recovery
+* repaired output
+* rescue output
+* another candidate assembled after the earlier sanitation pass
+
+This is why scaffold leakage keeps returning after apparently successful fixes: there is no authoritative final boundary after candidate selection.
+
+Required correction: create one function that receives the selected candidate and returns either a clean final answer or a rejection:
+
+finalizePublicAnswerCandidate({
+  text,
+  source,
+  userInput,
+  sessionId,
+})
+
+It must run after all assembly and selection, immediately before tagArtifact() and persistence. Every delivery source must pass through it, including the advisory-recovery returns that currently bypass returnDelivered().
+
+⸻
+
+3. Two quality gates impose contradictory contracts on grief answers
+
+server/lib/runtime/personal-advisory-quality-gate.ts correctly contains griefValidationFastPass() around lines 163–215.
+
+Its comments explicitly say grief and validation prompts should not be forced to contain:
+
+* conditional reasoning
+* a decision boundary
+* a concrete action
+
+But shared/output-contract-gate.ts, lines 259–285, applies this rule to every personal_advisory_reflection answer:
+
+const missingConditional = !CONDITIONAL_REASONING_RX.test(bodyStr);
+const missingDecisionBoundary = !DECISION_BOUNDARY_RX.test(bodyStr);
+if (missingConditional || missingDecisionBoundary || hasGenericListicle) {
+  failedAssertions.push("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+}
+
+So one gate deliberately exempts grief validation, while the later shared gate fails it for the same omissions.
+
+That is a direct code contradiction—not a model-quality problem.
+
+Required correction: move response obligations into one shared resolver used by both gates:
+
+deriveResponseObligations({
+  routeFamily,
+  userInput,
+  problemModel,
+})
+
+For reflective validation it should return:
+
+{
+  requiresDirectAnswer: true,
+  requiresConditionalReasoning: false,
+  requiresDecisionBoundary: false,
+  requiresConcreteAction: false,
+  requiresSupportiveNextStep: true,
+}
+
+Decision prompts must continue requiring direction and boundaries. The fix is not a broad relaxation; it is removing the second conflicting interpretation.
+
+⸻
+
+4. The repair pipeline accepts copied stale text and contradictory confidence frames
+
+In server/lib/runtime/final-output-quality-gate.ts:
+
+* The entire original response is embedded in the repair prompt around line 1083.
+* The model’s entire replacement is accepted around line 1104:
+
+repairedOutput = (result.output ?? "").trim();
+
+* The code validates semantic decision preservation, markup, structure, listicles, and length.
+* It does not check whether the model copied the rejected original response as a trailing block.
+* It does not check for duplicate recommendations or contradictory official confidence statements.
+
+That explains an answer that starts with high confidence and ends with limited confidence. The code did not intentionally concatenate the texts; the repair model copied stale material, and the acceptance gate allowed it.
+
+Required correction: before accepting repairedOutput, add deterministic checks for:
+
+* substantial original response repeated as an unowned suffix;
+* duplicate recommendation or bottom-line sections;
+* conflicting confidence-posture statements;
+* repeated conclusions;
+* the exact originally failed defect still being present.
+
+The repair prompt must also state that it must return one complete replacement and must not quote or append the original answer.
+
+⸻
+
+The evaluator JSON problem is also visible in source
+
+server/lib/runtime/semantic-verifier.ts uses:
+
+const SEMANTIC_VERIFICATION_MAX_TOKENS = 500;
+
+and then:
+
+JSON.parse(result.output.replace(/```json\n?|```/g, "").trim())
+
+server/lib/runtime/quality-gate.ts sends the complete Q1–Q10 schema even for routes where Q1–Q10 are later ignored, then uses the same brittle parse approach.
+
+That combination predictably creates:
+
+* truncated JSON;
+* prose-wrapped JSON failures;
+* Unexpected end of JSON input;
+* evaluator degradation.
+
+The fix is route-specific schemas plus a shared structured-output parser that checks finish reason and truncation before parsing. It should not be another regex layered over JSON.parse.
+
+What I cannot honestly claim from the source currently uploaded
+
+The newest complete source tree here is commit:
+
+67bec0d16fbb48f72f91ae0a81af3fe4824f0173
+
+The failed benchmark executed the later build identified as:
+
+77cbfe165e10e54c455a3693e313d66c1c86e7d1
+
+The benchmark evidence contains later runtime outputs, but not the complete later source tree. Therefore I can prove the four defects above from source, but I cannot truthfully give you a line-perfect current-HEAD patch for the car-02 terminalization path without seeing the later implementation. Claiming otherwise would be more of the same bullshit.
+
+The one thing needed now is a source ZIP of current HEAD—not another audit, benchmark, diagnostic package, or Replit investigation. With that source, the deliverable should be an actual unified diff containing the code edits and regression tests, produced locally here rather than another giant Replit prompt.

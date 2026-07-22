@@ -1,0 +1,374 @@
+You’re right. I kept turning this into another Replit investigation when the code and benchmark evidence already show the recurring architecture failures. That wasted time and Replit money.
+
+I inspected the source directly. The problems are not mysterious, and they are not fifteen unrelated benchmark failures. They come from a handful of duplicated, inconsistent control paths.
+
+One limitation matters: the newest full source tree available in this chat is build 67bec0d… from July 11–15, while the benchmark executed the later 77cbfe…/beb52701 build from July 22. The evidence package contains the later runtime traces and outputs, but not that complete later source tree. So I can give you the exact fixes and ownership now; I cannot honestly claim a line-perfect patch will apply unchanged to current HEAD until that current source is available.
+
+What is actually broken
+
+1. There is no single final public-answer boundary
+
+The system sanitizes some representations but not all of them.
+
+The code currently has separate paths for:
+
+* synthesizedOutput
+* publicDecisionOutput
+* advisory recovery
+* corrected synthesis
+* verified-phase rescue
+* finalization rescue
+* status-poll output
+* benchmark-collected output
+
+Each path does some combination of checking, cleaning, or selecting. There is no final invariant applied after the winning answer has been selected.
+
+That is why previous scaffold fixes did not hold.
+
+Direct code evidence
+
+In server/lib/runtime/decision-recovery.ts:
+
+function sanitize(s: string): string {
+  return s.replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+That function does not sanitize internal markers at all. It only collapses whitespace and truncates the string.
+
+It is called on preBakedDecisionFrame and preBakedRecommendedAction, which explains how this became the biz-01 bottom line:
+
+<!-- BLOCK_EXECUTIVE_BRIEF --> Accept the $500K investment...
+
+In server/lib/runtime/final-answer-resolver.ts, returnDelivered() returns the selected text directly:
+
+finalPublicAnswer: text
+
+There is no final public sanitizer inside that function.
+
+The advisory renderer also renders fields directly:
+
+`**Bottom line.** ${a.bottomLine}`
+`**Recommended action.** ${a.recommendedAction}`
+
+In server/lib/output-sanitizer.ts, the internal section patterns include:
+
+* GPT FAILURE
+* WHAT NORMAL AI WOULD DO
+
+But not:
+
+* WHAT THIS SYSTEM DID DIFFERENTLY
+
+And the conservative path removes only the internal header line, not necessarily the internal section beneath it. That is why biz-03 could lose a heading in one representation while retaining the internal bullets and comparison material in another.
+
+The fix
+
+Create one function—one public boundary, not another isolated regex:
+
+finalizePublicAnswerCandidate({
+  rawText,
+  source,
+  userInput,
+  sessionId,
+  allowDiagnosticQuotation,
+})
+
+It must:
+
+1. Run sanitizePublicOutput() for block markers.
+2. Run section-aware internal scaffold removal.
+3. Detect residual internal artifacts.
+4. Preserve legitimate user quotations.
+5. Return either:
+    * a clean substantive candidate;
+    * a rejection with exact marker classes;
+    * or a clean alternative candidate.
+6. Record raw hash, clean hash, source, and transformations.
+
+It must execute inside the final resolver after selection, including every returnDelivered() path and the separate advisory sentinel return.
+
+It should also execute at terminal persistence and API projection as defense in depth, but those later checks must invoke the same function—not separate implementations.
+
+Also replace the recovery helper’s current sanitize() with the shared public-safe fragment sanitizer.
+
+That fixes both biz-01 and biz-03 at the architectural level.
+
+⸻
+
+2. Two advisory gates contradict each other
+
+This is the clearest example of why you keep fixing something and then seeing the same behavior again.
+
+server/lib/runtime/personal-advisory-quality-gate.ts explicitly understands that grief and validation prompts should not require a decision fork.
+
+It contains griefValidationFastPass() and says:
+
+Forcing conditional_reasoning, decision_boundary, and concrete_action onto that output produces false structural failures that trigger the FOQG withhold kill chain.
+
+That gate correctly fast-passes grief validation.
+
+But shared/output-contract-gate.ts separately applies this to every personal_advisory_reflection answer:
+
+const missingConditional = !CONDITIONAL_REASONING_RX.test(bodyStr);
+const missingDecisionBoundary = !DECISION_BOUNDARY_RX.test(bodyStr);
+if (missingConditional || missingDecisionBoundary || hasGenericListicle) {
+  failedAssertions.push("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+}
+
+Its repair function then mechanically appends conditional and decision-boundary language to every personal advisory answer.
+
+So one gate says:
+
+Grief validation does not need a decision boundary.
+
+The later gate says:
+
+Every personal advisory answer needs a decision boundary.
+
+That directly explains why grief answers can pass one layer and still be withheld later.
+
+The fix
+
+Create one shared obligation resolver:
+
+deriveResponseObligations({
+  routeFamily,
+  userInput,
+  problemModel,
+})
+
+Return explicit obligations such as:
+
+{
+  intent: "reflective_validation",
+  requiresDirectAnswer: true,
+  requiresConditionalReasoning: false,
+  requiresDecisionBoundary: false,
+  requiresConcreteAction: false,
+  requiresSupportiveNextStep: true
+}
+
+Other intents:
+
+* explanatory_emotional_support
+* direct_recommendation
+* comparative_decision
+* ethical_escalation
+* factual_analysis
+
+Then both:
+
+* personal-advisory-quality-gate.ts
+* output-contract-gate.ts
+
+must consume that same result.
+
+Delete the independent blanket A3 interpretation and make attemptOutputContractRepair() obligation-aware.
+
+This does not mean all five withholds should automatically publish:
+
+* grief-01 and grief-02 clearly suffered from the duplicate decision-shaped contract.
+* rel-03 genuinely requires a direction because the children conflict is a decision.
+* rel-01 also had a cross-phase contamination finding that must remain independently enforced.
+* eth-01 was misdescribed in the recovery report because the historical fixture mapping was wrong; it must be evaluated against its actual run prompt.
+
+The fix is not “make advisory easier.” It is “apply the correct requirements once.”
+
+⸻
+
+3. The repair pipeline accepts internally contradictory rewrites
+
+The earlier diagnosis said code appended the original response after the repair. The source shows something more precise.
+
+final-output-quality-gate.ts sends the entire current response to the repair model:
+
+CURRENT RESPONSE:
+${workingOutput}
+
+Then accepts the model’s entire response as:
+
+repairedOutput = (result.output ?? "").trim();
+
+The code itself does not explicitly concatenate the old output. The model can copy or echo the old answer as a tail, and the post-repair validators do not detect that.
+
+That is what happened in eth-02:
+
+* opening: high confidence;
+* closing: limited confidence;
+* recommendation repeated in multiple frames.
+
+The current semantic integrity check protects decision polarity and numerical claims, but it does not detect:
+
+* original response copied as a suffix;
+* repeated recommendation;
+* duplicate conclusion;
+* contradictory confidence posture;
+* multiple public answer frames.
+
+The fix
+
+Change the repair contract to say unambiguously:
+
+Return one complete replacement response.
+Do not quote, append, preserve, or repeat the original response as a separate block.
+
+Then add deterministic post-repair checks before acceptance:
+
+1. Original-tail detector
+    Reject when a normalized substantial portion of workingOutput appears as an unowned suffix of repairedOutput.
+2. Duplicate conclusion detector
+    Reject or correct multiple BOTTOM LINE, DECISION, or RECOMMENDATION sections that disagree or repeat.
+3. Confidence contradiction detector
+    Detect contradictory system-level claims such as:
+    * high confidence;
+    * low or limited confidence.
+4. Single authoritative confidence renderer
+    The publication system should render the official confidence posture once. The repair model should not be allowed to invent a competing system confidence declaration.
+
+Natural uncertainty inside the reasoning should remain. The prohibited condition is two contradictory official postures.
+
+⸻
+
+4. Finalization and synthesis scheduling still have separate doors
+
+Task #2434 added a finalization barrier, but car-02 shows another terminal path can still reach failure before synthesis:
+
+17/18 phases completed
+candidates=0
+synthesis_attempted=false
+terminal failed
+
+That means the normal finalization path and the canonical-publication fallback do not share one authoritative eligibility rule.
+
+The fix
+
+Create one state function:
+
+evaluateTerminalizationEligibility({
+  sessionId,
+  executionRunId,
+  phasePlan,
+  canonicalPhaseArtifacts,
+  synthesisState,
+  cancellationState,
+  providerState,
+})
+
+Every terminal path—including CPA fallback—must call it.
+
+Rules:
+
+* If synthesis is required, has not been attempted, and canonical eligible phase artifacts exist, the session cannot terminalize.
+* It must schedule synthesis or remain pending.
+* candidates=0 must include a per-artifact rejection ledger.
+* A route transition cannot make valid artifacts from the active run disappear.
+* An unsettled phase cannot be treated as a settled failure.
+* Cancellation, hard safety block, exhausted providers, or genuinely invalid artifacts may still terminalize.
+
+This is not a timer problem. Do not add a delay.
+
+⸻
+
+5. The evaluator JSON failures are partly caused by the code design
+
+The quality evaluator has a fixed prompt that demands:
+
+* five standard checks;
+* Q1 through Q10;
+* reasons for all of them;
+* a large JSON object.
+
+It sends that prompt for every route, even though the code later decides Q1–Q10 apply only to decision_ethics_tradeoff.
+
+In other words, personal advisory and grief sessions still pay for and parse the giant decision rubric output, and then the result is partly ignored.
+
+The quality gate uses:
+
+JSON.parse(modelOutput.replace(/```json\n?|```/g, "").trim())
+
+The semantic verifier uses the same brittle pattern and limits output to:
+
+SEMANTIC_VERIFICATION_MAX_TOKENS = 500
+
+This combination explains why truncated or prose-wrapped output becomes Unexpected end of JSON input.
+
+The fix
+
+For quality-gate.ts:
+
+* Build a route-specific prompt and schema.
+* Non-decision routes should return only the standard quality fields.
+* Decision routes may include Q1–Q10.
+* Use provider structured-output or JSON-schema mode when supported.
+* Persist raw response, finish reason, token usage, and parse failure.
+* Retry once only for a proven parse/truncation failure with a compact JSON instruction.
+
+For semantic-verifier.ts:
+
+* Use the same structured-output mechanism.
+* Increase the bounded response allowance enough for the declared schema.
+* Cap the reason field in the schema.
+* Detect finish_reason=length before parsing.
+* Do not send a truncated JSON response directly to JSON.parse.
+* Preserve fail-open behavior, but record the real failure class.
+
+This should be fixed before changing judge models or certification rules.
+
+⸻
+
+6. Historical benchmark analysis must stop reading current fixtures
+
+The recovery package paired July 22 output artifacts with fixture definitions that did not match their stored hashes.
+
+The fix is straightforward:
+
+Every collection run must persist its exact fixture snapshot:
+
+{
+  fixtureId,
+  fixtureVersion,
+  prompt,
+  promptHash,
+  evaluatorContext,
+  evaluatorContextHash,
+  sourceCommit
+}
+
+Scoring, reporting, and recovery must read that snapshot—not whatever happens to be in current HEAD.
+
+A historical diagnostic must fail closed when the hashes do not match.
+
+Judge fallback narratives must also come directly from score records, never prose-generation assumptions.
+
+⸻
+
+What it will finally take
+
+Not another broad audit. Not another benchmark yet.
+
+It takes these five implementation units, in this order:
+
+1. Single final public-answer boundary plus recovery-fragment sanitation
+2. One shared intent/obligation contract for every advisory gate
+3. Deterministic repair replacement and confidence-consistency checks
+4. One terminalization/synthesis-eligibility authority used by CPA and finalization
+5. Route-specific structured evaluator outputs plus immutable benchmark fixture snapshots
+
+Then run deterministic regression tests for the exact failure classes:
+
+* Advisory recovery containing a block marker
+* PDO containing internal comparison sections
+* Grief validation without a decision boundary
+* Relationship decision still requiring a decision boundary
+* Repair echoing the original answer as a tail
+* Contradictory confidence statements
+* Valid phase artifacts with synthesis_attempted=false
+* Truncated evaluator JSON
+* Historical fixture source differing from current HEAD
+
+Only after those pass should a new benchmark run.
+
+I should also have told you the source limitation directly instead of outsourcing more diagnosis: the full code archive available here is build 67bec0d…, while the failed benchmark ran the later 77cbfe… build. A literal apply-ready patch against current HEAD requires the current source tree, not another diagnostic exercise. The root fixes above are already established from the code and runtime evidence.
+
+Source archive inspected⁠￼
+Benchmark evidence inspected⁠￼

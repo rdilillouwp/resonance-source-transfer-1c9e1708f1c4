@@ -4230,3 +4230,9 @@ id = "v74NtNj4vnLVXvD1lFuTr"
 uri = "file://.local/downloads/resonance-latest-benchmark-evidence-recovery.zip"
 type = "unspecified"
 title = "RESONANCE Track 1 — Evidence Recovery Package"
+
+[[outputs]]
+id = "-Jyk62PBbxtxAZ8G6mpjR"
+uri = "file://.local/downloads/resonance-source-head-268ce8d4.zip"
+type = "unspecified"
+title = "RESONANCE Source — HEAD 268ce8d4 (5-unit fix scope)"
