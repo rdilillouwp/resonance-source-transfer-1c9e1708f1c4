@@ -4236,3 +4236,9 @@ id = "-Jyk62PBbxtxAZ8G6mpjR"
 uri = "file://.local/downloads/resonance-source-head-268ce8d4.zip"
 type = "unspecified"
 title = "RESONANCE Source — HEAD 268ce8d4 (5-unit fix scope)"
+
+[[outputs]]
+id = "dS2ZZcqR2DcDRg5_aGwJv"
+uri = "file://client/public/resonance-source-head-268ce8d4.zip"
+type = "unspecified"
+title = "RESONANCE Source — HEAD 268ce8d4 (5-unit fix scope)"
