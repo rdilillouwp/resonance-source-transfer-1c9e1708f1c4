@@ -1,0 +1,476 @@
+I opened the package. This is not yet a valid post-hardening benchmark diagnosis. It contains real scores, but it did not capture the lineage needed to prove that the hardened code was actually tested or to trace the remaining failures into code.
+
+What the run says
+
+RESONANCE scored 3.05/5 on 9 of 15 fixtures, with five withheld and one failed. It lost all nine scored comparisons against the best competitor.
+
+The strongest dimensions were decisiveness and nuance. The weakest were:
+
+* Actionability: 2.67
+* After-effect: 2.67
+* Specificity: 2.72
+* Emotional intelligence: 2.89
+
+Compared with the previous run on the same nine scored fixtures, RESONANCE moved from approximately 3.14 to 3.05, a −0.09 regression. The largest fixture changes were:
+
+* grief-03: +1.00
+* eth-03: +0.56
+* biz-02: +0.44
+* biz-01: −1.19
+* eth-02: −0.69
+* biz-03: −0.56
+
+Coverage also fell from ten scored fixtures to nine.
+
+Confirmed output failures
+
+biz-01: broken answer assembly
+
+The answer starts by saying:
+
+Accept the $500K investment…
+
+Then immediately says:
+
+A specific direction cannot be established…
+
+It also contains an internal HTML block marker and a visibly cut-off sentence. That explains the 1.25 score. This is not a confidence-calibration issue; the delivered text is structurally corrupted.
+
+biz-03: internal scaffold still reached the answer
+
+The public benchmark answer contains:
+
+* GPT FAILURE:
+* WHAT NORMAL AI WOULD DO:
+* WHAT THIS SYSTEM DID DIFFERENTLY:
+* internal block comments
+
+That is exactly the leakage the hardening work was meant to prevent. Either the hardening was not live in the server used for collection, or one public path still bypasses it.
+
+eth-02: contradictory confidence and duplicated framing
+
+It first says confidence is high, then later says confidence is limited. It repeats the recommendation and contains malformed prose. This looks like multiple output frames being assembled without consistency reconciliation.
+
+Five identical withholds
+
+These fixtures all returned the same 201-character envelope:
+
+* rel-01
+* rel-03
+* grief-01
+* grief-02
+* eth-01
+
+They were all classified as knowledge_gap, despite being ordinary advisory or reflective questions. That is a systemic publication/finalization symptom, not five unrelated content failures.
+
+car-02: complete runtime failure
+
+It returned only:
+
+This run failed before a reliable answer could be produced.
+
+The package contains no session evidence explaining why.
+
+The largest validity problem: the code identity does not match
+
+The run manifest records repository commit:
+
+beb52701
+
+But every RESONANCE output identifies:
+
+77cbfe165e10e54c455a3693e313d66c1c86e7d1
+
+The package also says collection happened against localhost:5000, not the intended production deployment.
+
+Until Replit proves what code the dev server was actually running, we cannot claim that this benchmark tested the newly hardened code. If 77cbfe… predates the hardening commits, the leakage and runtime failures may have come from a stale server.
+
+The deliverable itself is incomplete
+
+Despite the instructions, the ZIP does not contain:
+
+* Raw model output JSON files
+* Raw score JSON files
+* Collection receipts
+* Publication receipts
+* Session IDs
+* Runtime run IDs
+* Database records
+* Audit logs
+* Application logs
+* Raw judge request artifacts
+* Raw judge responses
+* Calibration-attempt artifacts
+* Full benchmark prompts
+* Full evaluator contexts
+
+The “full prompt scorebook” provides prompt hashes instead of prompt text. It also truncates judge reasoning, and at least one answer is truncated despite claiming a longer stored length.
+
+There is another internal contradiction: the Markdown report says three cells used a GPT-5 Judge A fallback and were panel-degraded, but judge-attempts.csv says all 39 Judge A results used gpt-5-mini and every panel_degraded value is false.
+
+The report also accepts two-day-old GPT-5 outputs with null cohort IDs without showing matching prompt or evaluator-context hashes. That reuse has not been proven comparable.
+
+Correct next step
+
+Do not run another benchmark yet and do not write fixes from this ZIP. Replit needs to recover the existing run’s missing evidence and determine whether the correct code was live.
+
+Paste this into Replit:
+
+Perform a supplemental evidence-recovery audit for the completed benchmark run:
+Collection run:
+run-20260722T181130-1aa73a
+Score run:
+track1-20260722185905030
+This is not another benchmark run. Do not invoke RESONANCE, competitors, calibration judges, or scoring judges. Do not regenerate or replace any output or score.
+Do not modify production code, benchmark code, fixtures, tests, configuration, database records, or existing benchmark artifacts.
+Use read-only repository access and SELECT-only database queries.
+Create every generated file outside the repository in:
+/tmp/resonance-latest-benchmark-evidence-recovery/
+Package it as:
+/tmp/resonance-latest-benchmark-evidence-recovery.zip
+Return the ZIP as a downloadable Replit attachment.
+===============================================================================
+1. PROVE WHICH CODE ACTUALLY RAN
+===============================================================================
+The run manifest records:
+beb52701
+The RESONANCE output artifacts record:
+77cbfe165e10e54c455a3693e313d66c1c86e7d1
+Determine exactly what each identifier represents.
+Inspect:
+- git history
+- server/build-info.json
+- runtime build endpoint
+- dev-server startup logs
+- benchmark collection logs
+- output metadata
+- deployment metadata
+- process start time
+- any recorded server commit or build ID
+Report:
+- Full current repository HEAD
+- Full SHA corresponding to beb52701
+- Full SHA corresponding to 77cbfe165e10e54c455a3693e313d66c1c86e7d1
+- Ancestry and chronological relationship between them
+- Which SHA contains the accepted #2434 remediation
+- Which SHA contains each later hardening change
+- Which SHA the localhost server was actually executing
+- Whether the server restarted after the relevant changes
+- Whether the benchmark tested the intended hardened build
+Classify the run as:
+- Correct hardened build
+- Stale build
+- Mixed build
+- Build identity unresolved
+If the server ran stale code, do not create new root-cause claims from this benchmark. Identify which findings remain useful as behavioral evidence and which cannot assess the current implementation.
+===============================================================================
+2. RECOVER EVERY FIXTURE PROMPT AND EVALUATOR CONTEXT
+===============================================================================
+For all 15 fixtures, recover from the exact fixture definitions used by the run:
+- Fixture ID
+- Fixture name
+- Domain
+- Full prompt
+- Prompt SHA-256
+- Full evaluator context
+- Evaluator-context SHA-256
+- Response mode
+- must_take_position
+- must_include_next_step
+- Required deliverable
+- Fixture version
+- Source file and exact location
+Verify that the recovered hashes match any hashes recorded by the collection and scoring artifacts.
+Do not provide hashes without the full corresponding text.
+===============================================================================
+3. RECOVER THE RAW OUTPUT AND SCORE ARTIFACTS
+===============================================================================
+Copy, without modifying, every artifact used by this run into the supplemental package:
+- All 45 raw model-output JSON files
+- All RESONANCE collection receipts
+- All publication receipts
+- All 39 raw score JSON files
+- Raw Judge A request and response artifacts
+- Raw Judge B request and response artifacts
+- All Part 1B calibration-attempt artifacts
+- Collection logs
+- Scoring logs
+- Report-generation logs
+- Original run manifest and state files
+Preserve their original relative paths under an `evidence/` directory.
+For every copied file record:
+- Original path
+- SHA-256
+- Size
+- Timestamp
+- Collection run ID
+- Score run ID
+- Fixture
+- Model
+- Session ID, when present
+Do not summarize these in place of copying the actual files.
+===============================================================================
+4. RECOVER RESONANCE SESSION AND RUNTIME IDENTITIES
+===============================================================================
+The current package lists every RESONANCE session as `N/A`.
+Recover the actual session ID and runtime run ID for each fixture using:
+- Raw API responses
+- Collector logs
+- Output metadata
+- Receipt metadata
+- Prompt hashes
+- Collection timestamps
+- Database session rows
+- Audit logs
+- Application logs
+For every fixture report:
+- Fixture ID
+- Session ID
+- Runtime run ID
+- Exact persisted user input
+- Input hash
+- Creation time
+- Completion time
+- Route family
+- Phase route
+- Runtime status
+- Publication state
+- Publication reason
+- Selected public-answer field
+- Selected answer hash
+If a session cannot be recovered, state exactly why and identify the collector field that failed to preserve it.
+===============================================================================
+5. TRACE THE FIVE WITHHOLDS AND CAR-02 FAILURE
+===============================================================================
+For:
+- rel-01
+- rel-03
+- grief-01
+- grief-02
+- eth-01
+- car-02
+Recover the complete runtime path:
+- Session input
+- Problem model
+- Route candidates and scores
+- Final route
+- Planned phases
+- Phase attempts
+- Passed phases
+- Failed phases
+- Retries
+- Provider calls
+- Timeouts
+- Empty responses
+- Synthesis attempts
+- Corrected synthesis
+- Recovery evaluation
+- Finalization eligibility checks
+- Publication predicates
+- Final reason code
+- Final 201-character envelope or 110-character failure text
+For each fixture identify:
+- The first confirmed divergence from expected execution
+- Exact file
+- Exact function
+- Exact branch
+- Runtime inputs
+- State before
+- State after
+- Supporting log or audit record
+Do not treat `knowledge_gap` as a sufficient root cause. Explain why the runtime assigned it.
+===============================================================================
+6. TRACE THE THREE CORRUPTED PUBLIC ANSWERS
+===============================================================================
+### biz-01
+Trace how the answer came to contain all of the following simultaneously:
+- “Accept the $500K investment”
+- “A specific direction cannot be established”
+- An incomplete sentence
+- `<!-- BLOCK_EXECUTIVE_BRIEF -->`
+Show every available representation:
+- Raw synthesis
+- Corrected synthesis
+- Recovery output
+- Canonical output
+- Delivered answer
+- Rendered public answer
+- Collected answer
+- Judge input
+Identify the exact transformation or concatenation that produced the contradiction.
+### biz-03
+Trace the source and delivery path of:
+- `GPT FAILURE`
+- `WHAT NORMAL AI WOULD DO`
+- `WHAT THIS SYSTEM DID DIFFERENTLY`
+- Internal HTML block markers
+Recover:
+- Source phase
+- Phase-attempt ID
+- Raw artifact
+- Synthesis-safe artifact
+- Scaffold-detection event
+- Sanitization result
+- Canonical output
+- Public output
+- Collected output
+Determine whether:
+- The hardening code was absent from the running build
+- The source detector missed the markers
+- The transformation ran but failed
+- A later delivery path restored raw content
+- Benchmark collection selected an internal field
+- Another proven mechanism occurred
+### eth-02
+Trace why the answer states both:
+- High confidence
+- Limited confidence
+Determine whether multiple templates, synthesis candidates, recovery sections, or confidence renderers were concatenated.
+Show exact code and runtime evidence.
+===============================================================================
+7. VERIFY PHASE-ATTEMPT HARDENING
+===============================================================================
+For every RESONANCE session recover:
+- Execution run ID
+- Phase ID
+- Phase-attempt ID
+- Attempt ordinal
+- Retry lineage
+- Continuation lineage
+- Canonical-result selection
+- Duplicate candidates
+- Late completions
+- Rejected candidates
+- Synthesis input candidates
+Verify whether the hardened attempt-identity and canonical-selection code was live.
+For any duplicate or ambiguous phase result, provide all IDs and the selection reason.
+===============================================================================
+8. RESOLVE THE JUDGE-MODE CONTRADICTION
+===============================================================================
+The generated Markdown says these cells used a GPT-5 substitution for Judge A and were panel-degraded:
+- rel-02
+- eth-03
+- grief-03
+But `judge-attempts.csv` records:
+- Judge A = gpt-5-mini for every cell
+- panel_degraded = false for every row
+Resolve this using the raw score and judge-attempt artifacts.
+For every scored cell identify:
+- Intended Judge A
+- Actual Judge A
+- Intended Judge B
+- Actual Judge B
+- Every attempted model
+- Cascade history
+- Adopted result
+- True judge mode
+- True panel-degraded state
+Correctly classify the three disputed cells.
+===============================================================================
+9. VERIFY COMPETITOR REUSE COMPARABILITY
+===============================================================================
+The report accepted Claude and GPT-5 artifacts with null collection-run IDs.
+For every reused competitor artifact verify:
+- Exact prompt text
+- Prompt hash
+- Evaluator context
+- Evaluator-context hash
+- Fixture version
+- Model version
+- Collection date
+- Collection method
+- Output hash
+- Scoring method
+Compare these with the current run.
+Classify each reused cell as:
+- Fully comparable
+- Comparable with warning
+- Not comparable
+- Unverifiable
+Null run ID alone is not evidence of compatibility.
+Do not call cohort integrity PASS unless the reused cells are proven compatible.
+===============================================================================
+10. RECOVER FULL JUDGE AND CALIBRATION DIAGNOSTICS
+===============================================================================
+The current package contains truncated judge reasoning and omits raw calibration attempts.
+For every Part 1A and Part 1B attempt include:
+- Full judge input
+- Full raw response
+- Intended model
+- Actual model
+- Provider
+- HTTP status
+- Finish reason
+- Token usage
+- Parse result
+- Parse error
+- Schema-validation result
+- Schema errors
+- Fabricated-evidence result
+- Retry history
+- Cascade history
+- Final classification
+Determine the exact reason each of the ten calibration cases passed or failed.
+Do not summarize all failures as “fabricated evidence” unless each raw record proves that classification.
+===============================================================================
+11. CORRECT THE DELIVERABLE FORMAT
+===============================================================================
+Create these files:
+- `00-EVIDENCE-RECOVERY-SUMMARY.md`
+- `01-BUILD-IDENTITY-PROOF.md`
+- `02-FULL-PROMPTS-AND-EVALUATOR-CONTEXTS.md`
+- `03-SESSION-AND-RUNTIME-LINEAGE.md`
+- `04-WITHHOLD-AND-FAILURE-TRACES.md`
+- `05-CORRUPTED-ANSWER-TRACES.md`
+- `06-PHASE-ATTEMPT-VERIFICATION.md`
+- `07-JUDGE-MODE-RECONCILIATION.md`
+- `08-COMPETITOR-REUSE-VALIDATION.md`
+- `09-CALIBRATION-FAILURE-EVIDENCE.md`
+- `full-evidence-record.json`
+- `session-lineage.csv`
+- `judge-attempt-lineage.csv`
+- `competitor-reuse-lineage.csv`
+- `artifact-manifest.json`
+Also include the complete raw `evidence/` tree described above.
+Do not truncate:
+- Prompts
+- Evaluator contexts
+- Answers
+- Judge reasoning
+- Raw judge responses
+- Logs selected for a session trace
+===============================================================================
+12. FINAL VALIDATION
+===============================================================================
+Before finishing:
+- Confirm every raw copied file matches its original SHA-256.
+- Confirm all 15 RESONANCE fixtures have a session ID or a documented unrecoverable reason.
+- Confirm every reported code-path claim has runtime evidence.
+- Confirm the server build identity is resolved or explicitly unresolved.
+- Confirm the Judge A contradiction is resolved.
+- Confirm competitor reuse is evaluated from hashes, not null run IDs.
+- Confirm every JSON parses.
+- Confirm every CSV is valid.
+- Confirm no repository file changed.
+- Confirm the ZIP opens.
+- Calculate the ZIP SHA-256.
+===============================================================================
+13. FINAL REPLIT RESPONSE
+===============================================================================
+Return:
+1. Whether the benchmark actually tested the intended hardened build
+2. Exact server commit and expected commit
+3. Session ID for every RESONANCE fixture
+4. Confirmed causes of the five withholds
+5. Confirmed cause of car-02 failure
+6. Confirmed cause of biz-01 corruption
+7. Confirmed cause of biz-03 scaffold leakage
+8. Confirmed cause of eth-02 confidence contradiction
+9. True judge models and panel-degradation state
+10. Competitor reuse comparability verdict
+11. Exact Part 1B calibration failure classifications
+12. ZIP filename, size, SHA-256, and downloadable attachment
+13. Confirmation that no benchmark or judge call was made
+14. Confirmation that the repository remained unchanged
+
+The current package is here: benchmark deliverable⁠￼.
