@@ -4218,3 +4218,9 @@ id = "dkQkUv_8q4PHnc7rN2QCZ"
 uri = "file://.local/downloads/qa-report-task-2434-followon.md"
 type = "text"
 title = "QA Report — Task #2434 Follow-On (CONDITIONAL)"
+
+[[outputs]]
+id = "KlH0i-ZoHaV4K6MHsWO0k"
+uri = "file://.local/downloads/resonance-latest-benchmark-deliverable.zip"
+type = "unspecified"
+title = "RESONANCE Track 1 Benchmark Deliverable (Task #2441)"
