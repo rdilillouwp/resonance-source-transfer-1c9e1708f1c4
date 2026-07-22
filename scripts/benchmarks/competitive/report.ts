@@ -674,6 +674,15 @@ export function buildReport(
       equal_coverage: equalCoverage,
       ranking_metric: equalCoverage ? "own_fixture_score" : "common_fixture_score",
     },
+    // Task #2440 — validity summary so report consumers can detect partial runs
+    // without inspecting every individual cell in the coverage array.
+    report_validity: {
+      is_partial: expectedCellCount > scoredCellCount,
+      missing_cell_count: Math.max(0, expectedCellCount - scoredCellCount),
+      partial_reason: expectedCellCount > scoredCellCount
+        ? `${expectedCellCount - scoredCellCount} cell(s) missing out of ${expectedCellCount} expected`
+        : undefined,
+    },
   };
 }
 

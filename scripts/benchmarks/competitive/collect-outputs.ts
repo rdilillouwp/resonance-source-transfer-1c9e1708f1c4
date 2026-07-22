@@ -53,6 +53,7 @@ import {
   classifyResonanceExecution,
   isReusableCollectedOutput,
 } from "./provenance";
+import { generateRunId } from "./benchmark-utils";
 
 const { Client } = pg;
 
@@ -101,20 +102,19 @@ function outputPath(model: ModelId, fixtureId: string): string {
   return path.join(OUTPUT_DIR, `${model}--${fixtureId}.json`);
 }
 
-// FIX-004: Collection run identifier — generated once at process startup.
-// Written into provenance so all artifacts from a single invocation share a
-// common run_id even when they are written to the same flat output directory.
-// Format: "run-<ISO-timestamp-compact>" — sortable and human-readable.
-const COLLECTION_RUN_ID = `run-${new Date().toISOString().replace(/[:.]/g, "-").replace("T", "_")}`;
+// Collection run identifier — generated once at process startup using the
+// canonical generateRunId() utility (Task #2439). Written into provenance so
+// all artifacts from a single invocation share a cohort identity, enabling
+// score-track1.ts to detect and reject mixed-cohort scoring runs.
+const COLLECTION_RUN_ID = generateRunId();
 
 function saveOutput(output: ModelOutput, fixture: CompetitiveFixture): void {
   output.execution ??= classifyOutputForScoring(output);
-  output.provenance = buildCollectionProvenance(fixture, output);
-  // FIX-004: Stamp the collection run ID into provenance so artifacts from
-  // different invocations are distinguishable even in the same output directory.
-  if (output.provenance && typeof output.provenance === "object") {
-    (output.provenance as Record<string, unknown>).collection_run_id = COLLECTION_RUN_ID;
-  }
+  // Pass collectionRunId via opts so buildCollectionProvenance embeds it
+  // properly — no type-cast hack needed (Task #2440).
+  output.provenance = buildCollectionProvenance(fixture, output, {
+    collectionRunId: COLLECTION_RUN_ID,
+  });
   const destPath = outputPath(output.model, output.fixture_id);
   // FIX-004: Archive-before-overwrite immutability guard.
   // When OVERWRITE mode is active and a prior artifact exists at the destination
@@ -888,18 +888,31 @@ async function main(): Promise<void> {
     fixture_ids: fixtures.map((fixture) => fixture.id),
     model_ids: models,
     collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
+    // Task #2440 — first-class cohort identity and per-cell status tracking.
+    collection_run_id: COLLECTION_RUN_ID,
+    collection_status: "initialized",
+    per_cell_status: {},
     cells: [],
   };
   const recordCell = (fixture: CompetitiveFixture, model: ModelId, output: ModelOutput, reused: boolean): void => {
     output.execution ??= classifyOutputForScoring(output);
+    const cellStatus = reused ? "reused" : output.execution.scorable ? "collected" : output.error ? "error" : "ineligible";
     manifest.cells.push({
       fixture_id: fixture.id,
       model,
-      status: reused ? "reused" : output.execution.scorable ? "collected" : output.error ? "error" : "ineligible",
+      status: cellStatus,
       classification: output.execution.classification,
       reason: output.execution.reason,
       output_hash: output.provenance?.output_hash,
+      // Task #2440 — cohort membership hashes for mixed-run detection.
+      prompt_hash: output.provenance?.prompt_hash ?? null,
+      evaluator_context_hash: output.provenance?.evaluator_context_hash ?? null,
+      artifact_hash: output.provenance?.output_hash ?? null,
     });
+    // Task #2440 — per_cell_status index for O(1) membership lookup.
+    if (manifest.per_cell_status) {
+      manifest.per_cell_status[`${fixture.id}::${model}`] = cellStatus;
+    }
   };
   fs.writeFileSync(path.join(OUTPUT_DIR, "collection-run-manifest.json"), JSON.stringify(manifest, null, 2));
 
@@ -976,6 +989,9 @@ async function main(): Promise<void> {
   console.log(`  Output:    ${path.resolve(OUTPUT_DIR)}\n`);
 
   manifest.completed_at_iso = new Date().toISOString();
+  // Task #2440 — set final collection_status so scorers can distinguish
+  // complete cohorts from partial ones.
+  manifest.collection_status = errors > 0 ? "partial" : "completed";
   fs.writeFileSync(path.join(OUTPUT_DIR, "collection-run-manifest.json"), JSON.stringify(manifest, null, 2));
 
   if (errors > 0) process.exit(1);

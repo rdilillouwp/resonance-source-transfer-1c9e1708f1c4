@@ -17,13 +17,15 @@ import * as http from "http";
 import * as https from "https";
 import { execSync } from "child_process";
 import pg from "pg";
-import { COMPETITIVE_FIXTURES } from "./fixtures";
+import { COMPETITIVE_FIXTURES, FIXTURES_VERSION } from "./fixtures";
 import {
   COLLECTION_PROTOCOL_VERSION,
   buildCollectionProvenance,
   classifyResonanceExecution,
 } from "./provenance";
-import type { CompetitiveFixture, ModelOutput } from "./types";
+import type { CollectionRunManifest, CompetitiveFixture, ModelOutput } from "./types";
+import { COMPETITIVE_SCHEMA_VERSION } from "./types";
+import { generateRunId, atomicWriteJson } from "./benchmark-utils";
 
 const { Client } = pg;
 
@@ -45,6 +47,10 @@ const COMMIT_HASH = (() => {
   try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); } catch { return "unknown"; }
 })();
 
+// Task #2440 — module-level cohort identity, set once from state in main().
+// Written into every provenance block so scorer can reject cross-cohort mixing.
+let collectionRunId: string | null = null;
+
 interface SessionRecord {
   fixtureId: string;
   sessionId: number;
@@ -57,6 +63,9 @@ interface SessionRecord {
 interface State {
   pending: SessionRecord[];
   completed: string[];
+  /** Task #2440 — persisted across resumable invocations so all artefacts
+   * from the same logical collection run share a single cohort identity. */
+  collectionRunId?: string;
 }
 
 // ── HTTP helpers ─────────────────────────────────────────────────────────────
@@ -293,7 +302,9 @@ async function collectCompletedSession(sess: SessionRecord, terminalStatus: stri
       },
     };
 
-    modelOutput.provenance = buildCollectionProvenance(fixture, modelOutput);
+    modelOutput.provenance = buildCollectionProvenance(fixture, modelOutput, {
+      collectionRunId: collectionRunId ?? null,
+    });
 
     // Save receipt sidecar
     const receiptPath = path.join(OUTPUT_DIR, `resonance--${sess.fixtureId}.receipt.json`);
@@ -365,6 +376,40 @@ function startNewSessions(state: State): Promise<void> {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
+function manifestPath(): string {
+  return path.join(OUTPUT_DIR, "collection-run-manifest.json");
+}
+
+function writeCollectionManifest(runId: string, completedIds: string[], status: "initialized" | "running" | "partial" | "completed"): void {
+  const completedSet = new Set(completedIds);
+  const cells = COMPETITIVE_FIXTURES.map((f) => ({
+    fixture_id: f.id,
+    model: "resonance" as const,
+    status: completedSet.has(f.id) ? ("collected" as const) : ("error" as const),
+    classification: completedSet.has(f.id) ? ("scorable_public" as const) : ("collection_error" as const),
+    prompt_hash: null as string | null,
+    evaluator_context_hash: null as string | null,
+    artifact_hash: null as string | null,
+  }));
+  const manifest: CollectionRunManifest = {
+    schema_version: COMPETITIVE_SCHEMA_VERSION,
+    run_id: runId,
+    started_at_iso: new Date().toISOString(),
+    completed_at_iso: status === "completed" || status === "partial" ? new Date().toISOString() : null,
+    fixtures_version: FIXTURES_VERSION,
+    fixture_ids: COMPETITIVE_FIXTURES.map((f) => f.id),
+    model_ids: ["resonance"],
+    collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
+    collection_run_id: runId,
+    collection_status: status,
+    per_cell_status: Object.fromEntries(
+      COMPETITIVE_FIXTURES.map((f) => [`${f.id}::resonance`, completedSet.has(f.id) ? "collected" as const : "missing" as const])
+    ),
+    cells: cells.filter((c) => completedSet.has(c.fixture_id)),
+  };
+  atomicWriteJson(manifestPath(), manifest);
+}
+
 async function main(): Promise<void> {
   if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -373,6 +418,13 @@ async function main(): Promise<void> {
   if (fs.existsSync(STATE_FILE)) {
     try { state = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { /* fresh start */ }
   }
+
+  // Task #2440 — resolve or generate the cohort identity for this collection run.
+  // Persisted in STATE_FILE so resumable invocations always use the same run ID.
+  if (!state.collectionRunId) {
+    state.collectionRunId = generateRunId();
+  }
+  collectionRunId = state.collectionRunId;
 
   // Sync completed list from existing valid output files
   for (const fixture of COMPETITIVE_FIXTURES) {
@@ -389,8 +441,12 @@ async function main(): Promise<void> {
   }
 
   console.log(`\nRESONANCE collection — ${state.completed.length}/15 done, ${state.pending.length} pending`);
+  console.log(`Collection run ID: ${collectionRunId}`);
+  writeCollectionManifest(collectionRunId!, state.completed, "running");
+
   if (state.completed.length === 15) {
     console.log("All 15 fixtures already collected. Nothing to do.");
+    writeCollectionManifest(collectionRunId!, state.completed, "completed");
     if (fs.existsSync(STATE_FILE)) fs.unlinkSync(STATE_FILE);
     return;
   }
@@ -423,8 +479,11 @@ async function main(): Promise<void> {
   console.log(`\nRun complete: ${state.completed.length}/15 done, ${state.pending.length} running, ${remaining} not started`);
   if (state.completed.length === 15) {
     console.log("All 15 RESONANCE fixtures collected!");
+    writeCollectionManifest(collectionRunId!, state.completed, "completed");
     if (fs.existsSync(STATE_FILE)) fs.unlinkSync(STATE_FILE);
   } else {
+    const status = remaining > 0 ? "running" : "partial";
+    writeCollectionManifest(collectionRunId!, state.completed, status);
     console.log("Run this script again to continue collection.");
   }
 }

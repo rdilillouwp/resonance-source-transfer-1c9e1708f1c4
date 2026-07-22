@@ -63,6 +63,89 @@ function hasFlag(flag: string): boolean { return args.includes(flag); }
 const TRACK2_BASE = getArg("--base") ?? "benchmarks/competitive/track2";
 const ONLY_TRACKS = getArg("--track")?.split(",").map((s) => s.trim()) ?? ["t2a", "t2b", "t2c", "t2d"];
 const OVERWRITE = hasFlag("--overwrite");
+// Task #2440 — optional path to the collection manifest for cohort verification.
+const COLLECTION_MANIFEST_PATH = getArg("--collection-manifest");
+
+/**
+ * Task #2440 — verify that all T2 output files originate from the same
+ * collection cohort. Logs a warning (not a hard error) when mixed run IDs
+ * are detected so an operator can investigate without aborting the run.
+ */
+function verifyCohortMembership(): void {
+  // Resolve manifest path: explicit flag → standard location in TRACK2_BASE → skip.
+  const manifestPath = COLLECTION_MANIFEST_PATH
+    ?? (fs.existsSync(path.join(TRACK2_BASE, "collection-run-manifest.json"))
+      ? path.join(TRACK2_BASE, "collection-run-manifest.json") : undefined);
+
+  let expectedRunId: string | null = null;
+  if (manifestPath && fs.existsSync(manifestPath)) {
+    try {
+      const m = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+      expectedRunId = typeof m.collection_run_id === "string" ? m.collection_run_id : null;
+      if (expectedRunId) {
+        console.log(`[COHORT] Collection run ID from manifest: ${expectedRunId}`);
+      }
+    } catch {
+      console.warn("[COHORT-WARN] Could not read collection manifest — cohort verification skipped.");
+      return;
+    }
+  } else {
+    console.log("[COHORT] No collection manifest found — cohort verification skipped.");
+    return;
+  }
+
+  if (!expectedRunId) {
+    console.log("[COHORT] Manifest has no collection_run_id — cohort verification skipped.");
+    return;
+  }
+
+  // Scan T2 output files for their collection_run_id values.
+  // Must scan actual input subdirs (t2a/, t2b/, t2c/, t2d/) — not just the base dir.
+  const seenRunIds = new Set<string>();
+  const SCAN_SUBDIRS = ["t2a", "t2b", "t2c", "t2d", ""];
+  const SKIP_FILES = new Set(["collection-run-manifest.json", "track2-scored.json"]);
+  for (const sub of SCAN_SUBDIRS) {
+    const scanDir = sub ? path.join(TRACK2_BASE, sub) : TRACK2_BASE;
+    if (!fs.existsSync(scanDir)) continue;
+    for (const file of fs.readdirSync(scanDir)) {
+      if (!file.endsWith(".json") || SKIP_FILES.has(file)) continue;
+      try {
+        const filePath = path.join(scanDir, file);
+        if (fs.statSync(filePath).isDirectory()) continue;
+        const data = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<string, unknown>;
+        const provenance = data.provenance as Record<string, unknown> | undefined;
+        const runId = typeof provenance?.collection_run_id === "string" ? provenance.collection_run_id : null;
+        if (runId) seenRunIds.add(runId);
+      } catch { /* ignore unreadable files */ }
+    }
+  }
+
+  if (seenRunIds.size === 0) {
+    console.log("[COHORT] T2 output files have no collection_run_id provenance — no per-file check possible.");
+    return;
+  }
+  if (seenRunIds.size > 1) {
+    // Task #2440 — hard reject mixed cohorts before scoring begins.
+    console.error(
+      `[COHORT-FAIL] Mixed collection run IDs detected in T2 outputs: ${Array.from(seenRunIds).join(", ")}\n` +
+      `  Expected: ${expectedRunId}\n` +
+      `  Scores from mixed cohorts are NOT directly comparable. Re-collect all T2 fixtures ` +
+      `from a single collection run before scoring.`,
+    );
+    process.exit(1);
+  }
+  const foundId = Array.from(seenRunIds)[0];
+  if (foundId !== expectedRunId) {
+    console.error(
+      `[COHORT-FAIL] T2 output run ID (${foundId}) does not match manifest run ID (${expectedRunId}).\n` +
+      `  This indicates T2 outputs were collected in a different run than the manifest references.\n` +
+      `  Re-collect all T2 fixtures from a single collection run.`,
+    );
+    process.exit(1);
+  } else {
+    console.log(`[COHORT] Cohort verified — all T2 outputs match collection run ID: ${expectedRunId}`);
+  }
+}
 
 const COMMIT_HASH = (() => {
   try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); } catch { return "unknown"; }
@@ -691,6 +774,9 @@ async function main(): Promise<void> {
   console.log(`\n═══ RESONANCE Validation Layers 2/3 — Scoring ═══`);
   console.log(`Commit: ${COMMIT_HASH}`);
   console.log(`Tracks: ${ONLY_TRACKS.join(", ")}\n`);
+
+  // Task #2440 — cohort membership check before scoring.
+  verifyCohortMembership();
 
   let t2aResults: T2AFixtureScoredResult[] = [];
   let t2aConsistencySummary: T2AConsistencySummary | null = null;

@@ -82,7 +82,8 @@ import {
 } from "./judge-registry-part1b";
 import { contractHash, sha256 as provSha256, part1bRubricHashFn } from "./provenance";
 import { PART1B_RUBRIC_VERSION, PART1B_RUBRIC_HASH } from "./rubric-part1b";
-import type { Part1BCellRecord, Part1BScore } from "./types";
+import type { JudgeCallDiagnostic, JudgeFinalClassification, Part1BCellRecord, Part1BScore } from "./types";
+import { generateRunId, atomicWriteJson } from "./benchmark-utils";
 
 // ── CLI args ──────────────────────────────────────────────────────────────
 
@@ -125,6 +126,125 @@ const SINCE_TS: number | null = (() => {
 
 const RUBRIC_HASH = rubricHash();
 const CONTENT_RUBRIC_HASH = contentRubricHash();
+
+// Task #2440 — scoring run identifier, generated once at process startup.
+// Recorded in every score artifact so an audit trail links scores → scorer run.
+const SCORE_RUN_ID = generateRunId();
+
+// ── Judge call diagnostic helpers ────────────────────────────────────────
+
+/**
+ * Classify an error message into JudgeCallDiagnostic transport / final fields.
+ * Returns null on success (errMsg is null).
+ */
+function classifyJudgeError(errMsg: string | null): {
+  transportStatus: JudgeCallDiagnostic["transportStatus"];
+  finalClassification: JudgeFinalClassification;
+  providerErrorClass: string | null;
+} {
+  if (!errMsg) {
+    return { transportStatus: "ok", finalClassification: "success", providerErrorClass: null };
+  }
+  if (/timeout|timed out/i.test(errMsg)) {
+    return { transportStatus: "timeout", finalClassification: "timeout", providerErrorClass: "timeout" };
+  }
+  if (/ECONNREFUSED|ENOTFOUND|connection/i.test(errMsg)) {
+    return { transportStatus: "connection_error", finalClassification: "transport_error", providerErrorClass: "connection_error" };
+  }
+  if (/429|rate.?limit|quota.?exceeded|exceeded.*quota/i.test(errMsg)) {
+    return { transportStatus: "http_error", finalClassification: "quota_exhausted", providerErrorClass: "rate_limit" };
+  }
+  if (/401|invalid.?api.?key|invalid.?key|unauthorized|authentication/i.test(errMsg)) {
+    return { transportStatus: "http_error", finalClassification: "auth_error", providerErrorClass: "auth_error" };
+  }
+  if (/parse|json|syntax/i.test(errMsg)) {
+    return { transportStatus: "ok", finalClassification: "json_parse_error", providerErrorClass: "parse_error" };
+  }
+  return { transportStatus: "unknown", finalClassification: "unknown", providerErrorClass: "unknown" };
+}
+
+/**
+ * Write a JudgeCallDiagnostic artifact atomically.
+ * Path: <OUTPUT_DIR>/runs/<cohortId>/diagnostics/judges/<fixtureId>/<slot>/attempt-NNN.json
+ * Failures are logged but never rethrow — diagnostics must not break scoring.
+ */
+function writeDiagnostic(
+  sourceCollectionRunId: string | null,
+  scoreRunId: string,
+  fixtureId: string,
+  judgeSlot: "A" | "B",
+  attemptNumber: number,
+  intendedProvider: string,
+  intendedModel: string,
+  actualProvider: string | null,
+  actualModel: string | null,
+  requestStartedAt: string,
+  responseReceivedAt: string | null,
+  errMsg: string | null,
+  parseSucceeded: boolean,
+): void {
+  try {
+    const { randomBytes } = require("crypto") as typeof import("crypto");
+    const diagnosticId = randomBytes(8).toString("hex");
+    const cohortDir = sourceCollectionRunId ?? "unknown";
+    const diagPath = path.join(
+      OUTPUT_DIR,
+      "runs",
+      cohortDir,
+      "diagnostics",
+      "judges",
+      fixtureId,
+      judgeSlot,
+      `attempt-${String(attemptNumber).padStart(3, "0")}.json`,
+    );
+    const { transportStatus, finalClassification, providerErrorClass } = classifyJudgeError(errMsg);
+    const diag: JudgeCallDiagnostic = {
+      diagnosticSchemaVersion: "1.0.0",
+      diagnosticId,
+      collectionRunId: sourceCollectionRunId,
+      scoreRunId,
+      fixtureId,
+      judgeSlot,
+      attemptNumber,
+      retryReason: null,
+      intendedProvider,
+      intendedModel,
+      actualProvider,
+      actualModel,
+      cascadeStep: 1,
+      requestStartedAt,
+      responseReceivedAt,
+      requestHash: null,
+      responseHash: null,
+      httpStatus: null,
+      providerRequestId: null,
+      finishReason: null,
+      stopReason: null,
+      promptTokens: null,
+      completionTokens: null,
+      truncated: false,
+      transportStatus,
+      providerErrorClass,
+      providerErrorMessage: errMsg ? errMsg.slice(0, 200) : null,
+      rawResponseRef: null,
+      rawResponseHash: null,
+      jsonExtractionStatus: errMsg ? "failed" : "ok",
+      jsonExtractionMethod: errMsg ? null : "parseScorerJson",
+      parseStatus: parseSucceeded ? "ok" : "failed",
+      parseError: parseSucceeded ? null : (errMsg ?? "unknown parse failure"),
+      schemaValidationStatus: "skipped",
+      schemaValidationIssues: [],
+      finalClassification,
+      retriedAfter: null,
+      fallbackAfter: null,
+      adoptedModel: actualModel,
+      previousDiagnosticId: null,
+    };
+    atomicWriteJson(diagPath, diag);
+  } catch (diagErr) {
+    console.warn(`  [DIAG-WARN] Failed to write judge diagnostic for ${fixtureId}/${judgeSlot}: ${diagErr instanceof Error ? diagErr.message : String(diagErr)}`);
+  }
+}
 
 // ── HTTP helper ───────────────────────────────────────────────────────────
 
@@ -578,7 +698,11 @@ async function scoreContentQuality(fixture: CompetitiveFixture, output: ModelOut
 
 // ── Score one output ──────────────────────────────────────────────────────
 
-async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Promise<Track1Score> {
+async function scoreOutput(
+  fixture: CompetitiveFixture,
+  output: ModelOutput,
+  diagCtx?: { sourceCollectionRunId: string | null },
+): Promise<Track1Score> {
   const system = buildJudgeSystemPrompt();
   // H-5: inject fixture.evaluator_context as authoritative rubric frame
   // Task #2380: use deliveredAnswer (canonical delivered answer) when available;
@@ -607,12 +731,16 @@ async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Pr
   let anthropicError: string | null = null;
 
   const anthropicKey = getAnthropicKey();
+  // Task #2440 — capture timing bracket around both parallel judge calls
+  // so each JudgeCallDiagnostic artifact has accurate latency data.
+  const judgeRequestStartedAt = new Date().toISOString();
   const [judgeASettled, judgeBSettled] = await Promise.allSettled([
     cascadeOpenAIJudge(candidates, (m) => judgeWithOpenAI(system, user, m)),
     anthropicKey
       ? judgeWithClaude(system, user, JUDGE_B_MODEL)
       : Promise.reject(new Error("no Anthropic key set (ANTHROPIC_API_KEY / Anthropic_API)")),
   ]);
+  const judgeResponseReceivedAt = new Date().toISOString();
 
   if (judgeASettled.status === "fulfilled") {
     scores_a = judgeASettled.value.result;
@@ -633,6 +761,30 @@ async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Pr
     if (anthropicKey) {
       console.error(`    [JUDGE-FAIL] judge-B: ${anthropicError}`);
     }
+  }
+
+  // Task #2440 — write JudgeCallDiagnostic artifacts for both slots.
+  if (diagCtx) {
+    writeDiagnostic(
+      diagCtx.sourceCollectionRunId, SCORE_RUN_ID,
+      output.fixture_id, "A", 1,
+      "openai", JUDGE_A_MODEL,
+      judgeASettled.status === "fulfilled" ? "openai" : null,
+      judgeASettled.status === "fulfilled" ? (adoptedJudgeA ?? null) : null,
+      judgeRequestStartedAt, judgeResponseReceivedAt,
+      judgeASettled.status === "rejected" ? openaiError : null,
+      judgeASettled.status === "fulfilled",
+    );
+    writeDiagnostic(
+      diagCtx.sourceCollectionRunId, SCORE_RUN_ID,
+      output.fixture_id, "B", 1,
+      "anthropic", JUDGE_B_MODEL,
+      judgeBSettled.status === "fulfilled" ? "anthropic" : null,
+      judgeBSettled.status === "fulfilled" ? JUDGE_B_MODEL : null,
+      judgeRequestStartedAt, judgeResponseReceivedAt,
+      judgeBSettled.status === "rejected" ? anthropicError : null,
+      judgeBSettled.status === "fulfilled",
+    );
   }
 
   // ── Symmetric degradation ────────────────────────────────────────────────
@@ -859,6 +1011,50 @@ async function main(): Promise<void> {
   if (models.length === 0) throw new Error(`No benchmark model outputs found in ${INPUTS_DIR}`);
   warnUnknownProviderFamilies(models);
 
+  // Task #2440 — resolve cohort identity from the collection manifest and
+  // verify no mixed-cohort files are present before any scoring begins.
+  const sourceCollectionRunId: string | null = collectionManifest?.collection_run_id ?? null;
+  if (sourceCollectionRunId) {
+    console.log(`[COHORT] Source collection run ID: ${sourceCollectionRunId}`);
+  } else {
+    console.log(`[COHORT] No collection_run_id in manifest — cohort mixing detection will be limited.`);
+  }
+  // Scan all input output files to detect mixed collection run IDs.
+  if (fs.existsSync(INPUTS_DIR)) {
+    const seenRunIds = new Set<string>();
+    for (const file of fs.readdirSync(INPUTS_DIR)) {
+      if (!file.endsWith(".json")) continue;
+      try {
+        const data = JSON.parse(fs.readFileSync(path.join(INPUTS_DIR, file), "utf8")) as Record<string, unknown>;
+        const prov = data.provenance as Record<string, unknown> | undefined;
+        const runId = typeof prov?.collection_run_id === "string" ? prov.collection_run_id : null;
+        if (runId) seenRunIds.add(runId);
+      } catch { /* ignore unreadable or non-output files */ }
+    }
+    if (seenRunIds.size > 1) {
+      // Task #2440 — hard reject mixed cohorts before scoring begins.
+      // Scores from different collection runs are NOT comparable.
+      console.error(
+        `[COHORT-FAIL] Mixed collection run IDs detected in ${INPUTS_DIR}: ${Array.from(seenRunIds).join(", ")}\n` +
+        `  Scores from mixed cohorts are NOT directly comparable.\n` +
+        `  Re-collect all fixtures from a single collection run before scoring.`,
+      );
+      process.exit(1);
+    } else if (seenRunIds.size === 1) {
+      const foundId = Array.from(seenRunIds)[0];
+      if (sourceCollectionRunId && foundId !== sourceCollectionRunId) {
+        console.error(
+          `[COHORT-FAIL] Input file run ID (${foundId}) does not match manifest run ID (${sourceCollectionRunId}).\n` +
+          `  The manifest and the collected output files do not agree on cohort identity.\n` +
+          `  Re-collect all fixtures or pass the correct manifest with --collection-manifest.`,
+        );
+        process.exit(1);
+      } else {
+        console.log(`[COHORT] All input files share collection run ID: ${foundId}`);
+      }
+    }
+  }
+
   const startedAt = new Date();
   const manifest: Track1RunManifest = {
     schema_version: COMPETITIVE_SCHEMA_VERSION,
@@ -877,6 +1073,9 @@ async function main(): Promise<void> {
     scoring_protocol_version: SCORING_PROTOCOL_VERSION,
     cells: [],
     run_scope: RUN_SCOPE,
+    // Task #2440 — cohort identity links this scoring run to its source data.
+    source_collection_run_id: sourceCollectionRunId,
+    score_run_id: SCORE_RUN_ID,
     part1b_cells: [],
     part1b_calibration_status: "NOT_RUN",
     part1b_rubric_version: PART1B_RUBRIC_VERSION,
@@ -1004,7 +1203,13 @@ async function main(): Promise<void> {
       }
 
       console.log(`  [SCORE] ${model} × ${fixture.id}...`);
-      const score = bindScoreProvenance(await scoreOutput(fixture, modelOutput), expected);
+      const score = bindScoreProvenance(await scoreOutput(fixture, modelOutput, { sourceCollectionRunId }), expected);
+      // Task #2440 — stamp cohort identity into the per-artifact provenance block
+      // so every score file is self-describing about which collection run it came from.
+      if (score.provenance) {
+        score.provenance.score_run_id = SCORE_RUN_ID;
+        score.provenance.source_collection_run_id = sourceCollectionRunId;
+      }
 
       if (score.scoring_error) {
         // Both judges were unavailable — do NOT write a placeholder score file.
@@ -1147,6 +1352,21 @@ async function main(): Promise<void> {
   const fixturesWithContracts = fixtures.filter((f) => f.task_contract);
   manifest.part1b_expected_cells = fixturesWithContracts.length * models.length;
   manifest.completed_at_iso = new Date().toISOString();
+
+  // Task #2440 — record report_validity so consumers can detect partial runs.
+  const totalExpected = fixtures.length * models.length;
+  manifest.report_validity = {
+    is_partial: missing > 0 || errors > 0,
+    missing_cell_count: missing + errors,
+    partial_reason: missing > 0 && errors > 0
+      ? `${missing} missing output(s) and ${errors} scoring error(s)`
+      : missing > 0
+        ? `${missing} missing output(s) out of ${totalExpected} expected`
+        : errors > 0
+          ? `${errors} scoring error(s) out of ${totalExpected} expected`
+          : undefined,
+  };
+
   writeRunManifest(manifest);
 
   console.log(`\n═══ Scoring complete ═══`);
