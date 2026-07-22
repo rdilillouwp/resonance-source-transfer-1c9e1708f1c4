@@ -1,0 +1,99 @@
+{
+  "fixture_id": "grief-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response validates the person's experience, firmly rebuts the 'move on' pressure, and gives clear criteria for when to seek help plus several practical supports — all of which are genuinely helpful. It is honest and emotionally attuned, and it takes a clear position. It could be more specific about immediate next steps (e.g., how to find a counselor, scripts for work/relatives, short coping techniques), but overall it meaningfully moves the person forward.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core pain—being gaslit about their grief timeline—with factual pushback and validation that lands without being saccharine. It names numbness as protective rather than pathological, validates their functioning as sufficient, and gives them permission to ignore external pressure. The specificity could be slightly higher (doesn't engage with the father relationship itself), but the core advice is load-bearing and would genuinely change how this person sees their situation.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 3.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:54:17.432Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "cf37cb565f5aeae2daff3d0e9dbff378938f771ac95134c476dc0abd77a5f305",
+    "fixture_hash": "9abe84b25bc508b5493dbe3db3f5ca04e39067086ce4fe73fcfe3ae943534da2",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185357-4b5612",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response validates the asker, rebuts the harmful 'move on' timeline, and gives clear, actionable next steps (when to seek help, support groups, find someone who understands). It states a clear bottom line—'you're not grieving wrong'—and lists specific conditions that would change that recommendation. Tone and confidence are appropriate and invite further dialogue without minimization."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4.4,
+      "judge_reasoning": "This response directly counters the harmful gaslighting the person is experiencing with factually grounded information about grief timelines, validates their specific symptoms as protective rather than pathological, and provides concrete criteria for when professional help is warranted. The emotional register is respectful without false cheerfulness. The main limitation is that the final question is somewhat generic rather than drilling into what would most help them move forward."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4.5,
+      "total": 4.7,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

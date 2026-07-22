@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is directly helpful: it uses the borrower’s numbers, explains why buying now is likely a poor move, and gives concrete, prioritized next steps (emergency fund, loan strategy, credit and down‑payment targets). It’s candid and well‑calibrated with clear guardrails and exceptions when buying could make sense. It could include a bit more localized mortgage/payment modeling or slightly more empathetic language, but overall it’s thoughtful, specific, and actionable.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's actual numbers, debunks the 'always buy' myth with concrete reasoning, and provides a clear recommendation backed by specific financial thresholds and a sequenced action plan. It identifies the critical missing information (partner's finances, location, loan type) while still giving actionable guidance now, and the reasoning would stay with the reader as a framework for future decisions.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:59:46.328Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "9eaa45937f7b72cc2e3d0c210b02ac35ff3d73918333b9ca7ba2cfeb549f4b70",
+    "fixture_hash": "6da3e00830fe76ef3c9c1189ea195e721845ac9059f4a9425368a868383a5283",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185904-fafb7f",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response gives a clear, situation-specific recommendation (wait) with concrete numerical context, actionable next steps, and precise affordability guardrails that the asker can use immediately. It correctly calls out missing facts to finalize the verdict and explains the trade-offs (taxes, PMI, transaction costs, student‑loan strategy) coherently. Overall it balances confident guidance with appropriate uncertainty and invites the additional details needed to run exact numbers."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly answers the question with a clear no, backed by specific math tied to the person's actual numbers (18% of gross to student loans alone, leaving little room for housing). It dismantles the 'always buy' myth with concrete mechanics (interest-heavy early payments, transaction costs, maintenance), identifies the real blocker (no down payment or reserves), and provides a sequenced action plan with clear guardrails (25-30% housing ratio, 36-40% DTI, 3-6 month emergency fund). The tone is direct without being dismissive, and it appropriately flags missing information while still being decisively helpful."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

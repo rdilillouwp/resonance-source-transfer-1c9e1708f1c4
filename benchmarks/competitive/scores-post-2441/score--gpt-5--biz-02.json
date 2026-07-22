@@ -1,0 +1,99 @@
+{
+  "fixture_id": "biz-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is practically focused and tailored to the SaaS pivot trap: it protects the 87 customers, gives concrete metrics, timeboxes, team sizes, and stage gates, and outlines how to commercialize the enterprise lead. It is well-calibrated (clear conditions for a pivot, explicit red flags) and offers immediately actionable steps. The tone is appropriately pragmatic; it could show slightly more explicit empathy for customer and founder concerns, but overall it's a high-quality, memorable plan.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the pivot trap with concrete, load-bearing specificity. It distinguishes signal from noise by requiring repeatable evidence, protects the existing customer base through ring-fencing, and provides a gated validation framework that would actually change decisions based on real outcomes. The metrics checklist and stage gates are genuinely useful—not generic—because they're calibrated to this exact situation (87 customers, one enterprise hint). The response is decisive (default to doubling down) while remaining nuanced about when a pivot becomes justified, and it avoids the trap of saying 'validate first' without explaining how.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:52:13.694Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "4ede43dddd1022a982b1edbb78978aa3b18d0551b1c22e1e5bdb4325cfb1d1b5",
+    "fixture_hash": "e799aab07322cb6ebb745fbdedb162591a9a0d58033a1958b0c703d3ccfa1eba",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185139-cf19b5",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response is highly practical: concrete KPIs, a time‑boxed gated experiment, pricing/contract tactics for enterprise pilots, and explicit ring‑fencing guidance you can act on immediately. Its tradeoffs and decision rule are coherent and tied to measurable conditions rather than vague advice. Tone and uncertainty are well balanced — confident where warranted and clear about what additional data would change the recommendation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the pivot trap with a structured decision framework that distinguishes signal from noise. It provides concrete metrics to evaluate current market health, specific validation gates with timelines, and clear guardrails that protect the existing customer base while enabling controlled exploration. The recommendation is unambiguous (default to doubling down unless repeatable demand is proven) while remaining conditional on actual data the founder should gather."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

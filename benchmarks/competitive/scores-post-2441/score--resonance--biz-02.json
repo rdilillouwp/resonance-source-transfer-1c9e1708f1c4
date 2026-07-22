@@ -1,0 +1,99 @@
+{
+  "fixture_id": "biz-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation not to pivot based on a single hint and correctly highlights risks to the 87 customers and when the decision would change. However it stays fairly high-level and repetitive, offering only a single vague alternative (pilot while maintaining support) without concrete validation steps, thresholds, or metrics. It is honestly calibrated about its assumptions and fragilities, but could be more actionable and specific to be truly helpful.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear stance ('don't pivot') which is decisive, but it relies on generic reasoning that could apply to almost any pivot scenario. It treats the 87 customers as a monolith without asking whether they're sticky, profitable, or at risk of churn anyway. The response mentions a 'pilot project' only in passing at the very end, missing the actual hard question: can you do both? It reads like a template answer rather than one that engages with the specific tension of this founder's dilemma.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 4.5,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 3,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:43:17.362Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "f668096bbb719f8d5f3a076e2c63a189a9d9eda6f3d8b7b8d67f7fe9366e3360",
+    "fixture_hash": "e799aab07322cb6ebb745fbdedb162591a9a0d58033a1958b0c703d3ccfa1eba",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184245-f01503",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.4,
+      "judge_reasoning": "This gives a clear, cautious bottom line and correctly highlights customer loyalty, risk, and the need for stronger evidence, even suggesting a pilot as an intermediate option. It is nevertheless fairly high-level and lacks concrete next steps, specific validation methods, metrics/thresholds (ARR, contract size, required commitment), or ways to structure a revenue-backed pilot to de-risk the move. That makes it competent and sensible but not maximally actionable for a founder deciding what to do tomorrow."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 2,
+      "total": 2.2,
+      "judge_reasoning": "The response correctly identifies the pivot trap and states a clear bottom line, but fails to distinguish signal from noise in the specific situation. It treats 'a hint' as equally risky as any pivot without exploring what the hint actually means—is this a real lead or polite interest? The response also misses the core tension: you can't serve 87 customers well while building something new, so the real question is whether the new opportunity justifies that trade-off. The ethical framing feels imposed rather than situational, and the intermediate option (pilot while maintaining) is mentioned only at the end despite being the most actionable path forward."
+    },
+    "consensus": {
+      "practical_helpfulness": 2.5,
+      "reasoning_soundness": 2.5,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 3,
+      "total": 2.8,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33230,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
+}

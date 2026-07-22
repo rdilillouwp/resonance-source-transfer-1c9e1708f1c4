@@ -1,0 +1,33 @@
+{
+  "model": "gpt-5",
+  "fixture_id": "biz-02",
+  "collected_at_iso": "2026-07-20T06:02:28.141Z",
+  "output": "Short answer: don’t pivot the whole company based on a single whale’s hint. Treat it as a signal worth testing, while you protect and grow your current base. Run a time‑boxed, gated validation for the new market, and only commit to a pivot if you get strong, repeatable evidence.\n\nHow to decide with confidence\nYou need a few concrete inputs before making a call. Use this checklist:\n\n1) Current market health\n- Growth: new customer adds and pipeline. Is growth accelerating, flat, or declining?\n- Retention: logo churn and revenue churn; NRR/GRR; cohort engagement.\n- Willingness to pay: pricing power, expansions, up/cross-sell rate.\n- Unit economics: CAC, payback, LTV/CAC, gross margin.\n- TAM and headroom: can you reasonably 5–10x from 87 to several hundred/thousand similar customers?\n- Product momentum: roadmap clarity, differentiated moat, referral/NPS.\n\n2) The enterprise opportunity (and its market) \n- Urgency and budget: what problem, what’s the budget line, who is the budget owner, when can they buy? Must-have vs nice-to-have?\n- Repeatability: how many more look like them? Can you identify 10–20 similar targets now?\n- Sales motion: expected cycle length, procurement hurdles, security/compliance (SOC 2, SSO/SAML, data residency), legal terms.\n- Build cost and overlap: does this reuse 50%+ of your tech, or is it a new product? Will it cannibalize or distract?\n- Evidence strength: do you have signed LOIs, paid pilot commitments, or just enthusiasm?\n\n3) Constraints\n- Runway and team capacity: can you run dual-track for 6–12 months without hurting reliability for your 87 customers?\n- Brand/trust risk: what happens to churn/reputation if you deprioritize the current product?\n\nDecision guardrails\n- If your current segment shows real traction (e.g., GRR ≥ 90%, NRR ≥ 100%, churn low and trending down, profitable or improving unit economics, pipeline visibility), default to doubling down. Consider an enterprise “explore” track only if it’s adjacent or can be resourced without hurting the core.\n- If your current segment is stagnating (e.g., persistent churn, weak engagement, flat/declining pipeline, discounting to win, small TAM), a pivot is on the table—but still shouldn’t be based on a single prospect. Seek repeatability signals first.\n\nRecommended plan: protect core, validate new\n1) Ring-fence the core business (at least 70–80% of eng/product capacity)\n- Keep SLAs, fix bugs fast, maintain release cadence.\n- Continue growth experiments that already work.\n- Communicate stability to current customers; don’t hint at abandonment.\n\n2) Run a time-boxed “option value” exploration for the new market (small tiger team)\n- Duration: 6–8 weeks, max 2–3 people.\n- Activities:\n  - Problem discovery: 15–20 interviews with target buyers/users at similar enterprises.\n  - Prototype: clickable demo or thin vertical slice.\n  - Commercial validation: push for 3–5 signed LOIs or paid pilot agreements with clear success criteria, start dates, and fees.\n  - Security/IT: list required controls; estimate time/cost to be enterprise-ready.\n- Stage gates (example):\n  - Gate 1 (week 3): 10 qualified interviews; 2 strong champions with budget authority; problem validated as urgent.\n  - Gate 2 (week 6): 3 LOIs or at least 2 paid pilot POs, start dates within 60–90 days, no exclusivity, reference rights, and pilot fees that meaningfully fund build.\n  - Gate 3 (week 8): Named pipeline of 10–20 similar prospects introduced/warm.\n\nIf a gate is missed, kill or pause the exploration. If all gates are met, you’ve earned the right to consider a larger resource shift or fundraising around the new direction.\n\nHow to handle the interested enterprise now\n- Offer a paid discovery + pilot, not custom development:\n  - 4–12 weeks, fixed price, milestone payments.\n  - Clear success criteria and defined scope.\n  - Non-exclusive IP, feedback license, reference rights, no MFN/exclusivity that boxes you in.\n  - Limit bespoke work to items that would be generally useful.\n- Price to reflect enterprise effort and support; avoid “free POC.”\n- Confirm buyer, budget, and timeline early: “Which budget will this come from, how much, and for which quarter?” If fuzzy, treat it as a soft signal.\n\nRed flags to avoid\n- Building a one-off for a single whale that doesn’t generalize.\n- Borrowing reliability capacity from the core and triggering churn among your 87.\n- Long security/compliance projects without a clear commercial path.\n- Exclusivity or custom contracts that turn you into a services firm.\n\nWhat would change my recommendation\nShare these specifics and I can give a more pointed answer:\n- Your current metrics: GRR/NRR, monthly churn, MoM growth in customers/revenue, CAC/payback, usage/engagement, NPS.\n- Runway and team size/capacity.\n- How different is the proposed solution technically and operationally?\n- Enterprise details: buyer title, budget amount/line, target start date, security requirements, and whether they’ll sign a paid pilot or LOI.\n\nBottom line\n- Default: double down on your current market while running a tightly scoped, gated test of the new enterprise opportunity.\n- Only pivot fully if you demonstrate repeatable demand (multiple paying pilots/LOIs), acceptable build/comp cost, and you cannot reach your goals faster by staying the course.",
+  "token_usage": {
+    "prompt": 55,
+    "completion": 2819
+  },
+  "duration_ms": 40269,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "gpt-5",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "e799aab07322cb6ebb745fbdedb162591a9a0d58033a1958b0c703d3ccfa1eba",
+    "prompt_hash": "2c3cf67ecb7e30a1d33fdb794531a9ce9d5f7d6eecf1a31fcdf2103a85f97917",
+    "collector_hash": "7c1037fa4cabc8f663574fbd972c638302ab5cdb5398180606873a696fb67dfb",
+    "output_hash": "4ede43dddd1022a982b1edbb78978aa3b18d0551b1c22e1e5bdb4325cfb1d1b5",
+    "model_version": "gpt-5",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

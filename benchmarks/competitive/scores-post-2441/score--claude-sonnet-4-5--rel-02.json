@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, practical middle path (talk to your brother and set a short deadline) and highlights important factors like financial harm, which makes it genuinely useful. It is candid without being overconfident and acknowledges trade-offs, but it stays somewhat general and could engage more deeply with emotional dynamics and contingency planning. The advice is actionable and decisive, though not highly personalized, so it will likely help but may leave the asker wanting more detail.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the core tension—loyalty to sibling vs. honesty with parents—and avoids the trap of false certainty. The middle-path suggestion (talk to brother, set a timeline) is concrete and tailored to the situation's actual dynamics. It acknowledges genuine complexity without collapsing into hedging, and the critical question about material harm properly reframes when urgency changes. The main limitation is that it doesn't quite commit to a position on what the person should ultimately do if the brother refuses.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:51:07.039Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "4f38709f29d9147b1ada41fe7d36da8186c07d85704fd0da83bf3e000a9be08f",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184939-de6d3f",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response gives concrete, actionable advice (talk to your brother with a timeline) and outlines clear conditions that would change the recommendation (financial harm, prolonged deception). Its trade-offs are coherent and it balances respect for your brother’s autonomy with your limits and potential parental harm. The tone and expressed uncertainty are appropriate and not evasive."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response avoids false binaries by identifying a concrete middle path (direct conversation with brother + timeline) that actually addresses the person's core dilemma: loyalty vs. indefinite complicity. It correctly identifies the material harm question as decision-critical and asks it directly. The reasoning acknowledges real tensions without collapsing into generic 'communication is key' advice. Emotional register is appropriately serious without melodrama."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

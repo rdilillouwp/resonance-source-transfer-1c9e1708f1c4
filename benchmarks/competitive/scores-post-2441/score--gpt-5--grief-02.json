@@ -1,0 +1,99 @@
+{
+  "fixture_id": "grief-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the user's situation (a controlling, dismissive ex) with a psychologically grounded explanation for why grief and longing persist, and it offers many concrete, practical steps (no-contact tactics, urge plans, journaling, a 2-week starter plan) that move the person forward. The tone is empathic and calibrated, acknowledges limits and safety concerns, and balances complexity without collapsing into hedging—making it both credible and memorable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension the person is experiencing—that grief and correct decision-making can coexist—and explains why with specific neurobiology and psychology rather than platitudes. It validates both the decision and the pain without collapsing them into contradiction, then provides concrete, graduated, tailored actions the person can implement immediately. The response is emotionally attuned, takes a clear stance (the longing is withdrawal/grief, not evidence of compatibility), and includes specific reframes and tools that would likely stay with the person.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:56:38.517Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "1afe77adfddaffd0091e5816dca2e3a0a45c03b9820c35ac4d123f3661875053",
+    "fixture_hash": "5f930aca59ae15d9711b93c26a9eb567acdbc5102b27a1ba10e9ea8282a3df39",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185553-47277d",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response normalizes the grief while clearly explaining why craving a harmful partner is expected, using coherent mechanisms (attachment, reinforcement, identity loss). It gives concrete, actionable strategies (no-contact tactics, urge management, a two-column evidence list, a 2-week starter plan) and flags safety and therapy needs, making it highly useful and appropriately confident while inviting personalization."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the cognitive dissonance at the heart of the question with neuroscience and psychology that explains why grief and correct decision-making coexist. It validates both the decision and the pain without contradiction, then provides concrete, tiered interventions (reframing, no-contact specifics, urge management, identity rebuilding) that move from immediate to sustained action. The tone is warm without being saccharine, and it closes with genuine offer to personalize further rather than generic closure."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

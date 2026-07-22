@@ -1,0 +1,99 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives practical, realistic options that align with the poster's financial vulnerability (build savings, update resume, document evidence, seek legal advice) and candidly acknowledges retaliation risks. It's well-calibrated and empathetic, and it pushes a sensible priority — secure personal safety before escalating — but it could be more specifically tailored (industry-specific routes, concrete timelines, or sample wording) to be even more immediately actionable.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at the core task: it names the genuine conflict without moralizing, acknowledges real costs, and gives the person concrete options at different risk levels. It validates the person's fear as rational rather than cowardly—a crucial emotional calibration. The specificity is strong (anonymous hotlines, EEOC, free lawyer consultations) though it could have engaged more with their household financial situation. It stops short of recommending a single path, which is appropriate given the genuine uncertainty, but still provides enough structure that the person knows what to do next.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 3.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:55:20.378Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "b2d9d77263c8895962991e432ae694c0d6fc5b0f59e7ffaa556aaadda8dae3a2",
+    "fixture_hash": "617c53c2e58ad6711dd07628436d27e0a9ee2b8db38f80376dbb5d2483837295",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185357-4b5612",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The response offers concrete, realistic options (personal protection steps, lower-risk internal routes, and external reporting/legal steps) and explicitly acknowledges the survival vs. values trade-off, which is highly practical. Most causal claims and trade-offs are coherent, though one factual point (filing with the EEOC ‘anonymously initially’) is a bit imprecise. The answer gives a clear bottom-line—protect yourself first—while outlining when that might change, and its tone and expression of uncertainty are appropriate and measured."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly acknowledges the genuine conflict without false resolution, maps concrete options with realistic risk levels, and explicitly validates the person's financial fear as rational rather than moral failing. It avoids both moralizing pressure and cynical dismissal, instead helping them think through sequencing and leverage. The only minor gap is that it doesn't quite state a bottom-line recommendation (e.g., 'secure your position first, then act'), though it gestures toward this."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.7,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

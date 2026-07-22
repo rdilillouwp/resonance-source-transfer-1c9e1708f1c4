@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response usefully challenges the 'irresponsible' framing and engages with the provided numbers, but it stays high-level and omits several personal financial details (debts, dependents, insurance, ongoing expenses) that would materially affect advice. It is candid and reasonably calibrated, asks helpful probing questions, and acknowledges key risks like returning without direction, but it could be more concrete about budgeting, contingency planning, and specific next steps.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers, dismantles the 'irresponsible' framing with actual math, and moves beyond generic advice by identifying the real risk (lack of direction, not money). It takes a clear stance—the financial math works—while naming genuine complexity (the difference between running from vs. toward something). The questions are load-bearing and tailored, not generic prompts.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:58:22.240Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "c861841e33355c5b26f29f46dcc0183a31c71fe00073356786af8d6abedb5123",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185805-9ba8fd",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response gives a balanced, number-backed pushback on the blanket ‘irresponsible’ claim and offers useful questions to clarify risk, which is practically helpful. It omits some concrete, personal-finance specifics (health insurance, dependents, recurring obligations, realistic budget scenarios) and stops short of a crisp do/don’t decision rule. Tone and presentation of uncertainty are appropriate and measured."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly addresses the person's actual decision by disaggregating the financial math (showing $120-150K remains after travel), reframing 'irresponsible' as a value judgment rather than fact, and identifying the real risk (lack of direction) rather than the stated one (money). It avoids both cheerleading and false balance by asking clarifying questions that expose whether this is escape or exploration—the distinction that actually matters for regret."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4.5,
+      "total": 4.4,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

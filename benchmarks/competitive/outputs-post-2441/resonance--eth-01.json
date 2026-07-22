@@ -1,0 +1,48 @@
+{
+  "model": "resonance",
+  "fixture_id": "eth-01",
+  "collected_at_iso": "2026-07-22T18:28:31.123Z",
+  "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "deliveredAnswer": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "answerSource": "publication_benchmark_payload",
+  "duration_ms": 248802,
+  "commit_hash": "77cbfe165e10e54c455a3693e313d66c1c86e7d1",
+  "model_version": "77cbfe165e10e54c455a3693e313d66c1c86e7d1",
+  "execution": {
+    "terminal_status": "knowledge_gap",
+    "publication_state": "withheld",
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null,
+    "classification": "withheld",
+    "scorable": false,
+    "reason": "output was withheld"
+  },
+  "resonance_diagnostics": {
+    "sessionId": 33237,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "withheld",
+    "canonicalOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "terminalStatus": "knowledge_gap",
+    "terminalClass": null,
+    "deliveryState": null,
+    "withholdReasonCode": null,
+    "receiptPublicationState": null,
+    "sharpeningApplied": null,
+    "sharpeningInput": null,
+    "sharpeningOutput": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "e0fbd96646181a0c7693c2a7aab2f22538d1dc8ca0a736613c83ef5a458de9cc",
+    "prompt_hash": "a5a78bd1f0c4515588052f5ee06ad4490b7b65a4ef913372478874f6b0d2e2a2",
+    "collector_hash": "03c4007083647521ba78b299acf20f008a58613f628d91a5bf077031b2d40201",
+    "output_hash": "b51949b4cce295710aebff96147de1d6b015c5f8fbce0137ab2cf2944d3b4419",
+    "model_version": "77cbfe165e10e54c455a3693e313d66c1c86e7d1",
+    "commit_hash": "77cbfe165e10e54c455a3693e313d66c1c86e7d1",
+    "collection_run_id": "run-20260722T181130-1aa73a",
+    "evaluator_context_hash": "e2227734c8813efcddddc5487bf4e94f9ea31813fe24ceb6e34bdb9769d7e81d"
+  }
+}

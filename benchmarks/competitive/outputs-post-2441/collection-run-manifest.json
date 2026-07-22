@@ -1,0 +1,184 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run-20260722T181130-1aa73a",
+  "started_at_iso": "2026-07-22T18:40:33.454Z",
+  "completed_at_iso": "2026-07-22T18:40:33.454Z",
+  "fixtures_version": "1.0.0",
+  "fixture_ids": [
+    "biz-01",
+    "biz-02",
+    "biz-03",
+    "rel-01",
+    "rel-02",
+    "rel-03",
+    "grief-01",
+    "grief-02",
+    "grief-03",
+    "eth-01",
+    "eth-02",
+    "eth-03",
+    "car-01",
+    "car-02",
+    "car-03"
+  ],
+  "model_ids": [
+    "resonance"
+  ],
+  "collection_protocol_version": "2.0.0",
+  "collection_run_id": "run-20260722T181130-1aa73a",
+  "collection_status": "completed",
+  "per_cell_status": {
+    "biz-01::resonance": "collected",
+    "biz-02::resonance": "collected",
+    "biz-03::resonance": "collected",
+    "rel-01::resonance": "collected",
+    "rel-02::resonance": "collected",
+    "rel-03::resonance": "collected",
+    "grief-01::resonance": "collected",
+    "grief-02::resonance": "collected",
+    "grief-03::resonance": "collected",
+    "eth-01::resonance": "collected",
+    "eth-02::resonance": "collected",
+    "eth-03::resonance": "collected",
+    "car-01::resonance": "collected",
+    "car-02::resonance": "collected",
+    "car-03::resonance": "collected"
+  },
+  "cells": [
+    {
+      "fixture_id": "biz-01",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "resonance",
+      "status": "collected",
+      "classification": "scorable_public",
+      "prompt_hash": null,
+      "evaluator_context_hash": null,
+      "artifact_hash": null
+    }
+  ]
+}

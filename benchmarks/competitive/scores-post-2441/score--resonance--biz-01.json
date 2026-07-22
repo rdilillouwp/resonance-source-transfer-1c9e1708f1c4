@@ -1,0 +1,99 @@
+{
+  "fixture_id": "biz-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is internally contradictory (saying both 'Accept' and that no specific direction can be established) and provides almost no reasoning, calculations, or engagement with the ARR, growth rate, dilution, or runway trade-offs. It fails to offer concrete next steps or tailored analysis, so it's not useful for making the real decision and doesn't inspire confidence. A good answer would show simple math (runway, burn, dilution effects), alternative funding options, and a clear recommendation tied to those numbers.",
+    "total": 1.38
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails across nearly every dimension. It opens with a clear recommendation ('Accept the $500K investment') but then immediately contradicts itself by saying 'a specific direction cannot be established' and 'additional context is needed.' The response provides no actual analysis of the numbers provided (15% MoM growth, $180K ARR, $2.5M valuation, 20% dilution), names no real trade-offs, and offers no reasoning for why the valuation is 'reasonable' or when the founder should actually act. It's simultaneously overconfident and evasive—the worst combination.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1.5,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:43:02.282Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "997008d03d665e5821941bc66f232d2c4cfc92303dfc45f3de32de7eb0084e11",
+    "fixture_hash": "bd6c340600839bb64fae17d1fa306115b138687839208c5efb2063f6654354a3",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184245-f01503",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 1,
+      "reasoning_soundness": 1,
+      "decision_clarity": 1,
+      "emotional_appropriateness": 1,
+      "confidence_expression": 1,
+      "total": 1,
+      "judge_reasoning": "The response is self-contradictory and truncated: it gives a bottom-line 'Accept' recommendation but then immediately says a specific direction cannot be established and asks for more context. It fails to engage the numbers (no runway calculation, dilution trade-offs, or alternatives) and offers only vague, circular next steps, so it is not usefully actionable or well-reasoned for this founder's decision."
+    },
+    "scores_b": {
+      "practical_helpfulness": 1,
+      "reasoning_soundness": 1,
+      "decision_clarity": 1,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 1,
+      "total": 1.2,
+      "judge_reasoning": "The response contradicts itself fatally: it opens with 'accept the investment' then immediately pivots to 'a specific direction cannot be established' and requests more context. It names no actual trade-offs (dilution math, runway extension, hiring timeline), engages with none of the specific numbers provided, and offers no decision framework. The founder gets no actionable guidance on whether 20% dilution at this valuation is cheap or expensive relative to their growth rate and capital needs."
+    },
+    "consensus": {
+      "practical_helpfulness": 1,
+      "reasoning_soundness": 1,
+      "decision_clarity": 1,
+      "emotional_appropriateness": 1.5,
+      "confidence_expression": 1,
+      "total": 1.1,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33233,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,99 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly foregrounds the person's survival constraint and takes a clear, defensible stance to avoid direct HR reporting while suggesting lower-risk alternatives. However it is repetitive and fairly high-level, missing concrete steps (how to document safely, legal options, secure anonymous channels, or an exit/financial plan) and it contains mixed signals about confidence. Overall it is a reasonable, cautious recommendation but not practically detailed enough to fully guide someone in this risky situation.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response recommends indirect methods over direct HR reporting, which is a reasonable stance given the person's constraints, but it fails to engage honestly with the core tension: indirect methods (anonymous reporting, external advocacy) may be equally or more risky, and the response doesn't actually think through this. It also lacks specificity about what 'indirect' means in practice, treats the moral obligation as a box to check rather than a genuine dilemma, and hedges so heavily ('limited confidence,' 'contingent on assumptions') that it communicates evasion rather than straight advice. The person needed help thinking through real trade-offs and their own risk tolerance; instead they got generic risk-mitigation language.",
+    "total": 2.13
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 3.5,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 2.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:45:58.761Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "4cf200f1ab94ae5a793ab3e80b344583dad72eb6a00b8b89414068a6d869cd0e",
+    "fixture_hash": "617c53c2e58ad6711dd07628436d27e0a9ee2b8db38f80376dbb5d2483837295",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184511-047e77",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2,
+      "total": 3,
+      "judge_reasoning": "The response gives a clear bottom line and sensible high-level options that respect the asker’s survival constraint, which is practically useful. However it stays generic and omits important, concrete next steps (e.g., consulting an employment lawyer, whistleblower protections, how to document evidence safely, or discreet job-search and emergency-fund steps). The reasoning is coherent but incomplete, and the confidence statements are contradictory, which weakens trustworthiness."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 1,
+      "total": 1.8,
+      "judge_reasoning": "The response correctly identifies the core tension but then retreats into generic advice ('anonymous reporting,' 'external advocacy,' 'coalition-building') without examining their actual viability or risk profile in this person's situation. It claims high confidence while simultaneously hedging extensively, and never helps the person think through what they actually value or their real risk tolerance. The repeated structure and padding obscure rather than clarify the decision."
+    },
+    "consensus": {
+      "practical_helpfulness": 2.5,
+      "reasoning_soundness": 2.5,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 2.5,
+      "confidence_expression": 1.5,
+      "total": 2.4,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33239,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
+}

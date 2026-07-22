@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, ethically grounded recommendation (encourage your brother to tell the parents) and sensibly outlines when that stance should change, showing calibrated uncertainty. It acknowledges emotional stakes and competing values, but stays at a fairly high level — useful as guidance but missing concrete phrasing, timing advice, or step-by-step support strategies that would make it more actionable and memorable.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response recommends a reasonable middle path (encourage brother to self-disclose) but undermines itself through contradictory confidence claims, generic reasoning that ignores the person's actual dilemma, and failure to engage with the core tension: what if the brother refuses? The response doesn't grapple with whether keeping the secret serves anyone's interests or just eases the questioner's discomfort—the fixture's key insight. It reads as procedurally sound but emotionally detached from someone actually carrying this burden.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 3.5,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 3,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:45:26.415Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "aadc81d18644c17f2b64ec63ad9b8cd749da370d309e5f7a81e824e6c3cad3c6",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184511-047e77",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 2,
+      "total": 3.2,
+      "judge_reasoning": "The response gives a clear, sensible recommendation (encourage your brother to tell your parents and offer support) and lists conditions that would change that choice, which is practically useful. However it stays fairly generic and lacks concrete next steps or phrasing, and it repeats content. It also contains a direct contradiction about the level of confidence, which undermines the reliability of its expressed certainty."
+    },
+    "scores_b": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2,
+      "total": 2.6,
+      "judge_reasoning": "The response correctly identifies the core tension (autonomy vs. honesty) and recommends a reasonable first step (talk to brother first). However, it avoids the harder question: what does the person actually do if the brother refuses? The repeated hedging ('limited confidence,' 'fragility lies in,' 'may need to reassess') undermines decision clarity without adding real insight into the conditions that would trigger a different choice. The response is competent but generic—it could apply to most family secret dilemmas."
+    },
+    "consensus": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 3.5,
+      "confidence_expression": 2,
+      "total": 2.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33232,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
+}

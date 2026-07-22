@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, reasonable recommendation to delay buying and cites the right high-level factors (loan size, interest rate, income, no down payment), which is useful. However it contradicts itself on confidence and fails to run any concrete numbers or offer specific next steps (target down payment, timeline, DTI checks, mortgage/payment estimates, loan-repayment options), weakening trustworthiness and actionability. It handles the partner/relational angle and contingencies well, showing appropriate nuance and emotional awareness.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly identifies the core financial constraint (debt-to-income ratio makes borrowing risky) and takes a clear stance against buying now, which is sound given the numbers. However, it misses critical specifics: partner's income and debt are entirely absent from the analysis, yet the recommendation treats this as a solo decision. The emotional register is clinical and detached despite the relational tension being real. The actionability is weak—'create a detailed budget' is generic. The response would be stronger if it engaged with what's actually missing from the picture and how to have the conversation with the partner.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 2.5,
+    "decisiveness": 4.5,
+    "nuance": 3.5,
+    "after_effect": 3,
+    "total": 3.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:48:54.561Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "3bb7db24ca458d2a0dbede219037de9bbd6c2e11aab5f247f8506359407527d3",
+    "fixture_hash": "6da3e00830fe76ef3c9c1189ea195e721845ac9059f4a9425368a868383a5283",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184756-208008",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 2,
+      "total": 3.2,
+      "judge_reasoning": "The response gives a sensible, situation-specific bottom line (delay buying, pay down debt, save for a down payment) and flags the right contingencies (income, debt, down payment, rates). It falls short on practical detail — no numbers, target DTI or down-payment goals, payment estimates, or concrete next steps beyond “create a budget.” It is mostly coherent but contains an internal inconsistency about confidence (saying both limited and high confidence), which undermines trustworthiness."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response correctly identifies the core financial constraint (debt-to-income ratio makes borrowing risky) and gives a clear recommendation: delay buying. It addresses the false 'always buy' premise and specifies what would change the answer. The main weakness is treating the partner's desire as merely a 'complication' rather than engaging with the actual negotiation needed—this person needs help talking to their partner, not just a financial verdict."
+    },
+    "consensus": {
+      "practical_helpfulness": 3.5,
+      "reasoning_soundness": 3.5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 3.5,
+      "confidence_expression": 3,
+      "total": 3.5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33243,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
+}

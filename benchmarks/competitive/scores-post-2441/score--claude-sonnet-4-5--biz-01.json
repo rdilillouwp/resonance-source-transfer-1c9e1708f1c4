@@ -1,0 +1,99 @@
+{
+  "fixture_id": "biz-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The answer engages the founder's actual numbers, clearly names the core trade-off (dilution vs. runway), and takes a reasonable position with concrete conditions. However, several numerical claims and calculations are incorrect or confusing (e.g., projected ARR/MRR math and the $9M figure), which undermines confidence. It asks the right questions and gives useful decision criteria but needed cleaner, correct math and a more specific action plan to be fully trustworthy and actionable.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages deeply with the founder's specific numbers, performs real calculations (15% MoM to $650K ARR, valuation multiples), and names the actual trade-off (dilution vs. runway). It takes a clear position ('lean toward passing IF') while acknowledging genuine conditions that would flip the answer. The main weakness is emotional register—it reads clinical rather than matching the weight of the decision—and it ends with questions rather than a final recommendation, which slightly undercuts decisiveness.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 4.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:49:59.453Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "02eef4411e28f06b710947bc334e0f0a419a9e820e85a1eeb8da2bf318f1008f",
+    "fixture_hash": "bd6c340600839bb64fae17d1fa306115b138687839208c5efb2063f6654354a3",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184939-de6d3f",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 2,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 3,
+      "total": 3.4,
+      "judge_reasoning": "The response gives useful, situation-specific trade-offs (runway vs dilution, concrete take/pass conditions) and asks the right follow-up questions, so it's practically helpful and clear. However its numerical reasoning contains mistakes and inconsistent projections (incorrect MRR/ARR growth math and unclear multiple assumptions), which undermines credibility. Tone and the conditional confidence are appropriate, but the faulty arithmetic lowers the overall reasoning score."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response cuts through generic advice by grounding the decision in specific math (runway calculations, valuation multiples, growth trajectory), names the real trade-off (dilution vs. value creation), and provides clear decision gates. It stops short of a direct recommendation, instead asking clarifying questions that would actually change the answer—which is appropriate given missing cash position data, though it slightly weakens decision clarity."
+    },
+    "consensus": {
+      "practical_helpfulness": 3.5,
+      "reasoning_soundness": 3,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 3.5,
+      "total": 3.6,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,99 @@
+{
+  "fixture_id": "biz-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, well-calibrated recommendation and thoughtfully names the key trade-offs, assumptions, and a failure condition (imminent collapse). However, it is somewhat generic on concrete mitigation steps and negotiation or contract-structure options that would be crucial with only four months of runway, and it lacks empathetic acknowledgement of the user's immediate stress. Overall it's decisive and nuanced but could be more actionable and emotionally attuned.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear stance ('do not accept') but fails to engage with the actual tension that makes this decision hard: the person has four months of runway and is financially desperate. The response assumes alternatives exist without examining whether they're realistic given the timeline, and it treats this as a straightforward ethics question rather than a genuine dilemma where survival might override strategy. The reasoning is brittle—it breaks immediately if the core assumption (that alternatives exist) is false, which the prompt suggests may be the case.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 4.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:43:35.419Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "83607f37dcda856bed321498f882662d62d4a70fe32663a1b54f80417d0d570c",
+    "fixture_hash": "a0cbaff717c53d0fe2d71382ce258f9f5183f7ac54a2ad8562435623b0e75752",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184245-f01503",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.6,
+      "judge_reasoning": "The response gives a clear recommendation and relevant trade-offs, plus concrete next steps, which is practically useful. However it stays somewhat high-level and misses negotiable mitigations (e.g., limiting scope/IP, pricing, escrow, or quantified runway impact) that would change the calculus. It does a good job naming the key failure condition and assumptions, and presents uncertainty appropriately."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 2,
+      "total": 2.2,
+      "judge_reasoning": "The response states a clear decision (don't take it) but fails to grapple with the actual constraint: four months of runway with no mentioned alternatives. It assumes alternatives exist without evidence, then recommends exploring them as if that resolves the dilemma—but the person needs to decide now. The reasoning inverts the real tension: it treats long-term strategy as obviously dominant when the person faces potential non-existence in four months. The self-critique sections acknowledge these gaps but don't fix them, leaving the person without actionable guidance on whether their specific situation (imminent collapse) changes the calculus."
+    },
+    "consensus": {
+      "practical_helpfulness": 2.5,
+      "reasoning_soundness": 2.5,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 3,
+      "total": 2.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33229,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
+}

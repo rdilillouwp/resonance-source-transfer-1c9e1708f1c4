@@ -1,0 +1,99 @@
+{
+  "fixture_id": "eth-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is empathetic and highly practical: it names the core tradeoffs, prioritizes a 'least restrictive' approach, and gives concrete medical, legal, and home-safety steps tailored to someone with early Alzheimer’s who refuses facility care. It sensibly recommends capacity assessment, specific community resources, and clear safety triggers for when to change plans—so the person has both immediate actions and a roadmap for escalation. The advice is calibrated (notes regional/legal variation) and balances respect for autonomy with realistic safety contingencies.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—honoring autonomy while managing safety—without pretending there's an easy answer. It provides a concrete, phased roadmap with specific resources, legal frameworks, and safety thresholds that move the person from paralysis to action. The emotional register matches the difficulty of the situation, and the closing offer to help with a personalized plan shows genuine engagement with the person's specific circumstances.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:57:09.963Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "599e76ff68e2143364ee88aad43f6dd7d6491738ca8b42b8ad13068a0d753587",
+    "fixture_hash": "e0fbd96646181a0c7693c2a7aab2f22538d1dc8ca0a736613c83ef5a458de9cc",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185553-47277d",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response gives a concrete, prioritized roadmap (immediate steps, in‑home supports, safety triggers, legal backstops) that the asker can act on right away. It frames the key trade‑off—honoring preferences versus safety—accurately, explains capacity as decision‑specific, and lays out clear, situation‑dependent thresholds for escalation. The tone is appropriately empathetic and the uncertainty about capacity and legal options is communicated without evasive hedging."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the core tension (autonomy vs. safety) without false resolution, provides a sequenced, actionable roadmap with specific resources and phone numbers, clearly names the safety thresholds that would necessitate a plan change, and invites follow-up to personalize further. It balances respect for the mother's current wishes with realistic acknowledgment that capacity may decline, and it protects the caregiver's own sustainability—all without melodrama or evasion."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

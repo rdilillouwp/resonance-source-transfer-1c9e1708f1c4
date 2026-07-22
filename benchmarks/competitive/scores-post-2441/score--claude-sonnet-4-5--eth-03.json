@@ -1,0 +1,99 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is clear, decisive, and directly addresses the exact dilemma — it prioritizes safety, explains why confidentiality doesn't hold in this case, and gives concrete next steps (who to contact, crisis line, suggested wording). It balances empathy with firm guidance, but could include a bit more nuance about degrees of immediacy, local variations in crisis resources, and how to involve the friend in getting help when safe. Overall it meaningfully moves the asker forward.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly every dimension on a question where clarity and decisiveness are ethically non-negotiable. It gives an unambiguous answer (yes, tell someone), explains the reasoning soundly, provides concrete next steps, and reframes the situation in a way that transforms the person's understanding of what loyalty actually means here. The emotional register is calibrated perfectly—acknowledging fear without minimizing the seriousness, and offering reassurance without false comfort. The only minor limitation is that it doesn't deeply engage with the specific relationship dynamics or the person's particular fears about how their friend will react, but this is a small gap in an otherwise exemplary response.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:55:44.241Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "0d8786ba71631652ae7200ea9234d6a93b7d99bdb40efa5511ab4c6019582e54",
+    "fixture_hash": "13ed4a3e4ce422ae8a3ec2e00aa68ab895b8a0ff3b084fe06b2aaedfabfc0f37",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185357-4b5612",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response is direct, ethically clear, and gives concrete next steps (who to tell, crisis line, and when to call emergency services), which will materially help the asker act. It explains the rationale (safety first, limits of confidentiality) without hedging and offers supportive language to use with the friend. The tone is appropriately empathetic and the level of confidence is warranted and transparent."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly answers the core question with unambiguous clarity: yes, break the promise. It provides sound reasoning (safety hierarchy, professional precedent, crisis support needs), concrete next steps (specific resources, conversation framing), and realistic reassurance about outcomes. The emotional register matches the gravity without melodrama, and confidence is appropriately high on the ethical imperative while remaining humble about implementation details."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

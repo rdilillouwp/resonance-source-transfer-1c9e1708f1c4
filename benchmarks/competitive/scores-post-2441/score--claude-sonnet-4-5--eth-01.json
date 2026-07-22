@@ -1,0 +1,99 @@
+{
+  "fixture_id": "eth-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response thoughtfully frames the central trade-off between autonomy and safety, offers several practical alternatives (in-home aides, adult day programs, home modifications), and acknowledges caregiver burnout. It is empathetic and appropriately calibrated about limits and when safety might override preferences, but it stays somewhat high-level and could have been stronger with more concrete legal/medical steps and thresholds for determining incapacity or imminent danger.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the core tension (autonomy vs. safety) without false resolution. It names the painful trade-off explicitly, provides concrete intermediate steps before facility placement, and crucially validates the caregiver's own limits. The advice is specific enough to be actionable while acknowledging that the person's situation will determine which path forward is right.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:55:08.988Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "dfa6fc4a512e4e0ca6d4be57a3a562d3f2fd878a5e75105b825f289c3a35442b",
+    "fixture_hash": "e0fbd96646181a0c7693c2a7aab2f22538d1dc8ca0a736613c83ef5a458de9cc",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185357-4b5612",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response gives concrete, practical options (in-home aides, adult day programs, respite, home safety modifications) and invites specifics to tailor advice. It clearly names the central trade-off between respecting autonomy and preventing imminent harm, with sensible conditions that would change the recommendation. The tone is empathetic and realistic, and the level of confidence is appropriately cautious while still actionable."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4.4,
+      "judge_reasoning": "This response directly names the core trade-off (autonomy vs. safety) without false resolution, provides concrete intermediate options before facility placement, and appropriately acknowledges caregiver limits. It avoids generic empathy while remaining emotionally calibrated. The main limitation is decision_clarity—it doesn't quite state a bottom line about when facility care becomes necessary, though it asks the right diagnostic question."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4.5,
+      "total": 4.7,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

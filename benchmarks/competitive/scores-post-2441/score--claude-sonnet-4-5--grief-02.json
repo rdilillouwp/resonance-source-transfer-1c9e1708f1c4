@@ -1,0 +1,99 @@
+{
+  "fixture_id": "grief-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response compassionately normalizes the person's grief and explains plausible mechanisms (intermittent reinforcement, trauma bonding, loss of identity) which fits the fixture context. It is honest and calibrated, and acknowledges the cognitive dissonance without invalidating the decision to leave. Advice is supportive but somewhat brief and could include more concrete next steps (therapy, journaling exercises, coping strategies) to be more actionable. Overall it's empathetic, nuanced, and likely to reassure the reader while pointing toward helpful reflections.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension the person is experiencing—that knowing a relationship was harmful doesn't eliminate grief—and explains why both can be true simultaneously. It provides specific psychological mechanisms (intermittent reinforcement, trauma bonding) that are load-bearing to the answer and would differ for someone in a different situation. The emotional register is perfectly calibrated: validating without minimizing, and the advice to get specific about what's missed is genuinely actionable and moves beyond generic comfort.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:54:30.282Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "3552087a1076351476e4679b9a516a181cf442f39370c14cd3d053cd52efdd9e",
+    "fixture_hash": "5f930aca59ae15d9711b93c26a9eb567acdbc5102b27a1ba10e9ea8282a3df39",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T185357-4b5612",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4.2,
+      "judge_reasoning": "The response gives a clear, accurate explanation for why someone mourns a relationship that was harmful and offers concrete, realistic coping steps (self-compassion, specifying what’s missed, patience), which is practically useful. Its psychological causal claims are coherent and well-grounded. It could improve by adding clearer next actions or red flags (when to seek therapy or set firmer boundaries) to increase decision clarity. The tone is appropriately compassionate and confidently framed without overstating certainty."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4.4,
+      "judge_reasoning": "The response directly addresses the cognitive dissonance at the heart of the question with neuroscience-grounded explanations (intermittent reinforcement, trauma bonding) that validate both the decision and the grief simultaneously. It moves beyond generic reassurance to specific mechanisms and actionable reframing (getting specific about what's missed). The emotional register is neither cold nor patronizing. Minor gap: could be more explicit about when/whether professional support becomes necessary."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4.3,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

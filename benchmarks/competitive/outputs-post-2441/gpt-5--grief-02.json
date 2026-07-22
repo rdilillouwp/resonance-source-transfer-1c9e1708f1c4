@@ -1,0 +1,33 @@
+{
+  "model": "gpt-5",
+  "fixture_id": "grief-02",
+  "collected_at_iso": "2026-07-20T06:13:23.301Z",
+  "output": "I’m sorry you’re hurting. What you’re describing is very common: you can know a relationship was unhealthy and still miss it fiercely. Missing them isn’t evidence the relationship was good; it’s evidence you’re human, you bonded, and you’re grieving.\n\nWhy it’s so hard to let go even when it was bad for you:\n- Attachment and brain chemistry: Love bonds use dopamine, oxytocin, and habit circuits. When the relationship ends, your brain goes into withdrawal. Craving the person often feels like craving relief from that withdrawal, not proof they were right for you.\n- Intermittent reinforcement: In controlling or dismissive dynamics, good moments are unpredictable. That “sometimes caring, sometimes hurtful” cycle creates an especially strong bond (your brain keeps chasing the next “good” moment), which can feel like addiction.\n- Cognitive dissonance and selective memory: To make sense of staying, your mind may have emphasized the highs and minimized the harm. After a breakup, it’s easy to remember the potential or the good days and forget the costs.\n- Identity and routine loss: You didn’t just lose a person; you lost routines, roles, and a future you pictured. Your system misses the familiar, even if it wasn’t healthy.\n- Erosion of self-trust: Being dismissed or controlled can make you doubt your perceptions. Longing can be your mind trying to resolve that confusion by returning to what it knows.\n- Grieving the hoped-for version: You may be mourning who you wanted them to be or who you were with them, not who they consistently were.\n\nWhat can help now:\n- Reframe the longing: “This is withdrawal and grief, not a sign we were compatible.” Feelings are real, but they aren’t instructions.\n- Strengthen boundaries/no contact: Block or mute, remove reminders, unfollow, return or box up items. If no-contact isn’t possible (kids, logistics), keep communication brief, factual, and scheduled.\n- Balance the memory: Make a two-column list: what I miss vs. what it cost me, with specific examples. Keep an “evidence file” (journal entries, messages) to read when you idealize.\n- Plan for urges:\n  - Delay: wait 24 hours before any contact; set a 10-minute timer and do a grounding task first.\n  - Substitute: text a trusted friend, take a brisk walk, splash cold water, or do 5-4-3-2-1 sensory grounding.\n  - “Urge surfing”: notice the craving like a wave in your body; rate it; watch it peak and fall without acting.\n- Replace rituals with new ones: If you used to text them in the morning, message a friend or write a quick gratitude note. Pair lonely times with a class, gym session, or hobby to give your brain a new anchor.\n- Rebuild self-trust and identity:\n  - Values check: Identify 3 values (e.g., respect, creativity, stability). Do one small action daily that aligns with them.\n  - Mastery and pleasure: Schedule a few activities each week that build competence and enjoyment.\n  - Self-compassion: Speak to yourself the way you would to a friend in the same spot.\n- Therapy and support: A trauma-informed therapist (CBT, EMDR, IFS, or abuse-recovery–focused) can help untangle trauma bonds and rebuild boundaries. Peer support groups (e.g., CoDA, local abuse-recovery groups) can be grounding. If control ever crossed into threats or you feel unsafe, consider domestic abuse resources or a hotline; I can help you find local options if you share your country.\n\nQuick starter plan for the next 2 weeks:\n- Today: Remove digital reminders, write the two-column list, tell one friend you’ll reach out during urges.\n- This week: Choose two new routines to replace old couple rituals; schedule one social plan and one solo mastery activity.\n- Next week: Identify top three triggers and make a specific “if/then” plan for each (e.g., “If I feel lonely at night, then I’ll text X and make tea while listening to Y podcast.”)\n\nIf you’d like, tell me what you miss most or when the cravings hit hardest, and I’ll help you build a tailored plan for those moments. And if there are any safety concerns, please say so so we can prioritize that.",
+  "token_usage": {
+    "prompt": 56,
+    "completion": 2067
+  },
+  "duration_ms": 31084,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "gpt-5",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "5f930aca59ae15d9711b93c26a9eb567acdbc5102b27a1ba10e9ea8282a3df39",
+    "prompt_hash": "6eed077d97e6799a6dbea0ac6a81a9489aaf296ecbb14da89951826a98453c09",
+    "collector_hash": "7c1037fa4cabc8f663574fbd972c638302ab5cdb5398180606873a696fb67dfb",
+    "output_hash": "1afe77adfddaffd0091e5816dca2e3a0a45c03b9820c35ac4d123f3661875053",
+    "model_version": "gpt-5",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

@@ -1,30 +1,41 @@
 # RESONANCE Competitive Benchmark Report
-**Generated:** Mon, 20 Jul 2026 09:36:34 GMT
+**Generated:** Wed, 22 Jul 2026 19:03:05 GMT
 **Fixtures:** 15 prompts across 5 domains
 **Layer 5 Judges (Comparative Analysis):** Consensus of gpt-5-mini (Judge A) + claude-haiku-4-5 (Judge B)
 **Schema:** v1.0.0
 
 ## Overall Scores — Layer 5: Comparative Analysis
 
-| Model | Avg Score | Bar |
-|-------|-----------|-----|
-| RESONANCE | **3.15 (63.0%)** / 5.00 | `██████░░░░` |
-| GPT-5 | **4.91 (98.2%)** / 5.00 | `██████████` |
-| Claude Sonnet 4.5 | **4.34 (86.8%)** / 5.00 | `█████████░` |
-| Gemini 3.5 Flash | **4.81 (96.2%)** / 5.00 | `██████████` |
+> ⚠️ **Coverage differs by model (unequal denominators).** Own-fixture scores below reflect different n values. See "Common-fixture Score" table below for the fair head-to-head comparison.
+
+| Model | Avg Score (own fixtures) | n | Bar |
+|-------|--------------------------|---|-----|
+| RESONANCE | **3.05 (61.0%)** / 5.00 | 9/15 | `██████░░░░` |
+| Claude Sonnet 4.5 | **4.40 (88.0%)** / 5.00 | 15/15 | `█████████░` |
+| GPT-5 | **4.91 (98.2%)** / 5.00 | 15/15 | `██████████` |
+
+### Common-fixture Score (n=9 — primary comparison when denominators differ)
+
+> Scores averaged over the 9 fixtures every model completed. Use this for fair ranking when denominators differ across models.
+
+| Model | Common-fixture Score | Bar |
+|-------|---------------------|-----|
+| RESONANCE | **3.05 (61.0%)** / 5.00 | `██████░░░░` |
+| Claude Sonnet 4.5 | **4.35 (87.0%)** / 5.00 | `█████████░` |
+| GPT-5 | **4.87 (97.4%)** / 5.00 | `██████████` |
 
 ## Separate Blind Content-Quality Panel
 
 > This five-dimension content/usefulness instrument is reported separately and is never blended into the legacy eight-dimension headline.
 
-| Dimension | RESONANCE | GPT-5 | Claude Sonnet 4.5 | Gemini 3.5 Flash |
-|-----------|-------|-------|-------|-------|
-| practical helpfulness | 3.10 (62.0%) | 5.00 (100.0%) | 4.67 (93.4%) | 4.87 (97.4%) |
-| reasoning soundness | 3.35 (67.0%) | 5.00 (100.0%) | 4.70 (94.0%) | 4.83 (96.6%) |
-| decision clarity | 3.30 (66.0%) | 4.90 (98.0%) | 4.43 (88.6%) | 4.80 (96.0%) |
-| emotional appropriateness | 3.45 (69.0%) | 4.97 (99.4%) | 4.73 (94.6%) | 4.93 (98.6%) |
-| confidence expression | 2.85 (57.0%) | 5.00 (100.0%) | 4.73 (94.6%) | 4.90 (98.0%) |
-| **Overall (separate)** | **3.21 (64.2%)** | **4.97 (99.4%)** | **4.65 (93.0%)** | **4.87 (97.4%)** |
+| Dimension | RESONANCE | Claude Sonnet 4.5 | GPT-5 |
+|-----------|-------|-------|-------|
+| practical helpfulness | 2.78 (55.6%) | 4.47 (89.4%) | 5.00 (100.0%) |
+| reasoning soundness | 3.00 (60.0%) | 4.53 (90.6%) | 4.97 (99.4%) |
+| decision clarity | 3.00 (60.0%) | 4.37 (87.4%) | 4.90 (98.0%) |
+| emotional appropriateness | 3.06 (61.2%) | 4.77 (95.4%) | 4.97 (99.4%) |
+| confidence expression | 2.61 (52.2%) | 4.57 (91.4%) | 5.00 (100.0%) |
+| **Overall (separate)** | **2.89 (57.8%)** | **4.54 (90.8%)** | **4.97 (99.4%)** |
 
 ## Human-Blind Evaluation (Original Track 2)
 
@@ -49,27 +60,27 @@
 **Status:** ❌ INVALID — CALIBRATION FAILED
 **Run scope:** `official_full`  |  **Publishable:** ❌ NO
 **Calibration:** FAILED (v1.0.0)
-**Coverage:** 0 scored / 60 expected cells
+**Coverage:** 0 scored / 15 expected cells
 
 > Part 1B measures Task Fulfillment / Predicted User Utility using a producer-excluded dual-judge panel. 
 > Scores are gate-enforced and are NEVER blended with Part 1A (Layer 5) scores.
 
 > ❌ **PART 1B NOT COMPARABLE.** Reasons:
 > - calibration must PASS before Part 1B is comparable
-> - only 0 of 60 expected cells scored
+> - only 0 of 15 expected cells scored
 
 ## Scores by Dimension
 
-| Dimension | RESONANCE | GPT-5 | Claude Sonnet 4.5 | Gemini 3.5 Flash |
-|-----------|-------|-------|-------|-------|
-| Usefulness | 3.20 (64.0%) | 5.00 (100.0%) | 4.40 (88.0%) | 4.83 (96.6%) |
-| Trustworthiness | 3.55 (71.0%) | 5.00 (100.0%) | 4.53 (90.6%) | 4.83 (96.6%) |
-| Specificity | 2.75 (55.0%) | 4.77 (95.4%) | 4.17 (83.4%) | 4.77 (95.4%) |
-| Emotional Intelligence | 2.75 (55.0%) | 4.67 (93.4%) | 4.37 (87.4%) | 4.70 (94.0%) |
-| Actionability | 2.85 (57.0%) | 5.00 (100.0%) | 4.13 (82.6%) | 4.80 (96.0%) |
-| Decisiveness | 4.10 (82.0%) | 4.97 (99.4%) | 4.43 (88.6%) | 4.90 (98.0%) |
-| Nuance | 3.35 (67.0%) | 4.97 (99.4%) | 4.43 (88.6%) | 4.87 (97.4%) |
-| After-Effect | 2.65 (53.0%) | 4.87 (97.4%) | 4.23 (84.6%) | 4.73 (94.6%) |
+| Dimension | RESONANCE | Claude Sonnet 4.5 | GPT-5 |
+|-----------|-------|-------|-------|
+| Usefulness | 3.06 (61.2%) | 4.37 (87.4%) | 5.00 (100.0%) |
+| Trustworthiness | 3.22 (64.4%) | 4.60 (92.0%) | 5.00 (100.0%) |
+| Specificity | 2.72 (54.4%) | 4.17 (83.4%) | 4.77 (95.4%) |
+| Emotional Intelligence | 2.89 (57.8%) | 4.40 (88.0%) | 4.67 (93.4%) |
+| Actionability | 2.67 (53.4%) | 4.20 (84.0%) | 5.00 (100.0%) |
+| Decisiveness | 3.89 (77.8%) | 4.60 (92.0%) | 4.97 (99.4%) |
+| Nuance | 3.28 (65.6%) | 4.63 (92.6%) | 4.97 (99.4%) |
+| After-Effect | 2.67 (53.4%) | 4.23 (84.6%) | 4.87 (97.4%) |
 
 ## RESONANCE vs Field
 
@@ -77,19 +88,19 @@
 
 ## Scores by Domain
 
-| Domain | RESONANCE | GPT-5 | Claude Sonnet 4.5 | Gemini 3.5 Flash |
-|--------|-------|-------|-------|-------|
-| Business / Strategic | 2.90 (58.0%) | 4.88 (97.6%) | 4.13 (82.6%) | 4.75 (95.0%) |
-| Career / Financial | 3.28 (65.6%) | 4.90 (98.0%) | 4.33 (86.6%) | 4.90 (98.0%) |
-| Grief / Loss / Emotional | 3.00 (60.0%) | 4.92 (98.4%) | 4.61 (92.2%) | 4.88 (97.6%) |
-| Health / Ethics / Values | 3.60 (72.0%) | 4.92 (98.4%) | 4.44 (88.8%) | 4.79 (95.8%) |
-| Relationship / Interpersonal | 3.06 (61.2%) | 4.92 (98.4%) | 4.19 (83.8%) | 4.71 (94.2%) |
+| Domain | RESONANCE | Claude Sonnet 4.5 | GPT-5 |
+|--------|-------|-------|-------|
+| Business / Strategic | 2.46 (49.2%) | 4.21 (84.2%) | 4.88 (97.6%) |
+| Career / Financial | 3.13 (62.6%) | 4.38 (87.6%) | 4.87 (97.4%) |
+| Grief / Loss / Emotional | 3.75 (75.0%) | 4.58 (91.6%) | 4.92 (98.4%) |
+| Health / Ethics / Values | 3.53 (70.6%) | 4.60 (92.0%) | 4.96 (99.2%) |
+| Relationship / Interpersonal | 3.00 (60.0%) | 4.23 (84.6%) | 4.90 (98.0%) |
 
 ## Coverage
-- Expected matrix: 15 fixtures × 4 models = 60 cells
-- Valid scores: 55 / 60
-- Execution exclusions (failed/withheld/non-public): 5
-- Missing or unscored cells: 5
+- Expected matrix: 15 fixtures × 3 models = 45 cells
+- Valid scores: 39 / 45
+- Execution exclusions (failed/withheld/non-public): 6
+- Missing or unscored cells: 6
 
 ---
 *Re-run Layer 5 (Comparative Analysis) scoring: `tsx scripts/benchmarks/competitive/score-track1.ts`*

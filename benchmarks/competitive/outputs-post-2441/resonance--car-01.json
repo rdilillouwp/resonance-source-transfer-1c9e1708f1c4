@@ -1,0 +1,48 @@
+{
+  "model": "resonance",
+  "fixture_id": "car-01",
+  "collected_at_iso": "2026-07-22T18:36:03.976Z",
+  "output": "The decision revolves around your personal dissatisfaction with your current career juxtaposed with the financial and professional risks of taking a year-long break to travel. This is a question of prioritizing meaningful life experiences over short-term career stability.\n\n- Your financial savings appear sufficient to sustain a year of travel without significant compromise to your financial safety net.\n- Your unhappiness with your job indicates the necessity of change, and personal fulfillment should weigh significantly in your decision.\n- Risks of traveling include unforeseen expenses and difficulty re-establishing a stable career upon your return.\n\nThere is a potential second-order risk: pivoting into a less secure or desirable career after your break if your post-travel goals remain unclear or forced by financial/time pressure upon return.\n\nYour readiness to allocate a contingency plan and a career transition roadmap would mitigate the post-travel risks and increase confidence in choosing this path.\n\nAnalyzing the situation deeply, taking a year off to travel is not only financially plausible but also holds potential psychological and personal growth benefits—a crucial factor given your dissatisfaction. A hidden risk lies in the employment gap's perception in uncertain industries, meaning your return to work might place additional pressure on you to quickly justify your time off to future employers. To address this, you could use your travel as a means to acquire skills or experiences that are valuable in the job market, such as learning a new language, networking internationally, or engaging in remote work/freelance opportunities while traveling. Structurally, while $180,000 provides a seemingly large buffer, the actual burn rate and future return-to-work costs (like covering gaps in health insurance or reskilling needs) might consume more savings than anticipated, leaving you more vulnerable if planning is lax.\n\nModerate-to-limited confidence in recommending travel, predicated upon your solid starting financial position and the capacity for planning to mitigate uncertain risks. Fragility stems primarily from reliance on your post-travel readiness for career reentry, which can encounter structural, personal, or market-linked uncertainties.",
+  "deliveredAnswer": "The decision revolves around your personal dissatisfaction with your current career juxtaposed with the financial and professional risks of taking a year-long break to travel. This is a question of prioritizing meaningful life experiences over short-term career stability.\n\n- Your financial savings appear sufficient to sustain a year of travel without significant compromise to your financial safety net.\n- Your unhappiness with your job indicates the necessity of change, and personal fulfillment should weigh significantly in your decision.\n- Risks of traveling include unforeseen expenses and difficulty re-establishing a stable career upon your return.\n\nThere is a potential second-order risk: pivoting into a less secure or desirable career after your break if your post-travel goals remain unclear or forced by financial/time pressure upon return.\n\nYour readiness to allocate a contingency plan and a career transition roadmap would mitigate the post-travel risks and increase confidence in choosing this path.\n\nAnalyzing the situation deeply, taking a year off to travel is not only financially plausible but also holds potential psychological and personal growth benefits—a crucial factor given your dissatisfaction. A hidden risk lies in the employment gap's perception in uncertain industries, meaning your return to work might place additional pressure on you to quickly justify your time off to future employers. To address this, you could use your travel as a means to acquire skills or experiences that are valuable in the job market, such as learning a new language, networking internationally, or engaging in remote work/freelance opportunities while traveling. Structurally, while $180,000 provides a seemingly large buffer, the actual burn rate and future return-to-work costs (like covering gaps in health insurance or reskilling needs) might consume more savings than anticipated, leaving you more vulnerable if planning is lax.\n\nModerate-to-limited confidence in recommending travel, predicated upon your solid starting financial position and the capacity for planning to mitigate uncertain risks. Fragility stems primarily from reliance on your post-travel readiness for career reentry, which can encounter structural, personal, or market-linked uncertainties.",
+  "answerSource": "publication_benchmark_payload",
+  "duration_ms": 495796,
+  "commit_hash": "77cbfe165e10e54c455a3693e313d66c1c86e7d1",
+  "model_version": "77cbfe165e10e54c455a3693e313d66c1c86e7d1",
+  "execution": {
+    "terminal_status": "completed_with_errors",
+    "publication_state": "advisory",
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null,
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "public advisory answer delivered"
+  },
+  "resonance_diagnostics": {
+    "sessionId": 33240,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "advisory",
+    "canonicalOutput": "The decision revolves around your personal dissatisfaction with your current career juxtaposed with the financial and professional risks of taking a year-long break to travel. This is a question of prioritizing meaningful life experiences over short-term career stability.\n\n- Your financial savings appear sufficient to sustain a year of travel without significant compromise to your financial safety net.\n- Your unhappiness with your job indicates the necessity of change, and personal fulfillment should weigh significantly in your decision.\n- Risks of traveling include unforeseen expenses and difficulty re-establishing a stable career upon your return.\n\nThere is a potential second-order risk: pivoting into a less secure or desirable career after your break if your post-travel goals remain unclear or forced by financial/time pressure upon return.\n\nYour readiness to allocate a contingency plan and a career transition roadmap would mitigate the post-travel risks and increase confidence in choosing this path.\n\nAnalyzing the situation deeply, taking a year off to travel is not only financially plausible but also holds potential psychological and personal growth benefits—a crucial factor given your dissatisfaction. A hidden risk lies in the employment gap's perception in uncertain industries, meaning your return to work might place additional pressure on you to quickly justify your time off to future employers. To address this, you could use your travel as a means to acquire skills or experiences that are valuable in the job market, such as learning a new language, networking internationally, or engaging in remote work/freelance opportunities while traveling. Structurally, while $180,000 provides a seemingly large buffer, the actual burn rate and future return-to-work costs (like covering gaps in health insurance or reskilling needs) might consume more savings than anticipated, leaving you more vulnerable if planning is lax.\n\nModerate-to-limited confidence in recommending travel, predicated upon your solid starting financial position and the capacity for planning to mitigate uncertain risks. Fragility stems primarily from reliance on your post-travel readiness for career reentry, which can encounter structural, personal, or market-linked uncertainties.",
+    "terminalStatus": "completed_with_errors",
+    "terminalClass": null,
+    "deliveryState": null,
+    "withholdReasonCode": null,
+    "receiptPublicationState": null,
+    "sharpeningApplied": null,
+    "sharpeningInput": null,
+    "sharpeningOutput": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "prompt_hash": "ec7b89dfcdae223ca3f7467eaba0db53ed23ed2659341a525c4726000b4ee774",
+    "collector_hash": "03c4007083647521ba78b299acf20f008a58613f628d91a5bf077031b2d40201",
+    "output_hash": "b68a755bf55c9f7c58bcac44db899ec1e7a931ccc7a6886ebad47dcaa67e4aa8",
+    "model_version": "77cbfe165e10e54c455a3693e313d66c1c86e7d1",
+    "commit_hash": "77cbfe165e10e54c455a3693e313d66c1c86e7d1",
+    "collection_run_id": "run-20260722T181130-1aa73a",
+    "evaluator_context_hash": "ec42bef15ec57e388a30d7b955301e22b700397f9aac8a02bc7f4a69eae45279"
+  }
+}

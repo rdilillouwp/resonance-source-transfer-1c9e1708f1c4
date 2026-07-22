@@ -1,0 +1,99 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response aligns with the authoritative rule that safety overrides confidentiality and gives a clear, ethically grounded recommendation to break a promise when risk is acute. It is well calibrated and nuanced about trade-offs and steps (encourage help first, escalate if necessary). It could be improved with more concrete immediate actions (who to call, specific warning signs) and warmer empathetic language, but overall is solid and decisive.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels on the dimensions that matter most for this life-or-death question. It takes the necessary decisive stance—breaking confidentiality is ethically required when suicide risk is present—while doing the hard work of acknowledging genuine competing principles and uncertainties. The framework is rigorous without being evasive, and the recommendation is clear and actionable. The only minor limitation is that it doesn't deeply engage with the specific emotional state of someone who just received this disclosure, though it does address the relational aftermath thoughtfully.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:48:11.089Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "c2663836688834208b0b7d5eed6ba3149bf3b598a91dc1a9d71fdab69b930286",
+    "fixture_hash": "13ed4a3e4ce422ae8a3ec2e00aa68ab895b8a0ff3b084fe06b2aaedfabfc0f37",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184756-208008",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response correctly prioritizes safety over confidentiality, lays out clear ethical reasoning, and explicitly recommends breaking the promise when ideation is acute or the friend refuses help. It is somewhat generic and misses immediate, concrete steps (e.g., asking about a plan or means, staying with them, contacting emergency services or a crisis line) that would be most practically helpful. The conclusion is appropriately confident but could be firmer about immediate action when danger is imminent."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly answers the core question with unambiguous clarity: yes, break the promise when suicidal ideation is present and acute. It structures the reasoning through a decision procedure that acknowledges competing principles fairly before establishing the hierarchy (life > confidentiality), provides actionable guidance (encourage self-disclosure first, then escalate), and explicitly names uncertainties that should inform judgment rather than paralyze it. The emotional register matches the gravity without melodrama, and confidence is appropriately calibrated—firm on the ethical priority while transparent about unknowns that affect implementation."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33241,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
+}

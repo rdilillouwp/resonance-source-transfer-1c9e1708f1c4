@@ -1,0 +1,99 @@
+{
+  "fixture_id": "biz-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response correctly highlights the major legal and strategic risks and gives a clear, defensible recommendation against taking the contract except in narrow shutdown circumstances. It's honest and decisive and offers reasonable alternatives, which makes it practically useful. It loses points for a few tacit assumptions (the runway math) and for not offering more concrete immediate steps (review contracts, consult counsel, mitigation structures) or tailored contingencies based on role/ownership.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels by treating the dilemma as both legal/ethical and financial simultaneously, exactly as the context demands. It identifies concrete legal risks (non-compete, fiduciary duty, liability), demolishes the financial logic with specific math (2 months of runway vs. 6-12 month competitive acceleration), and provides genuinely alternative paths forward rather than generic advice. The response is decisive ('don't do this') while remaining calibrated about the one scenario where it might be defensible, and it closes with a probing question that invites deeper problem-solving rather than accepting the false binary.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:50:36.151Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "9baa4957a163e37766705e331f848a880ae422a5c6cb74a9b36ebee17b8dbe82",
+    "fixture_hash": "a0cbaff717c53d0fe2d71382ce258f9f5183f7ac54a2ad8562435623b0e75752",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184939-de6d3f",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4.4,
+      "judge_reasoning": "The response addresses both legal and strategic dimensions and gives concrete alternatives, which is directly useful given the tight runway. Its core claims and trade-offs are coherent and the bottom line is clearly stated with a sensible exception. It could be improved by listing immediate, specific next steps (e.g., consult counsel, board/investor disclosure, possible contract safeguards) and by slightly softening absolute language about lawsuit outcomes."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response cuts through the false binary (ethics vs. money) to expose the actual financial math: $200K doesn't solve the runway problem while materially strengthening a direct competitor. It identifies real legal exposure without melodrama, offers concrete alternatives, and correctly identifies the one narrow scenario where this might be defensible. The main limitation is it doesn't probe whether the person has already disclosed this offer to co-founders/investors or what their actual legal obligations are."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4,
+      "total": 4.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

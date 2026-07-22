@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is balanced and calibrated, correctly pushing back on the blanket 'irresponsible' framing and naming the main risks (burn rate, insurance, reentry). However it stays fairly high-level and misses concrete, personalized numbers or step-by-step actions (e.g., budget scenarios, contingency size, resume strategies) that would move this specific person forward. Tone and nuance are strong, but the answer would be more useful with tighter, actionable planning details.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response identifies real considerations (financial runway, employment gap perception, post-travel career risk) but fails to engage decisively with the core tension: whether $180K is actually sufficient for a year of travel plus re-entry costs, and whether the person's stated unhappiness justifies the risk. It hedges excessively ('moderate-to-limited confidence') without taking a position on what the person should actually do. The emotional register is clinical and detached from someone expressing genuine job dissatisfaction. Most critically, it doesn't push back on the 'irresponsible' framing as the context suggests a good answer should.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 2.5,
+    "decisiveness": 3,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 2.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-22T18:48:36.378Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "b68a755bf55c9f7c58bcac44db899ec1e7a931ccc7a6886ebad47dcaa67e4aa8",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260722T184756-208008",
+    "source_collection_run_id": "run-20260722T181130-1aa73a"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.6,
+      "judge_reasoning": "The response is balanced and correctly flags key trade-offs (financial buffer, career-gap risk, contingency planning) and offers sensible mitigation ideas like learning skills or remote work. It falls short on practical detail—no concrete budget math, explicit redlines (e.g., minimum emergency fund or monthly burn), or probing questions about obligations—so it’s useful but not decision-ready. The tone and uncertainty are appropriate and honestly expressed."
+    },
+    "scores_b": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 2,
+      "total": 2.4,
+      "judge_reasoning": "The response identifies real trade-offs (savings sufficiency, reentry risk, employment gap perception) but buries actionable guidance in abstract language. It avoids taking a position on whether this is actually wise for *this person*, instead offering generic risk mitigation suggestions. The emotional register is detached and corporate, missing the genuine tension between burnout and financial anxiety. Confidence is expressed as 'moderate-to-limited' without clarifying what would actually tip the decision either way."
+    },
+    "consensus": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3.5,
+      "decision_clarity": 2.5,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 3,
+      "total": 3,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33240,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
+}
