@@ -92,6 +92,7 @@ import {
   isPhaseArtifactSynthesisEligible,
   type PhaseCandidateMetadata,
 } from "./phase-artifact-validity";
+import { finalizePublicAnswerCandidate } from "../output-sanitizer";
 
 // ── Task #2216 (Slice 4): silent high-severity tension disclosure check ───────
 //
@@ -1407,29 +1408,34 @@ export function resolveFinalPublicAnswer(
       _sentinelBody.trim().length >= 300 &&
       !_CANNED_SENTINEL_PATTERNS.some(s => _sentinelBody.includes(s))
     ) {
-      const _sentinelArtifact = tagArtifact(
-        _sentinelBody,
-        "user_final_answer",
-        "advisory_recovery",
-      );
-      return {
-        ...result,
-        finalPublicAnswer: _sentinelBody,
-        finalPublicAnswerSource: "advisory_recovery",
-        finalPublicAnswerClass: "user_final_answer",
-        resolvedOutputStatus: "delivered",
-        selectedArtifact: _sentinelArtifact,
-        resolverReasons: [
-          ...(result.resolverReasons ?? []),
-          "terminal_sentinel_recovery",
-        ],
-        synthesisFailureClass:
-          result.synthesisFailureClass ?? params.synthesisFailureClass ?? null,
-        synthesisFailureDetail:
-          result.synthesisFailureDetail ??
-          params.synthesisFailureDetail ??
-          null,
-      };
+      const _sentinelSan = finalizePublicAnswerCandidate(_sentinelBody);
+      if (_sentinelSan.status !== "rejected") {
+        const _cleanSentinel = _sentinelSan.publicText;
+        const _sentinelArtifact = tagArtifact(
+          _cleanSentinel,
+          "user_final_answer",
+          "advisory_recovery",
+        );
+        return {
+          ...result,
+          finalPublicAnswer: _cleanSentinel,
+          finalPublicAnswerSource: "advisory_recovery",
+          finalPublicAnswerClass: "user_final_answer",
+          resolvedOutputStatus: "delivered",
+          selectedArtifact: _sentinelArtifact,
+          resolverReasons: [
+            ...(result.resolverReasons ?? []),
+            "terminal_sentinel_recovery",
+          ],
+          synthesisFailureClass:
+            result.synthesisFailureClass ?? params.synthesisFailureClass ?? null,
+          synthesisFailureDetail:
+            result.synthesisFailureDetail ??
+            params.synthesisFailureDetail ??
+            null,
+        };
+      }
+      // sanitizer rejected _sentinelBody as scaffold-only — skip sentinel recovery
     }
   }
 
@@ -2248,9 +2254,25 @@ function _resolveFinalPublicAnswerImpl(
         recoveryReasonCategory: outcome.reason,
         bodyLength: body.length,
       });
-      const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
+      const _san2253 = finalizePublicAnswerCandidate(body);
+      if (_san2253.status === "rejected") {
+        emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+          sessionId,
+          candidate: "advisory_recovery",
+          reason: `public_boundary_sanitizer_rejected: ${_san2253.rejectionReason ?? "scaffold_only"}`,
+          recoveryReason: reason,
+        });
+        return {
+          delivered: null,
+          establishedStrictCode: null,
+          establishedDetail: `advisory_recovery body rejected by public boundary sanitizer: ${_san2253.rejectionReason ?? "scaffold_only"}`,
+          recoveryLog,
+        };
+      }
+      const _cleanBody2253 = _san2253.publicText;
+      const artifact = tagArtifact(_cleanBody2253, "user_final_answer", "advisory_recovery");
       const delivered: FinalAnswerResolverResult = {
-        finalPublicAnswer: body,
+        finalPublicAnswer: _cleanBody2253,
         finalPublicAnswerSource: "advisory_recovery",
         finalPublicAnswerClass: "user_final_answer",
         resolvedOutputStatus: "delivered",
@@ -2343,7 +2365,30 @@ function _resolveFinalPublicAnswerImpl(
               body = _applySharpeningWarnContinue(body, "advisory_recovery_retry", sessionId, routeProfile, lockedRouteFamily);
               _advisoryRecoveryDeliveredTotal++;
               _sourceDistribution.advisory_recovery++;
-              const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
+              const _san2358 = finalizePublicAnswerCandidate(body);
+              if (_san2358.status === "rejected") {
+                emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+                  sessionId,
+                  candidate: "advisory_recovery_retry",
+                  reason: `public_boundary_sanitizer_rejected: ${_san2358.rejectionReason ?? "scaffold_only"}`,
+                  recoveryReason: reason,
+                });
+                const _san2358Log = buildDecisionRecoveryLog({
+                  shape: detectedShape ?? null,
+                  recoveryAttempted: true,
+                  outcome: retryOutcome,
+                  confidenceBand: confidenceBand ?? "LOW",
+                  assumptionsCount: retryOutcome.artifact.assumptions?.length ?? 0,
+                });
+                return {
+                  delivered: null,
+                  establishedStrictCode: null,
+                  establishedDetail: `advisory_recovery_retry body rejected by public boundary sanitizer: ${_san2358.rejectionReason ?? "scaffold_only"}`,
+                  recoveryLog: _san2358Log,
+                };
+              }
+              const _cleanBody2358 = _san2358.publicText;
+              const artifact = tagArtifact(_cleanBody2358, "user_final_answer", "advisory_recovery");
               // Task #995 — retry-success path also persists per-run
               // recovery telemetry via the shared helper so the trace
               // is never silently missing for a recovered advisory.
@@ -2355,7 +2400,7 @@ function _resolveFinalPublicAnswerImpl(
                 assumptionsCount: retryOutcome.artifact.assumptions?.length ?? 0,
               });
               const delivered: FinalAnswerResolverResult = {
-                finalPublicAnswer: body,
+                finalPublicAnswer: _cleanBody2358,
                 finalPublicAnswerSource: "advisory_recovery",
                 finalPublicAnswerClass: "user_final_answer",
                 resolvedOutputStatus: "delivered",
@@ -2596,9 +2641,20 @@ function _resolveFinalPublicAnswerImpl(
       bodyLength: body.length,
     });
 
-    const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
+    const _san2601 = finalizePublicAnswerCandidate(body);
+    if (_san2601.status === "rejected") {
+      emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+        sessionId,
+        candidate: "non_decision_advisory_recovery",
+        reason: `public_boundary_sanitizer_rejected: ${_san2601.rejectionReason ?? "scaffold_only"}`,
+        recoveryReason: triggerReason,
+      });
+      return null;
+    }
+    const _cleanBody2601 = _san2601.publicText;
+    const artifact = tagArtifact(_cleanBody2601, "user_final_answer", "advisory_recovery");
     const delivered: FinalAnswerResolverResult = {
-      finalPublicAnswer: body,
+      finalPublicAnswer: _cleanBody2601,
       finalPublicAnswerSource: "advisory_recovery",
       finalPublicAnswerClass: "user_final_answer",
       resolvedOutputStatus: "delivered",
@@ -3004,11 +3060,24 @@ function _resolveFinalPublicAnswerImpl(
   let deferredToNormalization = false;
 
   // Helper: build a successful return for a delivered candidate.
+  // Task #2442 — applies the public-answer boundary sanitizer; returns null
+  // when the candidate is scaffold-only after cleaning so the caller can fall
+  // through to the next candidate rather than delivering contaminated output.
   function returnDelivered(
     text: string,
     source: FinalPublicAnswerSource,
     candidateLabel: string,
-  ): FinalAnswerResolverResult {
+  ): FinalAnswerResolverResult | null {
+    // ── Public-answer boundary: strip Category A/B/C markers ─────────────
+    const _san = finalizePublicAnswerCandidate(text);
+    if (_san.status === "rejected") {
+      rejectCandidate(
+        source,
+        `public_boundary_sanitizer_rejected: ${_san.rejectionReason ?? "scaffold_only_after_cleaning"} markers=[${_san.detectedMarkerClasses.join(",")}]`,
+      );
+      return null;
+    }
+    const _cleanText = _san.publicText;
     _sourceDistribution[source]++;
     resolverReasons.push(`selected: ${source} (${candidateLabel})`);
     emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
@@ -3019,9 +3088,9 @@ function _resolveFinalPublicAnswerImpl(
       routeProfile,
       isLegacyContext,
     });
-    const artifact = tagArtifact(text, "user_final_answer", source);
+    const artifact = tagArtifact(_cleanText, "user_final_answer", source);
     const delivered: FinalAnswerResolverResult = {
-      finalPublicAnswer: text,
+      finalPublicAnswer: _cleanText,
       finalPublicAnswerSource: source,
       finalPublicAnswerClass: "user_final_answer",
       resolvedOutputStatus: "delivered",
@@ -3039,7 +3108,7 @@ function _resolveFinalPublicAnswerImpl(
     // here closes the graph-coverage gap for every path that flows through
     // returnDelivered.  advisory_recovery is excluded — it is already handled
     // by the post-impl submission block (lines 1050-1063).
-    if (params.artifactGraph != null && text.trim().length >= 50) {
+    if (params.artifactGraph != null && _cleanText.trim().length >= 50) {
       if (
         source === "canonical_synthesized_output" ||
         source === "plain_text_synthesized_output" ||
@@ -3047,7 +3116,7 @@ function _resolveFinalPublicAnswerImpl(
       ) {
         appendArtifact(params.artifactGraph, {
           producer: "synthesis",
-          content: text,
+          content: _cleanText,
           status: "produced",
           reason: `far_selected:${source}`,
           planId: "resolver_submission",
@@ -3055,7 +3124,7 @@ function _resolveFinalPublicAnswerImpl(
       } else if (source === "verified_phase_output") {
         appendArtifact(params.artifactGraph, {
           producer: "phase_output",
-          content: text,
+          content: _cleanText,
           status: "produced",
           reason: "far_selected:verified_phase_output",
           planId: "resolver_submission",
@@ -3185,16 +3254,22 @@ function _resolveFinalPublicAnswerImpl(
                 const ethicsShellAbsentVerdict =
                   substantiveSynthCandidateContractVerdict();
                 if (ethicsShellAbsentVerdict === null) {
-                  return returnDelivered(
+                  const _rdShellAbsent = returnDelivered(
                     synth,
                     "canonical_synthesized_output",
                     "shell-absent substantive ethics synthesis — refusal check passed, normalization channel inapplicable for prose ethics output",
                   );
+                  if (_rdShellAbsent) return _rdShellAbsent;
+                  rejectCandidate(
+                    "synthesizedOutput",
+                    "shell-absent ethics synthesis — sanitizer rejected scaffold-only body",
+                  );
+                } else {
+                  rejectCandidate(
+                    "synthesizedOutput",
+                    `shell-absent ethics synthesis failed candidate contract (${ethicsShellAbsentVerdict.failureClass}) — deferring to governance channels (Task #2217)`,
+                  );
                 }
-                rejectCandidate(
-                  "synthesizedOutput",
-                  `shell-absent ethics synthesis failed candidate contract (${ethicsShellAbsentVerdict.failureClass}) — deferring to governance channels (Task #2217)`,
-                );
                 deferredToNormalization = true;
               } else {
                 rejectCandidate(
@@ -3222,10 +3297,12 @@ function _resolveFinalPublicAnswerImpl(
               { matchedPatterns: refusalCheck.matchedPatterns },
             );
           } else {
-            return returnDelivered(synth, "canonical_synthesized_output", "canonical shell valid, safe to display");
+            const _rdEthicsRefusalOk = returnDelivered(synth, "canonical_synthesized_output", "canonical shell valid, safe to display");
+            if (_rdEthicsRefusalOk) return _rdEthicsRefusalOk;
           }
         } else {
-          return returnDelivered(synth, "canonical_synthesized_output", "canonical shell valid, safe to display");
+          const _rdCanonicalShell = returnDelivered(synth, "canonical_synthesized_output", "canonical shell valid, safe to display");
+          if (_rdCanonicalShell) return _rdCanonicalShell;
         }
       }
       }
@@ -3258,7 +3335,8 @@ function _resolveFinalPublicAnswerImpl(
           const formatCheck = validateLockedFormat(pdo);
           const gateCheck = runLockedOutputGates(pdo, userInput);
           if (formatCheck.valid && gateCheck.passed) {
-            return returnDelivered(pdo, "validated_public_decision_output", "locked format + gate check passed");
+            const _rdPdoEthics = returnDelivered(pdo, "validated_public_decision_output", "locked format + gate check passed");
+            if (_rdPdoEthics) return _rdPdoEthics;
           } else {
             rejectCandidate("publicDecisionOutput", `locked format or gate check failed (format=${formatCheck.valid}, gates=${gateCheck.passed})`);
           }
@@ -3272,7 +3350,8 @@ function _resolveFinalPublicAnswerImpl(
         const formatCheck = validateLockedFormat(pdo);
         const gateCheck = runLockedOutputGates(pdo, userInput);
         if (formatCheck.valid && gateCheck.passed) {
-          return returnDelivered(pdo, "validated_public_decision_output", "locked format + gate check passed");
+          const _rdPdo = returnDelivered(pdo, "validated_public_decision_output", "locked format + gate check passed");
+          if (_rdPdo) return _rdPdo;
         } else {
           rejectCandidate("publicDecisionOutput", `locked format or gate check failed (format=${formatCheck.valid}, gates=${gateCheck.passed})`);
         }
@@ -3363,11 +3442,12 @@ function _resolveFinalPublicAnswerImpl(
         routeProfile,
         lockedRouteFamily,
       );
-      return returnDelivered(
+      const _rdPhase = returnDelivered(
         sharpenedPhaseBody,
         "verified_phase_output",
         "rescue from latest eligible phase artifact (synthesizedOutput empty)",
       );
+      if (_rdPhase) return _rdPhase;
     }
   }
 
@@ -3465,7 +3545,8 @@ function _resolveFinalPublicAnswerImpl(
             });
           } else {
             const assembled = assembleCanonicalShellFromNormalized(co, lockedRouteFamily ?? routeProfile);
-            return returnDelivered(assembled, "canonical_synthesized_output", "synthesis normalization recovery (Task #910) — structured field validation + ADES + refusal checks passed");
+            const _rdNorm = returnDelivered(assembled, "canonical_synthesized_output", "synthesis normalization recovery (Task #910) — structured field validation + ADES + refusal checks passed");
+            if (_rdNorm) return _rdNorm;
           }
         }
       } catch (err) {

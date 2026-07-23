@@ -1,0 +1,290 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// PUBLIC ANSWER BOUNDARY — Task #2442 regression tests
+//
+// Covers finalizePublicAnswerCandidate() across three marker categories
+// and the sanitizeRecoveryFragment() helper.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { describe, expect, it } from "vitest";
+import {
+  finalizePublicAnswerCandidate,
+  sanitizeRecoveryFragment,
+} from "../../server/lib/output-sanitizer";
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+const CLEAN_BODY =
+  "The evidence supports leaving now. The risk of staying outweighs the cost of transition. " +
+  "Start by lining up three warm contacts before giving notice.";
+
+const LONG_CLEAN_BODY =
+  "Based on the information provided, the most defensible path is to proceed with the offer " +
+  "as structured. The compensation delta (≈12%) clears the 10% threshold that typically " +
+  "justifies the switching cost. Two risk factors remain: the equity vesting cliff and the " +
+  "counter-offer probability from your current employer. Both are manageable with explicit " +
+  "contingency planning before you accept.";
+
+// ── Category A: HTML block comment wrappers ──────────────────────────────────
+
+describe("finalizePublicAnswerCandidate — Category A: HTML block comment wrappers", () => {
+  it("returns status=clean for text with no markers", () => {
+    const result = finalizePublicAnswerCandidate(LONG_CLEAN_BODY);
+    expect(result.status).toBe("clean");
+    expect(result.publicText).toBe(LONG_CLEAN_BODY);
+    expect(result.detectedMarkerClasses).toHaveLength(0);
+    expect(result.transformations).toHaveLength(0);
+    expect(result.rejectionReason).toBeNull();
+  });
+
+  it("strips <!-- BLOCK_EXECUTIVE_BRIEF --> wrapper tags, preserves inner content", () => {
+    const inner = LONG_CLEAN_BODY;
+    const raw = `<!-- BLOCK_EXECUTIVE_BRIEF -->\n${inner}\n<!-- /BLOCK_EXECUTIVE_BRIEF -->`;
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("cleaned");
+    expect(result.publicText).toContain(inner);
+    expect(result.publicText).not.toContain("BLOCK_EXECUTIVE_BRIEF");
+    expect(result.publicText).not.toContain("<!--");
+    expect(result.detectedMarkerClasses).toContain("html_block_comment_wrapper");
+  });
+
+  it("strips multiple BLOCK_* wrapper pairs, preserves all inner content", () => {
+    const raw = [
+      "<!-- BLOCK_EXECUTIVE_BRIEF -->",
+      "Section one content with enough characters to pass the minimum floor requirement.",
+      "<!-- /BLOCK_EXECUTIVE_BRIEF -->",
+      "<!-- BLOCK_CORE_READ -->",
+      "Section two content providing additional detail for the decision-maker reading this.",
+      "<!-- /BLOCK_CORE_READ -->",
+    ].join("\n");
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("cleaned");
+    expect(result.publicText).toContain("Section one content");
+    expect(result.publicText).toContain("Section two content");
+    expect(result.publicText).not.toContain("BLOCK_");
+    expect(result.publicText).not.toContain("<!--");
+  });
+
+  it("strips BLOCK_* wrappers from an advisory recovery body", () => {
+    const advisoryBody =
+      "<!-- BLOCK_EXECUTIVE_BRIEF -->\n" +
+      "Leave the role. The compensation offer is 14% above market and the vesting schedule is " +
+      "front-loaded. Staying past Q3 for the counter-offer is unlikely to close the gap.\n" +
+      "<!-- /BLOCK_EXECUTIVE_BRIEF -->\n" +
+      "<!-- BLOCK_CORE_READ -->\n" +
+      "The decision frame here is financial + career velocity, not values alignment. " +
+      "With that frame, the math is clear.\n" +
+      "<!-- /BLOCK_CORE_READ -->";
+    const result = finalizePublicAnswerCandidate(advisoryBody);
+    expect(result.status).toBe("cleaned");
+    expect(result.publicText).not.toContain("<!--");
+    expect(result.publicText).toContain("Leave the role.");
+    expect(result.publicText).toContain("The decision frame here");
+  });
+
+  it("rawHash differs from publicHash when markers are stripped", () => {
+    const raw = `<!-- BLOCK_FULL_ANALYSIS -->\n${LONG_CLEAN_BODY}\n<!-- /BLOCK_FULL_ANALYSIS -->`;
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("cleaned");
+    expect(result.rawHash).not.toBeNull();
+    expect(result.publicHash).not.toBeNull();
+    expect(result.rawHash).not.toBe(result.publicHash);
+  });
+
+  it("rawHash equals publicHash when no transformation applied", () => {
+    const result = finalizePublicAnswerCandidate(LONG_CLEAN_BODY);
+    expect(result.rawHash).toBe(result.publicHash);
+  });
+});
+
+// ── Category B: Internal scaffold section headers ────────────────────────────
+
+describe("finalizePublicAnswerCandidate — Category B: internal scaffold sections", () => {
+  it("removes WHAT NORMAL AI WOULD DO section and everything after it", () => {
+    const raw =
+      LONG_CLEAN_BODY +
+      "\n\n## WHAT NORMAL AI WOULD DO\n\nA generic AI would hedge and defer to a financial advisor.\n";
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("cleaned");
+    expect(result.publicText).not.toContain("WHAT NORMAL AI WOULD DO");
+    expect(result.publicText).not.toContain("A generic AI would hedge");
+    expect(result.publicText).toContain("Based on the information provided");
+    expect(result.detectedMarkerClasses).toContain("internal_scaffold_section");
+  });
+
+  it("removes WHAT THIS SYSTEM DID DIFFERENTLY section (new marker)", () => {
+    const raw =
+      LONG_CLEAN_BODY +
+      "\n\n## WHAT THIS SYSTEM DID DIFFERENTLY\n\nThe system applied a multi-phase verification pass.\n";
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("cleaned");
+    expect(result.publicText).not.toContain("WHAT THIS SYSTEM DID DIFFERENTLY");
+    expect(result.publicText).not.toContain("multi-phase verification pass");
+    expect(result.publicText).toContain("Based on the information provided");
+    expect(result.detectedMarkerClasses).toContain("internal_scaffold_section");
+  });
+
+  it("returns status=clean for body with no scaffold section headers", () => {
+    const raw = LONG_CLEAN_BODY;
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("clean");
+    expect(result.publicText).toBe(raw);
+  });
+});
+
+// ── Category C: Terminal section break markers ───────────────────────────────
+
+describe("finalizePublicAnswerCandidate — Category C: terminal section break markers", () => {
+  it("truncates at SESSION ARCHIVE marker", () => {
+    const raw =
+      LONG_CLEAN_BODY +
+      "\n\n════════════════════════════════════════════════════════\n" +
+      "SESSION ARCHIVE\n" +
+      "session_id: 12345\npublication_state: advisory\n";
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("cleaned");
+    expect(result.publicText).not.toContain("SESSION ARCHIVE");
+    expect(result.publicText).not.toContain("session_id: 12345");
+    expect(result.publicText).toContain("Based on the information provided");
+    expect(result.detectedMarkerClasses).toContain("terminal_section_break");
+  });
+
+  it("truncates at RUNTIME TERMINATION LOG marker", () => {
+    const raw =
+      LONG_CLEAN_BODY +
+      "\n\nRUNTIME TERMINATION LOG\nsession closed at phase 24\n";
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("cleaned");
+    expect(result.publicText).not.toContain("RUNTIME TERMINATION LOG");
+    expect(result.publicText).not.toContain("session closed at phase");
+    expect(result.publicText).toContain("Based on the information provided");
+  });
+});
+
+// ── Rejection cases ──────────────────────────────────────────────────────────
+
+describe("finalizePublicAnswerCandidate — rejection cases", () => {
+  it("rejects empty string input", () => {
+    const result = finalizePublicAnswerCandidate("");
+    expect(result.status).toBe("rejected");
+    expect(result.publicText).toBe("");
+    expect(result.rejectionReason).not.toBeNull();
+  });
+
+  it("rejects string that is ONLY block comment wrappers (no inner content)", () => {
+    const raw =
+      "<!-- BLOCK_EXECUTIVE_BRIEF --><!-- /BLOCK_EXECUTIVE_BRIEF -->" +
+      "<!-- BLOCK_CORE_READ --><!-- /BLOCK_CORE_READ -->";
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("rejected");
+    expect(result.publicText).toBe("");
+  });
+
+  it("rejects scaffold-only body (only internal section headers, no user text)", () => {
+    const raw =
+      "## WHAT NORMAL AI WOULD DO\n\nThis is purely internal content.\n\n" +
+      "## WHAT THIS SYSTEM DID DIFFERENTLY\n\nThis is also purely internal content.";
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.status).toBe("rejected");
+  });
+
+  it("rawHash is null when input is empty", () => {
+    const result = finalizePublicAnswerCandidate("");
+    expect(result.rawHash).toBeNull();
+    expect(result.publicHash).toBeNull();
+  });
+});
+
+// ── User quotation protection ─────────────────────────────────────────────────
+
+describe("finalizePublicAnswerCandidate — user quotation protection", () => {
+  it("does not strip lowercase HTML comments (not internal markers)", () => {
+    const raw =
+      LONG_CLEAN_BODY + "\n\n<!-- this is a user-inserted comment -->more text here.";
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.publicText).toContain("user-inserted comment");
+  });
+
+  it("preserves standard markdown code blocks", () => {
+    const raw =
+      LONG_CLEAN_BODY +
+      "\n\n```\nconst x = 1;\n```\n\nThe above snippet illustrates the pattern.";
+    const result = finalizePublicAnswerCandidate(raw);
+    expect(result.publicText).toContain("const x = 1;");
+    expect(result.publicText).toContain("The above snippet illustrates");
+  });
+
+  it("preserves bullet-point lists in public text", () => {
+    const withList =
+      "Three key considerations:\n\n" +
+      "- The compensation offer clears the 10% threshold.\n" +
+      "- Vesting is front-loaded; the cliff is in month 12.\n" +
+      "- Counter-offer probability is low given the tenure.\n\n" +
+      "Proceed with the offer as structured.";
+    const result = finalizePublicAnswerCandidate(withList);
+    expect(result.status).toBe("clean");
+    expect(result.publicText).toBe(withList);
+  });
+});
+
+// ── Idempotency ──────────────────────────────────────────────────────────────
+
+describe("finalizePublicAnswerCandidate — idempotency", () => {
+  it("applying the function twice produces the same publicText", () => {
+    const raw =
+      `<!-- BLOCK_EXECUTIVE_BRIEF -->\n${LONG_CLEAN_BODY}\n<!-- /BLOCK_EXECUTIVE_BRIEF -->`;
+    const once = finalizePublicAnswerCandidate(raw);
+    const twice = finalizePublicAnswerCandidate(once.publicText);
+    expect(twice.publicText).toBe(once.publicText);
+  });
+
+  it("clean input is unchanged by a second pass", () => {
+    const result1 = finalizePublicAnswerCandidate(LONG_CLEAN_BODY);
+    const result2 = finalizePublicAnswerCandidate(result1.publicText);
+    expect(result2.publicText).toBe(LONG_CLEAN_BODY);
+    expect(result2.status).toBe("clean");
+  });
+});
+
+// ── sanitizeRecoveryFragment ──────────────────────────────────────────────────
+
+describe("sanitizeRecoveryFragment", () => {
+  it("strips internal section markers before truncating", () => {
+    const input =
+      "WHAT NORMAL AI WOULD DO hedge and defer. The real answer is: leave now.";
+    const result = sanitizeRecoveryFragment(input);
+    expect(result).not.toContain("WHAT NORMAL AI WOULD DO");
+  });
+
+  it("truncates to maxLength characters after cleaning", () => {
+    const input = "A".repeat(500);
+    const result = sanitizeRecoveryFragment(input, 100);
+    expect(result.length).toBeLessThanOrEqual(100);
+  });
+
+  it("uses default maxLength of 240 when not specified", () => {
+    const input = "B".repeat(500);
+    const result = sanitizeRecoveryFragment(input);
+    expect(result.length).toBeLessThanOrEqual(240);
+  });
+
+  it("normalizes whitespace before truncation", () => {
+    const input = "word1   word2\t\tword3\n\nword4";
+    const result = sanitizeRecoveryFragment(input);
+    expect(result).not.toContain("   ");
+    expect(result).not.toContain("\t\t");
+  });
+
+  it("returns empty string for empty input", () => {
+    expect(sanitizeRecoveryFragment("")).toBe("");
+  });
+
+  it("truncates AFTER cleaning so scaffold marker at start does not eat content", () => {
+    const marker = "WHAT NORMAL AI WOULD DO produce a generic response. ";
+    const userContent =
+      "The substantive answer is to proceed with the offer. The 14% uplift clears threshold.";
+    const input = marker + userContent;
+    const result = sanitizeRecoveryFragment(input, 240);
+    expect(result).toContain("substantive answer");
+    expect(result).not.toContain("WHAT NORMAL AI WOULD DO");
+  });
+});

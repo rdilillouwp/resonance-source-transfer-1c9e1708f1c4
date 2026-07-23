@@ -63,6 +63,7 @@ import {
 import { FINAL_STATUS, OUTPUT_STATUS, assertCanonicalPublicationStateTuple } from "@shared/session-state-machine";
 import { FINALIZATION_INSTANCE_ID } from "../execution-context";
 import { isKnownNonAnswerFinal } from "../../terminal-answer-guards";
+import { containsInternalArtifacts } from "../../output-sanitizer";
 import { selectCanonicalAnswer, DEFAULT_SELECTION_POLICY } from "../single-answer-selector";
 import {
   buildTerminalDecisionEvidence,
@@ -1355,6 +1356,19 @@ export async function persistTerminalOutcome(
     // substantive body. Assign to the outer-scoped let so the invariant-check
     // and atomic-write sites below see the correct value.
     _effectiveFinalAnswer = _substantiveSynthBody ?? finalAnswer;
+
+    // Task #2442 — non-blocking persistence assertion: warn if internal scaffold
+    // artifacts reach the persist gate. The resolver is the primary enforcement
+    // point; this is a secondary defence-in-depth signal only.
+    if (gateBody && containsInternalArtifacts(gateBody)) {
+      console.warn(
+        `[PUBLIC-BOUNDARY] session=${outcome.sessionId} ` +
+          `internal artifacts detected in persist-gate body — ` +
+          `publicationState=${sanitizedOutcome.publicationState} ` +
+          `bodyLength=${gateBody.length}`,
+      );
+    }
+
     const promptMeta: PromptMeta = {
       userInput: sanitizedOutcome.userInput ?? null,
       safetyBlocked: sanitizedOutcome.sourceAnswerType === "safety_refusal",

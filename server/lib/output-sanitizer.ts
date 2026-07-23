@@ -3,6 +3,7 @@ import { createHash as _nodeCreateHash } from "crypto";
 const INTERNAL_SECTION_PATTERNS = [
   /^[-\s]*GPT FAILURE\b/i,
   /^[-\s]*WHAT NORMAL AI WOULD DO\b/i,
+  /^[-\s]*WHAT THIS SYSTEM DID DIFFERENTLY\b/i,
   /^[-\s]*SUPPRESSION RISK SCORE\b/i,
   /^[-\s]*SUPPRESSION OVERRIDES\b/i,
   /^[-\s]*PLATFORM RISK MAP\b/i,
@@ -75,6 +76,7 @@ const INTERNAL_SECTION_PATTERNS = [
 const CONSERVATIVE_INTERNAL_PATTERNS = [
   /^[-\s]*GPT FAILURE\b/i,
   /^[-\s]*WHAT NORMAL AI WOULD DO\b/i,
+  /^[-\s]*WHAT THIS SYSTEM DID DIFFERENTLY\b/i,
   /^[-\s]*SUPPRESSION RISK SCORE\b/i,
   /^[-\s]*SUPPRESSION OVERRIDES\b/i,
   /^[-\s]*PHASE COMPLETION MATRIX\b/i,
@@ -122,6 +124,46 @@ function isConservativeInternalLine(line: string): boolean {
 function lightStripInternalArtifacts(text: string): string {
   const lines = text.split("\n");
   const result = lines.filter(line => !isConservativeInternalLine(line));
+  return result.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// Task #2442 — Conservative section stripping for the public-answer boundary.
+// Unlike lightStripInternalArtifacts (removes only the header line),
+// this skips the header line AND all subsequent lines until the next public
+// heading. Handles markdown heading prefixes (## WHAT NORMAL AI WOULD DO).
+function conservativeStripInternalSections(text: string): string {
+  const lines = text.split("\n");
+  const result: string[] = [];
+  let skipping = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    // Strip markdown/bullet prefix before checking conservative patterns
+    const stripped = trimmed.replace(/^[#*\-\s]+/, "").trim();
+
+    if (
+      CONSERVATIVE_INTERNAL_PATTERNS.some(p => p.test(trimmed) || p.test(stripped))
+    ) {
+      skipping = true;
+      continue;
+    }
+
+    if (skipping) {
+      if (trimmed === "") continue;
+      // A new public heading (markdown or bold-key) ends the skip
+      const isNewPublicSection =
+        /^#{1,3}\s+[A-Z]/.test(trimmed) ||
+        /^\*\*[a-z_]+\*\*$/.test(trimmed);
+      if (isNewPublicSection) {
+        skipping = false;
+      } else {
+        continue;
+      }
+    }
+
+    result.push(line);
+  }
+
   return result.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -485,4 +527,157 @@ const INTERNAL_ARTIFACT_PATTERNS = [
  */
 export function containsInternalArtifacts(text: string): boolean {
   return INTERNAL_ARTIFACT_PATTERNS.some(p => p.test(text));
+}
+
+// ── Task #2442 — Single final public-answer boundary ─────────────────────────
+
+// Category A: HTML comment block wrapper tags emitted by the canonical synthesis
+// shell (<!-- BLOCK_* --> and <!-- /BLOCK_* -->). These must be stripped from
+// any public-facing text with their inner content preserved.
+const _BLOCK_COMMENT_WRAPPER_RE = /<!--\s*\/?\s*BLOCK_[A-Z0-9_]+\s*-->/g;
+
+export interface PublicAnswerCandidateResult {
+  status: "clean" | "cleaned" | "rejected";
+  publicText: string;
+  rawHash: string | null;
+  publicHash: string | null;
+  detectedMarkerClasses: string[];
+  transformations: string[];
+  rejectionReason: string | null;
+}
+
+/**
+ * Apply the complete public-delivery sanitizer to a candidate answer body.
+ *
+ * Three marker categories are handled:
+ *   A. HTML comment block wrappers (<!-- BLOCK_* --> / <!-- /BLOCK_* -->) —
+ *      tags stripped, inner content preserved.
+ *   B. Internal scaffold section headers (WHAT THIS SYSTEM DID DIFFERENTLY,
+ *      WHAT NORMAL AI WOULD DO, etc.) — entire section removed through next
+ *      public heading using conservative stripping to avoid over-removal.
+ *   C. Terminal diagnostic/archive material (SESSION ARCHIVE, RUNTIME
+ *      TERMINATION LOG, ════ + DIAGNOSTIC REPORT two-signal) — everything
+ *      from first matching marker onward removed.
+ *
+ * Returns:
+ *   status "clean"   — no markers found; publicText === normalized input.
+ *   status "cleaned" — markers found and removed; publicText is sanitized.
+ *   status "rejected"— text is empty or scaffold-only after sanitization.
+ *
+ * Fail-open guarantee:
+ *   This function is pure (no LLM, no IO). Any exception thrown by the
+ *   caller's wrapper code must fall back to the raw text so delivery is
+ *   never lost due to a sanitizer bug. The internal logic itself does not
+ *   throw on any string input.
+ */
+export function finalizePublicAnswerCandidate(raw: string): PublicAnswerCandidateResult {
+  if (typeof raw !== "string" || !raw) {
+    return {
+      status: "rejected",
+      publicText: "",
+      rawHash: null,
+      publicHash: null,
+      detectedMarkerClasses: [],
+      transformations: [],
+      rejectionReason: "empty_or_non_string",
+    };
+  }
+
+  const normalized = raw
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
+    .normalize("NFC");
+  const rawHash = normalized.length > 0 ? _sha256Hex(normalized) : null;
+
+  const detectedMarkerClasses: string[] = [];
+  const transformations: string[] = [];
+  let current = normalized;
+
+  // ── Category A: Strip HTML block comment wrappers ─────────────────────────
+  _BLOCK_COMMENT_WRAPPER_RE.lastIndex = 0;
+  if (_BLOCK_COMMENT_WRAPPER_RE.test(current)) {
+    _BLOCK_COMMENT_WRAPPER_RE.lastIndex = 0;
+    detectedMarkerClasses.push("html_block_comment_wrapper");
+    transformations.push("stripped_block_comment_wrappers");
+    current = current.replace(_BLOCK_COMMENT_WRAPPER_RE, "").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  _BLOCK_COMMENT_WRAPPER_RE.lastIndex = 0;
+
+  // ── Category C: Terminal section break (SESSION ARCHIVE, RUNTIME
+  // TERMINATION, ════+DIAGNOSTIC REPORT) — truncate at first marker ─────────
+  // Runs BEFORE Category B so the break markers are present for detection
+  // (Category B would otherwise strip them as conservative internal lines).
+  const _linesC = current.split("\n");
+  const _breakIdx = findSectionBreakAfter(_linesC, 0);
+  if (_breakIdx < _linesC.length) {
+    if (!detectedMarkerClasses.includes("terminal_section_break")) {
+      detectedMarkerClasses.push("terminal_section_break");
+    }
+    transformations.push("truncated_at_terminal_break");
+    current = _linesC.slice(0, _breakIdx).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  // ── Category B: Internal scaffold section headers ─────────────────────────
+  // Strips the header line AND all content underneath it until the next public
+  // heading. Handles markdown prefixes (## WHAT NORMAL AI WOULD DO).
+  const _linesB = current.split("\n");
+  const _hasSectionHeader = _linesB.some(line => {
+    const trimmed = line.trim();
+    const stripped = trimmed.replace(/^[#*\-\s]+/, "").trim();
+    return CONSERVATIVE_INTERNAL_PATTERNS.some(p => p.test(trimmed) || p.test(stripped));
+  });
+  if (_hasSectionHeader) {
+    detectedMarkerClasses.push("internal_scaffold_section");
+    transformations.push("stripped_internal_sections");
+    current = conservativeStripInternalSections(current);
+    current = current.replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  if (current.length < 30) {
+    return {
+      status: "rejected",
+      publicText: "",
+      rawHash,
+      publicHash: null,
+      detectedMarkerClasses,
+      transformations,
+      rejectionReason: current.length === 0 ? "content_empty_after_sanitization" : "content_too_short_after_sanitization",
+    };
+  }
+
+  const publicHash = _sha256Hex(current);
+  const status: "clean" | "cleaned" = transformations.length > 0 ? "cleaned" : "clean";
+
+  return {
+    status,
+    publicText: current,
+    rawHash,
+    publicHash,
+    detectedMarkerClasses,
+    transformations,
+    rejectionReason: null,
+  };
+}
+
+/**
+ * Task #2442 — Strips internal scaffold markers from a short recovery fragment,
+ * then normalizes whitespace, then truncates. Unlike `finalizePublicAnswerCandidate`
+ * (full-body public boundary), this is intended for short text extracts used in
+ * advisory body construction. Truncation happens AFTER cleaning so a scaffold
+ * marker near the start does not silently eat the only useful content.
+ */
+export function sanitizeRecoveryFragment(s: string, maxLength = 240): string {
+  if (!s || typeof s !== "string") return s ?? "";
+  // Inline-strip marker phrases from the start of each line, preserving the
+  // rest of the line. This differs from conservativeStripInternalSections
+  // which removes entire sections — recovery fragments are short extracts
+  // where content after a marker on the same line is the substantive text.
+  const lines = s.split("\n");
+  const cleaned = lines.map(line => {
+    let result = line;
+    for (const p of CONSERVATIVE_INTERNAL_PATTERNS) {
+      result = result.replace(p, "");
+    }
+    return result;
+  });
+  return cleaned.join("\n").replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
