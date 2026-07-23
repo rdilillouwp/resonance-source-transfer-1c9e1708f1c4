@@ -1,0 +1,100 @@
+--- resonance-head/resonance-source-head-268ce8d4/server/lib/runtime/phase-controller.ts	2026-07-22 21:37:06.000000000 +0000
++++ resonance-head-patched/server/lib/runtime/phase-controller.ts	2026-07-23 15:27:23.217758629 +0000
+@@ -3287,39 +3287,65 @@
+     } = await import("./phase-artifact-validity");
+ 
+     const _synthArtifactCandidatesRaw = collectPhasePassedCandidates(synthLogs);
+-    // FIX-001 (Layer B): Synthesis-boundary phase-result idempotency.
+-    // If a phase produced multiple phase_passed entries (e.g., from a re-dispatch race
+-    // or a semantic rerun), keep only the last temporal entry per phaseId. The
+-    // chronological sort in collectPhasePassedCandidates ensures the last Map.set wins.
+-    // Emit a structured audit event when duplicates are found so the dispatch mechanism
+-    // can be investigated separately. Duplicate admission doubles the synthesis prompt
+-    // size, corrupts coverage scoring, and inflates the answer body without adding
+-    // independent evidence.
+-    const _synthDupPhaseIds: string[] = [];
+-    const _synthArtifactCandidates = (() => {
+-      const byPhase = new Map<string, (typeof _synthArtifactCandidatesRaw)[0]>();
+-      for (const c of _synthArtifactCandidatesRaw) {
+-        if (byPhase.has(c.phaseId) && !_synthDupPhaseIds.includes(c.phaseId)) {
+-          _synthDupPhaseIds.push(c.phaseId);
+-        }
+-        byPhase.set(c.phaseId, c);
++    // Task #2451 follow-on: do not invent a second canonicalization rule here.
++    // Multiple rows for one phase arise from cache-hit + live execution or session
++    // re-runs. Resolve those rows with the existing eligibility-aware selector so
++    // newest-run-wins semantics remain identical to verified-phase recovery.
++    const _candidateGroups = new Map<string, typeof _synthArtifactCandidatesRaw>();
++    for (const candidate of _synthArtifactCandidatesRaw) {
++      const group = _candidateGroups.get(candidate.phaseId);
++      if (group) group.push(candidate);
++      else _candidateGroups.set(candidate.phaseId, [candidate]);
++    }
++
++    const _selectedCandidateIds = new Set<number>();
++    for (const [phaseId, candidates] of _candidateGroups) {
++      if (candidates.length === 1) {
++        _selectedCandidateIds.add(candidates[0].auditLogId);
++        continue;
+       }
+-      if (_synthDupPhaseIds.length === 0) return _synthArtifactCandidatesRaw;
+-      const deduped = _synthArtifactCandidatesRaw.filter(c => byPhase.get(c.phaseId) === c);
+-      console.warn(
+-        `[SYNTHESIS] Session ${sessionId}: FIX-001 synthesis boundary dedup — ` +
+-        `${_synthDupPhaseIds.length} phase(s) had duplicate successful completions; ` +
+-        `keeping last temporal entry per phaseId. ` +
+-        `Duplicate phaseIds: ${_synthDupPhaseIds.join(", ")}`,
+-      );
+-      logSessionEvent(sessionId, "synthesis_duplicate_phase_candidates", {
+-        duplicatePhaseIds: _synthDupPhaseIds,
+-        rawCandidateCount: _synthArtifactCandidatesRaw.length,
+-        dedupedCandidateCount: deduped.length,
+-        note: "dispatch re-entry cause unresolved; boundary dedup applied",
+-      }).catch(logNonFatal(sessionId, "synthesis_duplicate_phase_candidates"));
+-      return deduped;
+-    })();
++
++      const candidateAuditIds = new Set(candidates.map(candidate => candidate.auditLogId));
++      const candidateLogs = synthLogs.filter(log => candidateAuditIds.has(log.id));
++      const selected = selectLatestEligiblePhaseCandidate(candidateLogs, [phaseId]);
++      if (!selected) continue;
++
++      _selectedCandidateIds.add(selected.auditLogId);
++
++      const candidateDetails = candidateLogs.map(log => {
++        const details = (log.details ?? {}) as Record<string, unknown>;
++        return {
++          auditLogId: log.id,
++          executionRunId:
++            typeof details.executionRunId === "string" ? details.executionRunId : null,
++          phaseAttemptId:
++            typeof details.phaseAttemptId === "string" ? details.phaseAttemptId : null,
++          cacheDecision:
++            typeof details.cacheDecision === "string" ? details.cacheDecision : null,
++          createdAt:
++            log.createdAt instanceof Date ? log.createdAt.toISOString() : String(log.createdAt),
++        };
++      });
++
++      logSessionEvent(sessionId, "phase_candidate_newest_run_selected", {
++        phaseId,
++        selector: "selectLatestEligiblePhaseCandidate",
++        selectionCase: "case_6_newest_run_wins",
++        candidateCount: candidates.length,
++        candidates: candidateDetails,
++        selectedAuditLogId: selected.auditLogId,
++        selectedExecutionRunId:
++          candidateDetails.find(candidate => candidate.auditLogId === selected.auditLogId)
++            ?.executionRunId ?? null,
++        reason: "multiple eligible phase_passed rows resolved by newest eligible run",
++      }).catch(logNonFatal(sessionId, "phase_candidate_newest_run_selected"));
++    }
++
++    // Preserve the deterministic chronological order produced by
++    // collectPhasePassedCandidates while admitting no more than one row per phase.
++    const _synthArtifactCandidates = _synthArtifactCandidatesRaw.filter(candidate =>
++      _selectedCandidateIds.has(candidate.auditLogId),
++    );
+     // FIX-002 (containment): Source-level scaffold containment at synthesis input boundary.
+     // Task #2439 Phase D upgrade: previously fail-open instrumentation only.
+     // Now actively strips scaffold labels from each phase candidate output BEFORE they

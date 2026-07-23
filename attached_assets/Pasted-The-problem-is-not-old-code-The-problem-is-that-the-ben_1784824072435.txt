@@ -1,0 +1,259 @@
+The problem is not old code. The problem is that the benchmark commands point at the old shared folder.
+
+The exact fix is: stop using benchmarks/competitive/outputs for new runs.
+
+Immediate fix — use these exact commands
+
+Run this once before the benchmark:
+
+RUN_ID="run-$(date -u +%Y%m%dT%H%M%SZ)"
+RUN_ROOT="benchmarks/competitive/runs/${RUN_ID}"
+mkdir -p \
+  "${RUN_ROOT}/outputs" \
+  "${RUN_ROOT}/scores" \
+  "${RUN_ROOT}/report"
+if [ -f /tmp/resonance-state.json ]; then
+  mv /tmp/resonance-state.json \
+    "/tmp/resonance-state.before-${RUN_ID}.json"
+fi
+echo "NEW RUN: ${RUN_ID}"
+echo "RUN FOLDER: ${RUN_ROOT}"
+
+Then replace the old commands with these.
+
+RESONANCE collection
+
+VALIDATION_BYPASS_TOKEN="<token>" \
+npx tsx scripts/benchmarks/competitive/resonance-collect.ts \
+  "${RUN_ROOT}/outputs"
+
+GPT-5 and Claude collection
+
+npx tsx scripts/benchmarks/competitive/collect-outputs.ts \
+  --output "${RUN_ROOT}/outputs" \
+  --only gpt-5,claude-sonnet-4-5
+
+Scoring
+
+OPENAI_API_KEY="<key>" \
+OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions" \
+npx tsx scripts/benchmarks/competitive/score-track1.ts \
+  --inputs "${RUN_ROOT}/outputs" \
+  --output "${RUN_ROOT}/scores"
+
+Report
+
+npx tsx scripts/benchmarks/competitive/report.ts \
+  --scores "${RUN_ROOT}/scores" \
+  --output "${RUN_ROOT}/report"
+
+That means:
+
+* old files stay in the old folder;
+* new answers go into the new folder;
+* scoring reads only the new folder;
+* the report reads only the new scores.
+
+Nothing old enters the new calculation.
+
+⸻
+
+Permanent code fix
+
+This prevents Replit from accidentally using the old shared folder again.
+
+1. collect-outputs.ts
+
+Find:
+
+const OUTPUT_DIR =
+  getArg("--output") ?? "benchmarks/competitive/outputs";
+
+Replace it with:
+
+const OUTPUT_DIR = getArg("--output");
+if (!OUTPUT_DIR) {
+  console.error(
+    "[ERROR] --output is required. Use a new run-scoped directory, " +
+    "for example: benchmarks/competitive/runs/<run-id>/outputs",
+  );
+  process.exit(1);
+}
+
+This removes the dangerous default to the old shared folder.
+
+⸻
+
+2. score-track1.ts
+
+Find:
+
+const INPUTS_DIR =
+  getArg("--inputs") ?? "benchmarks/competitive/outputs";
+const OUTPUT_DIR =
+  getArg("--output") ?? "benchmarks/competitive/scores";
+
+Replace it with:
+
+const INPUTS_DIR = getArg("--inputs");
+const OUTPUT_DIR = getArg("--output");
+if (!INPUTS_DIR || !OUTPUT_DIR) {
+  console.error(
+    "[ERROR] --inputs and --output are required. " +
+    "Both must belong to the same benchmark run folder.",
+  );
+  process.exit(1);
+}
+
+Now the scorer cannot silently scan the old shared output folder.
+
+⸻
+
+3. report.ts
+
+Find:
+
+const SCORES_DIR =
+  getArg("--scores") ?? "benchmarks/competitive/scores";
+const OUTPUT_DIR =
+  getArg("--output") ?? "benchmarks/competitive";
+
+Replace it with:
+
+const SCORES_DIR = getArg("--scores");
+const OUTPUT_DIR = getArg("--output");
+if (!SCORES_DIR || !OUTPUT_DIR) {
+  console.error(
+    "[ERROR] --scores and --output are required. " +
+    "Use the score and report directories for one specific benchmark run.",
+  );
+  process.exit(1);
+}
+
+Now report generation cannot accidentally read old scores.
+
+⸻
+
+4. resonance-collect.ts
+
+Find the line containing:
+
+"/tmp/resonance-state.json"
+
+or:
+
+const STATE_FILE = ...
+
+Replace the shared temporary state path with a state file inside the selected output folder:
+
+const OUTPUT_DIR =
+  process.argv[2] ??
+  (() => {
+    console.error(
+      "[ERROR] Output directory is required. " +
+      "Use benchmarks/competitive/runs/<run-id>/outputs",
+    );
+    process.exit(1);
+  })();
+const RUN_ROOT = path.dirname(OUTPUT_DIR);
+const STATE_FILE = path.join(
+  RUN_ROOT,
+  "resonance-collection-state.json",
+);
+
+If OUTPUT_DIR is already declared elsewhere, keep that declaration and replace only the state-file line with:
+
+const RUN_ROOT = path.dirname(OUTPUT_DIR);
+const STATE_FILE = path.join(
+  RUN_ROOT,
+  "resonance-collection-state.json",
+);
+
+This is important because the old code used one shared file:
+
+/tmp/resonance-state.json
+
+A shared state file can make a new command resume an old run.
+
+The new version stores the state here:
+
+benchmarks/competitive/runs/<run-id>/
+  resonance-collection-state.json
+
+Each benchmark gets its own state.
+
+⸻
+
+Add one safety check
+
+Add this helper to all three benchmark scripts:
+
+function assertRunScopedDirectory(
+  dir: string,
+  expectedLeaf: "outputs" | "scores" | "report",
+): void {
+  const resolved = path.resolve(dir);
+  const parts = resolved.split(path.sep);
+  const runsIndex =
+    parts.lastIndexOf("runs");
+  const leaf =
+    parts[parts.length - 1];
+  if (
+    runsIndex === -1 ||
+    runsIndex >= parts.length - 2 ||
+    leaf !== expectedLeaf
+  ) {
+    throw new Error(
+      `Expected a run-scoped ${expectedLeaf} directory, received: ${dir}. ` +
+      `Required shape: benchmarks/competitive/runs/<run-id>/${expectedLeaf}`,
+    );
+  }
+}
+
+Then call it immediately after reading each directory.
+
+In collect-outputs.ts
+
+assertRunScopedDirectory(OUTPUT_DIR, "outputs");
+
+In score-track1.ts
+
+assertRunScopedDirectory(INPUTS_DIR, "outputs");
+assertRunScopedDirectory(OUTPUT_DIR, "scores");
+
+In report.ts
+
+assertRunScopedDirectory(SCORES_DIR, "scores");
+assertRunScopedDirectory(OUTPUT_DIR, "report");
+
+⸻
+
+The required folder after the fix
+
+benchmarks/competitive/runs/
+  run-20260723T150000Z/
+    resonance-collection-state.json
+    collection-run-manifest.json
+    outputs/
+      resonance--biz-01.json
+      gpt-5--biz-01.json
+      claude-sonnet-4-5--biz-01.json
+      ...
+    scores/
+      score--resonance--biz-01.json
+      ...
+    report/
+      competitive-report.json
+      COMPETITIVE-REPORT.md
+
+The old folder:
+
+benchmarks/competitive/outputs/
+
+is no longer used by any new command.
+
+Plain English
+
+The literal fix is:
+
+New run, new folder. Collection writes there. Scoring reads there. Reporting reads there. The old folder is never used.
