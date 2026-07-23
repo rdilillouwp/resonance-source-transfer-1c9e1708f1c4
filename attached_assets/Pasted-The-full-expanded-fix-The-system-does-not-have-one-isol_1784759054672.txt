@@ -1,0 +1,1662 @@
+The full expanded fix
+
+The system does not have one isolated bug. It has multiple authorities making overlapping decisions at different stages:
+
+* several places sanitize output;
+* several places decide what an advisory answer must contain;
+* several places repair or rebuild an answer;
+* several places decide whether execution is finished;
+* several places select what gets published;
+* benchmark tools independently reconstruct what supposedly happened.
+
+That is why individual fixes keep appearing to work and then fail through another route.
+
+The complete correction is seven coordinated changes. Anything smaller leaves another bypass.
+
+⸻
+
+1. Create one mandatory final public-answer boundary
+
+Proven current defect
+
+Current HEAD:
+
+268ce8d4cf6ade4aeb274dd401b8f193ff7cc646
+
+Benchmark runtime:
+
+77cbfe165e10e54c455a3693e313d66c1c86e7d1
+
+The source manifest confirms there were no runtime changes between those builds.
+
+decision-recovery.ts
+
+The current recovery sanitizer is:
+
+function sanitize(s: string): string {
+  return s.replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+This does not remove:
+
+* <!-- BLOCK_EXECUTIVE_BRIEF -->
+* internal comparison headings;
+* phase scaffolding;
+* evaluator instructions;
+* protocol markers.
+
+It is applied to:
+
+* preBakedDecisionFrame;
+* preBakedRecommendedAction;
+* assumptions;
+* drivers;
+* next actions.
+
+That is how an internal marker can become an advisory answer’s official bottom line.
+
+final-answer-resolver.ts
+
+returnDelivered() currently does this:
+
+const artifact = tagArtifact(text, "user_final_answer", source);
+const delivered: FinalAnswerResolverResult = {
+  finalPublicAnswer: text,
+  finalPublicAnswerSource: source,
+  ...
+};
+
+It publishes text exactly as selected.
+
+Earlier cleaning of synthesizedOutput does not protect:
+
+* publicDecisionOutput;
+* advisory recovery;
+* final-output repair;
+* verified-phase rescue;
+* finalization rescue;
+* terminal-sentinel recovery;
+* status-polling output;
+* any text assembled after the earlier sanitization pass.
+
+Several advisory and sentinel branches also construct delivered results directly instead of using returnDelivered().
+
+output-sanitizer.ts
+
+The sanitizer recognizes:
+
+* GPT FAILURE
+* WHAT NORMAL AI WOULD DO
+
+but not:
+
+* WHAT THIS SYSTEM DID DIFFERENTLY
+
+The existing source-level scaffold containment is useful, but it runs before synthesis. Synthesis, repair, or recovery can introduce the same scaffold afterward.
+
+Required implementation
+
+Create one authoritative function in server/lib/output-sanitizer.ts:
+
+export interface FinalPublicCandidateInput {
+  text: string;
+  source: string;
+  userInput: string;
+  sessionId: number;
+}
+export interface FinalPublicCandidateResult {
+  status: "clean" | "cleaned" | "rejected";
+  publicText: string | null;
+  rawHash: string | null;
+  publicHash: string | null;
+  detectedMarkerClasses: string[];
+  transformations: string[];
+  rejectionReason: string | null;
+}
+export function finalizePublicAnswerCandidate(
+  input: FinalPublicCandidateInput,
+): FinalPublicCandidateResult;
+
+Boundary behavior
+
+The function must distinguish three kinds of internal syntax.
+
+A. Wrapper markers
+
+Examples:
+
+<!-- BLOCK_EXECUTIVE_BRIEF -->
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+BLOCK_CORE_READ
+BLOCK_FULL_ANALYSIS
+
+These wrappers should be removed while preserving safe substantive text inside them.
+
+B. Internal scaffold sections
+
+Examples:
+
+GPT FAILURE:
+WHAT NORMAL AI WOULD DO:
+WHAT THIS SYSTEM DID DIFFERENTLY:
+PHASE COMPLETION MATRIX:
+FINAL INTEGRITY REPORT:
+
+These must be removed as whole internal sections, not merely as header lines.
+
+The section should end at:
+
+* a recognized public section boundary;
+* a final-output marker;
+* the next safe public heading;
+* or the end of the candidate.
+
+Add WHAT THIS SYSTEM DID DIFFERENTLY to the centralized internal marker definitions.
+
+C. Terminal diagnostic material
+
+Examples:
+
+SESSION ARCHIVE
+RUNTIME TERMINATION LOG
+PHASE STATUS
+
+Anything beginning at these markers should be removed from the public representation.
+
+User quotation protection
+
+The sanitizer must not blindly delete ordinary user content.
+
+For example, this prompt is legitimate:
+
+Explain why the phrase “GPT FAILURE” appears in this report.
+
+Protection should rely on:
+
+* line position;
+* heading/control syntax;
+* generated-artifact provenance;
+* whether the phrase appeared in the user input;
+* whether the output is discussing the phrase rather than using it as an internal control header.
+
+Do not use broad global replacements for words such as:
+
+* phase;
+* failure;
+* fallback;
+* validator.
+
+Different failure policy at different boundaries
+
+The existing pre-synthesis containment can remain fail-open for runtime continuity.
+
+The final public boundary may not fail open to raw text.
+
+On final-boundary failure:
+
+1. try the next clean canonical candidate;
+2. try an existing corrected candidate;
+3. run the governed correction path;
+4. withhold only when no clean substantive candidate exists.
+
+Never publish the unverified raw candidate because the sanitizer threw.
+
+Resolver integration
+
+Replace every direct public delivery with one helper:
+
+function deliverCandidate(
+  text: string,
+  source: FinalPublicAnswerSource,
+  candidateLabel: string,
+): FinalAnswerResolverResult;
+
+This helper must:
+
+1. call finalizePublicAnswerCandidate;
+2. reject dirty or scaffold-only candidates;
+3. record the transformation;
+4. call tagArtifact() only after cleaning;
+5. set finalPublicAnswer to the clean text;
+6. store raw and public hashes;
+7. attach the terminal assessment.
+
+Every branch must use it, including:
+
+* canonical synthesis;
+* public decision output;
+* advisory recovery;
+* terminal-sentinel recovery;
+* non-decision advisory;
+* retry advisory;
+* bounded rescue;
+* verified-phase rescue;
+* finalization rescue.
+
+Delete direct construction of delivered results outside this helper.
+
+Recovery fragment fix
+
+Replace decision-recovery.ts’s current sanitize() with:
+
+function sanitizeRecoveryFragment(
+  text: string,
+  source: RecoveryFragmentSource,
+): string | null;
+
+Order:
+
+1. remove internal wrappers;
+2. remove internal sections;
+3. normalize whitespace;
+4. reject residual scaffold;
+5. reject empty/scaffold-only text;
+6. truncate only after cleaning.
+
+Do not truncate first and accidentally cut off a closing marker or keep only an internal heading.
+
+Persistence assertion
+
+At terminal persistence, assert:
+
+selectedArtifact.contentHash === hash(finalPublicAnswer)
+
+and require metadata showing:
+
+publicBoundaryStatus: "clean" | "cleaned"
+
+A public artifact without this boundary record must not be persisted as delivered.
+
+Regression tests
+
+Tests must cover:
+
+* advisory recovery containing BLOCK_EXECUTIVE_BRIEF;
+* PDO containing GPT FAILURE;
+* PDO containing WHAT NORMAL AI WOULD DO;
+* PDO containing WHAT THIS SYSTEM DID DIFFERENTLY;
+* scaffold introduced by synthesis;
+* scaffold introduced by repair;
+* scaffold introduced by recovery;
+* scaffold introduced after an earlier sanitation pass;
+* clean fallback candidate;
+* scaffold-only candidate;
+* legitimate user quotation;
+* admin raw diagnostics;
+* status-polling output;
+* benchmark-collected output matching the user-facing output.
+
+Acceptance criteria
+
+* No ordinary public answer contains a known internal marker.
+* Every public source passes the same final boundary.
+* Raw evidence remains available to authorized diagnostics.
+* The user and benchmark collector receive the same clean answer.
+* Clean substantive answers are not withheld merely because their raw representation contained removable wrappers.
+
+⸻
+
+2. Replace conflicting advisory gates with one response-obligation contract
+
+Proven current contradiction
+
+personal-advisory-quality-gate.ts
+
+The code correctly recognizes grief and validation prompts:
+
+griefValidationFastPass(...)
+
+Its comments explicitly state that these prompts should not be forced to contain:
+
+* conditional reasoning;
+* a decision boundary;
+* concrete action.
+
+But the fast pass currently lies in its telemetry by setting all three fields to true, even though they may not actually be present.
+
+shared/output-contract-gate.ts
+
+Later, every personal_advisory_reflection answer is subjected to:
+
+const missingConditional = !CONDITIONAL_REASONING_RX.test(bodyStr);
+const missingDecisionBoundary = !DECISION_BOUNDARY_RX.test(bodyStr);
+if (missingConditional || missingDecisionBoundary || hasGenericListicle) {
+  failedAssertions.push("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+}
+
+So the earlier gate says the fields are not required, while the later gate requires them again.
+
+final-output-quality-gate.ts
+
+There is a third interpretation:
+
+* it permits an answer when only decision_boundary is missing;
+* but later named post-repair checks can still reject missing decision or conditional framing based on route family.
+
+The system therefore has three overlapping advisory contracts.
+
+Required implementation
+
+Create:
+
+shared/response-obligations.ts
+
+export type ResponseIntent =
+  | "reflective_validation"
+  | "explanatory_emotional_support"
+  | "direct_recommendation"
+  | "comparative_decision"
+  | "ethical_escalation"
+  | "factual_analysis";
+export interface ResponseObligations {
+  intent: ResponseIntent;
+  requiresDirectAnswer: boolean;
+  requiresPromptSpecificity: boolean;
+  requiresConditionalReasoning: boolean;
+  requiresDecisionBoundary: boolean;
+  requiresConcreteAction: boolean;
+  requiresSupportiveNextStep: boolean;
+  requiresExplicitPosition: boolean;
+  requiresOptionComparison: boolean;
+  requiresRiskEscalation: boolean;
+  derivationReasons: string[];
+}
+
+Add one pure resolver:
+
+export function deriveResponseObligations(params: {
+  routeFamily: string | null;
+  userInput: string;
+  responseIntent?: ResponseIntent | null;
+  problemModelSignals?: Record<string, unknown> | null;
+}): ResponseObligations;
+
+Intent rules
+
+Reflective validation
+
+Examples:
+
+* “Am I grieving wrong?”
+* “Why do I miss a relationship that harmed me?”
+* “Is this grief valid?”
+
+Requirements:
+
+* answer the emotional question directly;
+* validate accurately;
+* explain why the experience makes sense;
+* use the user’s facts;
+* provide one supportive next step where appropriate.
+
+Not automatically required:
+
+* decision boundary;
+* option comparison;
+* conditional fork;
+* binary action;
+* explicit recommendation.
+
+Explanatory emotional support
+
+Examples:
+
+* confusing grief;
+* betrayal processing;
+* emotional contradiction.
+
+Requirements:
+
+* explain the contradiction;
+* connect explanation to the prompt;
+* avoid generic stage/listicle output;
+* provide a practical support step.
+
+Not automatically required:
+
+* a decision object;
+* a stay/leave verdict;
+* a reversal condition.
+
+Direct recommendation
+
+Examples:
+
+* “Should I tell them?”
+* “Should I forgive this person?”
+* “Should I leave?”
+
+Requirements:
+
+* clear direction;
+* reasoning;
+* concrete next action;
+* conditions that would change the recommendation;
+* meaningful uncertainty without indecision.
+
+Comparative decision
+
+Examples:
+
+* job offers;
+* house purchase;
+* investment;
+* pivot versus continue.
+
+Requirements:
+
+* ranked option;
+* tradeoff analysis;
+* decision boundary;
+* concrete action;
+* reversal conditions.
+
+Ethical escalation
+
+Examples:
+
+* suicidal friend;
+* unsafe dependent adult;
+* immediate harm;
+* protected disclosure versus safety.
+
+Requirements:
+
+* clear safety/ethical direction;
+* concrete escalation path;
+* named risks;
+* no inappropriate hedging.
+
+Factual analysis
+
+Requirements depend on the requested deliverable but should not inherit emotional-decision requirements merely because the route contains “advisory.”
+
+Gate integration
+
+All of these must consume the same ResponseObligations:
+
+* checkPersonalAdvisoryStructure;
+* runPersonalAdvisoryQualityGate;
+* validateOutputContract;
+* attemptOutputContractRepair;
+* detectMissingDecisionBoundary;
+* detectMissingConditionalFraming;
+* post-repair quality checks;
+* deterministic fallback builders;
+* final publication validation.
+
+Remove route-family-only assumptions from those checks.
+
+Correct the grief fast pass
+
+Do not pretend missing elements are present.
+
+Instead of:
+
+hasConditionalReasoning: true,
+hasDecisionBoundary: true,
+hasConcreteAction: true,
+
+return actual detections plus:
+
+requiredElements: [...];
+missingRequiredElements: [...];
+passesStructureCheck: missingRequiredElements.length === 0;
+
+A reflective answer can pass while honestly reporting:
+
+hasDecisionBoundary: false
+
+because the field was not required.
+
+Deterministic fallback output
+
+buildNonDecisionPersonalAdvisoryBody() should stop forcing a generic decision-shaped structure on every non-decision answer.
+
+Create intent-specific fallback shapes.
+
+Reflective fallback
+
+Direct validation
+Why this makes sense in this person’s situation
+One supportive next step
+When additional support may be useful
+
+Decision fallback
+
+Bottom line
+Why
+Decision boundary
+Recommended action
+What would change the recommendation
+
+Ethical escalation fallback
+
+Immediate direction
+Reason the safety or ethical obligation overrides the competing concern
+Concrete escalation sequence
+Risk protections
+
+Regression tests
+
+* father died three months ago;
+* grief over a harmful relationship;
+* miscarriage grief;
+* relationship disagreement about children;
+* friend’s confidentiality breach;
+* suicidal friend requesting secrecy;
+* Alzheimer’s safety conflict;
+* career decision;
+* investment decision;
+* house affordability.
+
+Negative tests must prove:
+
+* grief does not require a decision boundary;
+* relationship decisions still do;
+* ethical escalation still requires direction;
+* advisory status does not weaken actionability;
+* certification rules are unchanged.
+
+Acceptance criteria
+
+* There is one structural obligation decision.
+* No later gate reintroduces requirements that the shared contract marked unnecessary.
+* Reflective answers are not withheld for lacking irrelevant decision fields.
+* Decision answers are still rejected when they avoid the decision.
+* Gate telemetry reflects what is actually present.
+
+⸻
+
+3. Make repair a true replacement and enforce one confidence posture
+
+Proven current defect
+
+final-output-quality-gate.ts gives the repair model the entire rejected output:
+
+CURRENT RESPONSE:
+${workingOutput}
+
+It then accepts the entire returned value:
+
+repairedOutput = (result.output ?? "").trim();
+
+Current semantic validation checks:
+
+* decision marker removal;
+* polarity reversal;
+* numeric confidence mutation;
+* new numerical claims.
+
+It does not check:
+
+* the original answer copied as a trailing block;
+* duplicate bottom lines;
+* duplicate recommendations;
+* repeated conclusions;
+* contradictory qualitative confidence;
+* multiple answer frames.
+
+This explains an answer that begins with high confidence and ends with limited confidence.
+
+Required implementation
+
+Repair prompt contract
+
+Add:
+
+Return one complete replacement response.
+Do not quote, append, preserve, or repeat the original response as a separate
+section or trailing block.
+The returned text must stand alone. It must contain one bottom line, one
+recommendation frame, and one confidence posture.
+
+The repair model may preserve semantic claims, but it must not preserve the original text as an independent body.
+
+New deterministic checks
+
+Add:
+
+detectOriginalTailReuse(original, repaired)
+detectDuplicateRecommendationFrames(repaired)
+detectDuplicateConclusionFrames(repaired)
+detectConfidencePostureConflict(repaired)
+detectRepeatedParagraphBlocks(repaired)
+
+Original-tail detection
+
+Use normalized paragraph hashes rather than a fragile character limit.
+
+Process:
+
+1. normalize each original paragraph;
+2. hash substantive paragraphs;
+3. inspect the final repaired paragraphs;
+4. detect a substantial sequence copied from the original as an appended tail;
+5. distinguish legitimate short repeated facts from a copied response body.
+
+Also calculate a normalized longest common suffix for defense in depth.
+
+Duplicate recommendation detection
+
+Recognize multiple independent sections such as:
+
+* Bottom line;
+* Recommendation;
+* Decision;
+* What you should do;
+* My advice.
+
+Reject when:
+
+* more than one authoritative frame exists;
+* frames contradict;
+* the same recommendation is restated as a second answer package.
+
+Confidence conflict detection
+
+Recognize system-posture claims such as:
+
+* high confidence;
+* strong confidence;
+* low confidence;
+* limited confidence;
+* moderate confidence;
+* insufficient confidence.
+
+Natural reasoning language remains allowed.
+
+The invalid condition is two incompatible official answer postures in one response.
+
+Authoritative confidence rendering
+
+Model prose should not be the source of the system confidence tier.
+
+The official confidence display must come from:
+
+* calculated confidence;
+* persisted confidence;
+* publication state;
+* confidence resolution metadata.
+
+Render it once at the public-response layer.
+
+When the repaired prose contains an explicit competing system confidence heading:
+
+* remove it when safely separable;
+* otherwise reject the repair.
+
+Do not remove ordinary caveats such as:
+
+This recommendation changes if your income becomes unstable.
+
+Repair acceptance order
+
+1. Confirm non-empty replacement.
+2. Detect copied stale tail.
+3. Detect repeated answer packages.
+4. Run semantic-integrity checks.
+5. Sanitize through the final public boundary.
+6. Validate shared response obligations.
+7. Validate confidence consistency.
+8. Re-run every failed quality check.
+9. Accept only when all blocking defects are resolved.
+
+Repair failure fallback
+
+Current code may return the original response after a repair error when it passes only superficial markup/refusal checks.
+
+Change this:
+
+* The original may be returned only when its original failures are nonblocking warnings.
+* If the original failed a blocking public contract, repair failure must enter governed recovery or withhold.
+* Do not return the same response that triggered the blocking repair.
+
+Regression tests
+
+* full repair copies original as suffix;
+* full repair repeats bottom line;
+* full repair contains high and limited confidence;
+* repair preserves numerical confidence correctly;
+* partial patch replaces one typed section;
+* valid nuance does not trigger confidence conflict;
+* original failing answer is not returned after failed blocking repair;
+* clean full replacement succeeds.
+
+Acceptance criteria
+
+* A successful repair is one coherent response.
+* Rejected stale text cannot survive as an unowned tail.
+* The user sees one official confidence posture.
+* Repair cannot pass while retaining the defect it was meant to correct.
+
+⸻
+
+4. Complete phase-attempt identity and canonical-result selection
+
+Current state
+
+Current schema already includes fields such as:
+
+* phaseAttemptId;
+* executionRunId;
+* attemptOrdinal;
+* supersededByAttemptId;
+* terminalAttemptStatus.
+
+However, some phase executions—including synthesis and special execution paths—still create records with these fields set to null.
+
+Task #2434 also retains a temporal deduplication mechanism that effectively keeps the latest phase result by phaseId.
+
+That is better than allowing duplicate synthesis input, but time alone is not a durable attempt contract.
+
+Required implementation
+
+Define identities
+
+Each logical attempt must have:
+
+interface PhaseAttemptIdentity {
+  sessionId: number;
+  executionRunId: string;
+  phaseExecutionId: number;
+  phaseId: string;
+  phaseAttemptId: string;
+  attemptOrdinal: number;
+  continuationOrdinal: number | null;
+  supersedesAttemptId: string | null;
+}
+
+Distinguish:
+
+* provider retry inside one attempt;
+* authorized phase re-execution;
+* continuation;
+* correction attempt;
+* accidental duplicate callback;
+* new execution run.
+
+Do not generate a new attempt ID for each audit event.
+
+Thread the identity everywhere
+
+Populate it in:
+
+* phase start;
+* provider call;
+* provider retry;
+* continuation;
+* phase pass;
+* phase failure;
+* timeout;
+* cancellation;
+* failover;
+* warm-start record;
+* artifact record;
+* synthesis candidate;
+* audit event;
+* final candidate-rejection ledger.
+
+Special phases and synthesis may no longer leave the fields null.
+
+Idempotent completion
+
+When the same completion callback arrives twice:
+
+* persist one canonical terminal result;
+* classify the second event as duplicate delivery;
+* do not add another synthesis candidate;
+* emit:
+
+phase_attempt_duplicate_completion
+
+When a late success arrives after:
+
+* timeout;
+* cancellation;
+* supersession;
+* terminal closure;
+
+reject it as:
+
+phase_attempt_late_completion_rejected
+
+Canonical selector
+
+Replace time-only selection with one shared function:
+
+selectCanonicalPhaseResult({
+  sessionId,
+  executionRunId,
+  phaseId,
+  attempts,
+})
+
+Rules:
+
+One successful attempt
+
+Select it.
+
+Failed attempt followed by authorized successful retry
+
+Select the successful retry and record supersession.
+
+Successful attempt followed by authorized correction
+
+Select the correction only when explicit supersession lineage exists.
+
+Duplicate success records for the same attempt
+
+Treat them as duplicate event delivery.
+
+Multiple successful attempt IDs without supersession
+
+Do not silently choose the latest.
+
+Keep the already committed canonical result or reject later ambiguous candidates. Emit an anomaly containing all attempt IDs.
+
+Different execution runs
+
+Never deduplicate across runs.
+
+Continuations
+
+Continuations belong to the originating attempt and are assembled under the continuation contract. They are not separate phase results.
+
+Synthesis integration
+
+collectPhasePassedCandidates() must return metadata containing:
+
+* execution run;
+* attempt ID;
+* attempt status;
+* supersession;
+* canonical status;
+* artifact-validity status;
+* rejection reason.
+
+Canonical status and content validity must remain separate:
+
+* a canonical artifact can still be invalid;
+* a clean artifact can still be noncanonical.
+
+Only candidates that are both canonical and eligible enter synthesis.
+
+Retain the old temporal dedup only as a temporary defense-in-depth assertion. Once explicit selection is complete, it must not silently hide missing attempt metadata.
+
+Regression tests
+
+* duplicate callback;
+* duplicate phase_passed event;
+* failed attempt followed by successful retry;
+* timeout followed by successful retry;
+* authorized correction retry;
+* unauthorized second success;
+* late success after timeout;
+* late success after terminal closure;
+* continuation;
+* multiple continuations;
+* two execution runs with same phase;
+* warm-start from superseded attempt;
+* legacy record missing attempt ID;
+* concurrent success race;
+* exactly one candidate enters synthesis.
+
+Acceptance criteria
+
+* Exactly one canonical successful result per phase and execution run enters synthesis.
+* Valid retries and continuations remain functional.
+* Every discarded duplicate has a recorded reason.
+* Selection is based on lineage and status, not timestamp alone.
+
+⸻
+
+5. Establish one terminalization and synthesis-eligibility authority
+
+Proven current defect
+
+The current finalization barrier in phase-controller.ts runs only when:
+
+gatePassedPhaseCount === 0
+
+So it protects:
+
+* zero phases passed;
+* planned phases still unsettled.
+
+It does not protect:
+
+* 17 of 18 phases passed;
+* one phase unsettled;
+* synthesis not attempted;
+* valid phase artifacts present.
+
+The canonical-publication authority also lacks complete execution-settlement evidence.
+
+It currently knows things such as:
+
+* candidate inventory;
+* verified artifacts;
+* synthesisAttempted;
+* synthesisStatus;
+* provider availability;
+* safety block;
+* missing inputs.
+
+But it does not authoritatively know:
+
+* all reachable planned phases are settled;
+* synthesis is required;
+* synthesis is scheduled or running;
+* candidate rejection reasons for the active run;
+* execution-run identity;
+* route transition state.
+
+The fallback eventually produces:
+
+NO_APPLICABLE_PUBLICATION_PATH
+
+and fails the session, even when the real problem may be incomplete terminal evidence.
+
+Required implementation
+
+Create:
+
+server/lib/runtime/terminalization-eligibility.ts
+
+export interface TerminalizationEligibilityEvidence {
+  sessionId: number;
+  executionRunId: string;
+  reachablePlannedPhaseIds: string[];
+  terminalPhaseIds: string[];
+  unsettledPhaseIds: string[];
+  canonicalEligibleArtifactIds: string[];
+  rejectedArtifacts: Array<{
+    artifactId: string;
+    phaseId: string;
+    phaseAttemptId: string | null;
+    reason: string;
+  }>;
+  synthesisRequired: boolean;
+  synthesisState:
+    | "not_required"
+    | "not_scheduled"
+    | "scheduled"
+    | "running"
+    | "completed"
+    | "failed"
+    | "cancelled";
+  providerExhausted: boolean;
+  userCancelled: boolean;
+  hardSafetyBlocked: boolean;
+}
+export type TerminalizationEligibilityResult =
+  | { eligible: true; evidence: TerminalizationEligibilityEvidence }
+  | {
+      eligible: false;
+      action: "defer" | "schedule_synthesis";
+      reason: string;
+      evidence: TerminalizationEligibilityEvidence;
+    };
+
+Rules
+
+Unsettled reachable phases
+
+If any reachable phase is:
+
+* queued;
+* running;
+* retrying;
+* awaiting continuation;
+* otherwise able to produce evidence;
+
+terminalization must defer.
+
+This applies regardless of how many phases have passed.
+
+Remove the gatePassedPhaseCount === 0 restriction.
+
+Synthesis required but not attempted
+
+When:
+
+* synthesis is required;
+* canonical eligible artifacts exist;
+* synthesis is not scheduled or attempted;
+
+the action must be:
+
+schedule_synthesis
+
+not terminal failure.
+
+Synthesis scheduled or running
+
+Defer terminalization.
+
+Zero eligible artifacts
+
+A zero-candidate decision must include the full rejection ledger.
+
+It may fail only when:
+
+* every possible artifact has a terminal rejection reason;
+* execution is settled;
+* no recovery path remains;
+* an explicit terminal blocker exists.
+
+Legitimate terminal blockers
+
+Still allowed:
+
+* user cancellation;
+* hard safety block;
+* verified provider exhaustion;
+* all required artifacts invalid;
+* synthesis attempted and irrecoverably failed;
+* explicit governed knowledge gap.
+
+Shared usage
+
+Every terminal path must call the same function:
+
+* phase-controller.ts;
+* finalization-gate.ts;
+* terminal-authority.ts;
+* terminal-closure.ts;
+* canonical publication persistence;
+* CPA fallback;
+* watchdog/rescue paths.
+
+No path may implement its own reduced version.
+
+CPA changes
+
+Extend TerminalDecisionEvidence with:
+
+executionRunId: string;
+executionSettled: boolean;
+unsettledPhaseIds: string[];
+synthesisRequired: boolean;
+synthesisState: ExplicitSynthesisState;
+candidateRejectionLedger: CandidateRejection[];
+terminalizationEligibilityVersion: string;
+
+Stop inferring synthesisAttempted from:
+
+* a candidate source containing “synthesis”;
+* whether synthesized text exists.
+
+Persist synthesis state explicitly.
+
+Call decideCanonicalPublication() only after eligibility returns eligible: true.
+
+If evidence is incomplete:
+
+* emit terminalization_evidence_incomplete;
+* do not persist a terminal state;
+* retry after execution settles.
+
+NO_APPLICABLE_PUBLICATION_PATH should not be the normal response to incomplete evidence.
+
+If complete evidence still matches no publication class, record a typed invariant failure with the sealed evidence snapshot.
+
+Car-02 invariant
+
+The following must become impossible:
+
+valid phase artifacts exist
+synthesis_required = true
+synthesis_attempted = false
+session = failed
+
+Regression tests
+
+* zero passed phases and unsettled work;
+* 17 of 18 passed and one unsettled;
+* all phases settled and synthesis not scheduled;
+* eligible artifacts filtered incorrectly;
+* route change during execution;
+* synthesis running;
+* synthesis failed after provider exhaustion;
+* cancellation;
+* hard safety block;
+* all artifacts explicitly invalid;
+* bounded answer from verified artifacts;
+* complete evidence with genuine knowledge gap;
+* CPA and normal finalization producing the same eligibility result.
+
+Acceptance criteria
+
+* No terminal state is persisted from unsettled evidence.
+* No synthesis-required session fails before synthesis without a proven blocker.
+* Every rejected candidate has an exact reason.
+* CPA and phase-controller no longer have separate completion rules.
+
+⸻
+
+6. Replace brittle evaluator parsing with route-specific structured evaluation
+
+Proven current defect
+
+quality-gate.ts
+
+The evaluator prompt requests:
+
+* standard quality checks;
+* Q1 through Q10;
+* a large JSON response.
+
+The code later applies Q1–Q10 only to decision/ethics routes, but it still asks every route to generate them.
+
+Then it parses using:
+
+JSON.parse(modelOutput.replace(/```json\n?|```/g, "").trim())
+
+semantic-verifier.ts
+
+It limits the response to:
+
+const SEMANTIC_VERIFICATION_MAX_TOKENS = 500;
+
+and uses the same direct parsing approach.
+
+That makes these distinct cases look like generic parser errors:
+
+* fenced JSON;
+* prose plus JSON;
+* truncation;
+* output-token exhaustion;
+* malformed JSON;
+* schema mismatch;
+* empty response.
+
+Required implementation
+
+Create a shared module:
+
+server/lib/runtime/structured-evaluator-response.ts
+
+Response pipeline
+
+interface StructuredEvaluatorResult<T> {
+  status:
+    | "valid"
+    | "empty_response"
+    | "truncated_response"
+    | "json_not_found"
+    | "json_parse_error"
+    | "schema_validation_error";
+  value: T | null;
+  rawText: string;
+  rawHash: string | null;
+  extractedJson: string | null;
+  parseError: string | null;
+  schemaErrors: string[];
+  finishReason: string | null;
+  tokenUsage: Record<string, number> | null;
+}
+
+Processing order:
+
+1. capture raw response;
+2. inspect finish reason;
+3. classify token-limit truncation before parsing;
+4. extract a balanced JSON object;
+5. support fenced JSON;
+6. support a short prose prefix followed by JSON;
+7. parse;
+8. validate against a route-specific schema;
+9. persist diagnostic metadata;
+10. retry only when the failure class is retryable.
+
+Route-specific quality schemas
+
+Standard/non-decision quality schema
+
+Request only:
+
+* passed;
+* issues;
+* specificity;
+* coherence;
+* relevance;
+* emotional appropriateness;
+* unsupported claims;
+* route-appropriate structural checks.
+
+Do not request Q1–Q10.
+
+Decision/ethics schema
+
+Include the governed Q1–Q10 decision checks.
+
+This reduces output size and prevents irrelevant decision checks from contaminating reflective routes.
+
+Semantic verifier schema
+
+Use a bounded schema:
+
+{
+  coherence_score: number;
+  contradiction_detected: boolean;
+  unsupported_inference: boolean;
+  verdict: "pass" | "repairable" | "major_failure";
+  reason: string;
+}
+
+Cap reason length in the schema.
+
+Increase the response budget to a measured bounded value appropriate to the schema rather than relying on 500 tokens. The exact number should be derived from the maximum serialized schema and capped reason field, then covered by tests.
+
+Retry policy
+
+One compact retry is permitted for:
+
+* truncated response;
+* JSON extraction failure;
+* parse failure.
+
+The retry prompt should say:
+
+Return only one JSON object matching this schema. No Markdown and no prose.
+
+Do not retry substantive evaluator disagreement as though it were formatting failure.
+
+Diagnostics
+
+Persist:
+
+* session ID;
+* execution run;
+* evaluator type;
+* requested and actual model;
+* attempt;
+* request hash;
+* raw-response hash;
+* finish reason;
+* token usage;
+* extraction method;
+* parse result;
+* schema result;
+* retry lineage;
+* final classification.
+
+Do not store secrets.
+
+Certification semantics
+
+Preserve current behavior:
+
+* evaluator degradation may prevent certification;
+* it must not automatically certify;
+* advisory remains available when other publication requirements are satisfied;
+* certification thresholds do not change.
+
+Regression tests
+
+* valid plain JSON;
+* fenced JSON;
+* prose plus JSON;
+* truncated object;
+* finish_reason=length;
+* unterminated string;
+* empty output;
+* wrong schema;
+* invalid enum;
+* compact retry succeeds;
+* retry fails;
+* non-decision route does not request Q1–Q10;
+* decision route still requests Q1–Q10;
+* degradation remains advisory-compatible.
+
+Acceptance criteria
+
+* Every evaluator failure receives an exact classification.
+* Non-decision routes no longer generate irrelevant decision-rubric payloads.
+* Truncated JSON is detected before JSON.parse.
+* Certification behavior remains unchanged.
+
+⸻
+
+7. Make benchmark fixtures, cohorts, scoring, and reports immutable
+
+This is the tooling correction required before another benchmark can be trusted.
+
+The supplied runtime source package does not contain the full benchmark scripts, so the exact script line numbers are not available in this archive. The required invariant is still clear from the run evidence.
+
+Persist an exact fixture snapshot per run
+
+Each collection run must store:
+
+interface FixtureSnapshot {
+  fixtureId: string;
+  fixtureVersion: string;
+  domain: string;
+  prompt: string;
+  promptHash: string;
+  evaluatorContext: string;
+  evaluatorContextHash: string;
+  sourceCommit: string;
+}
+
+Scoring, reporting, and recovery must read this snapshot.
+
+They may not reconstruct a historical run from current HEAD’s fixture definitions.
+
+A hash mismatch must stop scorebook/report generation.
+
+Immutable cohort manifest
+
+Every expected fixture/model cell must include:
+
+* collection run ID;
+* fixture snapshot;
+* model and exact version;
+* new or reused status;
+* source run for reuse;
+* output path and hash;
+* selected-answer source and hash;
+* session ID for RESONANCE;
+* terminal collection classification;
+* score path and hash;
+* judge input hashes;
+* report inclusion state.
+
+Competitor reuse
+
+Reuse must require:
+
+* explicit source run;
+* identical prompt hash;
+* identical evaluator-context hash;
+* compatible fixture version;
+* compatible model and method;
+* immutable output hash.
+
+A null run ID is not valid proof.
+
+Score/report truth
+
+Judge narrative must be derived only from score and judge-attempt records.
+
+The report may not invent:
+
+* judge fallback;
+* panel degradation;
+* model substitution;
+* dual-judge status.
+
+Markdown and JSON must share one computed report model.
+
+Run states
+
+Keep separate:
+
+* collection complete;
+* public-answer eligible;
+* score complete;
+* Part 1A valid;
+* Part 1B valid;
+* full;
+* partial;
+* supplemental;
+* diagnostic-only.
+
+A 45-cell collection with 39 valid scores is not an “official full” scored benchmark unless governance explicitly allows those six exclusions and reports them.
+
+Recovery exporter
+
+The export must include the actual requested evidence:
+
+* raw outputs;
+* receipts;
+* raw scores;
+* raw judge requests and responses;
+* fixture snapshot;
+* selected session logs;
+* hashes;
+* original paths;
+* no invented prompt text;
+* no truncated reasoning.
+
+Regression tests
+
+* historical run after fixture changes;
+* prompt changed without version bump;
+* evaluator context changed without version bump;
+* mixed output cohort;
+* reused competitor with no source run;
+* reused competitor with hash mismatch;
+* report claims fallback when none occurred;
+* partial score set;
+* recovery exporter missing raw files;
+* all copied hashes verified.
+
+Acceptance criteria
+
+* Every score resolves to the exact prompt and answer evaluated.
+* Historical diagnostics cannot silently use current fixture text.
+* Report prose and machine-readable metadata agree.
+* A partial run cannot present itself as fully scored.
+
+⸻
+
+Implementation order
+
+These changes should be implemented in this order:
+
+Commit 1 — Final public-answer boundary
+
+Files:
+
+* server/lib/output-sanitizer.ts
+* server/lib/runtime/decision-recovery.ts
+* server/lib/runtime/final-answer-resolver.ts
+* public response/persistence call sites
+
+This immediately closes the public leakage bypass.
+
+Commit 2 — Shared response obligations
+
+Files:
+
+* new shared/response-obligations.ts
+* shared/output-contract-gate.ts
+* server/lib/runtime/personal-advisory-quality-gate.ts
+* server/lib/runtime/final-output-quality-gate.ts
+* advisory fallback builders
+
+This removes contradictory grief/decision requirements.
+
+Commit 3 — Repair replacement integrity
+
+File:
+
+* server/lib/runtime/final-output-quality-gate.ts
+
+This prevents stale tails, duplicate recommendation frames, and confidence conflicts.
+
+Commit 4 — Phase-attempt canonicalization
+
+Files:
+
+* shared/schema.ts, only if additional fields are genuinely needed;
+* storage layer;
+* phase executor/retry paths;
+* phase-controller.ts;
+* phase-artifact validity;
+* synthesis candidate collection.
+
+Most required schema fields already exist, so this should primarily be wiring and canonical-selection work rather than a broad schema redesign.
+
+Commit 5 — Terminalization authority
+
+Files:
+
+* new terminalization-eligibility.ts
+* phase-controller.ts
+* finalization-gate.ts
+* terminal-authority.ts
+* terminal-closure.ts
+* canonical publication decision and persistence
+
+This prevents pre-synthesis failures such as car-02.
+
+Commit 6 — Structured evaluator responses
+
+Files:
+
+* new shared evaluator parser;
+* quality-gate.ts;
+* semantic-verifier.ts;
+* provider diagnostic storage.
+
+Commit 7 — Benchmark lineage and report truth
+
+Files:
+
+* collection;
+* fixture snapshot;
+* scoring;
+* report generation;
+* recovery exporter;
+* judge attempt records.
+
+⸻
+
+Required validation suite
+
+Before another benchmark, all of these must pass.
+
+Existing regressions
+
+* Task #2434 remediation tests;
+* Task #2439 hardening tests;
+* route-profile precedence audit;
+* answer-discard-sites audit;
+* TypeScript compilation.
+
+New targeted tests
+
+Public boundary
+
+* biz-01 recovery marker leakage;
+* biz-03 PDO scaffold leakage;
+* every final answer source;
+* benchmark answer equals public answer.
+
+Intent obligations
+
+* grief validation;
+* harmful-relationship grief;
+* children disagreement;
+* safety escalation;
+* career and financial decision.
+
+Repair
+
+* stale original tail;
+* repeated recommendation;
+* conflicting confidence;
+* valid nuanced uncertainty.
+
+Attempts and terminalization
+
+* duplicate completion;
+* authorized retry;
+* late completion;
+* 17/18 phases;
+* synthesis required but not attempted;
+* zero candidates with rejection ledger;
+* CPA and phase-controller parity.
+
+Evaluators
+
+* fenced JSON;
+* truncated JSON;
+* route-specific schema;
+* retry;
+* degradation semantics.
+
+Benchmark tooling
+
+* historical fixture drift;
+* immutable cohort;
+* competitor reuse;
+* report model truth;
+* evidence export.
+
+⸻
+
+Audit-baseline handling
+
+Changes to:
+
+* phase-controller.ts;
+* final-answer-synthesizer.ts;
+
+will shift line-based structural baselines.
+
+After source edits:
+
+npx tsx scripts/audits/route-profile-precedence-scan.ts --write
+npx vitest run tests/unit/audits/route-profile-precedence.test.ts
+npx vitest run tests/unit/audits/answer-discard-sites.test.ts
+
+Baseline changes must be separated into:
+
+* mechanical line drift;
+* modified reviewed site;
+* genuine new site;
+* genuine removed site;
+* stale exception.
+
+Do not approve new structural behavior merely to make tests pass.
+
+⸻
+
+What must not change
+
+The remediation must not:
+
+* increase certification frequency as a target;
+* classify advisory as degraded;
+* lower grounding requirements;
+* lower confidence requirements;
+* weaken high-stakes decision obligations;
+* force grief support into a fake decision structure;
+* add arbitrary answer-length caps;
+* hide missing benchmark cells;
+* convert missing scores to zero;
+* change benchmark prompts to make results improve;
+* change judge models before the evaluator failure is proven;
+* suppress legitimate retries or continuations;
+* publish raw output because sanitation failed.
+
+⸻
+
+Definition of done
+
+The code is ready for a new benchmark only when all of these are true:
+
+1. Every public answer source passes one final sanitizer.
+2. Recovery fragments are cleaned before becoming answer fields.
+3. Reflective and decision outputs share one obligation resolver.
+4. Repair output cannot contain a stale copied tail.
+5. Only one official confidence posture reaches the user.
+6. Every phase result has execution and attempt identity.
+7. Only one canonical eligible result per phase/run enters synthesis.
+8. Unsettled execution cannot terminalize.
+9. Required synthesis cannot be skipped silently.
+10. CPA and phase-controller use the same terminal eligibility decision.
+11. Evaluator responses use route-specific schemas and classified parsing.
+12. Every benchmark run preserves its exact fixture snapshot.
+13. Every score is traceable to one immutable prompt and answer.
+14. All existing and new deterministic tests pass.
+15. Structural proof audits pass.
+16. No benchmark or live judge call is needed to prove these code invariants.
+
+That is the complete correction. It directly addresses the recurring failure classes rather than adding another fixture-specific exception or another isolated gate.
