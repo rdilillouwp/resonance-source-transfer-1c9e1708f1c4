@@ -4,6 +4,7 @@ import { recordPhaseDegradation } from "./phase-degradation-tracker";
 import { featureFlags } from "./feature-flags";
 import type { PhaseDegradation } from "@shared/canonical-types";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { parseStructuredEvaluatorResponse } from "./structured-evaluator-response";
 
 export type SemanticVerdict = "pass" | "repairable" | "major_failure" | "skip";
 
@@ -22,7 +23,11 @@ export interface SemanticVerificationResult {
 }
 
 const SEMANTIC_VERIFICATION_TIMEOUT_MS = 15_000;
-const SEMANTIC_VERIFICATION_MAX_TOKENS = 500;
+// Task #2446: raised from 500 to 1500 to accommodate the declared schema
+// (coherence_score + contradiction_detected + unsupported_inference + verdict
+// + reason + failure_context) with capped reason fields. 500 was too low for
+// the full schema and caused systematic truncation (Unexpected end of JSON).
+const SEMANTIC_VERIFICATION_MAX_TOKENS = 1500;
 const SEMANTIC_VERIFICATION_MODEL = OPENAI_MINI_MODEL;
 const MIN_PHASES_FOR_VERIFICATION = 4;
 
@@ -357,15 +362,27 @@ async function callWithTimeout(
     SEMANTIC_VERIFICATION_TIMEOUT_MS,
   );
 
-  let parsed: Record<string, unknown>;
-  try {
-    parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim()) as Record<string, unknown>;
-  } catch (parseErr) {
+  // Task #2446: use shared structured evaluator for finish-reason detection
+  // and classified JSON extraction. finish_reason === "length" is detected
+  // before JSON.parse so truncation is distinguished from parse errors.
+  // Preserves the existing fail-open contract: non-valid statuses throw,
+  // caught by _runVerification's outer try/catch → repairable + degradation.
+  const evalResult = parseStructuredEvaluatorResponse<Record<string, unknown>>(result, {
+    evaluatorType: "semantic_verifier",
+    requestedModel: SEMANTIC_VERIFICATION_MODEL,
+    attempt: 1,
+    retryLineage: [],
+    requestHash: "sv",
+  });
+
+  if (evalResult.status !== "valid") {
     const rawExcerpt = result.output.slice(0, 120).replace(/\n/g, "\\n");
     throw new Error(
-      `[SEMANTIC-VERIFY] JSON.parse failed for phase ${currentPhaseId}: ${parseErr instanceof Error ? parseErr.message : String(parseErr)} — raw excerpt: ${rawExcerpt}`,
+      `[SEMANTIC-VERIFY] Evaluator non-valid (${evalResult.status}) for phase ${currentPhaseId} — raw excerpt: ${rawExcerpt}`,
     );
   }
+
+  const parsed = evalResult.data!;
 
   const coherenceScore = typeof parsed.coherence_score === "number"
     ? Math.max(0, Math.min(10, Math.round(parsed.coherence_score)))
