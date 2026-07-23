@@ -86,7 +86,7 @@ import {
 import { contractHash, sha256 as provSha256, part1bRubricHashFn } from "./provenance";
 import { PART1B_RUBRIC_VERSION, PART1B_RUBRIC_HASH } from "./rubric-part1b";
 import type { JudgeCallDiagnostic, JudgeFinalClassification, Part1BCellRecord, Part1BScore } from "./types";
-import { generateRunId, atomicWriteJson } from "./benchmark-utils";
+import { generateRunId, atomicWriteJson, assertRunScopedDirectory } from "./benchmark-utils";
 
 // ── CLI args ──────────────────────────────────────────────────────────────
 
@@ -97,8 +97,19 @@ function getArg(flag: string): string | undefined {
 }
 function hasFlag(flag: string): boolean { return args.includes(flag); }
 
-const INPUTS_DIR = getArg("--inputs") ?? "benchmarks/competitive/outputs";
-const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/scores";
+const _rawInputsDir = getArg("--inputs");
+const _rawOutputDir = getArg("--output");
+if (!_rawInputsDir || !_rawOutputDir) {
+  console.error(
+    "[ERROR] --inputs and --output are required. " +
+      "Both must belong to the same benchmark run folder.",
+  );
+  process.exit(1);
+}
+const INPUTS_DIR: string = _rawInputsDir;
+const OUTPUT_DIR: string = _rawOutputDir;
+assertRunScopedDirectory(INPUTS_DIR, "outputs");
+assertRunScopedDirectory(OUTPUT_DIR, "scores");
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
 const JUDGE_A_MODEL = getArg("--judge-a") ?? BENCHMARK_JUDGE_MODEL;

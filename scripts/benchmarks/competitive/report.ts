@@ -47,6 +47,7 @@ import { loadAndVerifyHumanBlindScores } from "./human-blind-scores";
 import { PART1B_RUBRIC_VERSION, PART1B_RUBRIC_HASH } from "./rubric-part1b";
 import { PART1B_CALIBRATION_VERSION, PART1B_CALIBRATION_HASH } from "./calibration-part1b";
 import { PART1B_SCORING_PROTOCOL_VERSION } from "./score-part1b";
+import { assertRunScopedDirectory } from "./benchmark-utils";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -54,8 +55,19 @@ function getArg(flag: string): string | undefined {
   return idx !== -1 ? args[idx + 1] : undefined;
 }
 
-const SCORES_DIR = getArg("--scores") ?? "benchmarks/competitive/scores";
-const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive";
+const _rawScoresDir = getArg("--scores");
+const _rawOutputDir = getArg("--output");
+if (!_rawScoresDir || !_rawOutputDir) {
+  console.error(
+    "[ERROR] --scores and --output are required. " +
+      "Use the score and report directories for one specific benchmark run.",
+  );
+  process.exit(1);
+}
+const SCORES_DIR: string = _rawScoresDir;
+const OUTPUT_DIR: string = _rawOutputDir;
+assertRunScopedDirectory(SCORES_DIR, "scores");
+assertRunScopedDirectory(OUTPUT_DIR, "report");
 
 const DIMENSIONS = RUBRIC_DIMENSIONS.map((d) => d.id as keyof RubricScores);
 

@@ -108,3 +108,39 @@ export function atomicWriteJson(filePath: string, data: unknown): void {
     throw err;
   }
 }
+
+// ── assertRunScopedDirectory ───────────────────────────────────────────────
+
+/**
+ * Guard that every benchmark script's directory argument is scoped to a
+ * specific benchmark run (benchmarks/competitive/runs/<run-id>/<leaf>).
+ *
+ * Prevents accidentally reading from or writing to the shared legacy folders
+ * (benchmarks/competitive/outputs, benchmarks/competitive/scores, etc.) when
+ * a fresh run-scoped directory was intended.
+ *
+ * Throws a descriptive Error when the provided path does not match the
+ * required shape; throws (not process.exit) so callers can catch in tests.
+ *
+ * @param dir          The directory path to validate (relative or absolute).
+ * @param expectedLeaf The final path segment expected: "outputs", "scores", or "report".
+ */
+export function assertRunScopedDirectory(
+  dir: string,
+  expectedLeaf: "outputs" | "scores" | "report",
+): void {
+  const resolved = path.resolve(dir);
+  const parts = resolved.split(path.sep);
+  const runsIndex = parts.lastIndexOf("runs");
+  const leaf = parts[parts.length - 1];
+  if (
+    runsIndex === -1 ||
+    runsIndex >= parts.length - 2 ||
+    leaf !== expectedLeaf
+  ) {
+    throw new Error(
+      `Expected a run-scoped ${expectedLeaf} directory, received: ${dir}. ` +
+        `Required shape: benchmarks/competitive/runs/<run-id>/${expectedLeaf}`,
+    );
+  }
+}

@@ -53,7 +53,7 @@ import {
   classifyResonanceExecution,
   isReusableCollectedOutput,
 } from "./provenance";
-import { generateRunId } from "./benchmark-utils";
+import { generateRunId, assertRunScopedDirectory } from "./benchmark-utils";
 
 const { Client } = pg;
 
@@ -73,7 +73,16 @@ function hasFlag(flag: string): boolean {
   return args.includes(flag);
 }
 
-const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/outputs";
+const _rawOutputDir = getArg("--output");
+if (!_rawOutputDir) {
+  console.error(
+    "[ERROR] --output is required. Use a new run-scoped directory, " +
+      "for example: benchmarks/competitive/runs/<run-id>/outputs",
+  );
+  process.exit(1);
+}
+const OUTPUT_DIR: string = _rawOutputDir;
+assertRunScopedDirectory(OUTPUT_DIR, "outputs");
 const BASE_URL = getArg("--base-url") ?? "http://localhost:5000";
 const OVERWRITE = hasFlag("--overwrite");
 const ONLY_MODELS = getArg("--only")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
@@ -861,7 +870,10 @@ async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> 
 
 // ── Main ──────────────────────────────────────────────────────────────────
 
-const ALL_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", "gemini-3.5-flash"];
+// Governed benchmark cohort: 3 models × 15 fixtures = 45 expected cells.
+// Gemini excluded: gemini-3.5-flash provider unavailable (confirmed 2026-07-23 health probe).
+// To restore 4-model / 60-cell cohort, add "gemini-3.5-flash" back and verify GEMINI_API_KEY.
+const ALL_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5"];
 const COLLECTORS: Record<ModelId, (f: CompetitiveFixture, code: string) => Promise<ModelOutput>> = {
   "resonance": collectResonance,
   "gpt-5": (f) => collectGpt5(f),

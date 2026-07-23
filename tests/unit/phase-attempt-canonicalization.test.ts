@@ -15,6 +15,7 @@
 import { describe, it, expect } from "vitest";
 import {
   selectCanonicalPhaseResult,
+  collectPhasePassedCandidates,
   type PhaseCandidateMetadata,
 } from "../../server/lib/runtime/phase-artifact-validity";
 import * as schema from "../../shared/schema";
@@ -138,6 +139,154 @@ describe("selectCanonicalPhaseResult", () => {
     expect(c.phaseAttemptId).toBe("attempt-uuid-001");
     expect(c.executionRunId).toBe("exec-run-abc");
     expect(c.attemptOrdinal).toBe(3);
+  });
+});
+
+// ─── Case 6 / cross-run selection (Task #2451 regression suite) ─────────────
+
+describe("selectCanonicalPhaseResult — Case 6 cross-run and audit-event coverage", () => {
+  it("selects the newest-run candidate rather than the last array entry", () => {
+    // Older eligible candidate is in run-A; newer eligible candidate is in run-B.
+    // Array is deliberately passed in reverse order so that a naive "last entry wins"
+    // approach (like the old Map.set loop) would incorrectly return auditLogId 100.
+    const older = makeCandidate({
+      auditLogId: 100,
+      executionRunId: "run-A",
+      createdAt: new Date("2026-07-22T09:00:00.000Z"),
+    });
+    const newer = makeCandidate({
+      auditLogId: 200,
+      executionRunId: "run-B",
+      createdAt: new Date("2026-07-22T11:00:00.000Z"),
+    });
+    // Reversed input: [newer, older] — last-entry logic would pick auditLogId 100.
+    const { canonical } = selectCanonicalPhaseResult([newer, older]);
+    expect(canonical.auditLogId).toBe(200);
+  });
+
+  it("keeps the older eligible candidate when the newer row is ineligible", () => {
+    // A newer row that is ineligible (empty output) must not displace an older eligible row.
+    // Note: MIN_SUBSTANTIVE_OUTPUT_LENGTH = 100 chars (Rule 9 in isPhaseArtifactSynthesisEligible).
+    // The eligible candidate must be ≥ 100 chars so it clears Rule 9 and enters eligiblePool;
+    // the ineligible candidate (output: "") is 0 chars and is excluded from the pool.
+    // Once eligiblePool has exactly the eligible candidate, workingSet shrinks to 1 entry and
+    // the ineligible newer run-B row cannot win even though its createdAt is later.
+    const eligible = makeCandidate({
+      auditLogId: 100,
+      executionRunId: "run-A",
+      createdAt: new Date("2026-07-22T09:00:00.000Z"),
+      // 156 chars — clears MIN_SUBSTANTIVE_OUTPUT_LENGTH (100) so this candidate is synthesis-eligible
+      output:
+        "This is a properly substantive analysis output that contains enough characters to pass the minimum output length check for synthesis eligibility.",
+    });
+    const ineligible = makeCandidate({
+      auditLogId: 200,
+      executionRunId: "run-B",
+      createdAt: new Date("2026-07-22T11:00:00.000Z"),
+      output: "", // 0 chars → Rule 9 rejects with OUTPUT_TOO_SHORT → eligible: false
+    });
+    const { canonical, rejected } = selectCanonicalPhaseResult([eligible, ineligible]);
+    expect(canonical.auditLogId).toBe(100);
+    expect(rejected.map((r) => r.auditLogId)).toContain(200);
+  });
+
+  it("emits phase_candidate_newest_run_selected for competing cross-run rows", () => {
+    const events: Array<{ action: string; details: Record<string, unknown> }> = [];
+    const emitAudit = (action: string, details: Record<string, unknown>): void => {
+      events.push({ action, details });
+    };
+    const c1 = makeCandidate({
+      auditLogId: 100,
+      executionRunId: "run-A",
+      createdAt: new Date("2026-07-22T09:00:00.000Z"),
+    });
+    const c2 = makeCandidate({
+      auditLogId: 200,
+      executionRunId: "run-B",
+      createdAt: new Date("2026-07-22T11:00:00.000Z"),
+    });
+    const { canonical } = selectCanonicalPhaseResult([c1, c2], 9999, emitAudit);
+    expect(canonical.auditLogId).toBe(200);
+    expect(events).toHaveLength(1);
+    expect(events[0].action).toBe("phase_candidate_newest_run_selected");
+    const d = events[0].details;
+    expect(d.selectedAuditLogId).toBe(200);
+    expect((d.candidateAuditLogIds as number[])).toContain(100);
+    expect((d.candidateAuditLogIds as number[])).toContain(200);
+    expect(d.selectionReason).toBe("newest_eligible_execution_run");
+  });
+
+  it("does not emit the competition event for a single-candidate phase", () => {
+    const events: Array<{ action: string; details: Record<string, unknown> }> = [];
+    const emitAudit = (action: string, details: Record<string, unknown>): void => {
+      events.push({ action, details });
+    };
+    const single = makeCandidate({ auditLogId: 42, executionRunId: "run-X" });
+    selectCanonicalPhaseResult([single], 1, emitAudit);
+    expect(events).toHaveLength(0);
+  });
+
+  it("preserves deterministic synthesis ordering after cross-run selection", () => {
+    // phase_3 has two competing rows (run-A and run-B); phase_4 and phase_5 have one each.
+    // After selection, collectPhasePassedCandidates must return exactly one candidate per
+    // phase in chronological order: phase_3 (run-B wins) → phase_4 → phase_5.
+    //
+    // PhasePassedAuditLog.output is a top-level field (extractPhasePassedCandidates reads
+    // l.output for the filter); phaseId and executionRunId come from l.details.
+    type MinimalLog = Parameters<typeof collectPhasePassedCandidates>[0][number];
+    const makeLog = (
+      id: number,
+      phaseId: string,
+      executionRunId: string,
+      ts: string,
+      output = "output text",
+    ): MinimalLog =>
+      ({
+        id,
+        action: "phase_passed",
+        output, // top-level: used by extractPhasePassedCandidates filter (l.output)
+        details: { phaseId, executionRunId },
+        createdAt: new Date(ts),
+      }) as MinimalLog;
+
+    const logs = [
+      makeLog(10, "phase_3", "run-A", "2026-07-22T09:00:00.000Z"),
+      makeLog(11, "phase_3", "run-B", "2026-07-22T09:10:00.000Z"), // newer run wins
+      makeLog(12, "phase_4", "run-B", "2026-07-22T09:20:00.000Z"),
+      makeLog(13, "phase_5", "run-B", "2026-07-22T09:30:00.000Z"),
+    ];
+    const candidates = collectPhasePassedCandidates(logs, 1);
+    expect(candidates).toHaveLength(3); // one winner per phase
+    expect(candidates[0].phaseId).toBe("phase_3");
+    expect(candidates[0].auditLogId).toBe(11); // run-B wins over run-A
+    expect(candidates[1].phaseId).toBe("phase_4");
+    expect(candidates[2].phaseId).toBe("phase_5");
+  });
+
+  it("does not deduplicate across different sessions", () => {
+    // Two separate collectPhasePassedCandidates calls with different sessionIds.
+    // Each session has one candidate for phase_4. Neither call should affect the other.
+    //
+    // PhasePassedAuditLog.output is a top-level field; phaseId and executionRunId
+    // come from l.details.
+    type MinimalLog = Parameters<typeof collectPhasePassedCandidates>[0][number];
+    const makeLog = (id: number, sessionId: number, ts: string): MinimalLog =>
+      ({
+        id,
+        action: "phase_passed",
+        output: "text", // top-level: required for extractPhasePassedCandidates filter
+        details: { phaseId: "phase_4", executionRunId: `run-${sessionId}` },
+        createdAt: new Date(ts),
+      }) as MinimalLog;
+
+    const logsA = [makeLog(1, 100, "2026-07-22T09:00:00.000Z")];
+    const logsB = [makeLog(2, 200, "2026-07-22T10:00:00.000Z")];
+    const candidatesA = collectPhasePassedCandidates(logsA, 100);
+    const candidatesB = collectPhasePassedCandidates(logsB, 200);
+    expect(candidatesA).toHaveLength(1);
+    expect(candidatesA[0].auditLogId).toBe(1);
+    expect(candidatesB).toHaveLength(1);
+    expect(candidatesB[0].auditLogId).toBe(2);
   });
 });
 

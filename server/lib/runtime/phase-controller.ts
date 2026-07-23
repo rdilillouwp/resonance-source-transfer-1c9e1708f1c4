@@ -3363,13 +3363,10 @@ Return ONLY the question text, nothing else.`,
     // phaseId internally; the emitAudit callback fires structured audit events
     // for duplicate completions, late completions, and ambiguous selections.
     // Non-canonical candidates (superseded, duplicate, cross-run) are excluded.
-    const _synthDupPhaseIds: string[] = [];
     const _synthArtifactCandidates = collectPhasePassedCandidates(
       synthLogs,
       sessionId,
       (action, details) => {
-        const _pid = (details.phaseId as string) ?? "unknown";
-        if (!_synthDupPhaseIds.includes(_pid)) _synthDupPhaseIds.push(_pid);
         logSessionEvent(sessionId, action, details)
           .catch(logNonFatal(sessionId, action));
       },

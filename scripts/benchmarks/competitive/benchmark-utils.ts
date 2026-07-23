@@ -11,6 +11,7 @@ export {
   generateRunId,
   selectBestAnswer,
   atomicWriteJson,
+  assertRunScopedDirectory,
   type AnswerCandidate,
   type SelectedAnswer,
 } from "../../../server/lib/benchmark-utils";

@@ -2,13 +2,14 @@
 /**
  * Resumable RESONANCE benchmark collection.
  * Run multiple times (every ~90s) until all 15 fixtures are collected.
- * State persists between runs in /tmp/resonance-state.json.
+ * State persists between runs in <run-root>/resonance-collection-state.json.
  *
  * Usage:
- *   npx tsx scripts/benchmarks/competitive/resonance-collect.ts [output-dir]
+ *   npx tsx scripts/benchmarks/competitive/resonance-collect.ts <run-root>/outputs
  *
- * Defaults:
- *   output-dir = benchmarks/competitive/outputs
+ * Example:
+ *   npx tsx scripts/benchmarks/competitive/resonance-collect.ts \
+ *     benchmarks/competitive/runs/run-20260723T150000Z-abc123/outputs
  */
 
 import * as fs from "fs";
@@ -26,13 +27,23 @@ import {
 } from "./provenance";
 import type { CollectionRunManifest, CompetitiveFixture, FixtureSnapshot, ModelOutput } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
-import { generateRunId, atomicWriteJson } from "./benchmark-utils";
+import { generateRunId, atomicWriteJson, assertRunScopedDirectory } from "./benchmark-utils";
 
 const { Client } = pg;
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:5000";
-const OUTPUT_DIR = process.argv[2] ?? "benchmarks/competitive/outputs";
-const STATE_FILE = "/tmp/resonance-state.json";
+const _rawOutputDir = process.argv[2];
+if (!_rawOutputDir) {
+  console.error(
+    "[ERROR] Output directory is required. " +
+      "Use benchmarks/competitive/runs/<run-id>/outputs",
+  );
+  process.exit(1);
+}
+const OUTPUT_DIR: string = _rawOutputDir;
+assertRunScopedDirectory(OUTPUT_DIR, "outputs");
+const RUN_ROOT = path.dirname(OUTPUT_DIR);
+const STATE_FILE = path.join(RUN_ROOT, "resonance-collection-state.json");
 const BYPASS_TOKEN = process.env.VALIDATION_BYPASS_TOKEN ?? "";
 const INVITE_CODES = ["BENCH-BASELINE", "BENCH-B1", "BENCH-B2", "BENCH-B3", "BENCH-B4"];
 const TERMINAL_STATUSES = new Set([
