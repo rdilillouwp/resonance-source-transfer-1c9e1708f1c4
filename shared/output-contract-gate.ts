@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// FINAL OUTPUT QUALITY GATE — Task #1284
+// FINAL OUTPUT QUALITY GATE — Task #1284, #2443
 //
 // A single, non-bypassable quality gate that runs as the absolute last step
 // before any output is persisted or made user-visible.
@@ -257,9 +257,25 @@ export function validateOutputContract(
   // ── Assertion 3: Personal advisory quality floor ────────────────────────
   //
   // Only applies when route = personal_advisory_reflection.
+  //
+  // Task #2443: Structural element checks are now obligation-aware. The gate
+  // derives response obligations from the prompt intent so that reflective /
+  // grief / emotional-support prompts are not penalised for missing
+  // decision_boundary or conditional_reasoning — elements those prompt types
+  // never require. Only elements explicitly mandated by the derived intent
+  // are checked. The generic listicle check always runs regardless of intent.
   if (routeFamily === "personal_advisory_reflection" && bodyStr.length > 0) {
-    const missingConditional = !CONDITIONAL_REASONING_RX.test(bodyStr);
-    const missingDecisionBoundary = !DECISION_BOUNDARY_RX.test(bodyStr);
+    const _a3Obligations = deriveResponseObligations({
+      routeFamily,
+      userInput: promptMeta.userInput,
+    });
+
+    const missingConditional =
+      _a3Obligations.requiresConditionalReasoning &&
+      !CONDITIONAL_REASONING_RX.test(bodyStr);
+    const missingDecisionBoundary =
+      _a3Obligations.requiresDecisionBoundary &&
+      !DECISION_BOUNDARY_RX.test(bodyStr);
 
     // Check for generic listicle phrases WITHOUT prompt-specific context.
     // Forbidden when a phrase appears as the primary text of any list item —
@@ -404,6 +420,8 @@ export const GATE_FAILURE_WITHHOLD_REASON =
  * The canonical implementation lives in shared/source-precedence.ts.
  */
 export { isCannedNoUsableAnswerEnvelope } from "./source-precedence";
+import { deriveResponseObligations } from "./response-obligations";
+export type { ResponseObligations, ResponseIntent } from "./response-obligations";
 
 export function attemptOutputContractRepair(
   body: string | null | undefined,

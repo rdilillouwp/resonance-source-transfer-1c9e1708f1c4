@@ -29,6 +29,7 @@ import { BINARY_CAREER_PROMPT_PATTERNS } from "./output/advisory-vocabulary";
 import { featureFlags } from "./feature-flags";
 import type { AdvisoryPromptObligations } from "./advisory/prompt-obligation-extractor";
 import { validateAdvisoryObligations } from "./advisory/advisory-obligation-validator";
+import { deriveResponseObligations } from "@shared/response-obligations";
 
 // ─── Type alias for the callModel signature (injectable for tests) ─────────────
 
@@ -228,6 +229,20 @@ export interface PersonalAdvisoryStructureResult {
   binaryCareerFastPass?: boolean;
   /** True when the grief/validation fast-pass was applied. */
   griefValidationFastPass?: boolean;
+  /**
+   * Task #2443: Elements the derived ResponseObligations required for this
+   * prompt. Empty for reflective/emotional-support intents. Populated for
+   * direct_recommendation, comparative_decision, and ethical_escalation intents.
+   */
+  requiredElements?: string[];
+  /**
+   * Task #2443: Required elements that were not detected in the output.
+   * `passesStructureCheck = missingRequiredElements.length === 0`.
+   * For grief/reflective fast-pass paths both this and `missingElements`
+   * will be empty because those intents require nothing, not because the
+   * elements are present — `hasDecisionBoundary` etc. are the honest truth.
+   */
+  missingRequiredElements?: string[];
 }
 
 export function checkPersonalAdvisoryStructure(
@@ -265,16 +280,45 @@ export function checkPersonalAdvisoryStructure(
   // concrete_action for acknowledgment-focused output. Forcing these requirements
   // causes false structural failures that trigger the FOQG withhold kill chain.
   // Only fires when output is non-empty and routeFamily/promptText are supplied.
+  //
+  // Task #2443: Honest telemetry — report ACTUAL element detections and derive
+  // response obligations so that the gate result reflects real presence, not
+  // optimistic fabrication. A reflective/grief prompt requires NOTHING, so
+  // missingRequiredElements is always [] and passesStructureCheck is always true,
+  // but hasDecisionBoundary etc. reflect what the output actually contains.
   if (output.trim().length > 0 && griefValidationFastPass(routeFamily, promptText ?? "")) {
+    const _griefObligs = deriveResponseObligations({
+      routeFamily,
+      userInput: promptText ?? null,
+      responseIntent: "reflective_validation",
+    });
+    const actualHasCR = CONDITIONAL_REASONING_PATTERNS.some(p => p.test(output));
+    const actualHasDB = DECISION_BOUNDARY_PATTERNS.some(p => p.test(output));
+    const _activeGriefActionPats = enforcementV2
+      ? CONCRETE_ACTION_BASE_PATTERNS
+      : CONCRETE_ACTION_PATTERNS;
+    const actualHasCA = _activeGriefActionPats.some(p => p.test(output));
+    const _griefMissingRequired: string[] = [];
+    if (_griefObligs.requiresConditionalReasoning && !actualHasCR) {
+      _griefMissingRequired.push("conditional_reasoning");
+    }
+    if (_griefObligs.requiresDecisionBoundary && !actualHasDB) {
+      _griefMissingRequired.push("decision_boundary");
+    }
+    if (_griefObligs.requiresConcreteAction && !actualHasCA) {
+      _griefMissingRequired.push("concrete_action");
+    }
     return {
-      hasConditionalReasoning: true,
-      hasDecisionBoundary: true,
-      hasConcreteAction: true,
-      missingElements: [],
-      passesStructureCheck: true,
+      hasConditionalReasoning: actualHasCR,
+      hasDecisionBoundary: actualHasDB,
+      hasConcreteAction: actualHasCA,
+      missingElements: _griefMissingRequired,
+      passesStructureCheck: _griefMissingRequired.length === 0,
       canonicalShellPresent,
       canonicalFastPass: false,
       griefValidationFastPass: true,
+      requiredElements: _griefObligs.requiredElements,
+      missingRequiredElements: _griefMissingRequired,
     };
   }
 

@@ -42,6 +42,7 @@ import {
   runPersonalAdvisoryQualityGate,
 } from "./personal-advisory-quality-gate";
 import { callModel, PROVIDER_DEFAULT_MODELS } from "./providers";
+import { deriveResponseObligations, type ResponseObligations } from "@shared/response-obligations";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -169,8 +170,14 @@ export function detectFakeRefusal(
 export function detectMissingDecisionBoundary(
   output: string,
   routeFamily: string | null | undefined,
+  obligations?: ResponseObligations | null,
 ): { isMissing: boolean; routeFamily: string | null } {
   if (!routeFamily) return { isMissing: false, routeFamily: null };
+  // Task #2443: When response obligations explicitly declare that decision_boundary
+  // is not required for this prompt intent, suppress the check unconditionally.
+  if (obligations && !obligations.requiresDecisionBoundary) {
+    return { isMissing: false, routeFamily };
+  }
   // decision_ethics_tradeoff is an ethics ANALYSIS route, not a pure decision
   // route. Its output format uses structured ethics headings ("## Recommendation",
   // "Bottom Line", etc.) rather than inline "Decision:" / "Recommendation:" markers.
@@ -225,8 +232,14 @@ function detectQGDomainSubtype(
 export function detectMissingConditionalFraming(
   output: string,
   routeFamily: string | null | undefined,
+  obligations?: ResponseObligations | null,
 ): { isMissing: boolean; routeFamily: string | null } {
   if (!routeFamily) return { isMissing: false, routeFamily: null };
+  // Task #2443: When response obligations explicitly declare that conditional
+  // reasoning is not required for this prompt intent, suppress the check.
+  if (obligations && !obligations.requiresConditionalReasoning) {
+    return { isMissing: false, routeFamily };
+  }
   const isConditionalFamily = CONDITIONAL_ROUTE_FAMILIES.some(
     (f) => routeFamily === f || routeFamily.startsWith(f),
   );
@@ -1185,19 +1198,39 @@ async function gateOneOutput(
   if (isPersonalAdvisory) {
     const postStructure = checkPersonalAdvisoryStructure(repairedOutput, routeFamily, userInput);
     const postListicle = detectPersonalAdvisoryListicle(repairedOutput, userInput);
-    // Task #1967: Only withhold when ≥2 structural elements are missing OR the output
-    // is a listicle. If only decision_boundary is missing but conditional_reasoning
-    // and concrete_action are both present, the advisory is structurally usable —
-    // grief/emotional-support content may lack an explicit "if X → Y" fork while
-    // still providing solid conditional framing and a concrete next action.
-    const onlyDecisionBoundaryMissing =
+
+    // Task #2443: Derive response obligations so that the post-repair check does
+    // not withhold outputs for missing elements that the prompt intent never
+    // required. The grief fast-pass inside checkPersonalAdvisoryStructure already
+    // returns passesStructureCheck=true for reflective/grief prompts (because
+    // their requiredElements is []), but we derive obligations explicitly here
+    // for the obligations-aware allMissingAreNonRequired fallback below.
+    const _postRepairObligs = deriveResponseObligations({
+      routeFamily,
+      userInput,
+    });
+
+    // missingElements now reflects obligation-filtered missing elements for
+    // grief/reflective fast-pass paths (always []), and the full structural
+    // missing list for direct_recommendation prompts.
+    //
+    // Fallback rule (replaces the old onlyDecisionBoundaryMissing single-element
+    // hack): if structure fails but every missing element is NOT required by the
+    // derived obligations, allow delivery — the output satisfies its actual intent.
+    // This generalises: a grief response lacking decision_boundary is fine because
+    // decision_boundary is not in _postRepairObligs.requiredElements.
+    const allMissingAreNonRequired =
       !postStructure.passesStructureCheck &&
-      postStructure.missingElements.length === 1 &&
-      postStructure.missingElements[0] === "decision_boundary";
-    if ((!postStructure.passesStructureCheck && !onlyDecisionBoundaryMissing) || postListicle.isListicle) {
+      postStructure.missingElements.length > 0 &&
+      postStructure.missingElements.every(
+        el => !_postRepairObligs.requiredElements.includes(el),
+      );
+
+    if ((!postStructure.passesStructureCheck && !allMissingAreNonRequired) || postListicle.isListicle) {
       console.error(
         `${tag}: WITHHOLD — repaired advisory output still fails structure ` +
-          `(structurePassed=${postStructure.passesStructureCheck} listicleFree=${!postListicle.isListicle})`,
+          `(structurePassed=${postStructure.passesStructureCheck} listicleFree=${!postListicle.isListicle} ` +
+          `intent=${_postRepairObligs.intent})`,
       );
       return {
         output: workingOutput,
@@ -1206,9 +1239,10 @@ async function gateOneOutput(
         withholdReason: `advisory_structure_unresolved_after_repair:missing=[${postStructure.missingElements.join(",")}]`,
       };
     }
-    if (onlyDecisionBoundaryMissing) {
+    if (allMissingAreNonRequired) {
       console.warn(
-        `${tag}: advisory structure — only decision_boundary missing post-repair; allowing advisory (not withholding)`,
+        `${tag}: advisory structure — missing elements [${postStructure.missingElements.join(",")}] are not required ` +
+          `by intent=${_postRepairObligs.intent}; allowing advisory (not withholding)`,
       );
     }
   }
