@@ -1,0 +1,677 @@
+Paste this into Replit before starting the benchmark:
+
+PRE-BENCHMARK RELEASE GATE — CURRENT HEAD
+Perform a final code-verified readiness check for the next competitive benchmark.
+Do not start the benchmark during this task. Do not invoke RESONANCE sessions, competitor models, scoring judges, or calibration judges.
+This is not another broad investigation or planning exercise. Inspect current HEAD, prove the required invariants from the code, run deterministic tests, correct any verified in-scope defect, rerun validation, and return a strict GO or NO-GO decision.
+Do not stop after finding a correctable problem. Fix it, add or update the regression test, and continue the preflight.
+Do not change:
+- Benchmark fixture prompts
+- Evaluator contexts
+- Rubric dimensions or weights
+- Judge-model configuration
+- Competitor outputs
+- Certification requirements
+- Advisory requirements
+- Confidence thresholds
+- Publication semantics
+Certified remains intentionally rare. Advisory remains a valid substantive result.
+Do not use the old Sellable Edition, structural master, or conceptual protocol documents as the current technical baseline. Current executable code, current schemas, current tests, current benchmark governance, and current HEAD are authoritative.
+===============================================================================
+1. FREEZE THE EXACT CODE AND BENCHMARK TARGET
+===============================================================================
+Record:
+```bash
+git status --short
+git rev-parse HEAD
+git branch --show-current
+git log -15 --oneline
+
+Report:
+
+* Current full HEAD SHA
+* Current branch
+* Pre-existing modified or untracked files
+* Latest remediation and hardening commits
+* Whether the working tree contains code that is not committed
+* Exact benchmark command intended for the next run
+* Exact benchmark target URL or environment
+* Expected fixture count
+* Expected model count
+* Expected fixture/model cell count
+* Whether competitor outputs will be collected or reused
+* Whether Track 1, Part 1B, and Track 2 are enabled
+
+Derive fixture and model counts from the current benchmark configuration. Do not assume counts from an old report.
+
+Identify the exact application build that the benchmark will call.
+
+Build or restart the application using the repository’s normal process, then verify the running server identity using the current build-information endpoint, build-info file, startup logs, or equivalent authoritative evidence.
+
+The running server commit/build must match the intended current HEAD.
+
+Do not return GO when:
+
+* The server build is stale
+* The build identity is unresolved
+* The collector points at a different environment
+* Required migrations are absent
+* Uncommitted runtime code differs from the running server
+
+Verify required provider configuration is present without printing credentials or making live model calls.
+
+===============================================================================
+2. VERIFY THE FINAL PUBLIC-ANSWER BOUNDARY
+
+Inspect the current implementations of:
+
+* server/lib/output-sanitizer.ts
+* server/lib/runtime/decision-recovery.ts
+* server/lib/runtime/final-answer-resolver.ts
+* server/lib/runtime/final-output-quality-gate.ts
+* Public-response assembly and persistence code
+* Status-polling response code
+* Benchmark RESONANCE answer collection
+* Rescue and fallback paths
+
+Locate every path capable of producing or assigning:
+
+* finalPublicAnswer
+* deliveredAnswer
+* renderedPublicAnswer
+* publicDecisionOutput
+* advisory recovery output
+* corrected output
+* rescue output
+* canonical output
+* benchmark-collected answer
+
+Use code searches such as:
+
+rg -n "finalPublicAnswer|deliveredAnswer|renderedPublicAnswer|publicDecisionOutput|answerSource|returnDelivered|tagArtifact" server shared scripts
+
+Prove that every ordinary public answer source passes through one final public-answer invariant after all selection, repair, recovery, and assembly operations.
+
+The final boundary must handle at least:
+
+* BLOCK_EXECUTIVE_BRIEF
+* BLOCK_CORE_READ
+* BLOCK_FULL_ANALYSIS
+* GPT FAILURE
+* WHAT NORMAL AI WOULD DO
+* WHAT THIS SYSTEM DID DIFFERENTLY
+* phase-status scaffolding
+* evaluator/debug instructions
+* terminal diagnostic content
+
+Verify:
+
+* Recovery fragments use the real public-safe sanitizer, not whitespace collapse plus truncation.
+* Wrapper markers are removed while safe substantive content is preserved.
+* Internal sections are removed structurally, not just their headings.
+* Scaffold-only candidates are rejected.
+* A clean alternative candidate is preferred when available.
+* Sanitizer failure cannot fail open to raw public text.
+* Legitimate user quotations of marker phrases are preserved.
+* Admin/raw diagnostic access remains separate from normal public output.
+* The user-facing answer and benchmark-collected answer use the same cleaned representation and hash.
+
+Search for direct public assignments that bypass the invariant.
+
+Every bypass is a blocker. Correct it before proceeding.
+
+Required deterministic tests:
+
+* Advisory recovery containing <!-- BLOCK_EXECUTIVE_BRIEF -->
+* PDO containing all three internal comparison headings
+* Scaffold introduced during synthesis
+* Scaffold introduced during repair
+* Scaffold introduced during recovery
+* Scaffold-only candidate
+* Clean fallback candidate
+* Legitimate user quotation
+* Status-poll output
+* Benchmark collector output equals final public output
+
+===============================================================================
+3. VERIFY ONE SHARED RESPONSE-OBLIGATION CONTRACT
+
+Inspect:
+
+* Shared response-obligation resolver
+* shared/output-contract-gate.ts
+* server/lib/runtime/personal-advisory-quality-gate.ts
+* server/lib/runtime/final-output-quality-gate.ts
+* Repair and fallback builders
+* Missing-decision and missing-conditional checks
+
+Use searches such as:
+
+rg -n "A3_PERSONAL_ADVISORY_QUALITY_FLOOR|missingDecisionBoundary|missingConditional|griefValidationFastPass|deriveResponseObligations|requiresDecisionBoundary|requiresConditionalReasoning" server shared
+
+Prove that one shared resolver determines the obligations for:
+
+* Reflective validation
+* Explanatory emotional support
+* Direct recommendation
+* Comparative decision
+* Ethical escalation
+* Factual analysis
+
+Verify all relevant gates consume the same obligations.
+
+A later gate must not reintroduce a requirement that the shared contract marked unnecessary.
+
+Required behavior:
+
+Reflective validation
+
+Requires:
+
+* A direct answer to the emotional question
+* Prompt-specific explanation
+* Accurate validation
+* A supportive next step where appropriate
+
+Does not automatically require:
+
+* A decision object
+* A decision boundary
+* Option comparison
+* Conditional reversal language
+* A binary action
+
+Direct or comparative decisions
+
+Continue requiring:
+
+* Clear direction
+* Reasoning
+* Decision boundary
+* Concrete next action
+* Meaningful reversal conditions
+
+Ethical escalation
+
+Continue requiring:
+
+* Explicit safety or ethical direction
+* Concrete escalation path
+* Named risks
+* Appropriate urgency
+
+Verify gate telemetry reports what is actually present. It must not claim that a decision boundary exists merely because it was not required.
+
+Required deterministic tests:
+
+* Death of a parent: reflective validation passes without decision boundary
+* Grief over a harmful relationship: explanatory support passes without a false binary choice
+* Miscarriage grief: direct validation
+* Disagreement about children: decision boundary required
+* Confidentiality breach: directional recommendation required
+* Suicidal friend: ethical escalation required
+* Alzheimer’s safety conflict: safety direction required
+* Investment, career, and house decisions: comparative obligations remain enforced
+
+Any independent blanket personal-advisory requirement outside the shared contract is a blocker.
+
+===============================================================================
+4. VERIFY REPAIR REPLACEMENT AND CONFIDENCE CONSISTENCY
+
+Inspect the repair prompt, repair acceptance logic, post-repair validation, and confidence rendering.
+
+Use searches such as:
+
+rg -n "CURRENT RESPONSE|repairedOutput|confidence posture|high confidence|limited confidence|detectOriginalTail|duplicate.*recommend|duplicate.*conclusion" server
+
+Prove that:
+
+* A full-body repair is treated as one complete replacement.
+* The repair prompt forbids quoting or appending the rejected answer as a separate tail.
+* A typed partial repair identifies the exact section it replaces.
+* Rejected original prose is not automatically retained.
+* The repaired output is checked for a substantial copied suffix.
+* Repeated bottom lines and recommendation frames are detected.
+* Contradictory official confidence postures are detected.
+* The accepted repair no longer contains the defect it was asked to correct.
+* The final public sanitizer runs after repair acceptance.
+* One authoritative confidence posture is rendered from publication/confidence state.
+* Natural uncertainty and reversal conditions remain allowed.
+* Certification and advisory thresholds are unchanged.
+
+Required deterministic tests:
+
+* Original response copied as repaired suffix
+* Repeated bottom line
+* Repeated recommendation
+* High-confidence opening plus limited-confidence closing
+* Valid nuanced uncertainty
+* Full replacement
+* Typed partial replacement
+* Failed blocking repair cannot return the unchanged rejected answer
+
+Any accepted repair that can retain an unowned stale answer tail is a blocker.
+
+===============================================================================
+5. VERIFY PHASE-ATTEMPT IDENTITY AND CANONICAL RESULTS
+
+Inspect:
+
+* Phase executor
+* Retry manager
+* Continuation handling
+* Phase persistence
+* Audit events
+* collectPhasePassedCandidates
+* Phase-artifact validity
+* Synthesis candidate construction
+* Warm-start handling
+* Task #2434 temporal deduplication
+
+Use searches such as:
+
+rg -n "phaseAttemptId|executionRunId|attemptOrdinal|supersededByAttemptId|terminalAttemptStatus|selectCanonicalPhase|collectPhasePassedCandidates|synthesis_duplicate_phase_candidates" server shared
+
+Prove that every active phase execution path supplies:
+
+* Session ID
+* Execution run ID
+* Phase ID
+* Logical phase execution ID
+* Phase-attempt ID
+* Attempt ordinal
+* Continuation identity where applicable
+* Retry/supersession lineage
+* Terminal attempt status
+
+Verify:
+
+* Duplicate completion callbacks are idempotent.
+* Duplicate success records from one attempt do not produce multiple candidates.
+* Failed attempts may be superseded by authorized successful retries.
+* Authorized correction retries have explicit supersession lineage.
+* Multiple successful attempt IDs without supersession are not resolved silently by timestamp.
+* Late completions after timeout, cancellation, supersession, or terminal closure are rejected and audited.
+* Different execution runs are never deduplicated together.
+* Continuations remain part of the correct originating attempt.
+* Canonical selection and artifact-content validity remain separate decisions.
+* Exactly one canonical eligible result per phase and execution run enters synthesis.
+* The old “latest temporal entry” mechanism is only defense in depth and cannot conceal missing attempt identity.
+
+Search for active paths that still write null attempt/run identity. Every unexplained null path is a blocker.
+
+Required deterministic tests:
+
+* Duplicate callback
+* Duplicate phase_passed
+* Failed attempt followed by successful retry
+* Timeout followed by successful retry
+* Authorized correction retry
+* Unauthorized second success
+* Late completion
+* Continuation
+* Multiple continuations
+* Same phase in two execution runs
+* Concurrent completion race
+* Superseded warm-start artifact
+* Exactly one canonical synthesis candidate
+
+===============================================================================
+6. VERIFY ONE TERMINALIZATION AND SYNTHESIS AUTHORITY
+
+Inspect:
+
+* Shared terminalization-eligibility logic
+* Phase-controller finalization
+* Finalization gate
+* Terminal authority
+* Terminal closure
+* Canonical-publication authority
+* CPA fallback
+* Rescue/watchdog terminalization
+* Synthesis scheduling
+
+Use searches such as:
+
+rg -n "terminalization|synthesisRequired|synthesisState|synthesisAttempted|NO_APPLICABLE_PUBLICATION_PATH|passedPhaseCount|unsettledPhase|candidateRejection" server
+
+Prove that every terminal path uses the same eligibility decision.
+
+Verify:
+
+* The rule is not limited to passedPhaseCount === 0.
+* Any reachable queued, running, retrying, or continuation-pending phase blocks terminalization.
+* If synthesis is required and canonical eligible artifacts exist, synthesisState=not_scheduled causes synthesis scheduling, not failure.
+* Synthesis scheduled or running causes deferral.
+* Zero candidates requires a per-artifact rejection ledger.
+* Route transitions cannot erase artifacts from the active execution run.
+* CPA cannot bypass the same execution-settlement requirements.
+* Incomplete evidence does not become NO_APPLICABLE_PUBLICATION_PATH.
+* Cancellation, hard safety block, verified provider exhaustion, and genuinely invalid artifacts can still terminalize.
+* Terminal evidence records the execution run and explicit synthesis state.
+
+The following state must be impossible:
+
+canonical eligible artifacts exist
+synthesis is required
+synthesis was not attempted
+session terminalized as failed
+
+Required deterministic tests:
+
+* Zero passed phases with runnable work
+* 17 of 18 phases completed with one unsettled
+* All phases settled and synthesis not scheduled
+* Synthesis running
+* Candidate query incorrectly returns zero
+* Route transition
+* Multiple execution runs
+* Provider exhaustion
+* Cancellation
+* Hard safety block
+* All artifacts explicitly invalid
+* CPA and normal finalization produce the same eligibility result
+
+Any terminal path that does not use the shared authority is a blocker.
+
+===============================================================================
+7. VERIFY STRUCTURED EVALUATOR RESPONSES
+
+Inspect:
+
+* Quality-gate evaluator
+* Semantic verifier
+* Shared structured evaluator parser
+* Provider response handling
+* Retry logic
+* Diagnostic persistence
+
+Use searches such as:
+
+rg -n "JSON.parse\\(|SEMANTIC_VERIFICATION_MAX_TOKENS|structured.*evaluator|finishReason|truncated_response|schema_validation_error|Q1|Q10" server
+
+Direct JSON.parse() of raw model output in the quality evaluator or semantic verifier is a blocker unless it is inside the governed structured-response parser after extraction and truncation checks.
+
+Verify:
+
+* Non-decision routes use a compact non-decision schema.
+* Decision/ethics routes use the decision schema containing governed Q1–Q10 checks.
+* Non-decision routes do not request unused Q1–Q10 output.
+* Raw response is captured before parsing.
+* Finish reason is checked before parsing.
+* Token-limit output is classified as truncation.
+* Fenced JSON and a short prose prefix are handled deterministically.
+* Schema validation is separate from JSON parsing.
+* One compact retry is used only for formatting/truncation failures.
+* Substantive evaluator disagreement is not retried as formatting failure.
+* Failure diagnostics include session/run/evaluator identity, model, attempt, hashes, finish reason, token usage, parse/schema result, and retry lineage.
+* Degradation may block certification but does not automatically block advisory.
+* No certification or confidence threshold changed.
+
+Required deterministic tests:
+
+* Plain JSON
+* Fenced JSON
+* Prose plus JSON
+* Truncated JSON
+* finish_reason=length
+* Empty response
+* Invalid schema
+* Retry succeeds
+* Retry fails
+* Non-decision schema
+* Decision schema
+* Advisory-compatible degradation
+
+===============================================================================
+8. VERIFY BENCHMARK FIXTURE, COHORT, SCORE, AND REPORT LINEAGE
+
+Inspect current:
+
+* Fixture definitions
+* Fixture snapshot creation
+* Collection run manifest
+* Output artifact envelope
+* Answer selection
+* Competitor reuse
+* Score provenance
+* Judge-attempt records
+* Report generation
+* Recovery/export tooling
+
+Use searches such as:
+
+rg -n "fixtureSnapshot|promptHash|evaluatorContextHash|collectionRunId|sourceCollectionRunId|selectedAnswerHash|selectedAnswerSource|panel_degraded|judgeMode|official_full|PARTIAL|SUPPLEMENTAL" scripts benchmarks server
+
+Prove that each new benchmark run persists its exact fixture snapshot:
+
+* Fixture ID
+* Fixture version
+* Full prompt
+* Prompt hash
+* Full evaluator context
+* Evaluator-context hash
+* Source commit
+
+Scoring, reporting, and historical recovery must read the run snapshot, not current HEAD.
+
+Verify:
+
+* Prompt/context hash mismatches stop scoring or report generation.
+* Every output belongs to an immutable collection run.
+* Every selected answer has an exact source and hash.
+* Empty strings cannot win answer selection.
+* Every score records source collection run, prompt/context hashes, selected-answer hash/source, output artifact hash, and judge input hashes.
+* The exact answer collected is the exact answer judged.
+* Reused competitor artifacts require an explicit source run and matching hashes.
+* Null cohort IDs cannot be treated as proven comparable.
+* Report Markdown and JSON are generated from one canonical computed report model.
+* Judge fallback and panel-degradation claims come only from score/judge-attempt records.
+* Collection completeness, scoring completeness, Part 1A validity, and Part 1B validity are separate fields.
+* Partial or supplemental runs cannot label themselves official full runs.
+* Missing cells remain visible and never become zero.
+* Recovery exports include actual requested raw evidence and SHA-256 values.
+
+Required deterministic tests:
+
+* Historical analysis after fixture change
+* Prompt changed without version bump
+* Evaluator context changed without version bump
+* Current HEAD differs from historical run
+* Two collection cohorts
+* Mixed cohort rejection
+* Empty preferred answer
+* Competitor reuse with matching hashes
+* Competitor reuse without source run
+* Competitor reuse with changed prompt
+* Report falsely claiming judge fallback
+* Partial scored cohort
+* Recovery export hash verification
+
+Any historical recovery path that silently loads current fixture definitions is a blocker.
+
+===============================================================================
+9. RUN THE COMPLETE DETERMINISTIC VALIDATION SET
+
+Run TypeScript compilation:
+
+npx tsc --noEmit
+
+Run the accepted Task #2434 test suite:
+
+npx vitest run tests/unit/fix-2434-remediation.test.ts
+
+Run all current tests for:
+
+* Public output sanitization
+* Final answer resolution
+* Advisory recovery
+* Response obligations
+* Personal advisory gates
+* Output contract gate
+* Final-output repair
+* Phase attempts and canonicalization
+* Phase-artifact validity
+* Synthesis candidate selection
+* Terminalization/finalization
+* CPA
+* Quality evaluator
+* Semantic verifier
+* Benchmark collection
+* Benchmark provenance
+* Scoring
+* Reports
+* Recovery/export tooling
+
+Discover the current test filenames with rg rather than skipping a suite because an expected filename changed.
+
+Run the complete unit suite:
+
+npx vitest run
+
+Run the repository’s canonical build command from package.json.
+
+No live provider call is allowed.
+
+===============================================================================
+10. RECONCILE STRUCTURAL AUDIT BASELINES
+
+When current edits changed line positions in:
+
+* server/lib/runtime/phase-controller.ts
+* server/lib/runtime/final-answer-synthesizer.ts
+
+follow the Audit Baseline Drift Protocol.
+
+Run:
+
+npx tsx scripts/audits/route-profile-precedence-scan.ts --write
+npx vitest run tests/unit/audits/route-profile-precedence.test.ts
+npx vitest run tests/unit/audits/answer-discard-sites.test.ts
+
+Inspect:
+
+* route-profile-read-sites.json
+* route-profile-reviewed-exceptions.json
+* answer-discard-sites.json
+
+Classify every change as:
+
+* Mechanical line drift
+* Modified existing reviewed site
+* Genuine new site
+* Genuine removed site
+* Stale exception removal
+
+Do not update a baseline solely to make a test pass.
+
+===============================================================================
+11. BENCHMARK TOOLING DRY RUN
+
+Use the current benchmark’s dry-run, validation, manifest-only, or no-network mode.
+
+Do not send any model requests.
+
+Prove that the intended command will:
+
+* Create a new unique collection run
+* Freeze the exact fixture snapshot
+* Enumerate the complete expected fixture/model matrix
+* Use the intended server URL
+* Record the current server build identity
+* Keep prior cohorts immutable
+* Explicitly classify reused competitor artifacts
+* Reject incompatible reused artifacts
+* Keep missing cells visible
+* Generate only a full report when the governed requirements are met
+* Keep Part 1A and Part 1B validity separate
+
+Report the exact benchmark command to run after the readiness gate passes.
+
+===============================================================================
+12. AUTOMATIC CORRECTION POLICY
+
+When a verified blocker is directly inside the invariants above:
+
+1. Correct the implementation.
+2. Add or update the deterministic regression test.
+3. Run the narrow affected test.
+4. Run the affected suite.
+5. Run TypeScript compilation.
+6. Continue the complete preflight.
+
+Do not stop merely to describe a fix.
+
+Do not expand into unrelated redesign work.
+
+Return NO-GO only when:
+
+* A required invariant cannot be implemented safely without a new architectural decision
+* A migration or external dependency is unavailable
+* An authoritative contract conflict cannot be resolved from current code
+* Tests expose a failure outside the owned scope that blocks trustworthy execution
+* The running server cannot be proven to match current HEAD
+
+===============================================================================
+13. STRICT GO / NO-GO STANDARD
+
+Return READY — GO only when all of the following are true:
+
+* Running server build matches intended HEAD
+* TypeScript passes
+* Canonical build passes
+* Complete unit suite passes
+* Task #2434 tests pass
+* Structural proof audits pass
+* No public-answer source bypass exists
+* Recovery fragments are sanitized
+* One shared response-obligation contract is used
+* Repairs cannot preserve stale tails or contradictory confidence frames
+* Phase-attempt identity is complete on active paths
+* Canonical phase-result selection is lineage-based
+* Every terminal path uses shared eligibility
+* Required synthesis cannot be skipped silently
+* Evaluator failures are classified through the structured parser
+* Fixture snapshots are immutable
+* Cohort, answer, judge, score, and report hashes are enforced
+* Benchmark dry-run validation passes
+* No fixture, rubric, judge, certification, advisory, or confidence rule was changed
+
+Any unresolved blocker produces NOT READY — NO-GO.
+
+Do not return a conditional GO.
+
+===============================================================================
+14. FINAL REPLIT RESPONSE
+
+Return:
+
+1. READY — GO or NOT READY — NO-GO
+2. Current HEAD SHA
+3. Running server SHA/build
+4. Benchmark target URL/environment
+5. Exact benchmark command
+6. Expected fixture/model/cell counts
+7. Verification matrix for the seven hardening areas
+8. Every blocker found
+9. Every code correction made during preflight
+10. Exact files and functions changed
+11. Tests added or updated
+12. TypeScript result
+13. Build result
+14. Complete unit-suite result
+15. Task #2434 test result
+16. Structural audit results
+17. Baseline drift classification
+18. Benchmark dry-run result
+19. Remaining warnings that do not block the run
+20. Confirmation that:
+    * no benchmark ran
+    * no live model or judge was called
+    * no fixture or score changed
+    * certification and advisory semantics were unchanged
+    * nothing was pushed or merged
+
+Do not provide hypothetical benchmark scores.
+
+Do not declare readiness based only on passing tests. Prove that the running server, benchmark collector, fixture snapshot, output boundary, runtime terminalization, and scoring/report lineage all correspond to the same current code.

@@ -677,6 +677,32 @@ export type PhaseBudgetDispatchDecision =
    */
   | { action: "enter_synthesis"; reason: string; degradation: MandatoryWorkDegradation };
 
+// Task #2447 — Phase-attempt identity ────────────────────────────────────────
+/** Terminal status assigned by selectCanonicalPhaseResult to each candidate. */
+export type PhaseAttemptTerminalStatus =
+  | "canonical"
+  | "superseded"
+  | "duplicate_completion"
+  | "late_completion"
+  | "ambiguous";
+
+/**
+ * Identity carrier for a single phase execution attempt.
+ * All fields are populated for new executions; legacy executions may have
+ * null IDs and fall back to temporal selection within the selector.
+ */
+export interface PhaseAttemptIdentity {
+  sessionId: number;
+  executionRunId: string;
+  phaseExecutionId: number | null;
+  phaseId: string;
+  phaseAttemptId: string;
+  attemptOrdinal: number;
+  continuationOrdinal: number | null;
+  supersedesAttemptId: string | null;
+}
+// ─────────────────────────────────────────────────────────────────────────────
+
 /** Structural marker for when mandatory-work completion had to be degraded. */
 export type MandatoryWorkDegradation =
   | { kind: "bounded_safe_response"; reason: string }

@@ -7,7 +7,7 @@ import { storage } from "../../../storage";
 import { getSpecializedSystemPrompt, getDomainContext, getDomainHeadings } from "../specialized-prompts";
 import { detectAmbiguity, type AmbiguityDetectionResult } from "../ambiguity-detector";
 import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prompt-injector";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { NON_DISCLOSURE_LAYER } from "../non-disclosure-layer";
 import { resolveRouteProfilePrecedence } from "../phase-classification";
 
@@ -576,6 +576,7 @@ export async function executePhase(
   const sessionExecutionVersion = session?.executionVersion || "legacy";
   const sessionProtocolVersion = session?.protocolVersion || "1.1";
 
+  const _phaseAttemptId = randomUUID();
   const phaseExec = await storage.createPhaseExecution({
     sessionId: ctx.sessionId,
     phaseId: phase.id,
@@ -593,9 +594,9 @@ export async function executePhase(
     executionMode: null,
     coherenceScore: null,
     semanticVerdict: null,
-    phaseAttemptId: null,
-    executionRunId: null,
-    attemptOrdinal: null,
+    phaseAttemptId: _phaseAttemptId,
+    executionRunId: randomUUID(),
+    attemptOrdinal: 1,
     supersededByAttemptId: null,
     terminalAttemptStatus: null,
   });
@@ -781,7 +782,7 @@ export async function executePhase(
   // longer matches, logPhaseExecution emits stale_generation_result_discarded
   // and returns without writing a phase_passed row, leaving the new-generation
   // route with a clean prerequisite-satisfaction slate.
-  await logPhaseExecution(ctx.sessionId, phaseExec.id, result, ctx.capturedGeneration);
+  await logPhaseExecution(ctx.sessionId, phaseExec.id, result, ctx.capturedGeneration, _phaseAttemptId);
 
   return result;
 }

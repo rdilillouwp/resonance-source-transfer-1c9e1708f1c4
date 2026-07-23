@@ -25,6 +25,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { getPhaseClassification } from "./phase-classification";
+import type { PhaseAttemptTerminalStatus } from "./types";
 
 // ─── Rejection codes ──────────────────────────────────────────────────────
 
@@ -93,56 +94,228 @@ export interface PhaseCandidateMetadata {
   phaseAttemptId?: string | null;
   executionRunId?: string | null;
   attemptOrdinal?: number | null;
+  /** Task #2447 — ID of the attempt this one explicitly supersedes (authorized retry/correction). */
+  supersedesAttemptId?: string | null;
+  /** Task #2447 — Canonical selection status set by selectCanonicalPhaseResult. Separate from eligibility. */
+  canonicalStatus?: PhaseAttemptTerminalStatus | null;
+  /** Task #2447 — Duplicate or late completion reason set by selectCanonicalPhaseResult. */
+  duplicateOrLateReason?: string | null;
 }
 
 /**
- * Task #2439 — Canonical result selector.
+ * Task #2447 — 7-case lineage-based canonical phase result selector.
  *
- * When the same phaseId has multiple phase_passed candidates (e.g., after a
- * re-dispatch or a semantic rerun), select the single canonical result using
- * the 5-step invariant:
+ * Given all phase-passed candidates for a SINGLE phaseId, returns exactly one
+ * canonical result plus a list of rejected candidates annotated with their
+ * rejection reason.  Lineage identity (phaseAttemptId, executionRunId,
+ * supersedesAttemptId) is the primary discriminator; temporal sort is the
+ * legacy fallback when identity is absent.
  *
- *   1. Prefer the candidate with the highest attemptOrdinal.
- *   2. Tie-break by latest createdAt timestamp.
- *   3. Tie-break by highest auditLogId.
- *   4. Log a structured event describing the rejected candidates.
- *   5. Never discard the winner — return it as the canonical result.
+ * Cases handled (in resolution order):
+ *   1. Single candidate              → canonical immediately.
+ *   2. Failed + authorized retry     → supersession chain resolves to retry.
+ *   3. Authorized correction         → explicit supersedesAttemptId chain.
+ *   4. Same phaseAttemptId, two rows → duplicate_completion; keep highest id.
+ *   5. Multi-success, no supersession→ ambiguous; emit anomaly; temporal fallback.
+ *   6. Different executionRunId      → select from most-recent run only.
+ *   7. Continuations (single attempt)→ handled by case 1/4 (one phase_passed row).
  *
- * When there is only one candidate for a given phaseId, returns it directly
- * without any tie-breaking overhead.
+ * @param candidates  All PhaseCandidateMetadata for one phaseId.
+ * @param sessionId   Used for log context only.
+ * @param emitAudit   Optional sync callback for anomaly audit events.
  */
 export function selectCanonicalPhaseResult(
   candidates: PhaseCandidateMetadata[],
   sessionId?: number,
+  emitAudit?: (action: string, details: Record<string, unknown>) => void,
 ): { canonical: PhaseCandidateMetadata; rejected: PhaseCandidateMetadata[] } {
-  if (candidates.length === 0) throw new Error("selectCanonicalPhaseResult: empty candidates array");
-  if (candidates.length === 1) return { canonical: candidates[0], rejected: [] };
+  if (candidates.length === 0) {
+    throw new Error("selectCanonicalPhaseResult: empty candidates array");
+  }
+  // Case 1: trivially canonical
+  if (candidates.length === 1) {
+    return {
+      canonical: { ...candidates[0], canonicalStatus: "canonical" },
+      rejected: [],
+    };
+  }
 
-  const sorted = [...candidates].sort((a, b) => {
-    // Step 1: highest attemptOrdinal wins
+  const ctx = sessionId != null ? `[Session ${sessionId}]` : "[unknown session]";
+  const phaseId = candidates[0]?.phaseId ?? "unknown";
+
+  function tsOf(c: PhaseCandidateMetadata): number {
+    return new Date(c.createdAt).getTime();
+  }
+
+  // ── Case 6: Group by executionRunId; keep only most-recent run ───────────
+  const crossRunRejected: PhaseCandidateMetadata[] = [];
+  let activeCandidates: PhaseCandidateMetadata[];
+  {
+    const runGroups = new Map<string | null, PhaseCandidateMetadata[]>();
+    for (const c of candidates) {
+      const key = c.executionRunId ?? null;
+      if (!runGroups.has(key)) runGroups.set(key, []);
+      runGroups.get(key)!.push(c);
+    }
+    const identifiedRuns = [...runGroups.entries()].filter(([k]) => k !== null) as [string, PhaseCandidateMetadata[]][];
+    const legacyRun = runGroups.get(null) ?? [];
+
+    if (identifiedRuns.length === 0) {
+      // All legacy (no executionRunId) — treat as one group
+      activeCandidates = legacyRun;
+    } else if (identifiedRuns.length === 1) {
+      // One identified run; legacy candidates are cross-run artefacts
+      activeCandidates = identifiedRuns[0][1];
+      crossRunRejected.push(...legacyRun.map(c => ({
+        ...c, canonicalStatus: "superseded" as PhaseAttemptTerminalStatus,
+        duplicateOrLateReason: "cross_run_rejected:legacy",
+      })));
+    } else {
+      // Multiple identified runs → keep the run whose latest candidate is newest
+      let bestRun: PhaseCandidateMetadata[] = identifiedRuns[0][1];
+      let bestTs = Math.max(...bestRun.map(tsOf));
+      let bestRunId = identifiedRuns[0][0];
+      for (const [runId, rc] of identifiedRuns.slice(1)) {
+        const maxTs = Math.max(...rc.map(tsOf));
+        if (maxTs > bestTs) { bestTs = maxTs; bestRun = rc; bestRunId = runId; }
+      }
+      activeCandidates = bestRun;
+      for (const [runId, rc] of identifiedRuns) {
+        if (runId !== bestRunId) {
+          crossRunRejected.push(...rc.map(c => ({
+            ...c, canonicalStatus: "superseded" as PhaseAttemptTerminalStatus,
+            duplicateOrLateReason: `cross_run_rejected:run=${runId}`,
+          })));
+        }
+      }
+      crossRunRejected.push(...legacyRun.map(c => ({
+        ...c, canonicalStatus: "superseded" as PhaseAttemptTerminalStatus,
+        duplicateOrLateReason: "cross_run_rejected:legacy",
+      })));
+    }
+  }
+
+  // ── Case 4: Deduplicate by phaseAttemptId (duplicate completion callback) ─
+  const duplicateRejected: PhaseCandidateMetadata[] = [];
+  const dedupedByAttempt: PhaseCandidateMetadata[] = [];
+  {
+    const attemptGroups = new Map<string | null, PhaseCandidateMetadata[]>();
+    for (const c of activeCandidates) {
+      const key = c.phaseAttemptId ?? null;
+      if (!attemptGroups.has(key)) attemptGroups.set(key, []);
+      attemptGroups.get(key)!.push(c);
+    }
+    for (const [attemptId, group] of attemptGroups.entries()) {
+      if (group.length > 1 && attemptId !== null) {
+        // Case 4: duplicate completion — keep highest auditLogId (most recent write)
+        const sortedGroup = [...group].sort((a, b) => b.auditLogId - a.auditLogId);
+        dedupedByAttempt.push(sortedGroup[0]);
+        for (const dup of sortedGroup.slice(1)) {
+          duplicateRejected.push({
+            ...dup,
+            canonicalStatus: "duplicate_completion",
+            duplicateOrLateReason: `duplicate_callback:attemptId=${attemptId}`,
+          });
+        }
+        emitAudit?.("phase_attempt_duplicate_completion", {
+          phaseId,
+          phaseAttemptId: attemptId,
+          keptAuditLogId: sortedGroup[0].auditLogId,
+          duplicateAuditLogIds: sortedGroup.slice(1).map(d => d.auditLogId),
+        });
+      } else {
+        dedupedByAttempt.push(...group);
+      }
+    }
+  }
+
+  if (dedupedByAttempt.length === 1) {
+    return {
+      canonical: { ...dedupedByAttempt[0], canonicalStatus: "canonical" },
+      rejected: [...crossRunRejected, ...duplicateRejected],
+    };
+  }
+
+  // ── Cases 2+3: Supersession chain resolution ─────────────────────────────
+  const supersededIds = new Set(
+    dedupedByAttempt
+      .filter(c => c.supersedesAttemptId != null)
+      .map(c => c.supersedesAttemptId!),
+  );
+  if (supersededIds.size > 0) {
+    // Terminal = has a phaseAttemptId and is NOT itself listed as superseded
+    const terminals = dedupedByAttempt.filter(
+      c => c.phaseAttemptId != null && !supersededIds.has(c.phaseAttemptId),
+    );
+    if (terminals.length === 1) {
+      const canonical = { ...terminals[0], canonicalStatus: "canonical" as PhaseAttemptTerminalStatus };
+      const supersededRejected = dedupedByAttempt
+        .filter(c => c !== terminals[0])
+        .map(c => ({
+          ...c,
+          canonicalStatus: "superseded" as PhaseAttemptTerminalStatus,
+          duplicateOrLateReason: `superseded_by:${terminals[0].phaseAttemptId ?? "terminal"}`,
+        }));
+      const allRejected = [...crossRunRejected, ...duplicateRejected, ...supersededRejected];
+      console.warn(
+        `[PHASE-ARTIFACT] ${ctx} selectCanonicalPhaseResult: phaseId=${phaseId} — ` +
+        `supersession chain resolved; canonical attemptId=${canonical.phaseAttemptId ?? "n/a"}; ` +
+        `rejected ${allRejected.length}`,
+      );
+      return { canonical, rejected: allRejected };
+    }
+  }
+
+  // ── Case 5: Multiple success without clear supersession — AMBIGUOUS ───────
+  const sortedFallback = [...dedupedByAttempt].sort((a, b) => {
     const aOrd = a.attemptOrdinal ?? 0;
     const bOrd = b.attemptOrdinal ?? 0;
     if (bOrd !== aOrd) return bOrd - aOrd;
-    // Step 2: latest createdAt wins
-    const aTs = new Date(a.createdAt).getTime();
-    const bTs = new Date(b.createdAt).getTime();
-    if (bTs !== aTs) return bTs - aTs;
-    // Step 3: highest auditLogId wins
+    const tsDiff = tsOf(b) - tsOf(a);
+    if (tsDiff !== 0) return tsDiff;
     return b.auditLogId - a.auditLogId;
   });
-  const canonical = sorted[0];
-  const rejected = sorted.slice(1);
 
-  // Step 4: structured log for observability
-  const ctx = sessionId != null ? `[Session ${sessionId}]` : "[unknown session]";
-  console.warn(
-    `[PHASE-ARTIFACT] ${ctx} selectCanonicalPhaseResult: phaseId=${canonical.phaseId} — ` +
-    `selected attemptOrdinal=${canonical.attemptOrdinal ?? "n/a"} auditLogId=${canonical.auditLogId}; ` +
-    `rejected ${rejected.length} candidate(s): ` +
-    rejected.map(r => `auditLogId=${r.auditLogId} ord=${r.attemptOrdinal ?? "n/a"}`).join(", "),
-  );
+  const distinctAttemptIds = [
+    ...new Set(
+      dedupedByAttempt.map(c => c.phaseAttemptId).filter((id): id is string => id != null),
+    ),
+  ];
+  const isAmbiguous = distinctAttemptIds.length > 1;
 
-  return { canonical, rejected };
+  if (isAmbiguous) {
+    console.warn(
+      `[PHASE-ARTIFACT] ${ctx} selectCanonicalPhaseResult: phaseId=${phaseId} — AMBIGUOUS: ` +
+      `multiple successful attempt IDs without supersession chain. ` +
+      `AttemptIds: [${distinctAttemptIds.join(", ")}]. Temporal fallback applied.`,
+    );
+    emitAudit?.("phase_attempt_ambiguous_selection", {
+      phaseId,
+      attemptIds: distinctAttemptIds,
+      selectedAuditLogId: sortedFallback[0].auditLogId,
+      note: "temporal_fallback_no_supersession_chain",
+    });
+  } else {
+    console.warn(
+      `[PHASE-ARTIFACT] ${ctx} selectCanonicalPhaseResult: phaseId=${phaseId} — ` +
+      `selected by temporal sort (no identity); rejected ${sortedFallback.length - 1}.`,
+    );
+  }
+
+  const canonical = {
+    ...sortedFallback[0],
+    canonicalStatus: (isAmbiguous ? "ambiguous" : "canonical") as PhaseAttemptTerminalStatus,
+  };
+  const ambiguousRejected = sortedFallback.slice(1).map(c => ({
+    ...c,
+    canonicalStatus: (isAmbiguous ? "ambiguous" : "canonical") as PhaseAttemptTerminalStatus,
+    duplicateOrLateReason: isAmbiguous ? "ambiguous_multi_success_temporal_fallback" : undefined,
+  }));
+
+  return {
+    canonical,
+    rejected: [...crossRunRejected, ...duplicateRejected, ...ambiguousRejected],
+  };
 }
 
 export interface PhasePassedAuditLog {
@@ -355,6 +528,11 @@ export function collectPhasePassedCandidates(
         synthesisEligible: d.synthesisEligible as boolean | undefined,
         callError: (d.callError as PhaseCandidateMetadata["callError"]) ?? null,
         providerStatus: (d.providerStatus as string | null) ?? null,
+        // Task #2447 — attempt identity extracted from phase_passed audit details
+        phaseAttemptId: (d.phaseAttemptId as string | null) ?? null,
+        executionRunId: (d.executionRunId as string | null) ?? null,
+        attemptOrdinal: (d.attemptOrdinal as number | null) ?? null,
+        supersedesAttemptId: (d.supersedesAttemptId as string | null) ?? null,
       };
     });
 }

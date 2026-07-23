@@ -425,7 +425,8 @@ export async function logPhaseExecution(
   sessionId: number,
   phaseExecutionId: number,
   result: PhaseExecutionResult,
-  capturedGeneration?: number
+  capturedGeneration?: number,
+  phaseAttemptId?: string | null,
 ): Promise<void> {
   // Task #836: enrich symbolic-interpretation AND packaging phase audit
   // entries with the full tone classification. Each family is tagged with
@@ -555,6 +556,8 @@ export async function logPhaseExecution(
     phaseStatus: _lgPhaseStatus,
     retryExhausted: _lgRetryExhausted,
     degradedReason: _lgDegradedReason,
+    // Task #2447 — attempt identity threaded from createPhaseExecution call-site
+    phaseAttemptId: phaseAttemptId ?? undefined,
     failureLocation: {
       file: "server/lib/runtime/executors/phase-executor.ts",
       function: "executePhase",

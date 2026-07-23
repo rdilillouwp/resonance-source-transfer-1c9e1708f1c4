@@ -110,11 +110,11 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5937,
-      6612,
-      6613,
-      7754,
-      7755
+      5956,
+      6631,
+      6632,
+      7773,
+      7774
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -123,7 +123,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6649
+      6668
     ],
     "authority": "ADES public-decision hard-fail enforcement \u2014 wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -132,7 +132,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      2491
+      2492
     ],
     "authority": "phase-gate-hard-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when FAILED_PHASE_GATE fires",
     "classification": "canonical-contract-routed",
@@ -141,7 +141,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      3598
+      3617
     ],
     "authority": "synthesis-artifact-gate-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when the synthesis-artifact validity gate withholds",
     "classification": "canonical-contract-routed",
@@ -150,8 +150,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      732,
-      757
+      733,
+      758
     ],
     "authority": "resolveCanonicalFinalPublicAnswer() withhold-message return branch",
     "classification": "not-applicable (dead code, zero production callers)",
@@ -160,7 +160,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5906
+      5925
     ],
     "authority": "emergency synthesis-contract floor guard \u2014 local type-guard for the pre-existing synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -275,7 +275,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9656
+      9675
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -285,7 +285,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9760
+      9779
     ],
     "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -295,7 +295,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9782
+      9801
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -304,7 +304,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9819
+      9838
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -430,8 +430,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9963,
-      9964
+      9982,
+      9983
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",
@@ -672,7 +672,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      725
+      726
     ],
     "authority": "getEmergencyFallbackOutput \u2014 returns PLAIN_LANGUAGE_WITHHOLD_MESSAGE as the safe fallback when no valid PDO exists",
     "classification": "not-applicable",
@@ -681,7 +681,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5937
+      5956
     ],
     "authority": "resolver-inputs construction \u2014 synthesizedOutput: null as honest-absence initial value",
     "classification": "not-applicable",
@@ -690,7 +690,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6084
+      6103
     ],
     "authority": "phase-controller typed passthrough \u2014 narrows postSynthSession.synthesizedOutput for shouldEnforceEmergencySynthesisContract()",
     "classification": "not-applicable",
@@ -699,8 +699,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6612,
-      6613
+      6631,
+      6632
     ],
     "authority": "resolver-inputs construction \u2014 synthesizedOutput: null, publicDecisionOutput: null as honest-absence initial values",
     "classification": "not-applicable",
@@ -709,8 +709,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7754,
-      7755
+      7773,
+      7774
     ],
     "authority": "resolver-inputs construction \u2014 synthesizedOutput: null, publicDecisionOutput: null as honest-absence initial values (second site)",
     "classification": "not-applicable",
@@ -719,8 +719,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9941,
-      9942
+      9960,
+      9961
     ],
     "authority": "TerminalOutcome construction \u2014 standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -729,7 +729,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6649
+      6668
     ],
     "authority": "ades-public-hard-fail \u2014 sets publicDecisionOutput to '' when ADES enforcement blocks the public decision output past the hard-fail cap",
     "classification": "canonical-contract-routed",
@@ -738,7 +738,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9656
+      9675
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -747,7 +747,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9760
+      9779
     ],
     "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -756,7 +756,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9782
+      9801
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -765,7 +765,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9819
+      9838
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -774,7 +774,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9656
+      9675
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -783,7 +783,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9760
+      9779
     ],
     "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -792,7 +792,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9782
+      9801
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -801,7 +801,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9819
+      9838
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -810,8 +810,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10129,
-      10130
+      10148,
+      10149
     ],
     "authority": "TerminalOutcome construction \u2014 standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",

@@ -9,6 +9,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { storage } from "../../storage";
+import { randomUUID } from "node:crypto";
 import {
   getCachedSession,
   patchAdaptiveIntelligence,
@@ -3083,6 +3084,7 @@ Return ONLY the question text, nothing else.`,
   let _synthPhaseExecId: number | null = null;
   let _synthSucceeded = false;
   try {
+    const _synthAttemptId = randomUUID();
     const _synthExec = await storage.createPhaseExecution({
       sessionId,
       phaseId: "_synthesis",
@@ -3100,9 +3102,9 @@ Return ONLY the question text, nothing else.`,
       providerUsed: null,
       executionUnitId: null,
       coherenceScore: null,
-      phaseAttemptId: null,
-      executionRunId: null,
-      attemptOrdinal: null,
+      phaseAttemptId: _synthAttemptId,
+      executionRunId: randomUUID(),
+      attemptOrdinal: 1,
       supersededByAttemptId: null,
       terminalAttemptStatus: null,
     });
@@ -3282,42 +3284,59 @@ Return ONLY the question text, nothing else.`,
 
     const {
       collectPhasePassedCandidates,
+      selectCanonicalPhaseResult,
       evaluatePhaseArtifact,
       computeSynthesisCoverage,
     } = await import("./phase-artifact-validity");
 
     const _synthArtifactCandidatesRaw = collectPhasePassedCandidates(synthLogs);
-    // FIX-001 (Layer B): Synthesis-boundary phase-result idempotency.
-    // If a phase produced multiple phase_passed entries (e.g., from a re-dispatch race
-    // or a semantic rerun), keep only the last temporal entry per phaseId. The
-    // chronological sort in collectPhasePassedCandidates ensures the last Map.set wins.
-    // Emit a structured audit event when duplicates are found so the dispatch mechanism
-    // can be investigated separately. Duplicate admission doubles the synthesis prompt
-    // size, corrupts coverage scoring, and inflates the answer body without adding
-    // independent evidence.
+    // Task #2447 (replaces FIX-001 Layer B): Synthesis-boundary lineage-based dedup.
+    // Each phaseId group is resolved via selectCanonicalPhaseResult (7-case selector):
+    // supersession chains → explicit canonical; duplicates → keep highest auditLogId;
+    // ambiguous multi-success → temporal fallback + anomaly audit event.
+    // Temporal Map-last-wins is retained only as the final fallback inside the selector.
     const _synthDupPhaseIds: string[] = [];
     const _synthArtifactCandidates = (() => {
-      const byPhase = new Map<string, (typeof _synthArtifactCandidatesRaw)[0]>();
+      const byPhaseGroup = new Map<string, (typeof _synthArtifactCandidatesRaw)>();
       for (const c of _synthArtifactCandidatesRaw) {
-        if (byPhase.has(c.phaseId) && !_synthDupPhaseIds.includes(c.phaseId)) {
+        if (!byPhaseGroup.has(c.phaseId)) byPhaseGroup.set(c.phaseId, []);
+        const grp = byPhaseGroup.get(c.phaseId)!;
+        grp.push(c);
+        if (grp.length === 2 && !_synthDupPhaseIds.includes(c.phaseId)) {
           _synthDupPhaseIds.push(c.phaseId);
         }
-        byPhase.set(c.phaseId, c);
       }
       if (_synthDupPhaseIds.length === 0) return _synthArtifactCandidatesRaw;
-      const deduped = _synthArtifactCandidatesRaw.filter(c => byPhase.get(c.phaseId) === c);
+      const deduped: typeof _synthArtifactCandidatesRaw = [];
+      for (const [, groupCandidates] of byPhaseGroup.entries()) {
+        if (groupCandidates.length === 1) {
+          deduped.push(groupCandidates[0]);
+        } else {
+          const { canonical, rejected } = selectCanonicalPhaseResult(
+            groupCandidates,
+            sessionId,
+            (action, details) => {
+              logSessionEvent(sessionId, action, details)
+                .catch(logNonFatal(sessionId, action));
+            },
+          );
+          deduped.push(canonical);
+          if (rejected.length > 0) {
+            logSessionEvent(sessionId, "synthesis_duplicate_phase_candidates", {
+              phaseId: canonical.phaseId,
+              canonicalAuditLogId: canonical.auditLogId,
+              canonicalStatus: canonical.canonicalStatus ?? "unknown",
+              rejectedCount: rejected.length,
+              rejectedAuditLogIds: rejected.map(r => r.auditLogId),
+            }).catch(logNonFatal(sessionId, "synthesis_duplicate_phase_candidates"));
+          }
+        }
+      }
       console.warn(
-        `[SYNTHESIS] Session ${sessionId}: FIX-001 synthesis boundary dedup — ` +
-        `${_synthDupPhaseIds.length} phase(s) had duplicate successful completions; ` +
-        `keeping last temporal entry per phaseId. ` +
-        `Duplicate phaseIds: ${_synthDupPhaseIds.join(", ")}`,
+        `[SYNTHESIS] Session ${sessionId}: Task#2447 canonical phase selection — ` +
+        `${_synthDupPhaseIds.length} phase(s) had multiple candidates; lineage-based selection applied. ` +
+        `Phase IDs: ${_synthDupPhaseIds.join(", ")}`,
       );
-      logSessionEvent(sessionId, "synthesis_duplicate_phase_candidates", {
-        duplicatePhaseIds: _synthDupPhaseIds,
-        rawCandidateCount: _synthArtifactCandidatesRaw.length,
-        dedupedCandidateCount: deduped.length,
-        note: "dispatch re-entry cause unresolved; boundary dedup applied",
-      }).catch(logNonFatal(sessionId, "synthesis_duplicate_phase_candidates"));
       return deduped;
     })();
     // FIX-002 (containment): Source-level scaffold containment at synthesis input boundary.
@@ -13107,6 +13126,7 @@ async function advanceSessionInner(
         note: "phase_9b uses a dedicated executor with no processedInput; full reuse wiring tracked in follow-up #944",
       },
     }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+    const _phase9bAttemptId = randomUUID();
     const phaseExec = await storage.createPhaseExecution({
       sessionId,
       phaseId: "phase_9b",
@@ -13124,9 +13144,9 @@ async function advanceSessionInner(
       executionMode: null,
       coherenceScore: null,
       semanticVerdict: null,
-      phaseAttemptId: null,
-      executionRunId: null,
-      attemptOrdinal: null,
+      phaseAttemptId: _phase9bAttemptId,
+      executionRunId: randomUUID(),
+      attemptOrdinal: 1,
       supersededByAttemptId: null,
       terminalAttemptStatus: null,
     });
@@ -13240,6 +13260,7 @@ async function advanceSessionInner(
         phaseId: "phase_9b",
         phaseName: currentPhase.name,
         pipeline: "core",
+        phaseAttemptId: _phase9bAttemptId,
       });
       const passSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
@@ -13310,6 +13331,7 @@ async function advanceSessionInner(
         note: "phase_15b uses a dedicated executor with no processedInput; full reuse wiring tracked in follow-up #944",
       },
     }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+    const _phase15bAttemptId = randomUUID();
     const phaseExec = await storage.createPhaseExecution({
       sessionId,
       phaseId: "phase_15b",
@@ -13327,9 +13349,9 @@ async function advanceSessionInner(
       executionMode: null,
       coherenceScore: null,
       semanticVerdict: null,
-      phaseAttemptId: null,
-      executionRunId: null,
-      attemptOrdinal: null,
+      phaseAttemptId: _phase15bAttemptId,
+      executionRunId: randomUUID(),
+      attemptOrdinal: 1,
       supersededByAttemptId: null,
       terminalAttemptStatus: null,
     });
@@ -13366,6 +13388,7 @@ async function advanceSessionInner(
         phaseId: "phase_15b",
         phaseName: currentPhase.name,
         pipeline: "core",
+        phaseAttemptId: _phase15bAttemptId,
       });
       const p15bSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
