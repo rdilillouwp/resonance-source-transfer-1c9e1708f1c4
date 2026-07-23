@@ -4248,3 +4248,9 @@ id = "k45W6XO1ATCz-mnXQK7r6"
 uri = "file://.local/downloads/task-2451-completion-report.md"
 type = "text"
 title = "Task #2451 — Pre-Benchmark Release Gate Report"
+
+[[outputs]]
+id = "2yemuC6xZEfLk-7OmRG3E"
+uri = "file://benchmarks/competitive/runs/run-post-2453/report/COMPETITIVE-REPORT.md"
+type = "text"
+title = "post-2453 Competitive Benchmark Report"
