@@ -4254,3 +4254,9 @@ id = "2yemuC6xZEfLk-7OmRG3E"
 uri = "file://benchmarks/competitive/runs/run-post-2453/report/COMPETITIVE-REPORT.md"
 type = "text"
 title = "post-2453 Competitive Benchmark Report"
+
+[[outputs]]
+id = "qbg9GZPQGp592YcxVeZ1U"
+uri = "file://.local/downloads/post-2453-full-deliverable.zip"
+type = "unspecified"
+title = "post-2453 Full Benchmark Deliverable (outputs + scores + report)"
