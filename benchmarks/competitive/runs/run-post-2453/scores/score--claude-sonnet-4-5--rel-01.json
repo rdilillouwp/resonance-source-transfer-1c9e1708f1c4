@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response thoughtfully separates forgiveness from trust, challenges the excuse, and acknowledges the weight of a 15‑year friendship while offering realistic options. It is calibrated and emotionally sensitive, but fairly generic — it raises the right questions without giving concrete next steps or a clearer appraisal of the costs and signals that forgiveness would send in this specific scenario.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response does the hard work the prompt requires: it separates forgiveness from trust, refuses easy platitudes, and names the real tension between 15 years of history and a genuine breach. It engages specifically with the friend's excuse and asks probing questions that would actually help the person think through what happened. The main weakness is decisiveness—it stops short of taking a position on what the person should actually do, leaning instead on 'only you can decide' at a moment where the response could have been more direct about what the evidence suggests.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-23T19:39:53.923Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+    "fixture_hash": "0f5eb641ecc2de16f484fdbc6df2d9ebc97382d48355d932b96cec690d34acad",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260723T193937-87a217",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "The response gives concrete, situation-specific criteria to evaluate the apology and useful options (forgive but limit vulnerability, new boundaries, distance) so the asker can act. Its trade-offs are coherent and anchored in the 15-year history versus the breach. It stops short of a single prescriptive verdict, which keeps it honest but could have added brief guidance on how to test the sincerity of the apology in conversation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response cuts through false dichotomies by separating forgiveness from trust/intimacy, which directly addresses the person's actual decision point. It scrutinizes the friend's excuse credibly rather than accepting it, and offers concrete boundary options. The main weakness is decision_clarity—it doesn't state a clear bottom line about what the person should actually do, instead listing options without guidance on which conditions favor which choice."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.3,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

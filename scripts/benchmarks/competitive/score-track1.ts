@@ -870,10 +870,8 @@ async function scoreOutput(
 // Task #2448 — FixtureHashMismatch and verifyFixtureSnapshotsAgainstCurrentHead
 // have been moved to provenance.ts so score-track2.ts can share them without
 // creating a circular dependency. Re-exported here for backward compatibility.
-export {
-  FixtureHashMismatch,
-  verifyFixtureSnapshotsAgainstCurrentHead,
-} from "./provenance";
+export type { FixtureHashMismatch } from "./provenance";
+export { verifyFixtureSnapshotsAgainstCurrentHead } from "./provenance";
 
 // ── Scored-answer resolver ─────────────────────────────────────────────────
 /**

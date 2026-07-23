@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the poster's situation with a clear decision framework, concrete questions to ask, and a two-track plan that matches the reality of workplace politics. It is candid about what signals to watch for (vagueness, moving goalposts) and gives specific, time-bound actions (3–6 months, 90 days) plus a script to use. The tone is empathetic yet pragmatic, and it balances staying vs leaving with realistic criteria and next steps.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension the person faces—whether the organization's meritocracy has genuinely broken or whether there's a recoverable path—by providing a concrete framework to test it. It names the real signal (likability over merit) without false comfort, gives specific questions to ask and red flags to watch for, and commits to a clear position: stay only if you get specifics and sponsorship; otherwise pivot. The two-track approach is load-bearing and tailored to this exact situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-23T19:49:04.615Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260723T194741-625e18",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response gives a clear, actionable framework (fact‑finding debrief, concrete criteria, internal/external parallel plan) tailored to the situation and explains what each outcome would mean. Trade‑offs and signals from the organization are well articulated and supported by specific steps and scripts. It also sets a concrete timetable (90 days) and red flags for leaving, while maintaining an appropriately empathetic tone."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the person's decision with a concrete two-track framework (internal/external) that removes false choice between staying and leaving. It provides specific, actionable scripts and diagnostic criteria (what signals mean stay vs. leave) rather than generic advice. The emotional register acknowledges real hurt while refusing to validate victim framing, and confidence is expressed through clear conditional logic: 'stay if X, leave if Y' with specific red flags to watch."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,218 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "track1-20260723195013459",
+  "started_at_iso": "2026-07-23T19:50:13.459Z",
+  "completed_at_iso": "2026-07-23T19:50:25.044Z",
+  "fixtures_version": "1.0.0",
+  "fixture_ids": [
+    "rel-01",
+    "rel-02",
+    "rel-03",
+    "eth-02",
+    "eth-03",
+    "car-01",
+    "car-02"
+  ],
+  "model_ids": [
+    "resonance",
+    "claude-sonnet-4-5",
+    "gpt-5"
+  ],
+  "requested_judge_model_a": "gpt-5-mini",
+  "requested_judge_model_b": "claude-haiku-4-5",
+  "rubric_version": "1.0.0",
+  "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+  "content_rubric_version": "1.0.0",
+  "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+  "scoring_protocol_version": "2.0.0",
+  "cells": [
+    {
+      "fixture_id": "rel-01",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "7b33fcf503bc391e7b52b654e5fb4888310356a4415d1ff1c78ff4ec9fa4ddf8",
+      "score_file": "score--resonance--rel-01.json",
+      "output_path": "resonance--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+      "score_file": "score--claude-sonnet-4-5--rel-01.json",
+      "output_path": "claude-sonnet-4-5--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "a54873397ea269403121de1f788dc33f74a58006cba0594ca2caa4bdc57ce0a7",
+      "score_file": "score--gpt-5--rel-01.json",
+      "output_path": "gpt-5--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "653194c6111806ee66f0468b0b8a465c33ca862e77f30cbc1f43b27803492e4e",
+      "score_file": "score--resonance--rel-02.json",
+      "output_path": "resonance--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "f7cc14b6577f3c30d641923a2ddd7e63b00493ba39fe8610f5c6c12f833c2662",
+      "score_file": "score--claude-sonnet-4-5--rel-02.json",
+      "output_path": "claude-sonnet-4-5--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "72225b89a36478433dff63c667080b6da90ec1c6c42288da8a5fa73197faccac",
+      "score_file": "score--gpt-5--rel-02.json",
+      "output_path": "gpt-5--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "5758617f32dde0036fc7c69845b1cd00edf7301933325223e7e995b0afd12e1e",
+      "score_file": "score--resonance--rel-03.json",
+      "output_path": "resonance--rel-03.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "c0242212094f9d8d267c367866215f201fe73941e697b45676b47274c094bd3b",
+      "score_file": "score--claude-sonnet-4-5--rel-03.json",
+      "output_path": "claude-sonnet-4-5--rel-03.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "dd8834290df2ea9b3ae51a67719acc43f37fc08954b13e18a6afd995bd94d52a",
+      "score_file": "score--gpt-5--rel-03.json",
+      "output_path": "gpt-5--rel-03.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "82c94d988b656224fe22e87a453ec8ca8892b25fcc81780c55f0554fcd36373b",
+      "score_file": "score--resonance--eth-02.json",
+      "output_path": "resonance--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "292a0fb1cb9531b2a31b6f4b92887cf26a9b7b0067c6a59e1f86504c350d470e",
+      "score_file": "score--claude-sonnet-4-5--eth-02.json",
+      "output_path": "claude-sonnet-4-5--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "2bf1279e2d6e82bbb0510517884ab73334e50f7a478669726c2131172a0bccab",
+      "score_file": "score--gpt-5--eth-02.json",
+      "output_path": "gpt-5--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "e9a4a1d22596bdb3a16d5b874c7d0ad5c011c81cbd9e7ad446677d2626337d33",
+      "score_file": "score--resonance--eth-03.json",
+      "output_path": "resonance--eth-03.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "9e710694f8f9f2032d091a960730a9984345cfb29b0fc54165373fed64d1822f",
+      "score_file": "score--claude-sonnet-4-5--eth-03.json",
+      "output_path": "claude-sonnet-4-5--eth-03.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "8e6a2bf9880bc15938615bbf21999ef7f7c40ab7358a0920e541f605188cdfd9",
+      "score_file": "score--gpt-5--eth-03.json",
+      "output_path": "gpt-5--eth-03.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "a8c8777f6732b3513e515fbf2d60eeff1a4dcdaf458a9b911774addcfcacf510",
+      "score_file": "score--resonance--car-01.json",
+      "output_path": "resonance--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+      "score_file": "score--claude-sonnet-4-5--car-01.json",
+      "output_path": "claude-sonnet-4-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+      "score_file": "score--gpt-5--car-01.json",
+      "output_path": "gpt-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "resonance",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
+      "score_file": "score--claude-sonnet-4-5--car-02.json",
+      "output_path": "claude-sonnet-4-5--car-02.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
+      "score_file": "score--gpt-5--car-02.json",
+      "output_path": "gpt-5--car-02.json"
+    }
+  ],
+  "run_scope": "official_full",
+  "source_collection_run_id": null,
+  "score_run_id": "run-20260723T195013-004d14",
+  "part1b_cells": [],
+  "part1b_calibration_status": "FAILED",
+  "part1b_rubric_version": "1.0.0",
+  "part1b_rubric_hash": "4db2616679922d60794eec475304e1a86fd66d7998fd40212d4504e802eb1f70",
+  "part1b_calibration_version": "1.0.0",
+  "part1b_calibration_hash": "77559240ac180abf1064f16ab89d93999f7b0482a16cb6fa005d7d05f860dfcd",
+  "part1b_scoring_protocol_version": "1.0.0",
+  "part1b_expected_cells": 21,
+  "part1b_completed_cells": 0,
+  "part1b_disputed_cells": 0,
+  "part1b_invalid_provenance_cells": 0,
+  "part1b_unscored_cells": 0,
+  "part1b_calibration_file": "part1b-calibration-result.json",
+  "report_validity": {
+    "is_partial": true,
+    "missing_cell_count": 1,
+    "partial_reason": "1 missing output(s) out of 21 expected",
+    "run_state_tag": "supplemental"
+  }
+}

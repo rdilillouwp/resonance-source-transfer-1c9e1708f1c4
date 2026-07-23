@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to the brother first) and sensible conditional guidance about when to escalate, which is trustworthy and emotionally attuned. However it stays fairly general and doesn't engage deeply with the two-year timeline, motivations, or the question of whether telling actually benefits others versus easing the secret-holder's burden. Overall it's a competent, balanced answer but not especially tailored or memorable.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a clear, actionable framework that respects the brother's autonomy while acknowledging the person's legitimate position. It avoids the trap of false neutrality by recommending a specific first step (talk to your brother) and naming conditions that would change the advice. However, it doesn't fully engage with the emotional weight of carrying this secret or the possibility that the person's discomfort might be legitimate rather than something to manage away—it treats the secret-keeping as the baseline rather than examining whether it's sustainable or fair.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-23T19:43:59.194Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "653194c6111806ee66f0468b0b8a465c33ca862e77f30cbc1f43b27803492e4e",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260723T194326-1cdad0",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.4,
+      "judge_reasoning": "The response offers clear, actionable next steps (talk to your brother, support him, prepare for possible disclosure) and sensibly balances autonomy and family welfare. Its trade-offs and contingency plan are coherent and well justified. It falls short of excellence only because it doesn't give concrete criteria for “imminent risk” or explicitly address exceptional cases (e.g., abuse, legal/financial harm) that would change the advice."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response provides a clear decision framework that respects the asker's actual dilemma: supporting the brother while maintaining family integrity. It avoids false binaries, identifies concrete next steps (talk to brother first), and specifies conditions that would change the recommendation (imminent discovery, refusal to act). The reasoning is sound—autonomy + responsibility + contingency planning. Minor gap: doesn't deeply probe whether the asker's discomfort at keeping the secret is legitimate moral weight or just burden-shifting."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33252,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

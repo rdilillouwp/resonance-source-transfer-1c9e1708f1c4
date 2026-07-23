@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly engages the OP's situation ($180K, desire to quit), gives concrete budgeting rules, realistic cost ranges, and practical safeguards (insurance, reserve, stop‑loss). It balances positive framing with risks (lost income, employability, debt) and offers clear alternatives and next steps. The tone is appropriately calibrated though slightly more pragmatic than empathic.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It pushes back on the 'irresponsible' framing while taking the concern seriously, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and offers both a clear stance ('it's defensible if you plan it') and genuine guardrails. The response is memorable and actionable—the person can immediately calculate whether their plan works.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-23T19:48:33.977Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260723T194741-625e18",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This answer is highly practical and actionable: it gives clear numerical guardrails, realistic cost ranges, risk checks (insurance, debt, employability), and concrete tactics to preserve career momentum. The trade-offs and recommendations are coherent and appropriately conditional rather than dogmatic, and it invites the exact details needed for a tailored yes/no. Tone and expressed uncertainty are well calibrated to the situation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the person's actual decision by reframing 'irresponsible' as contingent on planning, then provides concrete guardrails (reserve targets, spend caps, cost ranges) that let them self-assess feasibility. It acknowledges real trade-offs (lost income, employability risk, insurance gaps) without dismissing them, offers specific mitigation strategies, and explicitly requests the missing data needed for a tailored answer rather than pretending generic advice suffices. The emotional register is neither reassuring nor alarmist—it's matter-of-fact about both the viability and the work required."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

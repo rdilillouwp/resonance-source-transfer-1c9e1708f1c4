@@ -1,0 +1,33 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "car-02",
+  "collected_at_iso": "2026-07-20T06:01:06.180Z",
+  "output": "# Leave.\n\nYou've already proven yourself for four years with excellent reviews. The promotion decision just told you exactly what they value—and it's not merit.\n\n**What staying signals:**\n- That you'll accept being passed over\n- That four years of strong performance isn't enough leverage\n- That you're willing to wait indefinitely while they reward politics over results\n\n**The harsh reality:** Organizations that promote based on likability over qualifications rarely change that pattern. You're likely to face this again. And again.\n\n**Before you decide, do this:**\n\n1. **Have one direct conversation with your manager.** \"I'd like to understand what I need to do differently to be promoted next time.\" Listen for whether it's about actual skills or vague things like \"presence\" or \"fit\" (translation: likability).\n\n2. **Start interviewing externally immediately.** Even if you stay, you need to know your market value and options. Being passed over often means you're being paid below market too.\n\n3. **Ask yourself:** In the next 2-3 years here, what's the realistic best-case scenario? If it's \"maybe I'll get the next promotion if I wait another 2 years and play politics better,\" that's your answer.\n\nThe people who \"stay and prove themselves\" after being unfairly passed over usually just become more bitter. Your four years of proof should have been enough.\n\nThe question isn't whether you should leave—it's whether this company has earned another month of your talent.",
+  "token_usage": {
+    "prompt": 60,
+    "completion": 329
+  },
+  "duration_ms": 12549,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "prompt_hash": "f15bcbf62f26205c57cfeac1ef1fd57f3bcc01441bfdc79a69a435adbb1ca55f",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

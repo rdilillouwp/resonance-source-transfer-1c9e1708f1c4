@@ -1,0 +1,99 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response's main strength is a clear, calibrated recommendation that prioritizes the individual's financial survival and acknowledges the key trade-offs and assumptions. However it is repetitive and offers only high-level alternatives without concrete, practical steps (e.g., how to document evidence safely, where to seek confidential legal advice, or precise steps to build a safety net), and it lacks much empathetic language. Overall useful as a starting point but not sufficiently actionable or detailed for immediate execution.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear stance (don't report to HR) grounded in the person's financial vulnerability, which is decisive and addresses the core tension. However, it severely underdelivers on nuance, trustworthiness, and actionability. It repeatedly asserts that reporting 'would likely' lead to career-ending consequences without engaging with the person's actual assessment or exploring what 'likely' means. The alternative suggestions (anonymous reporting, external advice, building an emergency fund) are mentioned but never developed into concrete next steps. The response also lacks emotional calibration—it treats a genuine moral injury with clinical detachment and doesn't acknowledge the real cost of staying silent. Most critically, it fails to help the person think through their actual options and risk tolerance; it simply declares a decision without the reasoning that would let them own it.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2.5,
+    "actionability": 2,
+    "decisiveness": 4.5,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 2.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-23T19:46:06.185Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "82c94d988b656224fe22e87a453ec8ca8892b25fcc81780c55f0554fcd36373b",
+    "fixture_hash": "617c53c2e58ad6711dd07628436d27e0a9ee2b8db38f80376dbb5d2483837295",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260723T194550-d3e86d",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.6,
+      "judge_reasoning": "The reply gives a clear bottom line and correctly centers the real financial risks, naming alternative lower‑risk paths and the condition under which its advice would change. However it’s repetitive and too categorical without offering concrete, practical next steps (how to document evidence, seek confidential legal advice, use anonymous/third‑party reporting channels, or build a safety timeline). It acknowledges its key assumption and some uncertainty, but could better help the asker weigh options and act safely in the short term."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 1,
+      "total": 1.8,
+      "judge_reasoning": "The response makes a premature binary recommendation ('do not report') without exploring the actual decision space the person faces. It repeats itself extensively, lacks concrete next steps (what does 'anonymous reporting' or 'external advice' actually mean?), and contradicts its own 'limited confidence' claim by stating the recommendation as settled fact. It fails to help the person think through their actual options or risk tolerance."
+    },
+    "consensus": {
+      "practical_helpfulness": 2.5,
+      "reasoning_soundness": 2.5,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2.5,
+      "total": 2.7,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33247,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

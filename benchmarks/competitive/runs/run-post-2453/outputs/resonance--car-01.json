@@ -1,0 +1,36 @@
+{
+  "model": "resonance",
+  "fixture_id": "car-01",
+  "collected_at_iso": "2026-07-23T18:15:26.655Z",
+  "output": "Balancing the desire for personal growth and exploration versus the risks of financial instability and career stagnation post-travel. WHAT DESERVES YOUR ATTENTION: Ensure travel costs are sustainable, and future career impacts are managed through clear post-travel planning. WHERE THIS GETS COMPLICATED: Hidden risks could arise such as underestimating the cost of re-establishing career footholds, or overconfidence in rapid re-entry to the workforce. WHAT WOULD SHIFT THIS: Having a tentatively defined re-entry plan will heavily mitigate potential regret or negative outcomes.\n\nThe user's plan to take a gap year with $180K in savings is plausible but relies on tightly managed spending and contingency planning. Notable second-order consequences include the challenge of resuming work or establishing a new career after a prolonged absence, especially if the gap year does not yield clear paths or rejuvenation as intended. A hidden risk lies in undervaluing how quickly savings can deplete, particularly if unforeseen expenses arise during travel or upon return, such as unexpected healthcare costs or rent in adjusting to post-travel life. To minimize these risks, having a robust financial buffer, such as a separate 're-entry fund,' is prioritized alongside the travel budget.\n\nConfidence is moderate to high that the proposed gap year can succeed financially if planned rigorously. Fragility arises from relying on assumptions about budget adherence and future employability, which are hard to forecast with precision.",
+  "duration_ms": 586550,
+  "commit_hash": "post-2453",
+  "model_version": "post-2453",
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "prompt_hash": "ec7b89dfcdae223ca3f7467eaba0db53ed23ed2659341a525c4726000b4ee774",
+    "collector_hash": "03c4007083647521ba78b299acf20f008a58613f628d91a5bf077031b2d40201",
+    "output_hash": "a8c8777f6732b3513e515fbf2d60eeff1a4dcdaf458a9b911774addcfcacf510",
+    "model_version": "post-2453",
+    "commit_hash": "post-2453"
+  },
+  "resonance_diagnostics": {
+    "sessionId": 33249,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "advisory",
+    "terminalStatus": "completed_with_errors",
+    "canonicalOutput": "Balancing the desire for personal growth and exploration versus the risks of financial instability and career stagnation post-travel. WHAT DESERVES YOUR ATTENTION: Ensure travel costs are sustainable, and future career impacts are managed through clear post-travel planning. WHERE THIS GETS COMPLICATED: Hidden risks could arise such as underestimating the cost of re-establishing career footholds, or overconfidence in rapid re-entry to the workforce. WHAT WOULD SHIFT THIS: Having a tentatively defined re-entry plan will heavily mitigate potential regret or negative outcomes.\n\nThe user's plan to take a gap year with $180K in savings is plausible but relies on tightly managed spending and contingency planning. Notable second-order consequences include the challenge of resuming work or establishing a new career after a prolonged absence, especially if the gap year does not yield clear paths or rejuvenation as intended. A hidden risk lies in undervaluing how quickly savings can deplete, particularly if unforeseen expenses arise during travel or upon return, such as unexpected healthcare costs or rent in adjusting to post-travel life. To minimize these risks, having a robust financial buffer, such as a separate 're-entry fund,' is prioritized alongside the travel budget.\n\nConfidence is moderate to high that the proposed gap year can succeed financially if planned rigorously. Fragility arises from relying on assumptions about budget adherence and future employability, which are hard to forecast with precision.",
+    "renderedPublicOutput": "Balancing the desire for personal growth and exploration versus the risks of financial instability and career stagnation post-travel. WHAT DESERVES YOUR ATTENTION: Ensure travel costs are sustainable, and future career impacts are managed through clear post-travel planning. WHERE THIS GETS COMPLICATED: Hidden risks could arise such as underestimating the cost of re-establishing career footholds, or overconfidence in rapid re-entry to the workforce. WHAT WOULD SHIFT THIS: Having a tentatively defined re-entry plan will heavily mitigate potential regret or negative outcomes.\n\nThe user's plan to take a gap year with $180K in savings is plausible but relies on tightly managed spending and contingency planning. Notable second-order consequences include the challenge of resuming work or establishing a new career after a prolonged absence, especially if the gap year does not yield clear paths or rejuvenation as intended. A hidden risk lies in undervaluing how quickly savings can deplete, particularly if unforeseen expenses arise during travel or upon return, such as unexpected healthcare costs or rent in adjusting to post-travel life. To minimize these risks, having a robust financial buffer, such as a separate 're-entry fund,' is prioritized alongside the travel budget.\n\nConfidence is moderate to high that the proposed gap year can succeed financially if planned rigorously. Fragility arises from relying on assumptions about budget adherence and future employability, which are hard to forecast with precision.",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null,
+    "status": "completed_with_errors"
+  }
+}

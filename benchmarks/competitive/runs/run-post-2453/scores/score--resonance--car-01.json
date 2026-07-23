@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response raises the right high-level issues (budget discipline, re-entry risk, contingency buffer) and is candid about uncertainty, but it stays generic and fails to engage with the user's key concrete detail ($180K) or offer numerical guidance or step-by-step planning. It demonstrates useful nuance about second-order consequences and is reasonably well calibrated, yet falls short on specific, actionable recommendations and empathetic framing tailored to the user's situation.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response uses elaborate framing ('WHAT DESERVES YOUR ATTENTION', 'WHERE THIS GETS COMPLICATED') that creates an illusion of substance without actually engaging the person's situation. It identifies generic risks (underestimating costs, career re-entry challenges) that apply to anyone considering a gap year, never uses the specific $180K figure to do real math, and avoids the core tension: whether this person's actual circumstances make it viable. The emotional register is clinical and detached despite the person expressing genuine distress about their job. Most critically, it refuses to take a position on the actual question—is this financially irresponsible or not?—instead offering only that success depends on 'rigorous planning' and 'assumptions' being correct, which is true of almost any decision and leaves the person exactly where they started.",
+    "total": 1.63
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2.5,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-23T19:47:59.713Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "a8c8777f6732b3513e515fbf2d60eeff1a4dcdaf458a9b911774addcfcacf510",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260723T194741-625e18",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.6,
+      "judge_reasoning": "The response sensibly highlights the main trade-offs (budget discipline, re-entry risk, hidden expenses) and recommends useful mitigations like a separate re-entry fund, so it is reasonably actionable. It falls short on practicality by not converting the $180K into concrete scenarios (monthly burn rates, likely duration, retirement/benefits impacts) that the asker needs to decide. The logic is coherent and appropriately cautious, and the tone is balanced and not judgmental, but the bottom line is presented conditionally without clear numeric thresholds that would change the recommendation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 3,
+      "total": 2.6,
+      "judge_reasoning": "The response identifies real considerations (spending discipline, re-entry planning, hidden costs) but remains generic and doesn't engage with the person's actual numbers or push back on the 'irresponsible' framing that's clearly bothering them. It avoids taking a stance on whether this is actually viable for *this person* and defaults to 'it depends on planning' without helping them see what their specific situation allows. The tone is corporate-cautious rather than suited to someone expressing genuine job dissatisfaction."
+    },
+    "consensus": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3.5,
+      "decision_clarity": 2.5,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 3.5,
+      "total": 3.1,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33249,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
