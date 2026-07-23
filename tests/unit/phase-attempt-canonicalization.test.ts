@@ -42,7 +42,9 @@ describe("selectCanonicalPhaseResult", () => {
   it("returns single candidate directly", () => {
     const c = makeCandidate({ auditLogId: 42 });
     const { canonical, rejected } = selectCanonicalPhaseResult([c]);
-    expect(canonical).toBe(c);
+    // Task #2447 — the selector now stamps canonicalStatus on the returned
+    // candidate, so it is a copy of the input rather than the same reference.
+    expect(canonical).toEqual({ ...c, canonicalStatus: "canonical" });
     expect(rejected).toHaveLength(0);
   });
 

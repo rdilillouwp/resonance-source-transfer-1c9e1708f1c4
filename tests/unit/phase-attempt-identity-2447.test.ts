@@ -20,9 +20,20 @@ import { describe, it, expect, vi } from "vitest";
 import {
   selectCanonicalPhaseResult,
   collectPhasePassedCandidates,
+  selectLatestEligiblePhaseCandidate,
+  PHASE_CANONICAL_SELECTOR_VERSION,
   type PhaseCandidateMetadata,
   type PhasePassedAuditLog,
 } from "../../server/lib/runtime/phase-artifact-validity";
+
+// Output long/clean enough to pass the artifact validity gate (≥100 chars,
+// no sentinels). Candidates built with the default short "output-<id>" text
+// are INELIGIBLE (OUTPUT_TOO_SHORT), which the original 13 cases rely on to
+// exercise pure lineage resolution (all-ineligible groups keep full-pool
+// behavior).
+const ELIGIBLE_OUTPUT =
+  "This phase produced a substantive analytical artifact with clear reasoning, " +
+  "specific evidence, and a well-formed conclusion that satisfies the validity gate.";
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -36,12 +47,13 @@ function makeCand(
     supersedesAttemptId?: string | null;
     createdAt?: Date | string;
     reusedFromCache?: boolean;
+    output?: string;
   } = {},
 ): PhaseCandidateMetadata {
   return {
     auditLogId,
     phaseId,
-    output: `output-${auditLogId}`,
+    output: opts.output ?? `output-${auditLogId}`,
     action: "phase_passed",
     createdAt: opts.createdAt ?? new Date(`2024-01-01T00:00:0${auditLogId % 10}.000Z`),
     phaseAttemptId: opts.phaseAttemptId ?? null,
@@ -292,14 +304,19 @@ describe("Task #2447 — 13 required regression cases", () => {
     expect(rejected[0].executionRunId).toBe("run-OLD");
     expect(rejected[0].canonicalStatus).toBe("superseded");
     expect(rejected[0].duplicateOrLateReason).toContain("cross_run_rejected:run=run-OLD");
-    // Task #2447 — cross-run rejection is the production-active path and must be
-    // observable via a structured audit event.
+    // Task #2447 — cross-run resolution is the production-active path and must
+    // be observable via the structured selection event.
     expect(audit).toHaveBeenCalledWith(
-      "phase_attempt_cross_run_rejected",
+      "phase_candidate_newest_run_selected",
       expect.objectContaining({
+        sessionId: 42,
         phaseId: "phase_10",
-        keptRunId: "run-NEW",
-        rejectedAuditLogIds: [100],
+        candidateAuditLogIds: [100, 101],
+        candidateExecutionRunIds: ["run-OLD", "run-NEW"],
+        selectedAuditLogId: 101,
+        selectedExecutionRunId: "run-NEW",
+        selectionReason: "newest_eligible_execution_run",
+        selectorVersion: PHASE_CANONICAL_SELECTOR_VERSION,
       }),
     );
   });
@@ -394,6 +411,208 @@ describe("Task #2447 — 13 required regression cases", () => {
     expect(byPhase.get("phase_13b")!.phaseAttemptId).toBe("uuid-13b-new");
     // phase_13c: the single candidate is canonical
     expect(byPhase.get("phase_13c")!.phaseAttemptId).toBe("uuid-13c");
+  });
+
+});
+
+// ─── Task #2447 remediation — directive regression cases ─────────────────────
+// Required by the phase-result hardening directive:
+//   1. older cache hit plus newer live result;
+//   2. same phase from two session execution runs;
+//   3. newer candidate is ineligible, older candidate remains eligible;
+//   4. newest eligible candidate wins;
+//   5. selected candidates retain deterministic synthesis ordering;
+//   6. one candidate per phase reaches synthesis.
+describe("Task #2447 remediation — selector eligibility precedence and Case 6 observability", () => {
+
+  it("R1: older cache hit + newer live result — live (newest run) selected, event emitted", () => {
+    const audit = vi.fn();
+    const cacheHit = makeCand(200, "phase_r1", {
+      phaseAttemptId: "uuid-cache", executionRunId: "run-cache",
+      createdAt: new Date("2024-02-01T09:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+    });
+    const live = makeCand(201, "phase_r1", {
+      phaseAttemptId: "uuid-live", executionRunId: "run-live",
+      createdAt: new Date("2024-02-01T10:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+    });
+
+    const { canonical, rejected } = selectCanonicalPhaseResult([cacheHit, live], 42, audit);
+
+    expect(canonical.auditLogId).toBe(201);
+    expect(canonical.executionRunId).toBe("run-live");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].auditLogId).toBe(200);
+    expect(audit).toHaveBeenCalledWith(
+      "phase_candidate_newest_run_selected",
+      expect.objectContaining({
+        phaseId: "phase_r1",
+        candidateEligibility: [true, true],
+        selectedAuditLogId: 201,
+        selectedExecutionRunId: "run-live",
+        selectionReason: "newest_eligible_execution_run",
+      }),
+    );
+  });
+
+  it("R2: same phase from two session execution runs — newest run wins", () => {
+    const runA = makeCand(210, "phase_r2", {
+      phaseAttemptId: "uuid-a", executionRunId: "run-A",
+      createdAt: new Date("2024-02-01T08:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+    });
+    const runB = makeCand(211, "phase_r2", {
+      phaseAttemptId: "uuid-b", executionRunId: "run-B",
+      createdAt: new Date("2024-02-01T11:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+    });
+
+    const { canonical, rejected } = selectCanonicalPhaseResult([runA, runB], 42);
+
+    expect(canonical.executionRunId).toBe("run-B");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].executionRunId).toBe("run-A");
+  });
+
+  it("R3: newer candidate ineligible, older candidate eligible — older eligible wins", () => {
+    const audit = vi.fn();
+    const olderEligible = makeCand(220, "phase_r3", {
+      phaseAttemptId: "uuid-old-good", executionRunId: "run-old",
+      createdAt: new Date("2024-02-01T08:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+    });
+    const newerIneligible = makeCand(221, "phase_r3", {
+      phaseAttemptId: "uuid-new-bad", executionRunId: "run-new",
+      createdAt: new Date("2024-02-01T12:00:00.000Z"),
+      output: "[PHASE TIMED OUT] The provider did not return a completion before the deadline elapsed for this phase.",
+    });
+
+    const { canonical, rejected } = selectCanonicalPhaseResult(
+      [olderEligible, newerIneligible], 42, audit,
+    );
+
+    expect(canonical.auditLogId).toBe(220);
+    expect(canonical.canonicalStatus).toBe("canonical");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].auditLogId).toBe(221);
+    expect(rejected[0].duplicateOrLateReason).toBe("ineligible_competing_candidate");
+    expect(audit).toHaveBeenCalledWith(
+      "phase_candidate_newest_run_selected",
+      expect.objectContaining({
+        phaseId: "phase_r3",
+        candidateEligibility: [true, false],
+        selectedAuditLogId: 220,
+      }),
+    );
+  });
+
+  it("R4: newest ELIGIBLE candidate wins across three runs (newest overall is ineligible)", () => {
+    const oldEligible = makeCand(230, "phase_r4", {
+      phaseAttemptId: "uuid-1", executionRunId: "run-1",
+      createdAt: new Date("2024-02-01T08:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+    });
+    const midEligible = makeCand(231, "phase_r4", {
+      phaseAttemptId: "uuid-2", executionRunId: "run-2",
+      createdAt: new Date("2024-02-01T09:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+    });
+    const newestIneligible = makeCand(232, "phase_r4", {
+      phaseAttemptId: "uuid-3", executionRunId: "run-3",
+      createdAt: new Date("2024-02-01T10:00:00.000Z"),
+      output: "[PHASE TIMED OUT] The provider did not return a completion before the deadline elapsed for this phase.",
+    });
+
+    const { canonical } = selectCanonicalPhaseResult(
+      [oldEligible, midEligible, newestIneligible], 42,
+    );
+
+    expect(canonical.auditLogId).toBe(231);
+    expect(canonical.executionRunId).toBe("run-2");
+  });
+
+  it("R5: selected candidates retain deterministic (chronological) synthesis ordering", () => {
+    const logs: PhasePassedAuditLog[] = [
+      // Deliberately supplied out of chronological order
+      makeLog(242, "phase_c", {
+        phaseAttemptId: "uuid-c", executionRunId: "run-X",
+        createdAt: new Date("2024-02-01T10:03:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+      makeLog(240, "phase_a", {
+        phaseAttemptId: "uuid-a", executionRunId: "run-X",
+        createdAt: new Date("2024-02-01T10:01:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+      makeLog(241, "phase_b", {
+        phaseAttemptId: "uuid-b", executionRunId: "run-X",
+        createdAt: new Date("2024-02-01T10:02:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+    ];
+
+    const candidates = collectPhasePassedCandidates(logs);
+
+    expect(candidates.map(c => c.phaseId)).toEqual(["phase_a", "phase_b", "phase_c"]);
+  });
+
+  it("R6: exactly one candidate per phase reaches synthesis (multi-candidate groups)", () => {
+    const logs: PhasePassedAuditLog[] = [
+      makeLog(250, "phase_m1", {
+        phaseAttemptId: "uuid-m1-cache", executionRunId: "run-cache",
+        createdAt: new Date("2024-02-01T09:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+      makeLog(251, "phase_m1", {
+        phaseAttemptId: "uuid-m1-live", executionRunId: "run-live",
+        createdAt: new Date("2024-02-01T10:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+      makeLog(252, "phase_m2", {
+        phaseAttemptId: "uuid-m2-old", executionRunId: "run-cache",
+        createdAt: new Date("2024-02-01T09:30:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+      makeLog(253, "phase_m2", {
+        phaseAttemptId: "uuid-m2-new", executionRunId: "run-live",
+        createdAt: new Date("2024-02-01T10:30:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+    ];
+
+    const candidates = collectPhasePassedCandidates(logs);
+
+    expect(candidates).toHaveLength(2);
+    const phaseIds = candidates.map(c => c.phaseId);
+    expect(new Set(phaseIds).size).toBe(2);
+    // Newest run won in both groups
+    expect(candidates.find(c => c.phaseId === "phase_m1")!.auditLogId).toBe(251);
+    expect(candidates.find(c => c.phaseId === "phase_m2")!.auditLogId).toBe(253);
+  });
+
+  it("R7: selectLatestEligiblePhaseCandidate walks back past a newer ineligible row to an older eligible one", () => {
+    const logs: PhasePassedAuditLog[] = [
+      makeLog(260, "phase_w", {
+        phaseAttemptId: "uuid-w-good", executionRunId: "run-old",
+        createdAt: new Date("2024-02-01T09:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+      makeLog(261, "phase_w", {
+        phaseAttemptId: "uuid-w-bad", executionRunId: "run-new",
+        createdAt: new Date("2024-02-01T11:00:00.000Z"),
+        output: "[PHASE TIMED OUT] The provider did not return a completion before the deadline elapsed for this phase.",
+      }),
+    ];
+
+    const selected = selectLatestEligiblePhaseCandidate(logs);
+
+    expect(selected).not.toBeNull();
+    expect(selected!.auditLogId).toBe(260);
+    expect(selected!.phaseAttemptId).toBe("uuid-w-good");
+  });
+
+  it("R8: no phase_candidate_newest_run_selected event for ordinary single-candidate phases", () => {
+    const audit = vi.fn();
+    const logs: PhasePassedAuditLog[] = [
+      makeLog(270, "phase_s1", {
+        phaseAttemptId: "uuid-s1", executionRunId: "run-S",
+        createdAt: new Date("2024-02-01T09:00:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+      makeLog(271, "phase_s2", {
+        phaseAttemptId: "uuid-s2", executionRunId: "run-S",
+        createdAt: new Date("2024-02-01T09:01:00.000Z"), output: ELIGIBLE_OUTPUT,
+      }),
+    ];
+
+    collectPhasePassedCandidates(logs, 42, audit);
+
+    expect(audit).not.toHaveBeenCalled();
   });
 
 });

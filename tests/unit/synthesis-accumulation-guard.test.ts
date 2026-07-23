@@ -1,19 +1,25 @@
 // Task #2436 — FIX-001 (Layer B): Synthesis-boundary phase-result idempotency guard.
 //
-// Verifies that when collectPhasePassedCandidates returns multiple entries for the
-// same phaseId (a pre-condition for the biz-01 76k-char output), the Layer B dedup
+// Task #2447 update: collectPhasePassedCandidates now performs per-phaseId
+// canonical selection itself (Layer A — exactly one canonical candidate per
+// phaseId enters synthesis). The raw duplicate-admitting walk lives in
+// extractPhasePassedCandidates. The Layer B dedup mirror below is validated
+// against the RAW extraction (its actual input class), and remains in
+// phase-controller.ts as a defense-in-depth safety net behind Layer A.
+//
+// Verifies that when raw extraction returns multiple entries for the same
+// phaseId (a pre-condition for the biz-01 76k-char output), the Layer B dedup
 // algorithm correctly:
 //   - Identifies the duplicate phaseIds
 //   - Keeps only the last temporal entry per phaseId (highest id / latest createdAt)
 //   - Leaves non-duplicate phases untouched
 //   - Produces the correct output size to prevent synthesis prompt inflation
-//
-// The Layer B algorithm is implemented inline in finalizeSession in phase-controller.ts.
-// This test file extracts the algorithm as a pure function and validates it against the
-// biz-01 duplicate pattern (ethics_phase_2, ethics_phase_8, ethics_phase_9 each firing twice).
 
 import { describe, it, expect } from "vitest";
-import { collectPhasePassedCandidates } from "../../server/lib/runtime/phase-artifact-validity";
+import {
+  collectPhasePassedCandidates,
+  extractPhasePassedCandidates,
+} from "../../server/lib/runtime/phase-artifact-validity";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -50,9 +56,9 @@ function applyLayerBDedup<T extends { phaseId: string }>(
   return { deduped, duplicatePhaseIds };
 }
 
-// ─── collectPhasePassedCandidates: duplicate admission ───────────────────────
+// ─── Layer A: collect dedups; raw extraction admits duplicates ───────────────
 
-describe("collectPhasePassedCandidates: duplicate phase entries are admitted (Layer B responsibility)", () => {
+describe("collectPhasePassedCandidates: Layer A canonical selection (Task #2447)", () => {
   it("returns one candidate when each phaseId appears exactly once", () => {
     const logs = [
       makeLog({ id: 1, phaseId: "ethics_phase_2" }),
@@ -66,14 +72,19 @@ describe("collectPhasePassedCandidates: duplicate phase entries are admitted (La
     );
   });
 
-  it("admits duplicate phaseId entries (Layer B will dedup — not collectPhasePassedCandidates)", () => {
+  it("reduces duplicate phaseId entries to one canonical candidate (Layer A), while raw extraction still admits both", () => {
     const logs = [
       makeLog({ id: 10, phaseId: "ethics_phase_2", createdAtOffset: 10 }),
       makeLog({ id: 11, phaseId: "ethics_phase_2", createdAtOffset: 28 }),
     ];
+    // Raw extraction (Layer B's input class) admits duplicates
+    const raw = extractPhasePassedCandidates(logs);
+    expect(raw).toHaveLength(2);
+    expect(raw.every(c => c.phaseId === "ethics_phase_2")).toBe(true);
+    // Layer A canonical selection keeps exactly one — the newest
     const candidates = collectPhasePassedCandidates(logs);
-    expect(candidates).toHaveLength(2);
-    expect(candidates.every(c => c.phaseId === "ethics_phase_2")).toBe(true);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].auditLogId).toBe(11);
   });
 
   it("returns candidates sorted chronologically by createdAt", () => {
@@ -98,7 +109,7 @@ describe("FIX-001 Layer B: dedup algorithm — no duplicates present", () => {
       makeLog({ id: 2, phaseId: "ethics_phase_2", createdAtOffset: 2 }),
       makeLog({ id: 3, phaseId: "ethics_phase_8", createdAtOffset: 3 }),
     ];
-    const raw = collectPhasePassedCandidates(logs);
+    const raw = extractPhasePassedCandidates(logs);
     const { deduped, duplicatePhaseIds } = applyLayerBDedup(raw);
     expect(duplicatePhaseIds).toHaveLength(0);
     expect(deduped).toHaveLength(3);
@@ -107,7 +118,7 @@ describe("FIX-001 Layer B: dedup algorithm — no duplicates present", () => {
 
   it("identifies zero duplicates for a single candidate", () => {
     const logs = [makeLog({ id: 5, phaseId: "ethics_phase_2" })];
-    const raw = collectPhasePassedCandidates(logs);
+    const raw = extractPhasePassedCandidates(logs);
     const { deduped, duplicatePhaseIds } = applyLayerBDedup(raw);
     expect(duplicatePhaseIds).toHaveLength(0);
     expect(deduped).toHaveLength(1);
@@ -122,7 +133,7 @@ describe("FIX-001 Layer B: dedup algorithm — duplicates present", () => {
       makeLog({ id: 10, phaseId: "ethics_phase_2", createdAtOffset: 10 }),
       makeLog({ id: 11, phaseId: "ethics_phase_2", createdAtOffset: 28 }),
     ];
-    const raw = collectPhasePassedCandidates(logs);
+    const raw = extractPhasePassedCandidates(logs);
     const { deduped, duplicatePhaseIds } = applyLayerBDedup(raw);
     expect(duplicatePhaseIds).toEqual(["ethics_phase_2"]);
     expect(deduped).toHaveLength(1);
@@ -138,7 +149,7 @@ describe("FIX-001 Layer B: dedup algorithm — duplicates present", () => {
       makeLog({ id: 24, phaseId: "ethics_phase_8", createdAtOffset: 44 }),
       makeLog({ id: 25, phaseId: "ethics_phase_9", createdAtOffset: 50 }),
     ];
-    const raw = collectPhasePassedCandidates(logs);
+    const raw = extractPhasePassedCandidates(logs);
     expect(raw).toHaveLength(6);
 
     const { deduped, duplicatePhaseIds } = applyLayerBDedup(raw);
@@ -169,7 +180,7 @@ describe("FIX-001 Layer B: dedup algorithm — duplicates present", () => {
       makeLog({ id: 33, phaseId: "ethics_phase_2", createdAtOffset: 48 }),
       makeLog({ id: 34, phaseId: "phase_5", createdAtOffset: 34 }),
     ];
-    const raw = collectPhasePassedCandidates(logs);
+    const raw = extractPhasePassedCandidates(logs);
     const { deduped, duplicatePhaseIds } = applyLayerBDedup(raw);
     expect(duplicatePhaseIds).toEqual(["ethics_phase_2"]);
     expect(deduped).toHaveLength(4);
@@ -192,7 +203,7 @@ describe("FIX-001 Layer B: dedup algorithm — duplicates present", () => {
       makeLog({ id: 40, phaseId: "ethics_phase_2", createdAtOffset: 40, output: LONG_OUTPUT }),
       makeLog({ id: 41, phaseId: "ethics_phase_2", createdAtOffset: 56, output: LONG_OUTPUT }),
     ];
-    const raw = collectPhasePassedCandidates(logs);
+    const raw = extractPhasePassedCandidates(logs);
     const totalRawLength = raw.reduce((sum, c) => sum + c.output.length, 0);
     const { deduped } = applyLayerBDedup(raw);
     const totalDedupedLength = deduped.reduce((sum, c) => sum + c.output.length, 0);
@@ -207,7 +218,7 @@ describe("FIX-001 Layer B: dedup algorithm — duplicates present", () => {
       makeLog({ id: 51, phaseId: "ethics_phase_2", createdAtOffset: 60 }),
       makeLog({ id: 52, phaseId: "ethics_phase_2", createdAtOffset: 70 }),
     ];
-    const raw = collectPhasePassedCandidates(logs);
+    const raw = extractPhasePassedCandidates(logs);
     const { deduped, duplicatePhaseIds } = applyLayerBDedup(raw);
     expect(duplicatePhaseIds).toEqual(["ethics_phase_2"]);
     expect(deduped).toHaveLength(1);
@@ -236,7 +247,7 @@ describe("FIX-001: biz-01 combined guard invariant — output must be < 10,000 c
       ...dupPhases.map(phaseId => makeLog({ id: id++, phaseId, createdAtOffset: id, output: MEDIUM_OUTPUT })),
     ];
 
-    const raw = collectPhasePassedCandidates(logs);
+    const raw = extractPhasePassedCandidates(logs);
     expect(raw).toHaveLength(16);
 
     const { deduped, duplicatePhaseIds } = applyLayerBDedup(raw);

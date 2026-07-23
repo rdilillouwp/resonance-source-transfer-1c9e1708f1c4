@@ -103,6 +103,12 @@ export interface PhaseCandidateMetadata {
 }
 
 /**
+ * Task #2447 — version stamp for phase_candidate_newest_run_selected audit
+ * events. Bump when the selection rule itself changes.
+ */
+export const PHASE_CANONICAL_SELECTOR_VERSION = "2447.2";
+
+/**
  * Task #2447 — 7-case lineage-based canonical phase result selector.
  *
  * Given all phase-passed candidates for a SINGLE phaseId, returns exactly one
@@ -111,14 +117,29 @@ export interface PhaseCandidateMetadata {
  * supersedesAttemptId) is the primary discriminator; temporal sort is the
  * legacy fallback when identity is absent.
  *
+ * Eligibility precedence (Task #2447 remediation): when the group contains a
+ * mix of synthesis-eligible and ineligible candidates, ineligible candidates
+ * are removed BEFORE run/lineage resolution. This preserves the production
+ * rule already encoded by selectLatestEligiblePhaseCandidate — a newer
+ * ineligible artifact (timeout, provider error, sentinel text) must never
+ * displace an older eligible one. When NO candidate is eligible, the full
+ * group is resolved as before so downstream coverage still records the
+ * rejection.
+ *
  * Cases handled (in resolution order):
  *   1. Single candidate              → canonical immediately.
  *   2. Failed + authorized retry     → supersession chain resolves to retry.
  *   3. Authorized correction         → explicit supersedesAttemptId chain.
  *   4. Same phaseAttemptId, two rows → duplicate_completion; keep highest id.
  *   5. Multi-success, no supersession→ ambiguous; emit anomaly; temporal fallback.
- *   6. Different executionRunId      → select from most-recent run only.
+ *   6. Different executionRunId      → select from most-recent eligible run.
  *   7. Continuations (single attempt)→ handled by case 1/4 (one phase_passed row).
+ *
+ * Observability: every multi-candidate resolution that involved cross-run
+ * competition (cache-hit + live, session re-runs) or dropped an ineligible
+ * competing candidate emits `phase_candidate_newest_run_selected` with all
+ * candidate identities, eligibility states, and the selected result. Ordinary
+ * single-candidate phases never emit it.
  *
  * @param candidates  All PhaseCandidateMetadata for one phaseId.
  * @param sessionId   Used for log context only.
@@ -147,12 +168,68 @@ export function selectCanonicalPhaseResult(
     return new Date(c.createdAt).getTime();
   }
 
+  // ── Eligibility precedence (before run/lineage resolution) ───────────────
+  // A newer ineligible candidate must never displace an older eligible one.
+  const eligibilityById = new Map<number, boolean>();
+  for (const c of candidates) {
+    eligibilityById.set(c.auditLogId, isPhaseArtifactSynthesisEligible(c).eligible);
+  }
+  const eligiblePool = candidates.filter(c => eligibilityById.get(c.auditLogId) === true);
+  const ineligibleRejected: PhaseCandidateMetadata[] = [];
+  let workingSet: PhaseCandidateMetadata[] = candidates;
+  if (eligiblePool.length > 0 && eligiblePool.length < candidates.length) {
+    workingSet = eligiblePool;
+    for (const c of candidates) {
+      if (eligibilityById.get(c.auditLogId) !== true) {
+        ineligibleRejected.push({
+          ...c,
+          canonicalStatus: "superseded" as PhaseAttemptTerminalStatus,
+          duplicateOrLateReason: "ineligible_competing_candidate",
+        });
+      }
+    }
+  }
+
+  // Task #2447 remediation — Case 6 (newest-run-wins) is the production-active
+  // path: cache-hit + live execution and session re-runs each mint their own
+  // executionRunId. Emit a structured selection event whenever this group had
+  // competing candidates across runs, or an ineligible competitor was dropped.
+  const distinctRunKeys = new Set(candidates.map(c => c.executionRunId ?? "__legacy__"));
+  const hadCrossRunCompetition = distinctRunKeys.size > 1;
+  const finish = (
+    canonical: PhaseCandidateMetadata,
+    rejected: PhaseCandidateMetadata[],
+  ): { canonical: PhaseCandidateMetadata; rejected: PhaseCandidateMetadata[] } => {
+    if (hadCrossRunCompetition || ineligibleRejected.length > 0) {
+      emitAudit?.("phase_candidate_newest_run_selected", {
+        sessionId: sessionId ?? null,
+        phaseId,
+        candidateAuditLogIds: candidates.map(c => c.auditLogId),
+        candidateExecutionRunIds: candidates.map(c => c.executionRunId ?? null),
+        candidateCreatedAts: candidates.map(c => new Date(c.createdAt).toISOString()),
+        candidateEligibility: candidates.map(c => eligibilityById.get(c.auditLogId) === true),
+        selectedAuditLogId: canonical.auditLogId,
+        selectedExecutionRunId: canonical.executionRunId ?? null,
+        selectionReason: "newest_eligible_execution_run",
+        selectorVersion: PHASE_CANONICAL_SELECTOR_VERSION,
+      });
+    }
+    return { canonical, rejected };
+  };
+
+  if (workingSet.length === 1) {
+    return finish(
+      { ...workingSet[0], canonicalStatus: "canonical" },
+      ineligibleRejected,
+    );
+  }
+
   // ── Case 6: Group by executionRunId; keep only most-recent run ───────────
   const crossRunRejected: PhaseCandidateMetadata[] = [];
   let activeCandidates: PhaseCandidateMetadata[];
   {
     const runGroups = new Map<string | null, PhaseCandidateMetadata[]>();
-    for (const c of candidates) {
+    for (const c of workingSet) {
       const key = c.executionRunId ?? null;
       if (!runGroups.has(key)) runGroups.set(key, []);
       runGroups.get(key)!.push(c);
@@ -195,21 +272,6 @@ export function selectCanonicalPhaseResult(
     }
   }
 
-  // Task #2447 — Cross-run rejection is the production-active canonical-selection
-  // path: each live/cache-hit attempt mints its own executionRunId, so any
-  // multi-candidate phaseId (cache-hit + live, or a session re-run) resolves
-  // here to the most-recent run. Emit a structured event so this decision is
-  // observable, matching the other lineage cases (duplicate/late/ambiguous).
-  if (crossRunRejected.length > 0) {
-    emitAudit?.("phase_attempt_cross_run_rejected", {
-      phaseId,
-      keptRunId: activeCandidates[0]?.executionRunId ?? null,
-      keptAuditLogIds: activeCandidates.map(c => c.auditLogId),
-      rejectedAuditLogIds: crossRunRejected.map(c => c.auditLogId),
-      rejectedReasons: crossRunRejected.map(c => c.duplicateOrLateReason),
-    });
-  }
-
   // ── Case 4: Deduplicate by phaseAttemptId (duplicate completion callback) ─
   const duplicateRejected: PhaseCandidateMetadata[] = [];
   const dedupedByAttempt: PhaseCandidateMetadata[] = [];
@@ -245,10 +307,10 @@ export function selectCanonicalPhaseResult(
   }
 
   if (dedupedByAttempt.length === 1) {
-    return {
-      canonical: { ...dedupedByAttempt[0], canonicalStatus: "canonical" },
-      rejected: [...crossRunRejected, ...duplicateRejected],
-    };
+    return finish(
+      { ...dedupedByAttempt[0], canonicalStatus: "canonical" },
+      [...ineligibleRejected, ...crossRunRejected, ...duplicateRejected],
+    );
   }
 
   // ── Cases 2+3: Supersession chain resolution ─────────────────────────────
@@ -283,13 +345,13 @@ export function selectCanonicalPhaseResult(
           reason: "superseded_by_explicit_lineage",
         });
       }
-      const allRejected = [...crossRunRejected, ...duplicateRejected, ...supersededRejected];
+      const allRejected = [...ineligibleRejected, ...crossRunRejected, ...duplicateRejected, ...supersededRejected];
       console.warn(
         `[PHASE-ARTIFACT] ${ctx} selectCanonicalPhaseResult: phaseId=${phaseId} — ` +
         `supersession chain resolved; canonical attemptId=${canonical.phaseAttemptId ?? "n/a"}; ` +
         `rejected ${allRejected.length}`,
       );
-      return { canonical, rejected: allRejected };
+      return finish(canonical, allRejected);
     }
   }
 
@@ -339,10 +401,10 @@ export function selectCanonicalPhaseResult(
     duplicateOrLateReason: isAmbiguous ? "ambiguous_multi_success_temporal_fallback" : undefined,
   }));
 
-  return {
+  return finish(
     canonical,
-    rejected: [...crossRunRejected, ...duplicateRejected, ...ambiguousRejected],
-  };
+    [...ineligibleRejected, ...crossRunRejected, ...duplicateRejected, ...ambiguousRejected],
+  );
 }
 
 export interface PhasePassedAuditLog {
@@ -879,7 +941,12 @@ export function selectLatestEligiblePhaseCandidate(
   const allowed = allowedPhaseIds && allowedPhaseIds.length > 0
     ? new Set(allowedPhaseIds)
     : null;
-  const candidates = collectPhasePassedCandidates(logs).filter(candidate =>
+  // Task #2447 remediation — this selector must see the FULL chronological
+  // phase_passed history (not the per-phaseId deduped canonical list), because
+  // its production rule walks backward and falls back to an older eligible
+  // artifact when the newest is ineligible. Deduping first would discard that
+  // fallback and change published output.
+  const candidates = extractPhasePassedCandidates(logs).filter(candidate =>
     allowed === null || allowed.has(candidate.phaseId),
   );
 
