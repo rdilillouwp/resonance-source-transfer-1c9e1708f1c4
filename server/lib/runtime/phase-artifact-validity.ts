@@ -195,6 +195,21 @@ export function selectCanonicalPhaseResult(
     }
   }
 
+  // Task #2447 — Cross-run rejection is the production-active canonical-selection
+  // path: each live/cache-hit attempt mints its own executionRunId, so any
+  // multi-candidate phaseId (cache-hit + live, or a session re-run) resolves
+  // here to the most-recent run. Emit a structured event so this decision is
+  // observable, matching the other lineage cases (duplicate/late/ambiguous).
+  if (crossRunRejected.length > 0) {
+    emitAudit?.("phase_attempt_cross_run_rejected", {
+      phaseId,
+      keptRunId: activeCandidates[0]?.executionRunId ?? null,
+      keptAuditLogIds: activeCandidates.map(c => c.auditLogId),
+      rejectedAuditLogIds: crossRunRejected.map(c => c.auditLogId),
+      rejectedReasons: crossRunRejected.map(c => c.duplicateOrLateReason),
+    });
+  }
+
   // ── Case 4: Deduplicate by phaseAttemptId (duplicate completion callback) ─
   const duplicateRejected: PhaseCandidateMetadata[] = [];
   const dedupedByAttempt: PhaseCandidateMetadata[] = [];
@@ -256,6 +271,18 @@ export function selectCanonicalPhaseResult(
           canonicalStatus: "superseded" as PhaseAttemptTerminalStatus,
           duplicateOrLateReason: `superseded_by:${terminals[0].phaseAttemptId ?? "terminal"}`,
         }));
+      // Task #2447 — emit late-completion rejection event for each superseded candidate.
+      // These are attempts that arrived (or were recorded) after explicit supersession,
+      // meaning their phase_passed completion is a "late" delivery that must not enter synthesis.
+      for (const sup of supersededRejected) {
+        emitAudit?.("phase_attempt_late_completion_rejected", {
+          phaseId,
+          phaseAttemptId: sup.phaseAttemptId,
+          canonicalAttemptId: canonical.phaseAttemptId,
+          auditLogId: sup.auditLogId,
+          reason: "superseded_by_explicit_lineage",
+        });
+      }
       const allRejected = [...crossRunRejected, ...duplicateRejected, ...supersededRejected];
       console.warn(
         `[PHASE-ARTIFACT] ${ctx} selectCanonicalPhaseResult: phaseId=${phaseId} — ` +
@@ -488,13 +515,25 @@ export function containsInvalidPhaseArtifactText(output: string): boolean {
 // ─── Candidate collection ─────────────────────────────────────────────────
 
 /**
- * Extract phase_passed candidates from raw audit logs, enriching with
- * all validity metadata from details. Preserves creation-time ordering.
+ * Extract phase_passed candidates from raw audit logs, enriching with all
+ * validity metadata from details. Preserves chronological ordering (createdAt,
+ * then audit-log id) and does NOT deduplicate — every phase_passed row is
+ * returned.
  *
- * This replaces the bare `.filter(l => l.action === "phase_passed" && l.output)`
- * pattern and enriches each entry with the metadata the gate needs.
+ * This is the pure extraction layer. It replaces the bare
+ * `.filter(l => l.action === "phase_passed" && l.output)` pattern and enriches
+ * each entry with the metadata the gate needs.
+ *
+ * Task #2447 — callers split into two contracts:
+ *   - Callers needing the FULL chronological history (e.g.
+ *     selectLatestEligiblePhaseCandidate, which walks backward and may fall
+ *     back to an older-eligible attempt when the newest is ineligible) use this
+ *     function directly, so per-phaseId dedup never changes their behaviour.
+ *   - Callers needing exactly one canonical result per phaseId use
+ *     collectPhasePassedCandidates, which layers selectCanonicalPhaseResult on
+ *     top of this extraction.
  */
-export function collectPhasePassedCandidates(
+export function extractPhasePassedCandidates(
   synthLogs: PhasePassedAuditLog[],
 ): PhaseCandidateMetadata[] {
   return synthLogs
@@ -535,6 +574,47 @@ export function collectPhasePassedCandidates(
         supersedesAttemptId: (d.supersedesAttemptId as string | null) ?? null,
       };
     });
+}
+
+/**
+ * Extract phase_passed candidates and reduce to EXACTLY ONE canonical result
+ * per phaseId via selectCanonicalPhaseResult (all 7 lineage cases). Duplicate,
+ * superseded, cross-run, and ambiguous-rejected candidates are excluded here;
+ * emitAudit fires structured events for anomalies.
+ *
+ * Task #2447 — the canonical array is re-sorted chronologically (createdAt,
+ * then auditLogId) before return. Per-phaseId grouping (Map iteration) would
+ * otherwise yield first-occurrence order, and downstream consumers that assume
+ * creation-time ordering must remain deterministic.
+ */
+export function collectPhasePassedCandidates(
+  synthLogs: PhasePassedAuditLog[],
+  sessionId?: number,
+  emitAudit?: (action: string, details: Record<string, unknown>) => void,
+): PhaseCandidateMetadata[] {
+  const raw = extractPhasePassedCandidates(synthLogs);
+
+  // Task #2447 — Per-phaseId canonical selection: only the canonical result per
+  // phaseId enters synthesis. Duplicate, superseded, cross-run, and ambiguous-
+  // rejected candidates are excluded here. selectCanonicalPhaseResult handles
+  // all 7 lineage cases; emitAudit fires structured events for anomalies.
+  const groups = new Map<string, PhaseCandidateMetadata[]>();
+  for (const c of raw) {
+    if (!groups.has(c.phaseId)) groups.set(c.phaseId, []);
+    groups.get(c.phaseId)!.push(c);
+  }
+  const canonical: PhaseCandidateMetadata[] = [];
+  for (const [, group] of groups) {
+    const result = selectCanonicalPhaseResult(group, sessionId, emitAudit);
+    canonical.push(result.canonical);
+  }
+  // Restore chronological ordering lost by per-phaseId Map grouping so callers
+  // that assume creation-time order (synthesis assembly) stay deterministic.
+  canonical.sort((a, b) => {
+    const byCreatedAt = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    return byCreatedAt !== 0 ? byCreatedAt : a.auditLogId - b.auditLogId;
+  });
+  return canonical;
 }
 
 // ─── Central gate ─────────────────────────────────────────────────────────

@@ -577,6 +577,7 @@ export async function executePhase(
   const sessionProtocolVersion = session?.protocolVersion || "1.1";
 
   const _phaseAttemptId = randomUUID();
+  const _executionRunId = randomUUID();
   const phaseExec = await storage.createPhaseExecution({
     sessionId: ctx.sessionId,
     phaseId: phase.id,
@@ -595,7 +596,7 @@ export async function executePhase(
     coherenceScore: null,
     semanticVerdict: null,
     phaseAttemptId: _phaseAttemptId,
-    executionRunId: randomUUID(),
+    executionRunId: _executionRunId,
     attemptOrdinal: 1,
     supersededByAttemptId: null,
     terminalAttemptStatus: null,
@@ -782,7 +783,7 @@ export async function executePhase(
   // longer matches, logPhaseExecution emits stale_generation_result_discarded
   // and returns without writing a phase_passed row, leaving the new-generation
   // route with a clean prerequisite-satisfaction slate.
-  await logPhaseExecution(ctx.sessionId, phaseExec.id, result, ctx.capturedGeneration, _phaseAttemptId);
+  await logPhaseExecution(ctx.sessionId, phaseExec.id, result, ctx.capturedGeneration, _phaseAttemptId, _executionRunId, 1);
 
   return result;
 }

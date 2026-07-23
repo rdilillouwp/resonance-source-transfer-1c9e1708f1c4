@@ -3289,56 +3289,22 @@ Return ONLY the question text, nothing else.`,
       computeSynthesisCoverage,
     } = await import("./phase-artifact-validity");
 
-    const _synthArtifactCandidatesRaw = collectPhasePassedCandidates(synthLogs);
-    // Task #2447 (replaces FIX-001 Layer B): Synthesis-boundary lineage-based dedup.
-    // Each phaseId group is resolved via selectCanonicalPhaseResult (7-case selector):
-    // supersession chains → explicit canonical; duplicates → keep highest auditLogId;
-    // ambiguous multi-success → temporal fallback + anomaly audit event.
-    // Temporal Map-last-wins is retained only as the final fallback inside the selector.
+    // Task #2447 (Layer B): Per-phaseId lineage-based canonical selection.
+    // collectPhasePassedCandidates now applies selectCanonicalPhaseResult per
+    // phaseId internally; the emitAudit callback fires structured audit events
+    // for duplicate completions, late completions, and ambiguous selections.
+    // Non-canonical candidates (superseded, duplicate, cross-run) are excluded.
     const _synthDupPhaseIds: string[] = [];
-    const _synthArtifactCandidates = (() => {
-      const byPhaseGroup = new Map<string, (typeof _synthArtifactCandidatesRaw)>();
-      for (const c of _synthArtifactCandidatesRaw) {
-        if (!byPhaseGroup.has(c.phaseId)) byPhaseGroup.set(c.phaseId, []);
-        const grp = byPhaseGroup.get(c.phaseId)!;
-        grp.push(c);
-        if (grp.length === 2 && !_synthDupPhaseIds.includes(c.phaseId)) {
-          _synthDupPhaseIds.push(c.phaseId);
-        }
-      }
-      if (_synthDupPhaseIds.length === 0) return _synthArtifactCandidatesRaw;
-      const deduped: typeof _synthArtifactCandidatesRaw = [];
-      for (const [, groupCandidates] of byPhaseGroup.entries()) {
-        if (groupCandidates.length === 1) {
-          deduped.push(groupCandidates[0]);
-        } else {
-          const { canonical, rejected } = selectCanonicalPhaseResult(
-            groupCandidates,
-            sessionId,
-            (action, details) => {
-              logSessionEvent(sessionId, action, details)
-                .catch(logNonFatal(sessionId, action));
-            },
-          );
-          deduped.push(canonical);
-          if (rejected.length > 0) {
-            logSessionEvent(sessionId, "synthesis_duplicate_phase_candidates", {
-              phaseId: canonical.phaseId,
-              canonicalAuditLogId: canonical.auditLogId,
-              canonicalStatus: canonical.canonicalStatus ?? "unknown",
-              rejectedCount: rejected.length,
-              rejectedAuditLogIds: rejected.map(r => r.auditLogId),
-            }).catch(logNonFatal(sessionId, "synthesis_duplicate_phase_candidates"));
-          }
-        }
-      }
-      console.warn(
-        `[SYNTHESIS] Session ${sessionId}: Task#2447 canonical phase selection — ` +
-        `${_synthDupPhaseIds.length} phase(s) had multiple candidates; lineage-based selection applied. ` +
-        `Phase IDs: ${_synthDupPhaseIds.join(", ")}`,
-      );
-      return deduped;
-    })();
+    const _synthArtifactCandidates = collectPhasePassedCandidates(
+      synthLogs,
+      sessionId,
+      (action, details) => {
+        const _pid = (details.phaseId as string) ?? "unknown";
+        if (!_synthDupPhaseIds.includes(_pid)) _synthDupPhaseIds.push(_pid);
+        logSessionEvent(sessionId, action, details)
+          .catch(logNonFatal(sessionId, action));
+      },
+    );
     // FIX-002 (containment): Source-level scaffold containment at synthesis input boundary.
     // Task #2439 Phase D upgrade: previously fail-open instrumentation only.
     // Now actively strips scaffold labels from each phase candidate output BEFORE they
@@ -13585,6 +13551,12 @@ async function advanceSessionInner(
     // executePhase() and logPhaseExecution(), so no phase_passed row would otherwise
     // exist, causing every downstream phase to see this phase as BLOCKED.
     {
+      // Task #2447 — stamp full attempt identity on cache-hit phase_passed rows
+      // so selectCanonicalPhaseResult can distinguish them from live-execution
+      // candidates. phaseAttemptId and executionRunId are fresh UUIDs; the
+      // source attempt's id is available in e.sourcePhaseAttemptId for lineage.
+      const _cacheHitAttemptId = randomUUID();
+      const _cacheHitRunId = randomUUID();
       const _cacheHitWrite = await storage.createAuditLogIfGenerationMatches(
         sessionId,
         _capturedRouteGeneration,
@@ -13596,6 +13568,11 @@ async function advanceSessionInner(
             phaseName: currentPhase.name,
             reusedFromCache: true,
             cache_key_hash: reuseKeyHash,
+            phaseAttemptId: _cacheHitAttemptId,
+            executionRunId: _cacheHitRunId,
+            attemptOrdinal: 1,
+            supersedesAttemptId: null,
+            sourcePhaseAttemptId: e.sourcePhaseAttemptId ?? null,
           },
         },
       );
