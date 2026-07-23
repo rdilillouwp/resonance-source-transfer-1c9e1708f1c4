@@ -3604,6 +3604,49 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     };
   }
 
+  // Task #2452 — terminalization eligibility guard for computeFinalizationGate.
+  // Covers the remaining CPA call sites inside this function (hardlock path +
+  // ADES delivery-gate withhold path × 2). Mirrors the synthesis-in-progress
+  // guard in applyFinalizationGate (Task #2445). If synthesis is in progress
+  // (synthesisStatus === "scheduled" | "running"), throw so the stall sweeper
+  // retries after synthesis completes instead of writing an incorrect `failed`.
+  {
+    const _cgSynthStatus = _cgAi.synthesisStatus as string | undefined;
+    if (_cgSynthStatus === "scheduled" || _cgSynthStatus === "running") {
+      const _cgEligResult = evaluateTerminalizationEligibility({
+        sessionId,
+        reachablePlannedPhaseIds: [],
+        terminalPhaseIds: [],
+        unsettledPhaseIds: [],
+        canonicalEligibleArtifactIds: [],
+        rejectedArtifacts: [],
+        synthesisRequired: true,
+        synthesisState: _cgSynthStatus as SynthesisState,
+        providerExhausted: _cgAi.primaryProviderUnavailable === true,
+        userCancelled: _cgAi.userCancelled === true,
+        hardSafetyBlocked:
+          _cgAi.hardSafetyBlock === true ||
+          _cgAi.safetyHardBlock === true,
+      });
+      if (!_cgEligResult.eligible) {
+        console.error(
+          JSON.stringify({
+            event: "terminalization_evidence_incomplete",
+            site: "computeFinalizationGate",
+            sessionId,
+            action: _cgEligResult.action,
+            reason: _cgEligResult.reason,
+            synthesisStatus: _cgSynthStatus,
+          }),
+        );
+        throw new Error(
+          `terminalization_evidence_incomplete [computeFinalizationGate]: ` +
+          `session=${sessionId} action=${_cgEligResult.action} reason=${_cgEligResult.reason}`,
+        );
+      }
+    }
+  }
+
   if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") {
     const failureReason = `Session hardlocked: ${session.standardError || "integrity violation"}`;
     // Task #887 Step 8: synthesize a canonical HardlockJustification when

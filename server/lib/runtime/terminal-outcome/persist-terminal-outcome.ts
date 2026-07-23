@@ -660,6 +660,52 @@ export async function persistTerminalOutcome(
   // guard anyway.
   try {
 
+  // Task #2452 — top-level terminalization eligibility pre-check (direct guard).
+  // Defense-in-depth gate that fires before any terminal-state write, without
+  // relying solely on the upstream phase-controller barrier (Task #2445).
+  // Reads synthesis state from the pre-write session snapshot (_preWriteAi).
+  // If synthesis is in progress (scheduled | running), throw so the stall
+  // sweeper retries after synthesis completes instead of writing incorrect state.
+  // Only I-2 (synthesis in progress) is checked here; I-1 (unsettled phases) and
+  // I-3 (synthesis not scheduled + eligible artifacts) are handled by the
+  // more detailed checks at each decideCanonicalPublication call site below.
+  {
+    const _topSynthStatus = typeof _preWriteAi.synthesisStatus === "string" ? _preWriteAi.synthesisStatus : null;
+    if (_topSynthStatus === "scheduled" || _topSynthStatus === "running") {
+      const _topElig = evaluateTerminalizationEligibility({
+        sessionId: outcome.sessionId,
+        reachablePlannedPhaseIds: [],
+        terminalPhaseIds: [],
+        unsettledPhaseIds: [],
+        canonicalEligibleArtifactIds: [],
+        rejectedArtifacts: [],
+        synthesisRequired: true,
+        synthesisState: _topSynthStatus as SynthesisState,
+        providerExhausted: _preWriteAi.primaryProviderUnavailable === true,
+        userCancelled: _preWriteAi.userCancelled === true,
+        hardSafetyBlocked:
+          _preWriteAi.hardSafetyBlock === true ||
+          _preWriteAi.safetyHardBlock === true,
+      });
+      if (!_topElig.eligible) {
+        console.error(
+          JSON.stringify({
+            event: "terminalization_evidence_incomplete",
+            site: "persistTerminalOutcome:top_level_precheck",
+            sessionId: outcome.sessionId,
+            action: _topElig.action,
+            reason: _topElig.reason,
+            synthesisStatus: _topSynthStatus,
+          }),
+        );
+        throw new Error(
+          `terminalization_evidence_incomplete [persistTerminalOutcome]: ` +
+          `session=${outcome.sessionId} action=${_topElig.action} reason=${_topElig.reason}`,
+        );
+      }
+    }
+  }
+
   // BUG-008: Extract provenance fields from the pre-write AI runtime state.
   // All 6 are written atomically inside persistTerminalTruthAtomic's Step 1 SET clause
   // so a process crash after the terminal write cannot lose them in a separate UPDATE.

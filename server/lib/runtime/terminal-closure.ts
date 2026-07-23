@@ -225,6 +225,54 @@ export async function ensureCanonicalTerminalClosure(
 
   // ─── Step C: Primary canonical closure ─────────────────────────────────
   try {
+    // Task #2452 — terminalization eligibility guard on the primary closure path.
+    // Applies to both V2 and V1 paths. Reads synthesis state from the session's
+    // adaptiveIntelligence. Only defers when synthesis IS actively in progress
+    // (scheduled | running) AND there is no I-4 legitimate terminal blocker.
+    // All other synthesis states (completed, failed, cancelled, not_scheduled)
+    // are always eligible to terminate — no check is needed.
+    {
+      const _tcAi = (sess?.adaptiveIntelligence as Record<string, unknown> | null | undefined) ?? {};
+      const _tcSynthStatus = typeof _tcAi.synthesisStatus === "string" ? _tcAi.synthesisStatus : null;
+      if (_tcSynthStatus === "scheduled" || _tcSynthStatus === "running") {
+        const _tcSynthState: import("./terminalization-eligibility").SynthesisState = _tcSynthStatus;
+        const _tcEligResult = evaluateTerminalizationEligibility({
+          sessionId,
+          reachablePlannedPhaseIds: [],
+          terminalPhaseIds: [],
+          unsettledPhaseIds: [],
+          canonicalEligibleArtifactIds: [],
+          rejectedArtifacts: [],
+          synthesisRequired: true,
+          synthesisState: _tcSynthState,
+          providerExhausted:
+            _tcAi.primaryProviderUnavailable === true ||
+            reason === "provider_abandon",
+          userCancelled: false,
+          hardSafetyBlocked:
+            _tcAi.hardSafetyBlock === true ||
+            _tcAi.safetyHardBlock === true,
+        });
+        if (!_tcEligResult.eligible) {
+          await auditLog("TERMINAL_CLOSURE_GUARANTEE_SKIPPED", {
+            sessionId,
+            source,
+            reason,
+            skipReason: "terminalization_eligibility_deferred",
+            eligibilityAction: _tcEligResult.action,
+            eligibilityReason: _tcEligResult.reason,
+            synthesisStatus: _tcSynthStatus,
+          });
+          return {
+            skipped: true,
+            skipReason: "terminalization_eligibility_deferred",
+            persisted: false,
+            attempted: false,
+          };
+        }
+      }
+    }
+
     if (isTerminalOutcomeV2Enabled()) {
       await writeCanonicalTerminalStatus({
         sessionId,
