@@ -4242,3 +4242,9 @@ id = "dS2ZZcqR2DcDRg5_aGwJv"
 uri = "file://client/public/resonance-source-head-268ce8d4.zip"
 type = "unspecified"
 title = "RESONANCE Source — HEAD 268ce8d4 (5-unit fix scope)"
+
+[[outputs]]
+id = "k45W6XO1ATCz-mnXQK7r6"
+uri = "file://.local/downloads/task-2451-completion-report.md"
+type = "text"
+title = "Task #2451 — Pre-Benchmark Release Gate Report"
