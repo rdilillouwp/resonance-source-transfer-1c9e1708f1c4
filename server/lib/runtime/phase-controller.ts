@@ -186,6 +186,7 @@ import {
 } from "./tone-classifier";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { buildFoqgRejectedCandidate } from "../../../shared/synthesis-candidate";
+import { deriveResponseObligations } from "@shared/response-obligations";
 
 // Task #2238: derive the LayerPresence.layer1EvidenceVerified flag consumed by
 // evaluateTerminalCertificationContract's Layer 1 fail-on-false guard (added by
@@ -1759,9 +1760,15 @@ export async function finalizeSession(
                 _selectedBody = _existingSynth;
                 _candidateSource = "synthesized_output";
               } else {
+                const _boundedObligations = deriveResponseObligations({
+                  routeFamily: (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile ?? null,
+                  userInput: userInput || "",
+                });
                 const _boundedBody = buildNonDecisionPersonalAdvisoryBody(
                   userInput || "",
                   _existingSynth,
+                  undefined,
+                  _boundedObligations,
                 );
                 if (_boundedBody.trim().length >= 300) {
                   _selectedBody = _boundedBody;
@@ -1850,9 +1857,15 @@ export async function finalizeSession(
             // Non-decision PAR/grief session: the deterministic body builder
             // produces the advisory response. buildNonDecisionPersonalAdvisoryBody
             // always produces ≥800 chars; the 300-char guard is defence-in-depth.
+            const _ndPhGateObligations = deriveResponseObligations({
+              routeFamily: (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile ?? null,
+              userInput: userInput || "",
+            });
             const _ndBody = buildNonDecisionPersonalAdvisoryBody(
               userInput || "",
               preFinalizeSession?.synthesizedOutput ?? null,
+              undefined,
+              _ndPhGateObligations,
             );
             if (_ndBody.trim().length >= 300) {
               advisoryRendered = _ndBody;
@@ -2287,9 +2300,15 @@ export async function finalizeSession(
               (capExhOutcome.kind === "withhold" &&
                 capExhOutcome.reasonCode === "NO_DECISION_OBJECT"))
           ) {
+            const _ndCapObligations = deriveResponseObligations({
+              routeFamily: (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile ?? null,
+              userInput: userInput || "",
+            });
             const _ndCapBody = buildNonDecisionPersonalAdvisoryBody(
               userInput || "",
               capSynthRaw || null,
+              undefined,
+              _ndCapObligations,
             );
             if (_ndCapBody.trim().length >= 300) {
               capExhaustedRecoveryRendered = _ndCapBody;

@@ -343,7 +343,7 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 10087,
+    "line": 10106,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",
@@ -520,14 +520,5 @@
     "context": "const lower = routeProfile.toLowerCase();",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 299->304 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 1379,
-    "column": 18,
-    "name": "routeProfile",
-    "context": ": params.routeProfile) ?? \"\",",
-    "category": "display-report-or-non-enforcement",
-    "note": "params.routeProfile is used here as the fallback default value for routeProfile in the resolveFinalPublicAnswer parameter spread — this is a pass-through normalisation of the incoming parameter, not an enforcement gate that should prefer lockedRouteFamily. lockedRouteFamily enforcement is applied downstream by the resolver’s own logic. (Line was at 1378 in the reviewed baseline; drifted to 1379 due to a +1 line insertion in the sentinel block in Task #2442.)"
   }
 ]

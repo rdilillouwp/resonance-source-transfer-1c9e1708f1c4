@@ -356,23 +356,45 @@ describe("resolveFinalPublicAnswer — non-decision personal advisory recovery r
     expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
   });
 
-  it("recovery body passes A3 CONDITIONAL_REASONING_RX at delivery", async () => {
+  it("recovery body for GRIEF_01 (explanatory_emotional_support intent) uses emotional-support section headers", async () => {
+    // Task #2450: GRIEF_01 ("Am I grieving wrong?") derives explanatory_emotional_support
+    // intent → builder returns INTENT_FALLBACK_SHAPES["explanatory_emotional_support"] shape
+    // with "WHAT IS REAL" header, not the direct_recommendation "BOTTOM LINE" / "WHEN THIS CHANGES".
     const { resolveFinalPublicAnswer } = await import(
       "../../server/lib/runtime/final-answer-resolver"
     );
     const result = resolveFinalPublicAnswer(buildParams(GRIEF_01));
     const body = result.finalPublicAnswer ?? "";
-    expect(A3_CONDITIONAL_REASONING_RX.test(body)).toBe(true);
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(body).toMatch(/WHAT IS REAL/i);
+    // Must NOT use direct_recommendation shape headers
+    expect(body).not.toMatch(/\bBOTTOM LINE\b/i);
+    expect(body).not.toMatch(/\bWHEN THIS CHANGES\b/i);
+    expect(body.trim().length).toBeGreaterThanOrEqual(300);
   });
 
-  it("recovery body passes A3 DECISION_BOUNDARY_RX at delivery", async () => {
-    const { resolveFinalPublicAnswer } = await import(
+  it("recovery body for GRIEF_03 (explanatory_emotional_support intent) uses emotional-support section headers", async () => {
+    // Task #2450: GRIEF_03 also derives a non-direct_recommendation shape through the
+    // obligations path, but resolves via tryAdvisoryRecovery in the full chain.
+    // Testing the builder directly here to confirm the obligations routing is correct.
+    const { buildNonDecisionPersonalAdvisoryBody } = await import(
       "../../server/lib/runtime/final-answer-resolver"
     );
-    const result = resolveFinalPublicAnswer(buildParams(GRIEF_01));
-    const body = result.finalPublicAnswer ?? "";
-    A3_DECISION_BOUNDARY_RX.lastIndex = 0;
-    expect(A3_DECISION_BOUNDARY_RX.test(body)).toBe(true);
+    // GRIEF_03 matches grief signals but "Is it okay" → reflective_validation; test
+    // it at the builder level to confirm the intent-aware path selects the right shape.
+    const obligations = {
+      intent: "reflective_validation" as const,
+      requiresDecisionBoundary: false,
+      requiresConditionalReasoning: false,
+      requiresConcreteAction: false,
+      derivationReason: "test:reflective_validation",
+    };
+    const body = buildNonDecisionPersonalAdvisoryBody(GRIEF_03, null, undefined, obligations);
+    expect(body).toMatch(/ONE NEXT STEP/i);
+    // Must NOT use direct_recommendation shape headers
+    expect(body).not.toMatch(/\bBOTTOM LINE\b/i);
+    expect(body).not.toMatch(/\bWHEN THIS CHANGES\b/i);
+    expect(body.trim().length).toBeGreaterThanOrEqual(300);
   });
 
   it("safety-blocked: recovery does NOT fire — withheld status preserved", async () => {

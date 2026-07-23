@@ -93,6 +93,11 @@ import {
   type PhaseCandidateMetadata,
 } from "./phase-artifact-validity";
 import { finalizePublicAnswerCandidate } from "../output-sanitizer";
+import {
+  INTENT_FALLBACK_SHAPES,
+  deriveResponseObligations,
+  type ResponseObligations,
+} from "@shared/response-obligations";
 
 // ── Task #2216 (Slice 4): silent high-severity tension disclosure check ───────
 //
@@ -1399,10 +1404,18 @@ export function resolveFinalPublicAnswer(
             .join("; ") || "no_candidates_supplied",
       });
     }
+    const _sentinelObligations = deriveResponseObligations({
+      routeFamily:
+        (typeof params.lockedRouteFamily === "string" && params.lockedRouteFamily.length > 0
+          ? params.lockedRouteFamily
+          : params.routeProfile) ?? null,
+      userInput: params.userInput || "",
+    });
     const _sentinelBody = buildNonDecisionPersonalAdvisoryBody(
       params.userInput || "",
       _sentinelFrag,
       params.mergedCapabilityDocument ?? null,
+      _sentinelObligations,
     );
     if (
       _sentinelBody.trim().length >= 300 &&
@@ -1838,6 +1851,55 @@ function _buildPromptGroundedPersonalAdvisoryFallback(
   return null;
 }
 
+// ── Task #2450 — Intent-specific deterministic fallback bodies ────────────────
+//
+// These helpers produce intent-appropriate bodies for grief and reflective
+// sessions that enter the repair pipeline. They use the canonical section
+// labels from INTENT_FALLBACK_SHAPES so the body shape matches the
+// ResponseObligations contract.
+
+function _buildReflectiveValidationBody(
+  anchor: string,
+  compositionDisclosure: string,
+): string {
+  const shape = INTENT_FALLBACK_SHAPES["reflective_validation"];
+  return (
+    `${shape.sections[0]}: The experience involving ${anchor} is real and deserves a grounded response. ` +
+    `There is no fixed timeline for how this should feel or when it should resolve. ` +
+    `What you are noticing is not a failure — it is the honest reality of navigating something that takes time.\n\n` +
+    `${shape.sections[1]}: Do not pressure yourself toward resolution or settled certainty before it arrives. ` +
+    `The impulse to quickly close or move past difficult experiences often works against the underlying process. ` +
+    `Allowing yourself to be present with where you are — without requiring it to look a particular way — is not avoidance. ` +
+    `It is the ground the process needs.\n\n` +
+    `${shape.sections[2]}: Identify the one aspect of this that feels most present right now. ` +
+    `Not to resolve it fully — just to name it clearly, so you can hold it with some precision rather than as a general weight.\n\n` +
+    `${shape.sections[3]}: If what you are carrying feels too heavy to process alone, reaching out to a qualified counselor, ` +
+    `therapist, or trusted support person is a reasonable and right next step. ` +
+    `This guidance is not a substitute for professional support when that support is needed.` +
+    compositionDisclosure
+  );
+}
+
+function _buildEmotionalSupportBody(
+  anchor: string,
+  compositionDisclosure: string,
+): string {
+  const shape = INTENT_FALLBACK_SHAPES["explanatory_emotional_support"];
+  return (
+    `${shape.sections[0]}: What you are experiencing with ${anchor} is a genuine and recognizable response. ` +
+    `These feelings are not signs of weakness or failure — they are a natural part of processing something that matters.\n\n` +
+    `${shape.sections[1]}: This kind of experience rarely follows a straight line. ` +
+    `There may be moments of clarity followed by waves of difficulty, or stretches where progress feels absent. ` +
+    `That variation is normal, not a setback.\n\n` +
+    `${shape.sections[2]}: Choose one small, concrete thing you can do today that acknowledges where you are. ` +
+    `Not to fix it entirely — just to act on what you are feeling rather than waiting for it to resolve on its own.\n\n` +
+    `${shape.sections[3]}: If the weight of this becomes difficult to carry or begins to affect your daily functioning, ` +
+    `reaching out to a counselor, therapist, or support line is the right step. ` +
+    `This guidance is a starting point, not a replacement for professional support.` +
+    compositionDisclosure
+  );
+}
+
 export function buildNonDecisionPersonalAdvisoryBody(
   prompt: string,
   _synthesizedFragment: string | null,
@@ -1846,6 +1908,10 @@ export function buildNonDecisionPersonalAdvisoryBody(
   // `featureFlags.additiveCapabilityCompositionV1 && activeSet.isComposite`.
   // Omitted / null / non-composite ⇒ byte-for-byte identical to today.
   mergedDoc?: MergedCapabilityDocument | null,
+  // Task #2450 — when supplied, routes reflective/emotional-support sessions to
+  // the intent-appropriate body (INTENT_FALLBACK_SHAPES) instead of the
+  // direct_recommendation-shaped domain-grounded fallbacks.
+  obligations?: ResponseObligations | null,
 ): string {
   const _compositionDisclosure =
     featureFlags.additiveCapabilityCompositionV1 && mergedDoc?.activeSet?.isComposite
@@ -1899,6 +1965,18 @@ export function buildNonDecisionPersonalAdvisoryBody(
   const anchor = contentWords.length > 0
     ? contentWords.join(", ")
     : "what you are describing";
+
+  // Task #2450 — When obligations indicate a reflective or emotional-support
+  // intent, bypass the domain-specific grounded fallbacks. Those builders
+  // (career, relationship, health) produce a direct_recommendation shape
+  // ("BOTTOM LINE / WHY / DECISION BOUNDARY / ...") which is wrong for
+  // grief/reflective sessions. Route directly to the intent-appropriate body.
+  if (obligations?.intent === "reflective_validation") {
+    return _buildReflectiveValidationBody(anchor, _compositionDisclosure);
+  }
+  if (obligations?.intent === "explanatory_emotional_support") {
+    return _buildEmotionalSupportBody(anchor, _compositionDisclosure);
+  }
 
   const promptGroundedFallback = _buildPromptGroundedPersonalAdvisoryFallback(
     prompt,
@@ -2569,6 +2647,13 @@ function _resolveFinalPublicAnswerImpl(
         ? synthesizedOutput
         : (synthesisCandidates.find(c => c.recoveryEligible && c.text.trim().length > 0)?.text
            ?? (foqgRejectedSynthesisForRecovery ?? null));
+    // Task #2450 — derive intent obligations so the builder can select the
+    // correct section shape for reflective/grief sessions rather than always
+    // falling through to the direct_recommendation-shaped domain builders.
+    const _ndObligations = deriveResponseObligations({
+      routeFamily: resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile) ?? null,
+      userInput: userInput || "",
+    });
     let body = buildNonDecisionPersonalAdvisoryBody(
       userInput || "",
       _ndSynthFragment,
@@ -2576,6 +2661,7 @@ function _resolveFinalPublicAnswerImpl(
       // inside the builder on flag + activeSet.isComposite; null/non-composite
       // ⇒ byte-for-byte identical to today.
       mergedCapabilityDocument,
+      _ndObligations,
     );
 
     // Guard: body must meet MIN_SUBSTANTIVE_CHARS (300). The deterministic
