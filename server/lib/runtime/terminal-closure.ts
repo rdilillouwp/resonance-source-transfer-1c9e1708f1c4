@@ -19,6 +19,7 @@ import {
   persistTerminalOutcome,
   buildFailureEnvelopeOutcome,
 } from "./terminal-outcome";
+import { evaluateTerminalizationEligibility } from "./terminalization-eligibility";
 
 export type TerminalClosureReason =
   | "phase_loop_safety_net"
@@ -331,6 +332,38 @@ export async function ensureCanonicalTerminalClosure(
       }
 
       if (isTerminalOutcomeV2Enabled()) {
+        // Task #2445 — terminalization eligibility check (terminal-closure wiring).
+        // The stall path is a legitimate I-4 terminal blocker: providerExhausted=true
+        // makes step 1 fire (eligible:true) so this never blocks closure. The call
+        // provides the accountability trail required by the single-authority contract.
+        {
+          const _tcEligResult = evaluateTerminalizationEligibility({
+            sessionId,
+            reachablePlannedPhaseIds: [],
+            terminalPhaseIds: [],
+            unsettledPhaseIds: [],
+            canonicalEligibleArtifactIds: [],
+            rejectedArtifacts: [],
+            synthesisRequired: false,
+            synthesisState: "not_scheduled",
+            providerExhausted: true,
+            userCancelled: false,
+            hardSafetyBlocked: false,
+          });
+          if (!_tcEligResult.eligible) {
+            // Should never occur (providerExhausted=true → step 1 → proceed).
+            // Log and continue to preserve the terminal-closure guarantee.
+            console.error(
+              JSON.stringify({
+                event: "terminalization_evidence_incomplete",
+                site: "terminal-closure",
+                sessionId,
+                action: _tcEligResult.action,
+                reason: _tcEligResult.reason,
+              }),
+            );
+          }
+        }
         const fullStorage = await import("../../storage");
         const envelope = buildFailureEnvelopeOutcome({
           sessionId,

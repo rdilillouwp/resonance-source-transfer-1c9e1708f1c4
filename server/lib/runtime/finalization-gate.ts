@@ -22,6 +22,10 @@ import {
 import {
   runCanonicalPublicationForSession,
 } from "./terminal-outcome/canonical-publication-decision";
+import {
+  evaluateTerminalizationEligibility,
+  type SynthesisState,
+} from "./terminalization-eligibility";
 import { legacyTerminalWriteShouldBypass } from "./terminal-outcome/feature-flag";
 import {
   legacyWritePublicationStateColumns,
@@ -4497,6 +4501,48 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   const deliveryState = sessionAI.deliveryState as string | undefined;
   const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
     || deliveryState === "complete" || deliveryState === "complete_with_warnings";
+
+  // Task #2445 — terminalization eligibility: synthesis-in-progress guard (I-2).
+  // Defense-in-depth complement to the phase-controller barrier (primary fix).
+  // Only checks synthesis state here; unsettled phases (I-1) are the
+  // phase-controller barrier's responsibility and are not detectable from AI alone.
+  {
+    const _fgRawSynthStatus = sessionAI.synthesisStatus as string | undefined;
+    if (_fgRawSynthStatus === "scheduled" || _fgRawSynthStatus === "running") {
+      const _fgSynthState: SynthesisState = _fgRawSynthStatus;
+      const _fgEligResult = evaluateTerminalizationEligibility({
+        sessionId,
+        reachablePlannedPhaseIds: [],
+        terminalPhaseIds: [],
+        unsettledPhaseIds: [],
+        canonicalEligibleArtifactIds: [],
+        rejectedArtifacts: [],
+        synthesisRequired: true,
+        synthesisState: _fgSynthState,
+        providerExhausted: sessionAI.primaryProviderUnavailable === true,
+        userCancelled: sessionAI.userCancelled === true,
+        hardSafetyBlocked:
+          sessionAI.hardSafetyBlock === true ||
+          sessionAI.safetyHardBlock === true,
+      });
+      if (!_fgEligResult.eligible) {
+        console.error(
+          JSON.stringify({
+            event: "terminalization_evidence_incomplete",
+            site: "applyFinalizationGate",
+            sessionId,
+            action: _fgEligResult.action,
+            reason: _fgEligResult.reason,
+            synthesisStatus: _fgRawSynthStatus,
+          }),
+        );
+        throw new Error(
+          `terminalization_evidence_incomplete [applyFinalizationGate]: ` +
+          `session=${sessionId} action=${_fgEligResult.action} reason=${_fgEligResult.reason}`,
+        );
+      }
+    }
+  }
 
   // Task #614: finalPublicAnswerSource === "withhold_message" is authoritative.
   // If the v2 resolver determined the answer must be withheld, honor that regardless

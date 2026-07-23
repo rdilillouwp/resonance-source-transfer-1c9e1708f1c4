@@ -30,6 +30,7 @@ import {
 import { selectLatestEligiblePhaseCandidate } from "./phase-artifact-validity";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis, buildNonDecisionAdvisoryArtifactStub } from "./decision-recovery";
 import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-rescue-eligibility";
+import { evaluateTerminalizationEligibility } from "./terminalization-eligibility";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { authorizeAnswerDiscard } from "../../../shared/truth-integrity";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
@@ -1384,15 +1385,25 @@ export async function finalizeSession(
     const gatePassedPhaseCount = _reachableGateCounts.gateNumerator;
     const gateTotalRoutePhases = _reachableGateCounts.gateDenominator;
 
-    // FIX-003: Finalization eligibility barrier.
+    // FIX-003 (Task #2445): Finalization eligibility barrier.
     // The hard phase gate must not claim a terminal publication decision while the
     // active execution run still has planned phases that are queued, running, or
-    // otherwise capable of producing evidence. Gate failure based on
-    // passedPhaseCount===0 is premature when there are unsettled planned phases.
-    // This check mirrors the orphaned-phase guard in the synthesis block (line ~3199)
+    // otherwise capable of producing evidence.
+    //
+    // PREVIOUS BUG: the barrier only fired when gatePassedPhaseCount === 0.
+    // This meant that a session with 17/18 phases passed + 1 unsettled phase
+    // would bypass the barrier and hit the hard phase gate prematurely.
+    // The gate would then route the session to failed:NO_APPLICABLE_PUBLICATION_PATH
+    // because synthesis had not yet been attempted despite valid artifacts.
+    //
+    // FIX: always check for unsettled phases when an execution plan is present,
+    // regardless of gatePassedPhaseCount. A session with ANY unsettled planned
+    // phase must defer finalization until all phases have a terminal disposition.
+    //
+    // This check mirrors the orphaned-phase guard in the synthesis block (~line 3199)
     // but runs BEFORE the hard phase gate so the gate never fires with stale counts.
     // Invariant: finalization may only evaluate the gate against settled execution state.
-    if (gatePassedPhaseCount === 0 && _planForGate?.phaseEligibility?.length) {
+    if (_planForGate?.phaseEligibility?.length) {
       const _eligibilityUnsettled = findOrphanedPlannedPhaseIds(
         _planForGate.phaseEligibility,
         executedLogs,
@@ -1401,7 +1412,8 @@ export async function finalizeSession(
         console.warn(
           `[PHASE-GATE] Session ${sessionId}: finalization eligibility barrier — ` +
           `${_eligibilityUnsettled.length} planned phase(s) have no terminal disposition yet; ` +
-          `hard phase gate deferred. Unsettled: ` +
+          `hard phase gate deferred. passedPhaseCount=${gatePassedPhaseCount}/${gateTotalRoutePhases} ` +
+          `Unsettled: ` +
           `${_eligibilityUnsettled.slice(0, 5).join(", ")}` +
           `${_eligibilityUnsettled.length > 5 ? ` … (${_eligibilityUnsettled.length - 5} more)` : ""}`,
         );
@@ -1412,6 +1424,44 @@ export async function finalizeSession(
           gateTotalRoutePhases,
           reason: "planned_phases_unsettled_at_finalization_entry",
         }).catch(logNonFatal(sessionId, "finalization_eligibility_deferred"));
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
+      }
+    }
+
+    // Task #2445 — terminalization eligibility: synthesis-in-progress check.
+    // All planned phases are now settled (barrier above returned early if not).
+    // phaseSettlementOnly=true: only checks synthesis state (steps 1–3);
+    // artifact steps are not applicable at this pre-CPA site.
+    {
+      const _pcSynthStatus = _finalizeAdaptive.synthesisStatus as string | undefined;
+      const _pcSynthState: import("./terminalization-eligibility").SynthesisState =
+        _pcSynthStatus === "completed" ? "completed"
+        : _pcSynthStatus === "failed" ? "failed"
+        : _pcSynthStatus === "cancelled" ? "cancelled"
+        : _pcSynthStatus === "running" ? "running"
+        : _pcSynthStatus === "scheduled" ? "scheduled"
+        : "not_scheduled";
+      const _pcEligResult = evaluateTerminalizationEligibility({
+        sessionId,
+        reachablePlannedPhaseIds: [],
+        terminalPhaseIds: [],
+        unsettledPhaseIds: [],
+        canonicalEligibleArtifactIds: [],
+        rejectedArtifacts: [],
+        synthesisRequired: false,
+        synthesisState: _pcSynthState,
+        providerExhausted: false,
+        userCancelled: false,
+        hardSafetyBlocked: false,
+        phaseSettlementOnly: true,
+      });
+      if (!_pcEligResult.eligible) {
+        await logSessionEvent(sessionId, "terminalization_evidence_incomplete", {
+          site: "phase-controller",
+          action: _pcEligResult.action,
+          reason: _pcEligResult.reason,
+        }).catch(() => {});
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };
       }
@@ -5283,6 +5333,7 @@ Return ONLY the question text, nothing else.`,
         synthesisInputChars: typeof synthOriginalInput === "string" ? synthOriginalInput.length : null,
         synthesisOutputChars: synthResult.synthesizedOutput.length,
         synthesisProvider: synthProviderReceipts.length > 0 ? synthProviderReceipts[0] : null,
+        synthesisAttempted: true,
         synthesisStatus: "succeeded",
         // Task #1701 — cognitive mode stored for admin review and accuracy auditing.
         ...(_1701CognitiveMode ? { cognitiveMode: _1701CognitiveMode } : {}),

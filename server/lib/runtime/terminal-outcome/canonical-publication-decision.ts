@@ -65,6 +65,11 @@ import {
   buildBoundedAnswerFromVerifiedArtifacts as buildStructuredBoundedAnswerFromVerifiedArtifacts,
 } from "./bounded-synthesis";
 import { formatUsd, normalizeMoneyAmounts } from "./money-normalization";
+import {
+  evaluateTerminalizationEligibility,
+  type SynthesisState,
+  TERMINALIZATION_ELIGIBILITY_VERSION,
+} from "../terminalization-eligibility";
 
 // ── Publication class ─────────────────────────────────────────────────────────
 
@@ -138,7 +143,11 @@ export interface TerminalDecisionEvidence {
   quantitativeArtifacts: QuantitativeGroundingArtifact[];
   /** Artifact IDs of decision artifacts (structured decision frames). */
   decisionArtifactIds: string[];
-  /** True when at least one synthesis call was attempted. */
+  /**
+   * True when at least one synthesis call was attempted.
+   * MUST be an explicit stamp from ai.synthesisAttempted — never inferred from
+   * candidate source strings or synthesized-output presence (Task #2445).
+   */
   synthesisAttempted: boolean;
   /** Synthesis status string from adaptiveIntelligence, or null if never set. */
   synthesisStatus: string | null;
@@ -176,6 +185,38 @@ export interface TerminalDecisionEvidence {
   userInput: string;
   /** Session ID for audit event emission. */
   sessionId: number;
+  // ── Task #2445 — Terminalization eligibility fields ──────────────────────
+  /** Opaque finalization-run ID for correlating eligibility checks in audit logs. */
+  executionRunId?: string | null;
+  /**
+   * True when all reachable planned phases have a terminal audit-log disposition.
+   * Undefined means the execution plan was not available at evidence assembly time.
+   */
+  executionSettled?: boolean;
+  /**
+   * IDs of planned phases that have no terminal disposition yet (Task #2445).
+   * Populated from findOrphanedPlannedPhaseIds against the sealed ExecutionPlan.
+   * An empty array means all planned phases are settled.
+   */
+  unsettledPhaseIds?: string[];
+  /**
+   * True when the route family requires synthesis to produce a deliverable answer.
+   * Undefined means the route family was not available at evidence assembly time.
+   */
+  synthesisRequired?: boolean;
+  /**
+   * Explicit synthesis state enum stamped by the synthesis subsystem.
+   * Preferred over synthesisStatus (string) for eligibility-gate decisions.
+   */
+  synthesisState?: import("../terminalization-eligibility").SynthesisState;
+  /**
+   * Ordered ledger of candidates that were rejected, with reasons.
+   * Enables the fallback path to distinguish "synthesis ran + output rejected"
+   * from "synthesis never ran" without relying on synthesisAttempted heuristics.
+   */
+  candidateRejectionLedger?: Array<{ artifactId: string; reason: string }>;
+  /** Version of the terminalization eligibility check that evaluated this evidence. */
+  terminalizationEligibilityVersion?: string;
 }
 
 // ── Canonical publication decision ────────────────────────────────────────────
@@ -487,22 +528,53 @@ export function decideCanonicalPublication(
     };
   }
 
-  // ── Unreachable fallback ───────────────────────────────────────────────────
+  // ── Unreachable fallback (Task #2445) ─────────────────────────────────────
   //
-  // Should never reach here: if no step above matches, the evidence inventory
-  // is incomplete. Record as runtime_failure for investigation.
+  // Reaching here is an invariant violation: the evidence inventory is
+  // incomplete or was assembled with incorrect synthesisAttempted / artifact
+  // state. This MUST NOT be a silent failed — it must be loud and include a
+  // sealed snapshot of the evidence so the failure is attributable.
+  //
+  // Invariant violations that reach here are almost always caused by one of:
+  //   A. synthesisAttempted inferred incorrectly (heuristic said false when
+  //      synthesis actually ran but its output was discarded by a quality gate).
+  //   B. Verified phase artifact IDs not populated in the evidence inventory
+  //      (phase outputs not registered in the artifact graph).
+  //   C. The terminalization eligibility barrier was bypassed (e.g. a new
+  //      terminal path was added without consulting evaluateTerminalizationEligibility).
+  //
+  // Reason code: TERMINALIZATION_EVIDENCE_INCOMPLETE (replaces the previous
+  // opaque NO_APPLICABLE_PUBLICATION_PATH code so alert rules can be targeted).
   console.error(
-    `[CPA] session=${evidence.sessionId} decideCanonicalPublication reached fallback — ` +
-    `no publication path matched. candidates=${evidence.candidateInventory.length} ` +
-    `provider=${evidence.providerAvailable} synthesis_attempted=${evidence.synthesisAttempted} ` +
-    `missingInputs=${evidence.missingCriticalInputs.length}`,
+    JSON.stringify({
+      event: "cpa_invariant_violation_fallback",
+      sessionId: evidence.sessionId,
+      reasonCode: "TERMINALIZATION_EVIDENCE_INCOMPLETE",
+      candidates: evidence.candidateInventory.length,
+      verifiedPhaseArtifacts: evidence.verifiedPhaseArtifactIds.length,
+      quantitativeArtifacts: evidence.quantitativeArtifactIds.length,
+      decisionArtifacts: evidence.decisionArtifactIds.length,
+      synthesisAttempted: evidence.synthesisAttempted,
+      synthesisStatus: evidence.synthesisStatus,
+      synthesisState: evidence.synthesisState ?? null,
+      providerAvailable: evidence.providerAvailable,
+      hardSafetyBlock: evidence.hardSafetyBlock,
+      missingCriticalInputs: evidence.missingCriticalInputs.length,
+      boundedAnswerPossible: evidence.boundedAnswerPossible,
+      clarificationPossible: evidence.clarificationPossible,
+      knowledgeGapSignals: evidence.knowledgeGapSignals.length,
+      unsettledPhaseIds: evidence.unsettledPhaseIds?.length ?? null,
+      executionSettled: evidence.executionSettled ?? null,
+      candidateRejectionLedger: evidence.candidateRejectionLedger?.length ?? null,
+      terminalizationEligibilityVersion: evidence.terminalizationEligibilityVersion ?? null,
+    }),
   );
   return {
     publicationClass: "runtime_failure",
     publicationState: "failed",
     selectedArtifactId: null,
     selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
-    reasonCode: "NO_APPLICABLE_PUBLICATION_PATH",
+    reasonCode: "TERMINALIZATION_EVIDENCE_INCOMPLETE",
     terminalStatus: "failed",
     evidence,
     boundedBody: null,
@@ -1005,6 +1077,12 @@ export function buildTerminalDecisionEvidenceFromSession(
   const clarificationPossible =
     ai.clarificationPossible === true ||
     (missingCriticalInputs.length > 0 && userInput.trim().length > 0);
+  // Task #2445 Finding #1 — synthesisRequired MUST be derived from the route
+  // family, not from synthesisAttempted. A session can have synthesisRequired=true
+  // even if synthesis was never attempted (that's the schedule_synthesis case).
+  const _rfForSynthReq =
+    asNonEmptyString(s.routeFamily) ?? asNonEmptyString(ai.lockedRouteFamily) ?? null;
+  const synthesisRequired = _rfForSynthReq !== null || ai.synthesisAttempted === true;
 
   return buildTerminalDecisionEvidence({
     sessionId,
@@ -1014,10 +1092,15 @@ export function buildTerminalDecisionEvidenceFromSession(
     quantitativeArtifactIds,
     quantitativeArtifacts,
     decisionArtifactIds,
-    synthesisAttempted:
-      ai.synthesisAttempted === true ||
-      candidates.some((c) => c.source.includes("synthesis")) ||
-      synthesized !== null,
+    // Task #2445 — synthesisAttempted MUST come exclusively from the explicit
+    // stamp written by synthesizeFinalAnswer / persist-terminal-outcome.
+    // The previous heuristic (candidate source strings, synthesized != null)
+    // silently returned false when synthesis ran but its output was discarded
+    // by a quality gate, causing car-02 class bugs where CPA's step 6
+    // (runtime_failure) could not fire and the session fell through to
+    // TERMINALIZATION_EVIDENCE_INCOMPLETE / NO_APPLICABLE_PUBLICATION_PATH.
+    synthesisAttempted: ai.synthesisAttempted === true,
+    synthesisRequired,
     synthesisStatus,
     providerAvailable,
     hardSafetyBlock,
@@ -1027,6 +1110,23 @@ export function buildTerminalDecisionEvidenceFromSession(
     knowledgeGapSignals: Array.isArray(ai.knowledgeGapSignals)
       ? (ai.knowledgeGapSignals as TerminalDecisionEvidence["knowledgeGapSignals"])
       : [],
+    // Task #2445 — populate explicit terminalization-eligibility fields so the
+    // pre-check in runCanonicalPublicationForSession uses direct evidence rather
+    // than falling back to the synthesisAttempted heuristic (Finding #2 / #4).
+    synthesisState: ((): SynthesisState | undefined => {
+      const s = synthesisStatus;
+      if (s === "succeeded" || s === "completed") return "completed";
+      if (s === "failed") return "failed";
+      if (s === "cancelled") return "cancelled";
+      if (s === "running") return "running";
+      if (s === "scheduled") return "scheduled";
+      if (s === "skipped_with_reason") return "not_required";
+      return undefined;
+    })(),
+    candidateRejectionLedger: candidates
+      .filter((c) => !c.deliveryEligible && c.exclusionReason !== null)
+      .map((c) => ({ artifactId: c.artifactId, reason: c.exclusionReason! })),
+    terminalizationEligibilityVersion: TERMINALIZATION_ELIGIBILITY_VERSION,
   });
 }
 
@@ -1229,6 +1329,49 @@ export async function runCanonicalPublicationForSession(
     artifactGraph: options?.artifactGraph ?? null,
     extraCandidates: options?.extraCandidates ?? [],
   });
+  // Task #2445 — terminalization eligibility pre-check (single-authority).
+  // Uses real artifact evidence from the assembled evidence object (Finding #4).
+  // Emits terminalization_evidence_incomplete audit event before throwing so the
+  // "defer + audit event + no terminal write" contract is satisfied at this site.
+  {
+    const _rcpSynthState: SynthesisState =
+      evidence.synthesisState ??
+      (evidence.synthesisAttempted === true ? "completed" : "not_scheduled");
+    const _rcpEligibleIds = evidence.candidateInventory
+      .filter((c) => c.deliveryEligible)
+      .map((c) => c.artifactId);
+    const _rcpRejected = (evidence.candidateRejectionLedger ?? []).map((r) => ({
+      artifactId: r.artifactId,
+      phaseId: r.artifactId,
+      phaseAttemptId: null as null,
+      reason: r.reason,
+    }));
+    const _rcpElig = evaluateTerminalizationEligibility({
+      sessionId,
+      reachablePlannedPhaseIds: [],
+      terminalPhaseIds: [],
+      unsettledPhaseIds: [],
+      canonicalEligibleArtifactIds: _rcpEligibleIds,
+      rejectedArtifacts: _rcpRejected,
+      synthesisRequired: evidence.synthesisRequired ?? evidence.synthesisAttempted,
+      synthesisState: _rcpSynthState,
+      providerExhausted: evidence.providerAvailable === false,
+      userCancelled: false,
+      hardSafetyBlocked: evidence.hardSafetyBlock,
+    });
+    if (!_rcpElig.eligible) {
+      await logSessionEvent(sessionId, "terminalization_evidence_incomplete", {
+        site: "runCanonicalPublicationForSession",
+        action: _rcpElig.action,
+        reason: _rcpElig.reason,
+        details: _rcpElig.details ?? {},
+      }).catch(() => {});
+      throw new Error(
+        `terminalization_evidence_incomplete [runCanonicalPublicationForSession]: ` +
+        `session=${sessionId} action=${_rcpElig.action} reason=${_rcpElig.reason}`,
+      );
+    }
+  }
   const decision = decideCanonicalPublication(evidence);
   const persisted = await persistCanonicalPublicationDecision(storage, decision, { sessionId });
   return { decision, persisted };

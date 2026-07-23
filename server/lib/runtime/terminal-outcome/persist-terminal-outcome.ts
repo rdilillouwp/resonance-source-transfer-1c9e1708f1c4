@@ -71,6 +71,11 @@ import {
   decideCanonicalPublication,
   persistCanonicalPublicationDecision,
 } from "./canonical-publication-decision";
+import {
+  evaluateTerminalizationEligibility,
+  type TerminalizationEligibilityEvidence,
+  type SynthesisState,
+} from "../terminalization-eligibility";
 
 function isNoEligibleCandidateResult(
   result: SelectedAnswer | NoEligibleCandidateResult,
@@ -748,6 +753,66 @@ export async function persistTerminalOutcome(
           artifactGraph: _graphForSelection,
           userInput: outcome.userInput ?? "",
         });
+        // Task #2445 — terminalization eligibility guard before CPA.
+        // At this site phases are assumed settled (we are already in terminal
+        // finalization). We check the synthesis-state signal from available
+        // evidence; unsettledPhaseIds is empty since phase settlement is the
+        // phase-controller barrier's job (already wired in phase-controller.ts).
+        const _rawSynthStatus = evidence.synthesisStatus as string | undefined;
+        const _eligSynthState: SynthesisState =
+          _rawSynthStatus === "completed" ? "completed"
+          : _rawSynthStatus === "failed" ? "failed"
+          : _rawSynthStatus === "cancelled" ? "cancelled"
+          : _rawSynthStatus === "running" ? "running"
+          : _rawSynthStatus === "scheduled" ? "scheduled"
+          : evidence.synthesisAttempted === true ? "completed"
+          : "not_scheduled";
+        // Populate rejectedArtifacts from the graph — all artifacts in the
+        // graph are ineligible at this site (isNoEligibleCandidateResult).
+        // This prevents step 5b from incorrectly firing invariant_failure on
+        // normal "synthesis completed, no eligible candidates" scenarios.
+        const _eligRejected = (_graphForSelection?.artifacts ?? []).map(
+          (a: import("../types").SessionArtifact) => ({
+            artifactId: a.artifactId,
+            phaseId: a.planId,
+            phaseAttemptId: null,
+            reason: "selector_ineligible",
+          }),
+        );
+        const _eligEv: TerminalizationEligibilityEvidence = {
+          sessionId: outcome.sessionId,
+          reachablePlannedPhaseIds: [],
+          terminalPhaseIds: [],
+          unsettledPhaseIds: [],
+          canonicalEligibleArtifactIds: [],
+          rejectedArtifacts: _eligRejected,
+          synthesisRequired: true,
+          synthesisState: _eligSynthState,
+          providerExhausted: false,
+          userCancelled: false,
+          hardSafetyBlocked: false,
+        };
+        const _eligResult = evaluateTerminalizationEligibility(_eligEv);
+        if (!_eligResult.eligible) {
+          // Task #2445: eligibility gate is enforcing — do NOT call
+          // decideCanonicalPublication() and do NOT persist any terminal state.
+          // Spec: "on defer or schedule_synthesis, emit terminalization_evidence_incomplete,
+          // do not persist terminal state, retry after execution settles."
+          // Throwing here leaves the session un-finalized; the stall sweeper retries.
+          console.error(
+            JSON.stringify({
+              event: "terminalization_evidence_incomplete",
+              sessionId: outcome.sessionId,
+              action: _eligResult.action,
+              reason: _eligResult.reason,
+              details: _eligResult.details ?? {},
+            }),
+          );
+          throw new Error(
+            `terminalization_evidence_incomplete: session=${outcome.sessionId} ` +
+            `action=${_eligResult.action} reason=${_eligResult.reason}`,
+          );
+        }
         const decision = decideCanonicalPublication({
           ...evidence,
           boundedAnswerPossible:
@@ -1592,6 +1657,17 @@ export async function persistTerminalOutcome(
             repairFailedAssertions: repairGateResult.failedAssertions,
           },
         };
+        // Task #2445 — durable synthesis-state stamp.
+        // Ensures ai.synthesisAttempted is durably readable by
+        // evaluateTerminalizationEligibility on any future re-entry.
+        // Fire-and-forget: failure here is logged but does not abort OCG handling.
+        storage.updateSessionAdaptiveIntelligence(outcome.sessionId, {
+          synthesisAttempted: true,
+          synthesisStatus: "completed",
+        }).catch((e: unknown) => console.error(
+          `[SYNTHESIS-STAMP][OCG] session=${outcome.sessionId}: ` +
+          `durable synthesis stamp write failed: ${e instanceof Error ? e.message : String(e)}`,
+        ));
         const baseEvidence = buildTerminalDecisionEvidenceFromSession({
           id: outcome.sessionId,
           synthesizedOutput: null,
@@ -1646,12 +1722,42 @@ export async function persistTerminalOutcome(
           boundedBody: null,
           decidedAt: new Date().toISOString(),
         };
-        const decision = hasIndependentRecoveryEvidence
-          ? decideCanonicalPublication(evidence)
-          : ocgWithholdDecision;
+        // Task #2445 Finding #2 — gate every decideCanonicalPublication() call
+        // through evaluateTerminalizationEligibility (single-authority).
+        // synthesisState="completed" and synthesisAttempted=true are explicit
+        // in the evidence built above. The check is always eligible when
+        // hasIndependentRecoveryEvidence is true (eligible artifacts present,
+        // synthesis completed), but the gate must fire for architectural consistency.
+        // IIFE union: TypeScript infers typeof ocgWithholdDecision | CanonicalPublicationDecision
+        // from both return branches, avoiding the narrow-literal assignment error.
+        const decision = (() => {
+          if (!hasIndependentRecoveryEvidence) return ocgWithholdDecision;
+          const _ocgEligIds = evidence.candidateInventory
+            .filter((c) => c.deliveryEligible)
+            .map((c) => c.artifactId);
+          const _ocgElig = evaluateTerminalizationEligibility({
+            sessionId: outcome.sessionId,
+            reachablePlannedPhaseIds: [],
+            terminalPhaseIds: [],
+            unsettledPhaseIds: [],
+            canonicalEligibleArtifactIds: _ocgEligIds,
+            rejectedArtifacts: [],
+            synthesisRequired: true,
+            synthesisState: "completed",
+            providerExhausted: false,
+            userCancelled: false,
+            hardSafetyBlocked: false,
+          });
+          return _ocgElig.eligible ? decideCanonicalPublication(evidence) : ocgWithholdDecision;
+        })();
+        // Task #2445: also handle the renamed reason code
+        // (TERMINALIZATION_EVIDENCE_INCOMPLETE replaced NO_APPLICABLE_PUBLICATION_PATH).
+        // Both codes indicate an incomplete evidence inventory — fall back to the
+        // OCG withhold decision rather than persisting a failed state.
         const finalDecision =
           decision.publicationClass === "runtime_failure" &&
-          decision.reasonCode === "NO_APPLICABLE_PUBLICATION_PATH"
+          (decision.reasonCode === "NO_APPLICABLE_PUBLICATION_PATH" ||
+            decision.reasonCode === "TERMINALIZATION_EVIDENCE_INCOMPLETE")
             ? ocgWithholdDecision
             : decision;
         return persistCanonicalPublicationDecision(storage, finalDecision, {

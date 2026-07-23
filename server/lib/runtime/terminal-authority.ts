@@ -290,6 +290,47 @@ export async function enforceTerminalAuthority(
     return { verdict: "failed", rewritten: false, reasons: ["session_not_found"], changedFields: [] };
   }
 
+  // Task #2445 — terminalization eligibility guard for V1 path.
+  // Under V2 (enforced via isTerminalOutcomeV2Enabled above), this code is
+  // unreachable in production. For V1 sessions: check that synthesis is not
+  // in-progress before applying terminal authority enforcement writes.
+  {
+    const _taAi = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const _taSynthStatus = typeof _taAi.synthesisStatus === "string" ? _taAi.synthesisStatus : null;
+    const _taSynthState: import("./terminalization-eligibility").SynthesisState =
+      _taSynthStatus === "succeeded" || _taSynthStatus === "completed" ? "completed"
+      : _taSynthStatus === "failed" ? "failed"
+      : _taSynthStatus === "cancelled" ? "cancelled"
+      : _taSynthStatus === "running" ? "running"
+      : _taSynthStatus === "scheduled" ? "scheduled"
+      : _taSynthStatus === "skipped_with_reason" ? "not_required"
+      : "not_scheduled";
+    const { evaluateTerminalizationEligibility } = await import("./terminalization-eligibility");
+    const _taElig = evaluateTerminalizationEligibility({
+      sessionId,
+      reachablePlannedPhaseIds: [],
+      terminalPhaseIds: [],
+      unsettledPhaseIds: [],
+      canonicalEligibleArtifactIds: [],
+      rejectedArtifacts: [],
+      synthesisRequired: _taAi.synthesisAttempted === true,
+      synthesisState: _taSynthState,
+      providerExhausted:
+        _taAi.providerUnavailable === true || _taAi.primaryProviderUnavailable === true,
+      userCancelled: false,
+      hardSafetyBlocked:
+        _taAi.safetyHardBlock === true || _taAi.hardSafetyBlock === true,
+      phaseSettlementOnly: true,
+    });
+    if (!_taElig.eligible) {
+      console.warn(
+        `[TERMINAL-AUTHORITY] Session ${sessionId}: V1 eligibility check deferred — ` +
+        `action=${_taElig.action} reason=${_taElig.reason}`,
+      );
+      return { verdict: "certified", rewritten: false, reasons: [_taElig.reason], changedFields: [] };
+    }
+  }
+
   const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
   const ta = (session.terminalAssessment as TerminalAssessment | null) || null;
   const { body: canonicalBody, source: bodySource } = selectCanonicalBody(session);
