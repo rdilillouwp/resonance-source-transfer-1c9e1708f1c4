@@ -4260,3 +4260,9 @@ id = "qbg9GZPQGp592YcxVeZ1U"
 uri = "file://.local/downloads/post-2453-full-deliverable.zip"
 type = "unspecified"
 title = "post-2453 Full Benchmark Deliverable (outputs + scores + report)"
+
+[[outputs]]
+id = "Vf0IqgyYmj0RwGhekzv1d"
+uri = "file://.local/downloads/post-2453-benchmark-2026-07-23-RESONANCE-3.46.zip"
+type = "unspecified"
+title = "post-2453 Benchmark — Jul 23 2026 — RESONANCE 3.46 (7 fixtures, 3 domains)"
