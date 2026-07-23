@@ -37,9 +37,9 @@ import * as http from "http";
 import { fileURLToPath } from "url";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { buildJudgeSystemPrompt, buildJudgeUserPrompt, computeTotal } from "./rubric";
-import type { ContentQualityPanelScore, ModelId, ModelOutput, Track1Score, RubricScoresWithTotal, CompetitiveFixture } from "./types";
+import type { ContentQualityPanelScore, FixtureSnapshot, ModelId, ModelOutput, Track1Score, RubricScoresWithTotal, CompetitiveFixture } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
-import type { CollectionRunManifest, Track1RunCell, Track1RunManifest } from "./types";
+import type { CollectionRunManifest, Track1RunCell, Track1RunManifest, Track1RecoveryExport, RunStateTag } from "./types";
 import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
 import {
   SCORING_PROTOCOL_VERSION,
@@ -50,8 +50,11 @@ import {
   outputHash,
   panelHash,
   rubricHash,
+  sha256,
   validateCollectedArtifact,
+  verifyFixtureSnapshotsAgainstCurrentHead,
 } from "./provenance";
+import type { FixtureHashMismatch } from "./provenance";
 import { FIXTURES_VERSION } from "./fixtures";
 import {
   CONTENT_QUALITY_RUBRIC_VERSION,
@@ -852,6 +855,15 @@ async function scoreOutput(
   };
 }
 
+// ── Fixture snapshot integrity ─────────────────────────────────────────────
+// Task #2448 — FixtureHashMismatch and verifyFixtureSnapshotsAgainstCurrentHead
+// have been moved to provenance.ts so score-track2.ts can share them without
+// creating a circular dependency. Re-exported here for backward compatibility.
+export {
+  FixtureHashMismatch,
+  verifyFixtureSnapshotsAgainstCurrentHead,
+} from "./provenance";
+
 // ── Scored-answer resolver ─────────────────────────────────────────────────
 /**
  * Resolve which field was actually used as the scored text, returning both
@@ -938,6 +950,27 @@ function writeRunManifest(manifest: Track1RunManifest): void {
   );
 }
 
+/**
+ * Task #2448 — Write a recovery export alongside the run manifest.
+ * The recovery export contains:
+ *   - fixture_snapshots: text + hashes from the collection manifest so
+ *     fixture integrity can be verified without reading HEAD.
+ *   - scored_cells: per-cell provenance hashes (output_hash, selected_answer_hash,
+ *     score_hash, judge models, report_inclusion) sufficient to independently
+ *     verify a score without replaying judge calls.
+ *   - run_state_tag: explicit governance lifecycle label.
+ *
+ * Written to track1-recovery-export.json in the output directory. Silently
+ * skipped if the output directory does not exist (e.g. dry-run tests).
+ */
+function writeRecoveryExport(recovery: Track1RecoveryExport): void {
+  if (!fs.existsSync(OUTPUT_DIR)) return;
+  fs.writeFileSync(
+    path.join(OUTPUT_DIR, "track1-recovery-export.json"),
+    JSON.stringify(recovery, null, 2),
+  );
+}
+
 // ── Part 1B scoring helpers ───────────────────────────────────────────────
 
 function part1bScorePath(model: ModelId, fixtureId: string): string {
@@ -1007,6 +1040,88 @@ async function main(): Promise<void> {
   const fixtures = selectedFixtureIds
     ? COMPETITIVE_FIXTURES.filter((f) => selectedFixtureIds.includes(f.id))
     : COMPETITIVE_FIXTURES;
+
+  // Task #2448 — governed-run snapshot requirement: if the manifest has a
+  // collection_run_id (indicating a governed cohort), it MUST also contain
+  // fixture_snapshots. Scoring without snapshots from a governed run risks
+  // evaluating against drifted fixture text since HEAD is the only source.
+  // Fail closed to require re-collection with the new resonance-collect.ts.
+  if (collectionManifest?.collection_run_id && !(collectionManifest.fixture_snapshots?.length)) {
+    console.error(
+      `[FIXTURE_SNAPSHOTS_MISSING] Governed collection run ` +
+      `(collection_run_id=${collectionManifest.collection_run_id}) ` +
+      `has no fixture_snapshots in the manifest. ` +
+      `Re-collect with the current resonance-collect.ts to generate fixture snapshots — ` +
+      `fixture snapshot locking is required for governed scoring runs.`,
+    );
+    process.exit(1);
+  }
+
+  // Task #2448 — fixture snapshot integrity check. When the collection manifest
+  // contains fixture_snapshots, verify that the promptHash recorded at collection
+  // time still matches sha256(currentFixture.prompt) from HEAD. Prompt drift
+  // means the scorer would evaluate an output against a different prompt than
+  // the model saw — producing scores that are not attributable to the model's
+  // behaviour on the collected prompt. Fail closed rather than silently scoring
+  // with drifted text.
+  if (collectionManifest?.fixture_snapshots?.length) {
+    const mismatches = verifyFixtureSnapshotsAgainstCurrentHead(
+      collectionManifest.fixture_snapshots,
+      fixtures,
+    );
+    if (mismatches.length > 0) {
+      for (const m of mismatches) {
+        console.error(
+          `[FIXTURE_HASH_MISMATCH] ${m.fixtureId}: manifest snapshot promptHash=${m.snapshotPromptHash} ` +
+          `but current HEAD promptHash=${m.currentPromptHash}. ` +
+          `Fixture text has drifted since collection. Re-collect before scoring.`,
+        );
+      }
+      process.exit(1);
+    }
+    console.log(`[FIXTURE-INTEGRITY] All ${collectionManifest.fixture_snapshots.length} fixture snapshots match current HEAD.`);
+  }
+
+  // Task #2448 — build a map from fixtureId → CompetitiveFixture using the
+  // snapshot's prompt and evaluatorContext as the operative text source.
+  // Because the hash gate above guarantees snapshot text === HEAD text (or
+  // exits), the scoring behaviour is identical; but the data flow now derives
+  // explicitly from the manifest snapshot rather than from the live HEAD
+  // fixture registry. Legacy manifests that lack fixture_snapshots (no
+  // collection_run_id) may fall back to HEAD fixtures.
+  const snapshotFixtureMap = new Map<string, CompetitiveFixture>();
+  if (collectionManifest?.fixture_snapshots?.length) {
+    for (const snap of collectionManifest.fixture_snapshots) {
+      const headFixture = fixtures.find((f) => f.id === snap.fixtureId);
+      if (headFixture) {
+        snapshotFixtureMap.set(snap.fixtureId, {
+          ...headFixture,
+          prompt: snap.prompt,
+          evaluator_context: snap.evaluatorContext ?? undefined,
+        });
+      }
+    }
+  }
+
+  // Task #2448 — governed-run snapshot coverage completeness: verify every
+  // fixture being scored has a snapshot entry. A partial manifest could
+  // silently fall back to HEAD text for uncovered fixtures, violating fixture
+  // immutability. This check is in addition to the empty-snapshot guard above
+  // because verifyFixtureSnapshotsAgainstCurrentHead only validates provided
+  // rows — it cannot detect missing rows.
+  if (collectionManifest?.collection_run_id && snapshotFixtureMap.size > 0) {
+    const uncoveredFixtures = fixtures.filter((f) => !snapshotFixtureMap.has(f.id));
+    if (uncoveredFixtures.length > 0) {
+      console.error(
+        `[FIXTURE_SNAPSHOTS_INCOMPLETE] Governed run (collection_run_id=${collectionManifest.collection_run_id}) ` +
+        `has ${uncoveredFixtures.length} fixture(s) with no snapshot entry: ` +
+        `${uncoveredFixtures.map((f) => f.id).join(", ")}. ` +
+        `Re-collect with the current resonance-collect.ts to generate complete fixture snapshots.`,
+      );
+      process.exit(1);
+    }
+  }
+
   const models = ONLY_MODELS ?? collectionManifest?.model_ids ?? discoverInputModels(fixtures);
   if (models.length === 0) throw new Error(`No benchmark model outputs found in ${INPUTS_DIR}`);
   warnUnknownProviderFamilies(models);
@@ -1138,6 +1253,19 @@ async function main(): Promise<void> {
 
   for (const fixture of fixtures) {
     for (const model of models) {
+      // Task #2448 — resolve operative fixture from the manifest snapshot map.
+      // In governed mode the coverage check above guarantees a snapshot entry
+      // for every scored fixture. Fail closed rather than silently using HEAD
+      // fixture text if the coverage guard is somehow bypassed at runtime.
+      const operativeFixtureFromSnapshot = snapshotFixtureMap.get(fixture.id);
+      if (collectionManifest?.collection_run_id && snapshotFixtureMap.size > 0 && !operativeFixtureFromSnapshot) {
+        throw new Error(
+          `[FIXTURE_SNAPSHOTS_INCOMPLETE] No snapshot entry for governed-run fixture ${fixture.id}. ` +
+          `The pre-scan coverage check should have caught this — re-collect before scoring.`,
+        );
+      }
+      const operativeFixture: CompetitiveFixture = operativeFixtureFromSnapshot ?? fixture;
+
       const file = path.join(INPUTS_DIR, `${model}--${fixture.id}.json`);
       if (!fs.existsSync(file)) {
         console.error(`  [MISSING] ${model} × ${fixture.id} — no collected output artifact`);
@@ -1171,8 +1299,9 @@ async function main(): Promise<void> {
 
       // Bind the artifact's declared producer to the exact matrix cell/filename
       // being scored. Self-consistent provenance alone cannot detect a file
-      // copied under another model's name.
-      const artifactValidation = validateCollectedArtifact(modelOutput, fixture, model);
+      // copied under another model's name. Use operativeFixture so provenance
+      // validation checks against the snapshot-sourced prompt hash.
+      const artifactValidation = validateCollectedArtifact(modelOutput, operativeFixture, model);
       if (!artifactValidation.valid) {
         console.error(`  [INELIGIBLE] ${model} × ${fixture.id} — ${artifactValidation.reason}`);
         manifest.cells.push({ fixture_id: fixture.id, model, status: "ineligible_execution", reason: artifactValidation.reason });
@@ -1184,7 +1313,7 @@ async function main(): Promise<void> {
         modelOutput.resonance_diagnostics?.sessionId ?? null;
 
       const sp = scorePath(model, fixture.id);
-      const expected = expectedScoreProvenance(fixture, modelOutput);
+      const expected = expectedScoreProvenance(operativeFixture, modelOutput);
 
       if (!OVERWRITE && fs.existsSync(sp)) {
         const staleReason = checkExistingScoreFile(sp, currentSessionId, SINCE_TS, expected);
@@ -1194,6 +1323,8 @@ async function main(): Promise<void> {
           manifest.cells.push({
             fixture_id: fixture.id, model, status: "reused",
             output_hash: expected.output_hash, score_file: path.basename(sp),
+            // Task #2448 — record original output artifact path for recovery tooling.
+            output_path: path.basename(file),
           });
           skipped++;
           continue;
@@ -1203,7 +1334,7 @@ async function main(): Promise<void> {
       }
 
       console.log(`  [SCORE] ${model} × ${fixture.id}...`);
-      const score = bindScoreProvenance(await scoreOutput(fixture, modelOutput, { sourceCollectionRunId }), expected);
+      const score = bindScoreProvenance(await scoreOutput(operativeFixture, modelOutput, { sourceCollectionRunId }), expected);
       // Task #2440 — stamp cohort identity into the per-artifact provenance block
       // so every score file is self-describing about which collection run it came from.
       if (score.provenance) {
@@ -1227,7 +1358,7 @@ async function main(): Promise<void> {
 
       // Separate blind content/usefulness instrument. Its result is persisted
       // beside, but never blended into, the legacy eight-dimension consensus.
-      const contentQualityPanel = await scoreContentQuality(fixture, modelOutput);
+      const contentQualityPanel = await scoreContentQuality(operativeFixture, modelOutput);
       score.content_quality_panel = contentQualityPanel;
       const panelOutcome = assessTrack1JudgePanels(
         score,
@@ -1269,7 +1400,7 @@ async function main(): Promise<void> {
           output: rawSynthCandidateText,
           deliveredAnswer: undefined,
         };
-        const rawSynthScore = await scoreOutput(fixture, rawSynthFakeOutput);
+        const rawSynthScore = await scoreOutput(operativeFixture, rawSynthFakeOutput);
         if (!rawSynthScore.scoring_error) {
           rawSynthesisDiagnosticScores = {
             scores_a: rawSynthScore.scores_a,
@@ -1288,22 +1419,33 @@ async function main(): Promise<void> {
         scored_answer_source: scoredAnswerSource,
         rawSynthesis_diagnostic_scores: rawSynthesisDiagnosticScores,
       };
-      fs.writeFileSync(sp, JSON.stringify(scoreWithMeta, null, 2));
+      // Task #2448 — capture JSON string before writing so we can hash it
+      // for the per-cell score_hash provenance field without a second file read.
+      const scoreJson = JSON.stringify(scoreWithMeta, null, 2);
+      fs.writeFileSync(sp, scoreJson);
       manifest.cells.push({
         fixture_id: fixture.id, model,
         status: panelOutcome.status,
         ...(panelOutcome.reason ? { reason: panelOutcome.reason } : {}),
         output_hash: expected.output_hash, score_file: path.basename(sp),
+        // Task #2448 — per-cell provenance fields required by the cohort manifest spec
+        session_id: currentSessionId,
+        model_version: modelOutput.provenance?.model_version ?? null,
+        selected_answer_hash: expected.output_hash,
+        score_hash: sha256(scoreJson),
+        report_inclusion: null,
+        // Task #2448 — original output artifact path for recovery tooling.
+        output_path: path.basename(file),
       });
 
       // ── Part 1B: score this cell if fixture has a task_contract ───────────
-      if (fixture.task_contract) {
+      if (operativeFixture.task_contract) {
         console.log(`    [PART1B] Scoring ${model} × ${fixture.id}...`);
         try {
           const judgeCallFn: JudgeCallFn = async (spec, systemPrompt, userPrompt) =>
             callJudge(spec, systemPrompt, userPrompt);
           const { score: p1bScore, scoreFile } = await scorePart1BForCell(
-            fixture, model, modelOutput, calibrationPassed, judgeCallFn,
+            operativeFixture, model, modelOutput, calibrationPassed, judgeCallFn,
           );
           const p1bCell: import("./types").Part1BCellRecord = {
             fixture_id: fixture.id,
@@ -1353,10 +1495,25 @@ async function main(): Promise<void> {
   manifest.part1b_expected_cells = fixturesWithContracts.length * models.length;
   manifest.completed_at_iso = new Date().toISOString();
 
-  // Task #2440 — record report_validity so consumers can detect partial runs.
+  // Task #2440/2448 — record report_validity so consumers can detect partial runs.
+  // Task #2448 — run_state_tag makes the lifecycle state machine explicit so
+  // partial runs cannot be silently treated as official full results.
   const totalExpected = fixtures.length * models.length;
+  const isPartial = missing > 0 || errors > 0;
+  const isDiagnostic = RUN_SCOPE === "diagnostic_smoke";
+  // Task #2448 — supplemental: operator explicitly restricted fixture or model set.
+  // A supplemental run scores a deliberate subset of the full benchmark matrix
+  // and must not be interpreted as a complete official run.
+  const isSupplemental = !!(ONLY_FIXTURES || ONLY_MODELS);
+  const runStateTag: RunStateTag = isDiagnostic
+    ? "diagnostic_only"
+    : isSupplemental
+      ? "supplemental"
+      : isPartial
+        ? "partial"
+        : "full";
   manifest.report_validity = {
-    is_partial: missing > 0 || errors > 0,
+    is_partial: isPartial,
     missing_cell_count: missing + errors,
     partial_reason: missing > 0 && errors > 0
       ? `${missing} missing output(s) and ${errors} scoring error(s)`
@@ -1365,7 +1522,35 @@ async function main(): Promise<void> {
         : errors > 0
           ? `${errors} scoring error(s) out of ${totalExpected} expected`
           : undefined,
+    run_state_tag: runStateTag,
   };
+
+  // Task #2448 — write recovery export alongside the run manifest.
+  // The recovery export contains fixture snapshots (for integrity verification)
+  // and per-cell provenance hashes (for independent score verification without
+  // replaying judge calls). Written regardless of run success/failure.
+  writeRecoveryExport({
+    schema_version: COMPETITIVE_SCHEMA_VERSION,
+    source_collection_run_id: sourceCollectionRunId ?? null,
+    score_run_id: manifest.score_run_id ?? null,
+    generated_at_iso: new Date().toISOString(),
+    run_state_tag: runStateTag,
+    fixture_snapshots: collectionManifest?.fixture_snapshots ?? [],
+    scored_cells: manifest.cells.map((cell) => ({
+      fixture_id: cell.fixture_id,
+      model: cell.model,
+      output_hash: cell.output_hash,
+      selected_answer_hash: cell.selected_answer_hash,
+      score_hash: cell.score_hash,
+      // judge_a/b_model not on Track1RunCell; derive from run manifest constants.
+      judge_a_model: manifest.requested_judge_model_a,
+      judge_b_model: manifest.requested_judge_model_b,
+      report_inclusion: cell.report_inclusion ?? null,
+      // Task #2448 — original paths: score file contains raw judge I/O.
+      score_file_path: cell.score_file ? path.join(OUTPUT_DIR, cell.score_file) : null,
+      output_file_path: cell.output_path ? path.join(INPUTS_DIR, cell.output_path) : null,
+    })),
+  });
 
   writeRunManifest(manifest);
 

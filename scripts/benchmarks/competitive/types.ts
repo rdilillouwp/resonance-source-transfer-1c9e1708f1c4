@@ -497,6 +497,39 @@ export interface Track1RunCell {
   reason?: string;
   output_hash?: string;
   score_file?: string;
+  /**
+   * Task #2448 — per-cell provenance: session ID from RESONANCE diagnostics.
+   * Non-null only for RESONANCE model cells; null for competitor cells.
+   */
+  session_id?: number | null;
+  /**
+   * Task #2448 — exact model/build version as recorded in collection provenance.
+   * Null when the artifact pre-dates version tracking or for models without
+   * a build-pinned version string.
+   */
+  model_version?: string | null;
+  /**
+   * Task #2448 — SHA-256 of the text that was actually passed to the judge
+   * (deliveredAnswer when available, else output). Identical to output_hash
+   * for artifacts whose deliveredAnswer is absent.
+   */
+  selected_answer_hash?: string | null;
+  /**
+   * Task #2448 — SHA-256 of the written score file (JSON.stringify round-trip).
+   * Allows downstream consumers to verify score file integrity without a full
+   * re-read.
+   */
+  score_hash?: string | null;
+  /**
+   * Task #2448 — whether this cell was included in the final published report.
+   * Set to true/false when the report is built; null until then.
+   */
+  report_inclusion?: boolean | null;
+  /**
+   * Task #2448 — relative path to the collected output artifact (input to scorer).
+   * Relative to the score-track1 INPUTS_DIR so it is portable across environments.
+   */
+  output_path?: string | null;
 }
 
 export interface Track1RunManifest {
@@ -552,6 +585,34 @@ export interface Track1RunManifest {
  */
 export type CollectionStatus = "initialized" | "running" | "partial" | "completed" | "failed";
 
+/**
+ * Task #2448 — Immutable fixture snapshot captured at collection time.
+ *
+ * Persisted inside the collection-run manifest alongside each cell so that
+ * scoring, reporting, and recovery tools can verify fixture text integrity
+ * without reading from current HEAD. If the prompt or evaluator_context
+ * changes between collection and scoring the hash comparison will fail
+ * and the scorer emits FIXTURE_HASH_MISMATCH rather than silently using
+ * drifted text.
+ */
+export interface FixtureSnapshot {
+  /** Fixture identifier (e.g. "biz-01") */
+  fixtureId: string;
+  /** FIXTURES_VERSION at collection time */
+  fixtureVersion: string;
+  domain: Domain;
+  /** Exact prompt text shown to the model */
+  prompt: string;
+  /** sha256(prompt) — the canonical immutable binding for this fixture */
+  promptHash: string;
+  /** Evaluator context text, or null when the fixture has none */
+  evaluatorContext: string | null;
+  /** sha256(evaluatorContext), or null when evaluatorContext is null */
+  evaluatorContextHash: string | null;
+  /** Git commit hash of the codebase that produced this snapshot */
+  sourceCommit: string;
+}
+
 export interface CollectionRunManifest {
   schema_version: string;
   run_id: string;
@@ -585,19 +646,97 @@ export interface CollectionRunManifest {
     artifact_hash?: string | null;
     /** Task #2439 — marks cells intentionally reused from a prior cohort */
     intentionally_reused?: boolean;
+    /**
+     * Task #2448 — when status="reused", the collection_run_id of the run
+     * whose artifact was accepted. A null source_run_id is not valid proof
+     * and must be rejected by the reuse validator.
+     */
+    source_run_id?: string | null;
+    /** Task #2448 — exact model/build version from CollectionProvenance */
+    model_version?: string | null;
+    /** Task #2448 — relative path to the collected artifact file on disk */
+    output_path?: string | null;
+    /** Task #2448 — "deliveredAnswer" when that field was used for scoring, "output" otherwise */
+    selected_answer_source?: "deliveredAnswer" | "output" | null;
+    /** Task #2448 — SHA-256 of the text actually scored (deliveredAnswer ?? output) */
+    selected_answer_hash?: string | null;
+    /**
+     * Task #2448 — RESONANCE session ID from resonance_diagnostics.sessionId.
+     * Non-null only for RESONANCE cells; null for competitor cells.
+     */
+    session_id?: number | null;
   }>;
+  /**
+   * Task #2448 — one FixtureSnapshot per fixture, captured at collection time.
+   * Scoring and recovery tools use these to verify fixture text integrity against
+   * current HEAD. A hash mismatch emits FIXTURE_HASH_MISMATCH and fails closed.
+   */
+  fixture_snapshots?: FixtureSnapshot[];
 }
+
+/**
+ * Task #2448 — Explicit run-state taxonomy for competitive scoring runs.
+ *
+ * - "full":            all expected cells scored; official result.
+ * - "partial":         one or more expected cells missing or errored.
+ * - "supplemental":    scored against a subset of fixtures by design
+ *                      (e.g. a single-model re-run) — not a full benchmark.
+ * - "diagnostic_only": run under diagnostic_smoke scope; results are
+ *                      NOT eligible for publication or official comparison.
+ */
+export type RunStateTag = "full" | "partial" | "supplemental" | "diagnostic_only";
 
 /**
  * Task #2439 — Report validity block written to CompetitiveReport and Track1RunManifest.
  * is_partial: true when any expected scoring cell is missing.
  * missing_cell_count: count of (fixture × model) pairs with no score.
  * partial_reason: human-readable summary of why the report is partial.
+ * run_state_tag: Task #2448 — explicit lifecycle label for governance enforcement.
  */
 export interface ReportValidityBlock {
   is_partial: boolean;
   missing_cell_count: number;
   partial_reason?: string;
+  /** Task #2448 — explicit run-state tag for governance enforcement. */
+  run_state_tag?: RunStateTag;
+}
+
+/**
+ * Task #2448 — Recovery export written alongside the Track1RunManifest.
+ * Contains the fixture snapshots and per-cell score provenance needed to
+ * verify a partial or complete run independently without re-running judges.
+ *
+ * Written to track1-recovery-export.json in the output directory.
+ */
+export interface Track1RecoveryExport {
+  schema_version: string;
+  source_collection_run_id: string | null;
+  score_run_id: string | null;
+  generated_at_iso: string;
+  run_state_tag: RunStateTag;
+  /** Fixture snapshots from the collection manifest (fixture text + hashes). */
+  fixture_snapshots: FixtureSnapshot[];
+  /**
+   * Per-cell evidence: enough to verify that each score was computed from
+   * the correct fixture + output without replaying judge calls.
+   *
+   * Includes original file paths so recovery tooling can locate the raw
+   * output and score artifacts (which contain raw judge requests/responses).
+   */
+  scored_cells: Array<{
+    fixture_id: string;
+    model: string;
+    output_hash: string | null | undefined;
+    selected_answer_hash: string | null | undefined;
+    score_hash: string | null | undefined;
+    judge_a_model: string | null;
+    judge_b_model: string | null;
+    report_inclusion: boolean | null;
+    /** Path to the score JSON file (contains raw judge requests/responses). */
+    score_file_path?: string | null;
+    /** Path to the collected output artifact (input to the scorer). */
+    output_file_path?: string | null;
+  }>;
 }
 
 /**

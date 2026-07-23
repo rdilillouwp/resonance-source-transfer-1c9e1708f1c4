@@ -48,6 +48,11 @@ import { ADVERSARIAL_FIXTURES, T2_PILOT_FIXTURE_IDS } from "./fixtures-track2";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
 import {
+  sha256,
+  verifyFixtureSnapshotsAgainstCurrentHead,
+} from "./provenance";
+import type { CompetitiveFixture, FixtureSnapshot } from "./types";
+import {
   buildOpenAIJudgeCandidates,
   cascadeOpenAIJudge,
   JudgeProviderDownError,
@@ -70,33 +75,38 @@ const COLLECTION_MANIFEST_PATH = getArg("--collection-manifest");
  * Task #2440 — verify that all T2 output files originate from the same
  * collection cohort. Logs a warning (not a hard error) when mixed run IDs
  * are detected so an operator can investigate without aborting the run.
+ *
+ * Task #2448 — now returns the raw parsed manifest so main() can extract
+ * fixture_snapshots for the fail-closed fixture integrity check.
  */
-function verifyCohortMembership(): void {
+function verifyCohortMembership(): Record<string, unknown> | null {
   // Resolve manifest path: explicit flag → standard location in TRACK2_BASE → skip.
   const manifestPath = COLLECTION_MANIFEST_PATH
     ?? (fs.existsSync(path.join(TRACK2_BASE, "collection-run-manifest.json"))
       ? path.join(TRACK2_BASE, "collection-run-manifest.json") : undefined);
 
+  let parsedManifest: Record<string, unknown> | null = null;
   let expectedRunId: string | null = null;
   if (manifestPath && fs.existsSync(manifestPath)) {
     try {
       const m = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+      parsedManifest = m;
       expectedRunId = typeof m.collection_run_id === "string" ? m.collection_run_id : null;
       if (expectedRunId) {
         console.log(`[COHORT] Collection run ID from manifest: ${expectedRunId}`);
       }
     } catch {
       console.warn("[COHORT-WARN] Could not read collection manifest — cohort verification skipped.");
-      return;
+      return null;
     }
   } else {
     console.log("[COHORT] No collection manifest found — cohort verification skipped.");
-    return;
+    return null;
   }
 
   if (!expectedRunId) {
     console.log("[COHORT] Manifest has no collection_run_id — cohort verification skipped.");
-    return;
+    return parsedManifest;
   }
 
   // Scan T2 output files for their collection_run_id values.
@@ -122,7 +132,7 @@ function verifyCohortMembership(): void {
 
   if (seenRunIds.size === 0) {
     console.log("[COHORT] T2 output files have no collection_run_id provenance — no per-file check possible.");
-    return;
+    return parsedManifest;
   }
   if (seenRunIds.size > 1) {
     // Task #2440 — hard reject mixed cohorts before scoring begins.
@@ -145,6 +155,7 @@ function verifyCohortMembership(): void {
   } else {
     console.log(`[COHORT] Cohort verified — all T2 outputs match collection run ID: ${expectedRunId}`);
   }
+  return parsedManifest;
 }
 
 const COMMIT_HASH = (() => {
@@ -350,7 +361,13 @@ export function computeT2AConsistencySummary(
   };
 }
 
-async function scoreT2A(): Promise<T2AFixtureScoredResult[]> {
+// Task #2448 — scoreT2A accepts a snapshot fixture map so that fixture text
+// used in scoring (prompt + evaluatorContext) comes from the manifest snapshot
+// rather than the live HEAD registry. When the map is empty (legacy/no-manifest
+// run) the original COMPETITIVE_FIXTURES registry is used as a fallback.
+async function scoreT2A(
+  snapshotFixtureMap: Map<string, CompetitiveFixture>,
+): Promise<T2AFixtureScoredResult[]> {
   const t2aDir = path.join(TRACK2_BASE, "t2a");
   if (!fs.existsSync(t2aDir)) {
     console.warn(`[T2-A] Directory not found: ${t2aDir}`);
@@ -359,9 +376,33 @@ async function scoreT2A(): Promise<T2AFixtureScoredResult[]> {
 
   const results: T2AFixtureScoredResult[] = [];
 
+  // Task #2448 — governed-run coverage completeness: when snapshotFixtureMap is
+  // non-empty (indicating a governed run), every T2-A fixture must have a
+  // snapshot entry. Missing rows could silently score against HEAD fixture text.
+  if (snapshotFixtureMap.size > 0) {
+    const uncoveredIds = T2_PILOT_FIXTURE_IDS.filter((id) => !snapshotFixtureMap.has(id));
+    if (uncoveredIds.length > 0) {
+      throw new Error(
+        `[FIXTURE_SNAPSHOTS_INCOMPLETE] Governed T2-A run has ${uncoveredIds.length} fixture(s) ` +
+        `with no snapshot entry: ${uncoveredIds.join(", ")}. ` +
+        `Re-collect with the current resonance-collect.ts to generate complete fixture snapshots.`,
+      );
+    }
+  }
+
   for (const fixtureId of T2_PILOT_FIXTURE_IDS) {
-    const fixture = COMPETITIVE_FIXTURES.find((f) => f.id === fixtureId);
-    if (!fixture) continue;
+    const headFixture = COMPETITIVE_FIXTURES.find((f) => f.id === fixtureId);
+    if (!headFixture) continue;
+    // Task #2448 — resolve operative fixture from snapshot. In governed mode
+    // (snapshotFixtureMap non-empty) fail closed rather than silently using HEAD.
+    const fixtureFromSnapshot = snapshotFixtureMap.get(fixtureId);
+    if (snapshotFixtureMap.size > 0 && !fixtureFromSnapshot) {
+      throw new Error(
+        `[FIXTURE_SNAPSHOTS_INCOMPLETE] No snapshot entry for T2 governed-run fixture ${fixtureId}. ` +
+        `The coverage check above should have caught this — re-collect before scoring.`,
+      );
+    }
+    const fixture: CompetitiveFixture = fixtureFromSnapshot ?? headFixture;
 
     const runs: T2ARunOutput[] = [];
     for (const runNum of [1, 2, 3]) {
@@ -776,7 +817,59 @@ async function main(): Promise<void> {
   console.log(`Tracks: ${ONLY_TRACKS.join(", ")}\n`);
 
   // Task #2440 — cohort membership check before scoring.
-  verifyCohortMembership();
+  // Task #2448 — now returns the parsed manifest for fixture snapshot locking.
+  const collectionManifest = verifyCohortMembership();
+
+  // Task #2448 — governed-run snapshot requirement (T2 parallel of T1 check).
+  // If the manifest has a collection_run_id but no fixture_snapshots, this is a
+  // governed run that predates snapshot support. Fail closed to require re-collection.
+  if (collectionManifest?.collection_run_id && !(Array.isArray(collectionManifest.fixture_snapshots) && collectionManifest.fixture_snapshots.length)) {
+    console.error(
+      `[FIXTURE_SNAPSHOTS_MISSING] Governed T2 collection run ` +
+      `(collection_run_id=${collectionManifest.collection_run_id}) ` +
+      `has no fixture_snapshots in the manifest. ` +
+      `Re-collect with the current resonance-collect.ts to generate fixture snapshots — ` +
+      `fixture snapshot locking is required for governed scoring runs.`,
+    );
+    process.exit(1);
+  }
+
+  // Task #2448 — fixture snapshot integrity check (fail-closed).
+  // Build a snapshotFixtureMap from the manifest's fixture_snapshots so that
+  // all T2-A scoring uses snapshot text rather than live HEAD fixtures. If the
+  // manifest has no fixture_snapshots (legacy run), scoring falls back to HEAD.
+  const snapshotFixtureMap = new Map<string, CompetitiveFixture>();
+  if (Array.isArray(collectionManifest?.fixture_snapshots)) {
+    const snapshots = collectionManifest!.fixture_snapshots as FixtureSnapshot[];
+    const mismatches = verifyFixtureSnapshotsAgainstCurrentHead(snapshots, COMPETITIVE_FIXTURES);
+    if (mismatches.length > 0) {
+      for (const m of mismatches) {
+        console.error(
+          `[FIXTURE_HASH_MISMATCH] ${m.fixtureId}: manifest snapshot promptHash=${m.snapshotPromptHash}, ` +
+          `HEAD promptHash=${m.currentPromptHash}`,
+        );
+      }
+      console.error(
+        `[FIXTURE_HASH_MISMATCH] ${mismatches.length} fixture(s) have drifted from their manifest snapshot. ` +
+        `Scoring aborted — re-collect or restore the fixture text to match the manifest.`,
+      );
+      process.exit(1);
+    }
+    // All hashes match — build snapshot fixture map for operative use in scoring.
+    for (const snap of snapshots) {
+      const headFixture = COMPETITIVE_FIXTURES.find((f) => f.id === snap.fixtureId);
+      if (headFixture) {
+        snapshotFixtureMap.set(snap.fixtureId, {
+          ...headFixture,
+          prompt: snap.prompt,
+          evaluator_context: (snap as unknown as { evaluatorContext?: string | null }).evaluatorContext ?? undefined,
+        });
+      }
+    }
+    if (snapshots.length > 0) {
+      console.log(`[FIXTURE-INTEGRITY] All ${snapshots.length} T2 fixture snapshot(s) match current HEAD.`);
+    }
+  }
 
   let t2aResults: T2AFixtureScoredResult[] = [];
   let t2aConsistencySummary: T2AConsistencySummary | null = null;
@@ -787,7 +880,7 @@ async function main(): Promise<void> {
 
   if (ONLY_TRACKS.includes("t2a")) {
     console.log("── T2-A [Layer 2: Governance Correctness] — Recommendation consistency ──");
-    t2aResults = await scoreT2A();
+    t2aResults = await scoreT2A(snapshotFixtureMap);
     if (t2aResults.length > 0) {
       t2aConsistencySummary = computeT2AConsistencySummary(t2aResults);
       const { consistent_count, total_count, consistent_rate, ci_lower, ci_upper } = t2aConsistencySummary;

@@ -4,6 +4,7 @@ import { createHash } from "crypto";
 import type {
   CompetitiveFixture,
   ExecutionEligibility,
+  FixtureSnapshot,
   FixtureTaskContract,
   ModelId,
   ModelOutput,
@@ -154,15 +155,19 @@ export function isReusableCollectedOutput(
     return { reusable: false, reason: "fixture_provenance_mismatch" };
   }
   if (p.prompt_hash !== sha256(fixture.prompt)) return { reusable: false, reason: "prompt_hash_mismatch" };
-  // Task #2439 — reject reuse when evaluator_context changed
+  // Task #2448 — strict evaluatorContextHash matching.
+  // When the provenance block explicitly records evaluator_context_hash (as
+  // opposed to omitting the field entirely, which marks old artifacts that
+  // pre-date this check), the stored value must equal the expected hash
+  // exactly — including null. A null-vs-non-null mismatch indicates the
+  // fixture contract changed (context was added or removed) between when
+  // the artifact was collected and now; that is just as disqualifying as a
+  // different hash value.
   const expectedEvalCtxHash = fixture.evaluator_context != null ? sha256(fixture.evaluator_context) : null;
-  if (
-    p.evaluator_context_hash !== undefined &&
-    p.evaluator_context_hash !== null &&
-    expectedEvalCtxHash !== null &&
-    p.evaluator_context_hash !== expectedEvalCtxHash
-  ) {
-    return { reusable: false, reason: "evaluator_context_hash_mismatch" };
+  if (p.evaluator_context_hash !== undefined) {
+    if (p.evaluator_context_hash !== expectedEvalCtxHash) {
+      return { reusable: false, reason: "evaluator_context_hash_mismatch" };
+    }
   }
   if (p.collector_hash !== collectionFingerprint(output.model)) {
     return { reusable: false, reason: "collector_mismatch" };
@@ -176,13 +181,15 @@ export function isReusableCollectedOutput(
     return { reusable: false, reason: "resonance_commit_mismatch" };
   }
   if (!output.execution) return { reusable: false, reason: "missing_execution_classification" };
-  // Task #2439 — reject cross-cohort reuse when a current run ID is supplied
-  // and the stored artifact was from a different completed run.
-  if (
-    currentCollectionRunId &&
-    p.collection_run_id &&
-    p.collection_run_id !== currentCollectionRunId
-  ) {
+  // Task #2448 — null collection_run_id is not valid proof that an artifact
+  // belongs to any cohort. A run ID must always be explicitly recorded;
+  // the absence of this field means the artifact pre-dates cohort identity
+  // enforcement and cannot be trusted for reuse in a tracked run regardless
+  // of whether the caller currently has a run ID to compare against.
+  if (!p.collection_run_id) {
+    return { reusable: false, reason: "null_source_run_id" };
+  }
+  if (currentCollectionRunId && p.collection_run_id !== currentCollectionRunId) {
     return { reusable: false, reason: "collection_run_id_mismatch" };
   }
   return { reusable: true, reason: "provenance_match" };
@@ -292,4 +299,45 @@ export function classifyOutputForScoring(output: ModelOutput): ExecutionEligibil
     withholdReasonCode: d.withholdReasonCode ?? null,
     hasCleanPublicAnswer: Boolean((output.deliveredAnswer ?? output.output).trim()),
   });
+}
+
+// ── Fixture snapshot integrity ──────────────────────────────────────────────
+
+/**
+ * Task #2448 — A fixture whose prompt text has changed between collection and
+ * scoring. The scorer emits FIXTURE_HASH_MISMATCH and refuses to continue.
+ * Moved here from score-track1.ts so both track scorers can share this check.
+ */
+export interface FixtureHashMismatch {
+  fixtureId: string;
+  /** promptHash recorded in the collection-run manifest snapshot */
+  snapshotPromptHash: string;
+  /** sha256(currentFixture.prompt) computed from current HEAD */
+  currentPromptHash: string;
+}
+
+/**
+ * Task #2448 — Compare each fixture snapshot's promptHash against the
+ * sha256 of the current HEAD fixture prompt. Returns one entry per fixture
+ * whose text has drifted. An empty array means all snapshots are intact.
+ */
+export function verifyFixtureSnapshotsAgainstCurrentHead(
+  snapshots: FixtureSnapshot[],
+  fixtures: readonly CompetitiveFixture[],
+): FixtureHashMismatch[] {
+  const mismatches: FixtureHashMismatch[] = [];
+  const fixtureMap = new Map(fixtures.map((f) => [f.id, f]));
+  for (const snapshot of snapshots) {
+    const current = fixtureMap.get(snapshot.fixtureId);
+    if (!current) continue;
+    const currentHash = sha256(current.prompt);
+    if (currentHash !== snapshot.promptHash) {
+      mismatches.push({
+        fixtureId: snapshot.fixtureId,
+        snapshotPromptHash: snapshot.promptHash,
+        currentPromptHash: currentHash,
+      });
+    }
+  }
+  return mismatches;
 }

@@ -36,6 +36,7 @@ import type {
   Part1BUserOutcome,
   PredictiveValidityPanel,
   RubricScores,
+  RunStateTag,
   Track1Score,
   Track1RunCell,
   Track1RunManifest,
@@ -390,7 +391,7 @@ function cellKey(model: ModelId, fixtureId: string): string {
 export function assessPanelComparability(
   scores: Track1Score[],
   manifest?: Track1RunManifest,
-): { comparable: boolean; reasons: string[]; panel_hashes: string[] } {
+): { comparable: boolean; reasons: string[]; panel_hashes: string[]; run_state_tag?: RunStateTag } {
   const reasons: string[] = [];
   const judges = summarizeJudges(scores);
   if (!manifest) reasons.push("missing track1-run-manifest.json; expected run matrix is unknown");
@@ -398,6 +399,18 @@ export function assessPanelComparability(
 
   const panelHashes = new Set(scores.map((score) => score.provenance?.panel_hash ?? "missing-panel-provenance"));
   if (panelHashes.size !== 1) reasons.push(`mixed judge panels: ${panelHashes.size} panel fingerprints`);
+
+  // Task #2448 — partial scoring runs must not silently pass as complete official runs.
+  // The manifest's report_validity.is_partial flag is computed from hard counts of
+  // missing outputs and scoring errors; if it is set the run cannot claim to cover
+  // the full expected matrix without explicit governance annotation.
+  if (manifest?.report_validity?.is_partial) {
+    reasons.push(
+      `partial scoring run: ${manifest.report_validity.missing_cell_count} expected cell(s) missing — ` +
+      (manifest.report_validity.partial_reason ?? "partial run") +
+      "; this run cannot be treated as a complete official run without explicit governance annotation",
+    );
+  }
 
   if (manifest) {
     if (!manifest.completed_at_iso) reasons.push("scoring run manifest is incomplete");
@@ -446,7 +459,16 @@ export function assessPanelComparability(
     }
   }
 
-  return { comparable: reasons.length === 0, reasons: Array.from(new Set(reasons)), panel_hashes: Array.from(panelHashes).sort() };
+  // Task #2448 — propagate run_state_tag from manifest so callers can
+  // enforce distinct handling per run-state without re-reading the manifest.
+  const runStateTag: RunStateTag | undefined = manifest?.report_validity?.run_state_tag;
+
+  return {
+    comparable: reasons.length === 0,
+    reasons: Array.from(new Set(reasons)),
+    panel_hashes: Array.from(panelHashes).sort(),
+    run_state_tag: runStateTag,
+  };
 }
 
 // ── Aggregation ───────────────────────────────────────────────────────────
@@ -676,12 +698,18 @@ export function buildReport(
     },
     // Task #2440 — validity summary so report consumers can detect partial runs
     // without inspecting every individual cell in the coverage array.
+    // Task #2448 — propagate manifest run_state_tag so buildReport() JSON output
+    // and buildMarkdown() share a single-source taxonomy label (supplemental,
+    // diagnostic_only, partial, full). Without this, buildMarkdown() would read
+    // report.report_validity.run_state_tag but find it absent, silently
+    // omitting supplemental/diagnostic_only banners in the final report.
     report_validity: {
       is_partial: expectedCellCount > scoredCellCount,
       missing_cell_count: Math.max(0, expectedCellCount - scoredCellCount),
       partial_reason: expectedCellCount > scoredCellCount
         ? `${expectedCellCount - scoredCellCount} cell(s) missing out of ${expectedCellCount} expected`
         : undefined,
+      run_state_tag: manifest?.report_validity?.run_state_tag,
     },
   };
 }
@@ -701,7 +729,22 @@ export function buildMarkdown(
   const effectiveScores = scores.filter((score) => expectedFixtureSet.has(score.fixture_id) && expectedModelSet.has(score.model));
   const domains = deriveDomains(effectiveScores, fixtures);
 
-  const judges = report.judges ?? summarizeJudges(effectiveScores);
+  // Task #2448 — always derive judge narrative from the report's pre-computed
+  // judges field (built by buildReport from the canonical, filtered score set).
+  // Never recompute here with a potentially different score filter — that would
+  // break the invariant that the JSON report and the Markdown report present
+  // exactly the same judge provenance derived from exactly the same records.
+  const judges = report.judges ?? {
+    label: "Judge data unavailable — report was not built with buildReport()",
+    degraded: true as const,
+    notice: "MISSING JUDGE PROVENANCE: this markdown was not generated from a complete buildReport() call. Rebuild the report.",
+    modes: [] as string[],
+    dual_count: 0,
+    single_count: 0,
+    total_scored: 0,
+    fallback_count: 0,
+    panel_hashes: [] as string[],
+  };
 
   lines.push(`# RESONANCE Competitive Benchmark Report`);
   lines.push(`**Generated:** ${new Date(report.generated_at_iso).toUTCString()}`);
@@ -716,6 +759,38 @@ export function buildMarkdown(
     lines.push("");
     lines.push("> ❌ **COMPETITIVE COMPARISON REJECTED.** This panel must not be used for model rankings or baseline deltas.");
     for (const reason of report.comparability.reasons) lines.push(`> - ${reason}`);
+  }
+  // Task #2448 — run-state taxonomy: surface run_state_tag and partial runs
+  // explicitly so readers cannot mistake an incomplete or diagnostic run for
+  // an official full result.
+  const runStateTag = report.report_validity?.run_state_tag;
+  if (runStateTag && runStateTag !== "full") {
+    const tagLabels: Record<string, string> = {
+      partial: "⚠️ PARTIAL RUN",
+      supplemental: "ℹ️ SUPPLEMENTAL RUN",
+      diagnostic_only: "🔬 DIAGNOSTIC-ONLY RUN",
+    };
+    const tagLabel = tagLabels[runStateTag] ?? `⚠️ ${runStateTag.toUpperCase()}`;
+    lines.push("");
+    lines.push(`> **${tagLabel}** (run_state_tag: \`${runStateTag}\`)`);
+    if (runStateTag === "partial") {
+      lines.push(
+        `> ${report.report_validity!.missing_cell_count} expected cell(s) missing. ` +
+        (report.report_validity!.partial_reason ?? "") +
+        `  This run MUST NOT be presented as a complete official result.`,
+      );
+    } else if (runStateTag === "diagnostic_only") {
+      lines.push(`> Results from diagnostic_smoke scope are NOT eligible for publication or official model comparison.`);
+    } else if (runStateTag === "supplemental") {
+      lines.push(`> Scored against a subset of fixtures by design. Not a full benchmark run.`);
+    }
+  } else if (report.report_validity?.is_partial) {
+    lines.push("");
+    lines.push(
+      `> ⚠️ **PARTIAL RUN:** ${report.report_validity.missing_cell_count} expected cell(s) missing. ` +
+      (report.report_validity.partial_reason ?? "") +
+      `  This run MUST NOT be presented as a complete official result.`,
+    );
   }
   lines.push("");
 

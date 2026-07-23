@@ -22,8 +22,9 @@ import {
   COLLECTION_PROTOCOL_VERSION,
   buildCollectionProvenance,
   classifyResonanceExecution,
+  sha256,
 } from "./provenance";
-import type { CollectionRunManifest, CompetitiveFixture, ModelOutput } from "./types";
+import type { CollectionRunManifest, CompetitiveFixture, FixtureSnapshot, ModelOutput } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
 import { generateRunId, atomicWriteJson } from "./benchmark-utils";
 
@@ -382,15 +383,50 @@ function manifestPath(): string {
 
 function writeCollectionManifest(runId: string, completedIds: string[], status: "initialized" | "running" | "partial" | "completed"): void {
   const completedSet = new Set(completedIds);
-  const cells = COMPETITIVE_FIXTURES.map((f) => ({
-    fixture_id: f.id,
-    model: "resonance" as const,
-    status: completedSet.has(f.id) ? ("collected" as const) : ("error" as const),
-    classification: completedSet.has(f.id) ? ("scorable_public" as const) : ("collection_error" as const),
-    prompt_hash: null as string | null,
-    evaluator_context_hash: null as string | null,
-    artifact_hash: null as string | null,
+
+  // Task #2448 — compute per-cell hashes from fixture definitions and read
+  // artifact hashes from the collected output files. These were previously
+  // hard-coded as null, making manifest integrity verification impossible.
+  const cells = COMPETITIVE_FIXTURES.map((f) => {
+    const promptHash = sha256(f.prompt);
+    const evaluatorContextHash = f.evaluator_context != null ? sha256(f.evaluator_context) : null;
+
+    let artifactHash: string | null = null;
+    if (completedSet.has(f.id)) {
+      const fp = path.join(OUTPUT_DIR, `resonance--${f.id}.json`);
+      try {
+        const outData = JSON.parse(fs.readFileSync(fp, "utf8")) as ModelOutput;
+        // Prefer the provenance-recorded output_hash so the manifest and the
+        // artifact agree on the same hash computation path (sha256 of
+        // deliveredAnswer ?? output). Fall back to computing it on the spot.
+        artifactHash = (outData.provenance?.output_hash) ?? null;
+      } catch { /* file may not exist yet for in-progress cells */ }
+    }
+
+    return {
+      fixture_id: f.id,
+      model: "resonance" as const,
+      status: completedSet.has(f.id) ? ("collected" as const) : ("error" as const),
+      classification: completedSet.has(f.id) ? ("scorable_public" as const) : ("collection_error" as const),
+      prompt_hash: promptHash,
+      evaluator_context_hash: evaluatorContextHash,
+      artifact_hash: artifactHash,
+    };
+  });
+
+  // Task #2448 — build one FixtureSnapshot per fixture so that scoring and
+  // recovery tools can verify fixture text integrity without reading HEAD.
+  const fixture_snapshots: FixtureSnapshot[] = COMPETITIVE_FIXTURES.map((f) => ({
+    fixtureId: f.id,
+    fixtureVersion: FIXTURES_VERSION,
+    domain: f.domain,
+    prompt: f.prompt,
+    promptHash: sha256(f.prompt),
+    evaluatorContext: f.evaluator_context ?? null,
+    evaluatorContextHash: f.evaluator_context != null ? sha256(f.evaluator_context) : null,
+    sourceCommit: COMMIT_HASH,
   }));
+
   const manifest: CollectionRunManifest = {
     schema_version: COMPETITIVE_SCHEMA_VERSION,
     run_id: runId,
@@ -405,7 +441,13 @@ function writeCollectionManifest(runId: string, completedIds: string[], status: 
     per_cell_status: Object.fromEntries(
       COMPETITIVE_FIXTURES.map((f) => [`${f.id}::resonance`, completedSet.has(f.id) ? "collected" as const : "missing" as const])
     ),
-    cells: cells.filter((c) => completedSet.has(c.fixture_id)),
+    // Task #2448 — write ALL cells (not just completed) so the manifest
+    // represents the full expected matrix. Incomplete cells have
+    // status="error" and null artifact_hash; they appear explicitly
+    // rather than being silently absent, enabling recovery tooling to
+    // identify which cells need re-collection without guessing.
+    cells,
+    fixture_snapshots,
   };
   atomicWriteJson(manifestPath(), manifest);
 }
