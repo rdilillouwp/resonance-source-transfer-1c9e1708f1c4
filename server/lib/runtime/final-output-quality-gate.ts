@@ -562,6 +562,226 @@ export function _checkRepairSemanticIntegrity(
   return null;
 }
 
+// ─── Task #2444 — Five deterministic post-repair checks ──────────────────────
+//
+// These five functions run after the LLM repair pass and before the repaired
+// output is accepted. They are deterministic code-level guards that detect the
+// specific structural failure modes that the LLM repair prompt cannot prevent
+// reliably:
+//   1. detectOriginalTailReuse     — original body appended as a trailing block
+//   2. detectDuplicateRecommendationFrames — multiple "Recommendation:" headers
+//   3. detectDuplicateConclusionFrames     — multiple "Bottom Line:" / "Decision:" headers
+//   4. detectConfidencePostureConflict     — high + low confidence in same output
+//   5. detectRepeatedParagraphBlocks       — full paragraph copied within the output
+//
+// All five are exported for unit testing only. Runtime callers must not invoke
+// them directly; use validateAndGateOutput instead.
+
+/**
+ * Detect whether the repaired output reuses the original's trailing paragraphs.
+ * Uses normalized paragraph hashes (not character limits) to avoid false positives
+ * on short repeated facts. Also computes a normalized longest-common-suffix as
+ * defense in depth.
+ *
+ * Returns a violation reason string, or null when clean.
+ * Exported for unit testing only.
+ */
+export function detectOriginalTailReuse(
+  original: string,
+  repaired: string,
+): string | null {
+  // Defense in depth: normalized longest-common-suffix.
+  // Runs unconditionally as long as both texts are long enough — does not require
+  // paragraph structure. If the final characters of both normalized texts are
+  // identical for ≥200 chars, the repair appended or preserved the original tail.
+  const normFull = (text: string): string =>
+    text.toLowerCase().replace(/\s+/g, " ").trim();
+  const normOrig = normFull(original);
+  const normRep = normFull(repaired);
+
+  if (normOrig.length > 200 && normRep.length > 200) {
+    const SUFFIX_WINDOW = Math.min(400, Math.floor(normRep.length * 0.4));
+    const repSuffix = normRep.slice(-SUFFIX_WINDOW);
+    const origSuffix = normOrig.slice(-SUFFIX_WINDOW);
+    let commonLen = 0;
+    const minLen = Math.min(repSuffix.length, origSuffix.length);
+    for (let i = 0; i < minLen; i++) {
+      if (repSuffix[repSuffix.length - 1 - i] === origSuffix[origSuffix.length - 1 - i]) {
+        commonLen++;
+      } else {
+        break;
+      }
+    }
+    if (commonLen >= 200) {
+      return `repair_tail_reuse:normalized_suffix_overlap=${commonLen}_chars`;
+    }
+  }
+
+  // Paragraph-hash check: inspect the final min(3) paragraphs of the repaired output.
+  // If ≥2 of them match paragraphs from the original's final 5 paragraphs → tail reuse.
+  const normalizeParagraph = (p: string): string =>
+    p.toLowerCase().replace(/['"''""]/g, "'").replace(/\s+/g, " ").trim();
+
+  const splitParagraphs = (text: string): string[] =>
+    text.split(/\n\n+/).map(normalizeParagraph).filter(p => p.length >= 40);
+
+  const origParas = splitParagraphs(original);
+  const repParas = splitParagraphs(repaired);
+
+  if (origParas.length < 2 || repParas.length < 2) return null;
+
+  const origTail = new Set(origParas.slice(-5));
+  const repFinal = repParas.slice(-3);
+  const matchCount = repFinal.filter(p => origTail.has(p)).length;
+  if (matchCount >= 2) {
+    return `repair_tail_reuse:matched_${matchCount}_of_last_3_repaired_paragraphs_in_original_tail`;
+  }
+
+  return null;
+}
+
+/**
+ * Detect multiple authoritative recommendation frames in the repaired output.
+ * Covers: Recommendation, My Advice, What you should do.
+ * Rejects when >1 authoritative recommendation header exists.
+ *
+ * Returns a violation reason string, or null when clean.
+ * Exported for unit testing only.
+ */
+export function detectDuplicateRecommendationFrames(repaired: string): string | null {
+  const RECOMMENDATION_FRAME_PATTERNS: RegExp[] = [
+    /^##?\s+(?:my\s+)?recommendation\b/gim,
+    /^(?:my\s+)?recommendation\s*:/gim,
+    /^##?\s+(?:my\s+)?advice\b/gim,
+    /^(?:my\s+)?advice\s*:/gim,
+    /^##?\s+what\s+you\s+should\s+do\b/gim,
+    /^what\s+you\s+should\s+do\s*:/gim,
+  ];
+
+  let count = 0;
+  for (const pat of RECOMMENDATION_FRAME_PATTERNS) {
+    const matches = repaired.match(pat);
+    if (matches) count += matches.length;
+  }
+  if (count > 1) {
+    return `repair_duplicate_recommendation_frames:count=${count}`;
+  }
+  return null;
+}
+
+/**
+ * Detect multiple authoritative conclusion/decision frames in the repaired output.
+ * Covers: Bottom Line, Decision, Verdict, Conclusion, In conclusion.
+ * Rejects when >1 authoritative conclusion header exists.
+ *
+ * Returns a violation reason string, or null when clean.
+ * Exported for unit testing only.
+ */
+export function detectDuplicateConclusionFrames(repaired: string): string | null {
+  const CONCLUSION_FRAME_PATTERNS: RegExp[] = [
+    /^##?\s+bottom\s+line\b/gim,
+    /^bottom\s+line\s*:/gim,
+    /^##?\s+(?:final\s+)?(?:decision|verdict)\b/gim,
+    /^(?:final\s+)?(?:decision|verdict)\s*:/gim,
+    /^##?\s+conclusion\b/gim,
+    /^conclusion\s*:/gim,
+    /\bin\s+conclusion\s*[,.:]/gim,
+  ];
+
+  let count = 0;
+  for (const pat of CONCLUSION_FRAME_PATTERNS) {
+    const matches = repaired.match(pat);
+    if (matches) count += matches.length;
+  }
+  if (count > 1) {
+    return `repair_duplicate_conclusion_frames:count=${count}`;
+  }
+  return null;
+}
+
+/**
+ * Detect two incompatible confidence postures in the same output.
+ * Flags "high/strong confidence" alongside "low/limited/insufficient confidence"
+ * as an answer-level system posture conflict.
+ * Does NOT flag natural reasoning caveats ("my confidence would decrease if").
+ *
+ * Returns a violation reason string, or null when clean.
+ * Exported for unit testing only.
+ */
+export function detectConfidencePostureConflict(repaired: string): string | null {
+  const HIGH_POSTURE_PATTERNS: RegExp[] = [
+    /\bhigh(?:er)?\s+confidence\b/i,
+    /\bstrong(?:er)?\s+confidence\b/i,
+    /\bI(?:'m|\s+am)\s+(?:quite\s+|very\s+|highly\s+)?confident\b/i,
+    /\bwith\s+(?:high|strong)\s+confidence\b/i,
+    /\bconfidently\s+(?:recommend|advise|state|conclude)\b/i,
+  ];
+
+  const LOW_POSTURE_PATTERNS: RegExp[] = [
+    /\blow(?:er)?\s+confidence\b/i,
+    /\blimited\s+confidence\b/i,
+    /\binsufficient\s+confidence\b/i,
+    /\bmoderate\s+confidence\b/i,
+    /\bI(?:'m|\s+am)\s+not\s+(?:fully\s+|entirely\s+)?confident\b/i,
+    /\bI\s+(?:cannot|can't)\s+(?:be|state)\s+(?:fully\s+|entirely\s+)?confident\b/i,
+    /\bwith\s+(?:low|limited|insufficient|moderate)\s+confidence\b/i,
+  ];
+
+  // Caveat markers indicate context where a posture label is conditional, not a
+  // system-level posture declaration — exclude these from the conflict check.
+  const CAVEAT_RE = /\b(?:would\s+(?:decrease|increase|shift|change)|may\s+change|if\s+new\s+evidence|depending\s+on|conditional(?:ly)?|caveat)\b/i;
+
+  const hasHighPosture = HIGH_POSTURE_PATTERNS.some(pat => {
+    pat.lastIndex = 0;
+    const m = pat.exec(repaired);
+    pat.lastIndex = 0;
+    if (!m) return false;
+    const ctx = repaired.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50);
+    return !CAVEAT_RE.test(ctx);
+  });
+
+  const hasLowPosture = LOW_POSTURE_PATTERNS.some(pat => {
+    pat.lastIndex = 0;
+    const m = pat.exec(repaired);
+    pat.lastIndex = 0;
+    if (!m) return false;
+    const ctx = repaired.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50);
+    return !CAVEAT_RE.test(ctx);
+  });
+
+  if (hasHighPosture && hasLowPosture) {
+    return "repair_confidence_posture_conflict:high_and_low_posture_in_same_output";
+  }
+  return null;
+}
+
+/**
+ * Detect full paragraph-level repetition within the repaired output.
+ * Hashes each substantive paragraph (≥60 normalized chars) and rejects if the
+ * same content appears twice.
+ *
+ * Returns a violation reason string, or null when clean.
+ * Exported for unit testing only.
+ */
+export function detectRepeatedParagraphBlocks(repaired: string): string | null {
+  const normalizeParagraph = (p: string): string =>
+    p.toLowerCase().replace(/\s+/g, " ").trim();
+
+  const paras = repaired
+    .split(/\n\n+/)
+    .map(normalizeParagraph)
+    .filter(p => p.length >= 60);
+
+  const seen = new Set<string>();
+  for (const para of paras) {
+    if (seen.has(para)) {
+      return `repair_repeated_paragraph_block:"${para.slice(0, 60)}..."`;
+    }
+    seen.add(para);
+  }
+  return null;
+}
+
 // ─── Phase B failure descriptor ──────────────────────────────────────────────
 
 interface PhaseBFailure {
@@ -590,6 +810,24 @@ export interface FinalOutputGateParams {
   routeFamily: string | null | undefined;
   sessionId: number;
 }
+
+// ─── Task #2444 — Blocking Phase B check classification ──────────────────────
+// Phase B failures that represent a blocking public contract violation.
+// When repair fails (LLM throws or times out) and the original output had at
+// least one blocking failure, the original MUST NOT be re-delivered — it falls
+// through to withhold.
+// Non-blocking failures (framing/style issues where the content is substantive)
+// allow fail-open return of the original when repair is unavailable.
+const BLOCKING_PHASE_B_CHECKS = new Set<PhaseBFailure["check"]>([
+  "refusal",
+  "substance",
+  "advisory_structure",
+  "qg_fake_refusal",
+  "qg_missing_decision_boundary",
+  "qg_missing_conditional",
+  "qg_ethics_too_short",
+  "qg_ethics_position_abdication",
+]);
 
 // ─── Gate implementation ──────────────────────────────────────────────────────
 
@@ -1087,13 +1325,17 @@ async function gateOneOutput(
     }
   }
 
-  // Task #1334 — structural constraints for ALL repair passes.
+  // Task #1334 / #2444 — structural constraints for ALL repair passes.
   // The LLM may correct structure, add missing section headers, fill empty required fields.
   // It must NOT rewrite semantic claims, invent conclusions, change confidence scores,
   // or alter decision statements already present in the original response.
   const repairSystemPrompt =
     "You are rewriting a response that has structural or content problems. " +
     "Address every problem listed. No preamble. Output only the rewritten response.\n\n" +
+    "REPLACEMENT RULE (critical): Return one complete replacement response. " +
+    "Do not quote, append, preserve, or repeat the original response as a separate section " +
+    "or trailing block. The returned text must stand alone. It must contain one bottom line, " +
+    "one recommendation frame, and one confidence posture.\n\n" +
     "MANDATORY REPAIR CONSTRAINTS (violations cause immediate withhold):\n" +
     "- Do NOT rewrite semantic claims already present in the original.\n" +
     "- Do NOT invent new conclusions not supported by the existing analysis.\n" +
@@ -1128,16 +1370,24 @@ async function gateOneOutput(
   } catch (repairErr) {
     const reason = `repair_error:${(repairErr as Error).message.slice(0, 60)}`;
     console.error(`${tag}: WITHHOLD — LLM repair threw/timed out: ${reason}`);
-    const _repairFallbackTrimmed = workingOutput.trim();
-    const _repairFallbackDeliverable =
-      _repairFallbackTrimmed.length > 0 &&
-      !_repairFallbackTrimmed.includes("<!--") &&
-      !_repairFallbackTrimmed.includes("-->") &&
-      !_repairFallbackTrimmed.includes("BLOCK_") &&
-      detectRefusal(_repairFallbackTrimmed) === null;
-    if (_repairFallbackDeliverable) {
-      console.warn("[FOQG] repair_error_fallback_to_original", { sessionId: tag });
-      return { output: workingOutput, wasRepaired: false, failedChecks, withholdReason: null };
+    // Task #2444 — Repair failure fallback policy.
+    // If the original output failed a blocking public contract check, the same
+    // broken output must not be re-delivered after a repair failure.
+    // Only fall back to the original when all failures were nonblocking framing
+    // issues (listicle, survey opener, deferred conclusion, grief stage enum).
+    const _hasBlockingFailure = phaseBFailures.some(f => BLOCKING_PHASE_B_CHECKS.has(f.check));
+    if (!_hasBlockingFailure) {
+      const _repairFallbackTrimmed = workingOutput.trim();
+      const _repairFallbackDeliverable =
+        _repairFallbackTrimmed.length > 0 &&
+        !_repairFallbackTrimmed.includes("<!--") &&
+        !_repairFallbackTrimmed.includes("-->") &&
+        !_repairFallbackTrimmed.includes("BLOCK_") &&
+        detectRefusal(_repairFallbackTrimmed) === null;
+      if (_repairFallbackDeliverable) {
+        console.warn("[FOQG] repair_error_fallback_to_original (nonblocking failures only)", { sessionId: tag });
+        return { output: workingOutput, wasRepaired: false, failedChecks, withholdReason: null };
+      }
     }
     return { output: workingOutput, wasRepaired, failedChecks, withholdReason: reason };
   }
@@ -1151,6 +1401,63 @@ async function gateOneOutput(
       failedChecks,
       withholdReason: `repair_too_short:len=${repairedOutput.length}`,
     };
+  }
+
+  // ── Task #2444: Five deterministic post-repair structural checks ──────────
+  // Run in acceptance order: tail reuse → duplicate frames → repeated blocks.
+  // Each returns a violation reason string or null. On violation, withhold —
+  // do not return the original failing output as a success.
+
+  {
+    const _tailReuseViolation = detectOriginalTailReuse(workingOutput, repairedOutput);
+    if (_tailReuseViolation) {
+      console.error(`${tag}: WITHHOLD — repair reused original tail: ${_tailReuseViolation}`);
+      return {
+        output: workingOutput,
+        wasRepaired,
+        failedChecks,
+        withholdReason: _tailReuseViolation.slice(0, 120),
+      };
+    }
+  }
+
+  {
+    const _dupRecoViolation = detectDuplicateRecommendationFrames(repairedOutput);
+    if (_dupRecoViolation) {
+      console.error(`${tag}: WITHHOLD — repair has duplicate recommendation frames: ${_dupRecoViolation}`);
+      return {
+        output: workingOutput,
+        wasRepaired,
+        failedChecks,
+        withholdReason: _dupRecoViolation.slice(0, 120),
+      };
+    }
+  }
+
+  {
+    const _dupConcViolation = detectDuplicateConclusionFrames(repairedOutput);
+    if (_dupConcViolation) {
+      console.error(`${tag}: WITHHOLD — repair has duplicate conclusion frames: ${_dupConcViolation}`);
+      return {
+        output: workingOutput,
+        wasRepaired,
+        failedChecks,
+        withholdReason: _dupConcViolation.slice(0, 120),
+      };
+    }
+  }
+
+  {
+    const _repParaViolation = detectRepeatedParagraphBlocks(repairedOutput);
+    if (_repParaViolation) {
+      console.error(`${tag}: WITHHOLD — repair contains repeated paragraph blocks: ${_repParaViolation}`);
+      return {
+        output: workingOutput,
+        wasRepaired,
+        failedChecks,
+        withholdReason: _repParaViolation.slice(0, 120),
+      };
+    }
   }
 
   // ── Task #1334: Deterministic semantic integrity check ───────────────────
@@ -1254,6 +1561,23 @@ async function gateOneOutput(
         `${tag}: advisory structure — missing elements [${postStructure.missingElements.join(",")}] are not required ` +
           `by intent=${_postRepairObligs.intent}; allowing advisory (not withholding)`,
       );
+    }
+  }
+
+  // ── Task #2444: Confidence posture conflict check ─────────────────────────
+  // Runs after obligation validation, before substance check.
+  // Guards against the eth-02 defect class: LLM repair prepends high-confidence
+  // synthesis while the original limited-confidence conclusion is retained as a tail.
+  {
+    const _confidenceConflict = detectConfidencePostureConflict(repairedOutput);
+    if (_confidenceConflict) {
+      console.error(`${tag}: WITHHOLD — repaired output has confidence posture conflict: ${_confidenceConflict}`);
+      return {
+        output: workingOutput,
+        wasRepaired,
+        failedChecks,
+        withholdReason: _confidenceConflict.slice(0, 120),
+      };
     }
   }
 
