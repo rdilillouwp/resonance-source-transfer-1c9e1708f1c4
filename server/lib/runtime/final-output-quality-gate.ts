@@ -925,7 +925,13 @@ async function gateOneOutput(
   // Task #2443: thread response obligations so that reflective/grief PAR sessions on a
   // decision-route family (e.g. comparative_decision) are not flagged when their
   // prompt intent does not require a decision boundary.
-  const _preBDObligs = deriveResponseObligations({ routeFamily, userInput });
+  // SCOPE CONSTRAINT: obligations suppression applies ONLY to personal_advisory_reflection.
+  // Non-PAR decision/conditional routes (verdict, decision_analysis, etc.) always pass
+  // null so their own gate logic is never suppressed by the PAR obligation model.
+  const _preBDObligs =
+    routeFamily === "personal_advisory_reflection"
+      ? deriveResponseObligations({ routeFamily, userInput })
+      : null;
   const decisionBoundaryCheck = detectMissingDecisionBoundary(workingOutput, routeFamily, _preBDObligs);
   if (decisionBoundaryCheck.isMissing) {
     const detail = `routeFamily=${routeFamily}`;

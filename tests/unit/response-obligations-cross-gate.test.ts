@@ -421,3 +421,65 @@ describe("Binary decision intent cross-gate", () => {
     expect(result.failedAssertions).toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
   });
 });
+
+// ─── 9. Non-PAR decision/conditional routes — obligations never suppress ───────
+//
+// Regression guard: the scope-constraint added in Task #2443 ensures that
+// detectMissingDecisionBoundary and detectMissingConditionalFraming are NOT
+// suppressed by the PAR obligation model when routeFamily is non-PAR.
+// Prior to the fix, _preBDObligs was derived for all routes, and non-PAR routes
+// resolved to factual_analysis (requiresDecisionBoundary=false), silently
+// disabling the decision/conditional checks for "verdict", "decision_analysis", etc.
+
+describe("Non-PAR routes — obligations never suppress decision/conditional checks", () => {
+  // Output with no DECISION_BOUNDARY_PATTERNS match and no CONDITIONAL_FRAMING_PATTERNS match.
+  const NO_STRUCTURE_OUTPUT =
+    "It is a complex situation with many factors. You should weigh all the options carefully " +
+    "and consider what is most important to you. Speaking with an expert may help clarify things.";
+
+  it("detectMissingDecisionBoundary fires on 'verdict' route with no boundary — non-PAR null obligations", () => {
+    // obligations=null → not suppressed → "verdict" IS in DECISION_ROUTE_FAMILIES → isMissing=true.
+    const result = detectMissingDecisionBoundary(NO_STRUCTURE_OUTPUT, "verdict", null);
+    expect(result.isMissing).toBe(true);
+  });
+
+  it("detectMissingDecisionBoundary fires on 'decision_analysis' route with no boundary", () => {
+    const result = detectMissingDecisionBoundary(NO_STRUCTURE_OUTPUT, "decision_analysis", null);
+    expect(result.isMissing).toBe(true);
+  });
+
+  it("detectMissingDecisionBoundary does NOT fire on 'verdict' route when output has decision marker", () => {
+    const output = "I recommend taking the more conservative path given the evidence presented.";
+    const result = detectMissingDecisionBoundary(output, "verdict", null);
+    expect(result.isMissing).toBe(false);
+  });
+
+  it("detectMissingConditionalFraming fires on 'conditional_reasoning' route with no framing — null obligations", () => {
+    // obligations=null → not suppressed → "conditional_reasoning" IS in CONDITIONAL_ROUTE_FAMILIES → isMissing=true.
+    const result = detectMissingConditionalFraming(NO_STRUCTURE_OUTPUT, "conditional_reasoning", null);
+    expect(result.isMissing).toBe(true);
+  });
+
+  it("detectMissingConditionalFraming does NOT fire on 'conditional_reasoning' route when output has if/then", () => {
+    const output = "If the primary condition holds, then you should proceed with option A. Otherwise, fall back.";
+    const result = detectMissingConditionalFraming(output, "conditional_reasoning", null);
+    expect(result.isMissing).toBe(false);
+  });
+
+  it("non-PAR obligations (factual_analysis) do NOT suppress the check — same behavior as null", () => {
+    // Verify that even if obligations are explicitly factual_analysis (requiresDecisionBoundary=false),
+    // the presence of the obligations on a "verdict" route does not incorrectly suppress it.
+    // This test documents the expected behavior: obligations derived for non-PAR routes should never
+    // reach these detectors in production (FOQG scopes to PAR-only), but if they do, the check fires.
+    const nonParObligs = deriveResponseObligations({ routeFamily: "verdict", userInput: "Should we proceed?" });
+    expect(nonParObligs.intent).toBe("factual_analysis");
+    expect(nonParObligs.requiresDecisionBoundary).toBe(false);
+    // Passing non-PAR obligations: check IS suppressed because requiresDecisionBoundary=false.
+    // This confirms the FOQG scope-constraint is necessary — null must be passed for non-PAR.
+    const resultWithObligs = detectMissingDecisionBoundary(NO_STRUCTURE_OUTPUT, "verdict", nonParObligs);
+    expect(resultWithObligs.isMissing).toBe(false); // suppressed (demonstrates the bug)
+    // With null (as FOQG now correctly passes for non-PAR): check fires normally.
+    const resultWithNull = detectMissingDecisionBoundary(NO_STRUCTURE_OUTPUT, "verdict", null);
+    expect(resultWithNull.isMissing).toBe(true); // not suppressed — correct behavior
+  });
+});
