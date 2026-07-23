@@ -922,7 +922,11 @@ async function gateOneOutput(
 
   // QG_MISSING_DECISION_BOUNDARY — decision-type route families must include an explicit
   // decision statement. Only fires for sessions with a recognized decision route family.
-  const decisionBoundaryCheck = detectMissingDecisionBoundary(workingOutput, routeFamily);
+  // Task #2443: thread response obligations so that reflective/grief PAR sessions on a
+  // decision-route family (e.g. comparative_decision) are not flagged when their
+  // prompt intent does not require a decision boundary.
+  const _preBDObligs = deriveResponseObligations({ routeFamily, userInput });
+  const decisionBoundaryCheck = detectMissingDecisionBoundary(workingOutput, routeFamily, _preBDObligs);
   if (decisionBoundaryCheck.isMissing) {
     const detail = `routeFamily=${routeFamily}`;
     console.warn(`${tag}: QG_MISSING_DECISION_BOUNDARY — ${detail}`);
@@ -932,7 +936,7 @@ async function gateOneOutput(
 
   // QG_MISSING_CONDITIONAL — conditional-reasoning route families must include explicit
   // conditional framing. Only fires for sessions with a recognized conditional route family.
-  const conditionalCheck = detectMissingConditionalFraming(workingOutput, routeFamily);
+  const conditionalCheck = detectMissingConditionalFraming(workingOutput, routeFamily, _preBDObligs);
   if (conditionalCheck.isMissing) {
     const detail = `routeFamily=${routeFamily}`;
     console.warn(`${tag}: QG_MISSING_CONDITIONAL — ${detail}`);
@@ -1277,14 +1281,16 @@ async function gateOneOutput(
   }
 
   // QG_MISSING_DECISION_BOUNDARY post-repair
-  const postDecisionBoundary = detectMissingDecisionBoundary(repairedOutput, routeFamily);
+  // Task #2443: reuse the same obligations derived at line 931 — the prompt intent
+  // does not change between pre-repair and post-repair checks.
+  const postDecisionBoundary = detectMissingDecisionBoundary(repairedOutput, routeFamily, _preBDObligs);
   if (postDecisionBoundary.isMissing) {
     console.error(`${tag}: WITHHOLD — repaired output still fails QG_MISSING_DECISION_BOUNDARY (routeFamily=${routeFamily})`);
     return { output: workingOutput, wasRepaired, failedChecks, withholdReason: `qg_missing_decision_boundary_unresolved_after_repair:routeFamily=${routeFamily}` };
   }
 
   // QG_MISSING_CONDITIONAL post-repair
-  const postConditional = detectMissingConditionalFraming(repairedOutput, routeFamily);
+  const postConditional = detectMissingConditionalFraming(repairedOutput, routeFamily, _preBDObligs);
   if (postConditional.isMissing) {
     console.error(`${tag}: WITHHOLD — repaired output still fails QG_MISSING_CONDITIONAL (routeFamily=${routeFamily})`);
     return { output: workingOutput, wasRepaired, failedChecks, withholdReason: `qg_missing_conditional_unresolved_after_repair:routeFamily=${routeFamily}` };

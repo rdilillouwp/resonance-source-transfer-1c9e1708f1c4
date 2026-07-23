@@ -331,10 +331,24 @@ export function checkPersonalAdvisoryStructure(
   const activeActionPatterns = enforcementV2 ? CONCRETE_ACTION_BASE_PATTERNS : CONCRETE_ACTION_PATTERNS;
   const hasConcreteAction = activeActionPatterns.some(p => p.test(output));
 
+  // Task #2443: Derive response obligations for the non-grief path so that
+  // non-decision (reflective / emotional-support) PAR prompts that were not
+  // caught by the grief fast-pass also benefit from obligation-aware checks.
+  // missingElements only contains elements that the obligations actually require.
+  const _normalObligs = deriveResponseObligations({
+    routeFamily,
+    userInput: promptText ?? null,
+  });
   const missingElements: string[] = [];
-  if (!hasConditionalReasoning) missingElements.push("conditional_reasoning");
-  if (!hasDecisionBoundary) missingElements.push("decision_boundary");
-  if (!hasConcreteAction) missingElements.push("concrete_action");
+  if (!hasConditionalReasoning && _normalObligs.requiresConditionalReasoning) {
+    missingElements.push("conditional_reasoning");
+  }
+  if (!hasDecisionBoundary && _normalObligs.requiresDecisionBoundary) {
+    missingElements.push("decision_boundary");
+  }
+  if (!hasConcreteAction && _normalObligs.requiresConcreteAction) {
+    missingElements.push("concrete_action");
+  }
 
   return {
     hasConditionalReasoning,
@@ -344,6 +358,8 @@ export function checkPersonalAdvisoryStructure(
     passesStructureCheck: missingElements.length === 0,
     canonicalShellPresent,
     canonicalFastPass: false,
+    requiredElements: _normalObligs.requiredElements,
+    missingRequiredElements: missingElements,
   };
 }
 
@@ -600,10 +616,24 @@ ${originalOutput}
 REWRITE RULES:
 - Do NOT use a numbered list. Use prose paragraphs or named sections.
 - Do NOT use generic self-help headers (Clarify Your Why, Stay Consistent, Fight Perfectionism, Establish a Routine, Set SMART Goals).
-- ALL THREE structural elements MUST be present in the rewrite:
-  a) Conditional reasoning: at least one "WHEN THIS CHANGES:" passage or equivalent that names when advice does not apply.
-  b) Decision boundary: an explicit "if [X] → do [Y]; if not → do [Z]" fork specific to this user.
-  c) Concrete next action: one named action the user can take today without further research.
+${(() => {
+  // Task #2443: Only require structural elements that the prompt intent actually
+  // demands. `missingStructural` is already obligation-filtered by the time it
+  // reaches this builder, so listing only what is in it is safe and correct.
+  const _elementLines: string[] = [];
+  if (missingStructural.includes("conditional_reasoning")) {
+    _elementLines.push(`  a) Conditional reasoning: at least one "WHEN THIS CHANGES:" passage or equivalent that names when advice does not apply.`);
+  }
+  if (missingStructural.includes("decision_boundary")) {
+    _elementLines.push(`  b) Decision boundary: an explicit "if [X] → do [Y]; if not → do [Z]" fork specific to this user.`);
+  }
+  if (missingStructural.includes("concrete_action")) {
+    _elementLines.push(`  c) Concrete next action: one named action the user can take today without further research.`);
+  }
+  return _elementLines.length > 0
+    ? `- The following structural elements MUST be present in the rewrite:\n${_elementLines.join("\n")}`
+    : "";
+})()}
 - SPECIFICITY REQUIREMENT: Reference the specific details the person gave — the actual relationship, timeframes, incidents, dollar amounts, or circumstances they described. Generic advice that could apply to anyone in this general situation does NOT satisfy this requirement. If the person described a 15-year friendship, name it. If they named a specific incident, anchor your advice in it.
 - AFTER_EFFECT REQUIREMENT: The final section must give the person one concrete thing they can DO in the next 24–48 hours — the actual message to send (write it out verbatim), the conversation to initiate (give the opening line), or the decision to make and act on. Not "think about your options" or "reflect on what you want."
 - Ground every piece of advice in this specific user's question.
