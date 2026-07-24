@@ -559,7 +559,7 @@ export interface Track1RunManifest {
   scoring_protocol_version: string;
   cells: Track1RunCell[];
   // ── Part 1B extensions ────────────────────────────────────────────────
-  run_scope?: "official_full" | "diagnostic_smoke";
+  run_scope?: "official_full" | "diagnostic_smoke" | "supplemental" | "partial";
   part1b_cells?: Part1BCellRecord[];
   part1b_calibration_status?: "PASSED" | "FAILED" | "NOT_RUN";
   part1b_calibration_file?: string;

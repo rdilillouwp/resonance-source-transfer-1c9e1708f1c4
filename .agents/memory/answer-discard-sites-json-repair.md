@@ -54,6 +54,8 @@ with open('tests/unit/audits/answer-discard-sites.json', 'w') as f:
 
 **Read the correct new line numbers from the test error output directly** — the "unreviewed" list prints the exact current line numbers. Cross-check 2–3 pairs against source to confirm shift arithmetic before bulk-applying.
 
+**Off-by-one trap for multi-insertion blocks:** when two insertions happen in the same file (e.g., an import +1 and a block +N), the actual drift is +1+N but the block line count is easy to miscount by 1 (blank lines, trailing braces). After applying the uniform remap, re-run the test and check for any remaining "unreviewed" sites — if you see sites at exactly current_entry+1, your block was one line longer than estimated. Apply a secondary +1 correction with a targeted Python remap.
+
 ## Why two separate test failures are possible
 
 - **Test 2 fails** when an existing `canonical-contract-routed` entry has an old line number that no longer has `authorizeAnswerDiscard` in its ±40-line window.

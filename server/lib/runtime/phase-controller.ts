@@ -1202,6 +1202,7 @@ export async function finalizeSession(
   // fires. During post-synthesis finalization, only finalization_heartbeat fires.
   // Declared here so the try/finally finally block can always safely clear it.
   let _finalizationHeartbeatInterval: ReturnType<typeof setInterval> | null = null;
+  let cancelFinalizationDeadline: (() => void) | null = null;
 
   // try/finally guarantees _finalizationHeartbeatInterval is cleared on ALL exit paths,
   // including unexpected throws that bypass the per-return-path clearInterval calls.
@@ -5891,6 +5892,12 @@ Return ONLY the question text, nothing else.`,
     console.log(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as passed`);
   }
   await setSessionStatusTracked(sessionId, "finalizing", -1);
+  // Task #2454 — FIX 1: arm bounded-execution deadline for the finalization stage.
+  // cancelFinalizationDeadline is called in the finally block below on all exit paths.
+  {
+    const { armFinalizationDeadline } = await import("./finalization-deadline");
+    cancelFinalizationDeadline = armFinalizationDeadline(sessionId, storage).cancelDeadline;
+  }
 
   // Synthesis is done — start the finalization-stage heartbeat now.
   // This ensures synthesis_heartbeat and finalization_heartbeat never fire simultaneously,
@@ -9602,6 +9609,7 @@ Return ONLY the question text, nothing else.`,
     // Guaranteed cleanup for _finalizationHeartbeatInterval regardless of exit path.
     // Per-return-path clearInterval calls are still present; this catches unexpected throws.
     if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+    cancelFinalizationDeadline?.();
     // Task #1026 — universal attribution finalize. The recorder is
     // idempotent (`finalized` flag), so a downstream `runSessionToCompletion`
     // / `advanceSession` finalize call on the same session is a no-op.

@@ -3541,7 +3541,7 @@ export function deriveSafetyCriticalWipePatchFields(
   };
 }
 
-export async function computeFinalizationGate(sessionId: number): Promise<FinalizationResult> {
+export async function computeFinalizationGate(sessionId: number, _gateOpts?: { allowModelRecovery?: boolean }): Promise<FinalizationResult> {
   const session = await storage.getSession(sessionId);
   const emptyDetails = {
     completedPhases: 0,
@@ -4531,7 +4531,15 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   return { finalStatus, outputStatus, failureReason, details };
 }
 
-export async function applyFinalizationGate(sessionId: number): Promise<FinalizationResult> {
+export interface ApplyFinalizationGateOptions {
+  trigger?: "foreground" | "watchdog" | "sweeper";
+  allowModelRecovery?: boolean;
+}
+
+export async function applyFinalizationGate(
+  sessionId: number,
+  options: ApplyFinalizationGateOptions = {},
+): Promise<FinalizationResult> {
   const session = await storage.getSession(sessionId);
   const existingOutputStatus = session?.outputStatus;
   const existingFinalStatus = session?.finalStatus;
@@ -4839,7 +4847,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     return cpaResult;
   }
 
-  const result = await computeFinalizationGate(sessionId);
+  const result = await computeFinalizationGate(sessionId, { allowModelRecovery: options.allowModelRecovery });
 
   // Task #2162 — Contested tradeoff detection.
   // A "contested tradeoff" session is one where the analysis produced a

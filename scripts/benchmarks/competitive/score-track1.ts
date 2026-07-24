@@ -899,6 +899,27 @@ export function resolveScoredAnswer(output: {
   return { text: output.output, source: "output_legacy" };
 }
 
+/**
+ * Task #2454 — FIX 2: gate that rejects artifacts where both the
+ * delivery-chain answer and the raw output field are absent.
+ *
+ * Returns `{ scorable: true, text, source }` when a usable answer exists,
+ * or `{ scorable: false, reason }` when both fields are absent, preventing
+ * an empty-string sentinel score from being produced and counted as a real result.
+ *
+ * Exported for unit tests.
+ */
+export function resolveScoreableAnswer(output: {
+  deliveredAnswer?: string | null;
+  output: string;
+}): { scorable: true; text: string; source: "deliveredAnswer" | "output_legacy" } | { scorable: false; reason: string } {
+  if (output.deliveredAnswer == null && (!output.output || output.output.trim() === "")) {
+    return { scorable: false, reason: "no_usable_answer:deliveredAnswer_null_output_empty" };
+  }
+  const resolved = resolveScoredAnswer(output);
+  return { scorable: true, text: resolved.text, source: resolved.source };
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────
 
 function ensureDir(dir: string): void {
@@ -1318,6 +1339,21 @@ async function main(): Promise<void> {
         continue;
       }
 
+      // Task #2454 — FIX 2: reject artifacts where both deliveredAnswer and output are absent.
+      // A null deliveredAnswer with empty output means no usable answer was produced — scoring
+      // such an artifact would produce a sentinel score from an empty string.
+      const _scoreableCheck = resolveScoreableAnswer(modelOutput);
+      if (!_scoreableCheck.scorable) {
+        console.error(`  [INELIGIBLE] ${model} × ${fixture.id} — ${_scoreableCheck.reason}: no scoreable answer present`);
+        manifest.cells.push({
+          fixture_id: fixture.id, model, status: "ineligible_execution",
+          reason: _scoreableCheck.reason,
+          output_hash: modelOutput.provenance?.output_hash,
+        });
+        ineligible++;
+        continue;
+      }
+
       const currentSessionId: number | null =
         modelOutput.resonance_diagnostics?.sessionId ?? null;
 
@@ -1533,6 +1569,16 @@ async function main(): Promise<void> {
           : undefined,
     run_state_tag: runStateTag,
   };
+  // Task #2454 — FIX 5: align manifest.run_scope with the computed run_state_tag
+  // so the manifest accurately reflects actual run completeness, not just the
+  // CLI-supplied initial intent that was recorded at manifest initialisation time.
+  manifest.run_scope = runStateTag === "diagnostic_only"
+    ? "diagnostic_smoke"
+    : runStateTag === "supplemental"
+      ? "supplemental"
+      : runStateTag === "partial"
+        ? "partial"
+        : "official_full";
 
   // Task #2448 — write recovery export alongside the run manifest.
   // The recovery export contains fixture snapshots (for integrity verification)

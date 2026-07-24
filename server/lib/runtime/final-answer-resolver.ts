@@ -87,6 +87,7 @@ import type {
 } from "./merged-capability-document";
 import type { ArtifactGraph } from "./types";
 import { appendArtifact } from "./artifact-graph";
+import { validatePublicAnswerConsistency } from "./public-answer-consistency";
 import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-rescue-eligibility";
 import {
   isPhaseArtifactSynthesisEligible,
@@ -1449,6 +1450,18 @@ export function resolveFinalPublicAnswer(
         };
       }
       // sanitizer rejected _sentinelBody as scaffold-only — skip sentinel recovery
+    }
+  }
+
+  // Task #2454 — FIX 4: structural consistency validation on the final delivered answer.
+  // Logs violations for audit/monitoring; does not block delivery.
+  if (result.resolvedOutputStatus === "delivered" && result.finalPublicAnswer) {
+    const _consistency = validatePublicAnswerConsistency(result.finalPublicAnswer);
+    if (!_consistency.pass) {
+      console.warn(
+        `[PUBLIC-ANSWER-CONSISTENCY] session=${params.sessionId}: ` +
+        `${_consistency.violations.length} violation(s): ${_consistency.violations.join("; ")}`,
+      );
     }
   }
 

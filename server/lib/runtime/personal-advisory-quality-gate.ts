@@ -657,6 +657,21 @@ export interface ExpansionPassResult {
   expansionReason: string;
   postExpansionStructurePassed: boolean;
   postExpansionListiclePassed: boolean;
+  /**
+   * Task #2454 — FIX 3: obligation failures detected on the deterministic
+   * fallback path. Set when `obligations` are provided and the stripped fallback
+   * does not satisfy all critical obligations. Callers may surface these in
+   * admin telemetry for obligation-coverage monitoring.
+   * Empty or absent when all obligations pass or no obligations were provided.
+   */
+  obligationFailures?: string[];
+  /**
+   * Task #2454 — FIX 3: set when a critical blocking failure prevents the
+   * fallback from being used as any kind of delivered output. Callers must
+   * treat the session as undeliverable when this field is non-null.
+   * Currently unused (reserved for future enforcement paths).
+   */
+  blockingFailure?: string | null;
 }
 
 // ─── Expansion pass helpers ────────────────────────────────────────────────────
@@ -798,6 +813,20 @@ export async function runPersonalAdvisoryExpansionPass(
           `missing=${fallbackStructure.missingElements.join(",")}`,
       );
     }
+    // Task #2454 — FIX 3: obligation validation on the deterministic fallback.
+    // Records unmet obligations for audit/telemetry; does not block delivery
+    // since the deterministic fallback is the best available output on this path.
+    const _obligationFailures: string[] = [];
+    if (obligations) {
+      const _fallbackObligations = validateAdvisoryObligations(fallback, obligations);
+      if (!_fallbackObligations.pass) {
+        _obligationFailures.push(..._fallbackObligations.repairInstructions);
+        console.warn(
+          `[ADVISORY-EXPANSION]${sidTag} Fallback obligation validation failed — ` +
+          `${_obligationFailures.length} repair instruction(s) unmet (expected for degraded path)`,
+        );
+      }
+    }
     // X-2: fire-and-forget audit log — sessionId-gated, non-fatal
     if (sessionId != null) {
       void _emitExpansionAuditLog(sessionId, {
@@ -817,6 +846,7 @@ export async function runPersonalAdvisoryExpansionPass(
       expansionReason,
       postExpansionStructurePassed: fallbackStructure.passesStructureCheck,
       postExpansionListiclePassed: !fallbackListicle.isListicle,
+      obligationFailures: _obligationFailures.length > 0 ? _obligationFailures : undefined,
     };
   };
 
