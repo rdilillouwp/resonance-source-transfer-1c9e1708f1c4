@@ -462,21 +462,24 @@ function classifyPairMode(
     };
   }
 
-  // Session-level receipt confirms provider + model with no fallback.
-  // This is the strongest attribution available from the session receipt.
-  // strict_same_model = provider & model match at session level, no recovery path used.
+  // Per-phase contributing-call receipts are unavailable from session_receipts.
+  // Task spec Step 0b: "Contributing model identity per phase | unavailable |
+  // → invalid_model_attribution; cannot use strict_same_model."
+  // Session-level match is insufficient — we fall through to
+  // same_primary_model_multistage_runtime in all cases where per-phase data
+  // is absent. strict_same_model is reserved for future per-phase attribution.
   const normalizeModel = (m: string) => m.toLowerCase().replace(/[^a-z0-9.\-]/g, "");
-  if (normalizeModel(receipt.actual_model) === normalizeModel(rawModelId)) {
+  if (normalizeModel(receipt.actual_model) !== normalizeModel(rawModelId)) {
     return {
-      mode: "strict_same_model",
-      reason: "Provider and model confirmed identical at session level; no recovery path used",
+      mode: "same_primary_model_multistage_runtime",
+      reason: `Model name differs at session level: raw=${rawModelId}, controlled=${receipt.actual_model}; per-phase attribution unavailable`,
       nonComparableDimensions,
     };
   }
 
   return {
     mode: "same_primary_model_multistage_runtime",
-    reason: `Model name differs at session level: raw=${rawModelId}, controlled=${receipt.actual_model}`,
+    reason: "Provider and model match at session level; per-phase contributing-call attribution unavailable — cannot verify strict_same_model",
     nonComparableDimensions,
   };
 }

@@ -134,6 +134,7 @@ function buildPart1BUserOutcome(
     allModels as string[],
     part1bScores,
   );
+  const keyAccountingValid = keyAccounting.valid;
   if (!keyAccounting.valid) {
     console.error("[Part1B] KEY ACCOUNTING DEFECT detected:");
     if (keyAccounting.missing_keys.length > 0) console.error(`  missing: ${keyAccounting.missing_keys.join(", ")}`);
