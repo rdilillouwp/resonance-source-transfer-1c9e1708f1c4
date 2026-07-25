@@ -87,6 +87,7 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "GET", path: "/api/admin/sequential-run/:id", policy: "admin-only", returnsSessionData: true, description: "Get sequential run" },
   { method: "GET", path: "/api/admin/sequential-run/:id/telemetry", policy: "admin-only", returnsSessionData: true, description: "Sequential run telemetry" },
   { method: "GET", path: "/api/admin/sessions/:id/executive-summary", policy: "admin-only", returnsSessionData: true, description: "Executive summary" },
+  { method: "GET", path: "/api/admin/capability-manifest", policy: "admin-only", returnsSessionData: false, description: "Production feature-state capability manifest" },
   { method: "GET", path: "/api/admin/cross-phase-referee/metrics", policy: "admin-only", returnsSessionData: true, description: "Cross-phase referee rollup metrics" },
   { method: "POST", path: "/api/admin/sequential-run/:id/resume", policy: "admin-only", returnsSessionData: false, description: "Resume sequential run" },
   { method: "GET", path: "/api/admin/symbol-intelligence", policy: "admin-only", returnsSessionData: true, description: "Symbol intelligence" },

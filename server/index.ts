@@ -619,6 +619,44 @@ app.use((req, res, next) => {
     );
   }
 
+  // Task #2474 — Production feature-state validator.
+  // Runs after all seeds + version hydration so the flag state is stable.
+  // Passes { initiateHealthProbe: true } so a non-blocking lightweight
+  // provider reachability probe is kicked off before the manifest is captured.
+  // In production: exits with code 1 if any required flag is misconfigured.
+  // In non-production: logs warnings without blocking startup.
+  {
+    const { validateProductionReadiness } = await import("./lib/runtime/production-readiness");
+    const manifest = validateProductionReadiness({ initiateHealthProbe: true });
+    if (manifest.pass) {
+      console.log(
+        `[PRODUCTION-READINESS] All ${manifest.entries.length} feature flags in correct state. ` +
+        `manifest=${JSON.stringify(manifest.entries.map(e => ({ flag: e.flag, classification: e.classification })))} ` +
+        `providerProbeInitiated=${manifest.providerHealth.probeInitiated}`,
+      );
+    } else {
+      const failureSummary = manifest.failures.map(f => `${f.flag}(${f.category})`).join(", ");
+      if (process.env.NODE_ENV === "production") {
+        console.error(
+          `[PRODUCTION-READINESS] FATAL: ${manifest.failureCount} feature flag(s) are misconfigured — refusing to start.`,
+        );
+        for (const failure of manifest.failures) {
+          console.error(`[PRODUCTION-READINESS]   FAILURE: ${failure.reason}`);
+        }
+        console.error(`[PRODUCTION-READINESS] Full manifest: ${JSON.stringify(manifest)}`);
+        process.exit(1);
+      } else {
+        console.warn(
+          `[PRODUCTION-READINESS] WARNING: ${manifest.failureCount} feature flag(s) are misconfigured ` +
+          `(non-production — not exiting): ${failureSummary}`,
+        );
+        for (const failure of manifest.failures) {
+          console.warn(`[PRODUCTION-READINESS]   WARNING: ${failure.reason}`);
+        }
+      }
+    }
+  }
+
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) {
       return next(err);

@@ -6263,6 +6263,21 @@ export async function registerRoutes(
     });
   });
 
+  // Task #2474 — Capability manifest endpoint. Returns the current production
+  // feature-state snapshot (flag name, required state, actual state, pass/fail).
+  // Redacted: no secret values. Admin-only.
+  app.get("/api/admin/capability-manifest", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { validateProductionReadiness } = await import("./lib/runtime/production-readiness");
+      const manifest = validateProductionReadiness();
+      res.json(manifest);
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/runtime-attribution", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
