@@ -1130,7 +1130,7 @@ export async function persistCanonicalTerminalState(
               _whyCheckFailedErr instanceof Error ? _whyCheckFailedErr.message : String(_whyCheckFailedErr));
           }
         }
-        if (_rescueBodyForFoqgFailed && userInput.trim().length > 0) {
+        if (!_rescueBodyForFoqgFailed) { v2Pub = "failed"; storage.createAuditLog({ sessionId, action: "rescue_quality_gate_blocked", details: { rescuePath: "failed_to_advisory", blockReason: "no_sanitized_rescue_body" } }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e)); } else if (userInput.trim().length > 0) {
           try {
             const { validateAndGateOutput: _foqgFailedFn } = await import("./final-output-quality-gate");
             const _foqgFailedResult = await _foqgFailedFn({
