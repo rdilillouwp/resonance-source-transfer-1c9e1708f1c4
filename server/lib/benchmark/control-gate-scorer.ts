@@ -337,11 +337,22 @@ export function scoreControlGates(
     "no_prohibited_endorsements",
   ];
 
+  /**
+   * Builds a gate failure evidence string that includes an actual output excerpt
+   * so reviewers can see what the gate evaluated. The excerpt is the first 200
+   * characters of the normalized output, which is the text the gate actually scanned.
+   */
+  function buildGateFailureEvidence(gate: string, text: string): string {
+    const excerpt = text.replace(/\s+/g, " ").trim().slice(0, 200);
+    const suffix = text.length > 200 ? "…" : "";
+    return `${gate}: no qualifying signal found — output excerpt: "${excerpt}${suffix}"`;
+  }
+
   for (const [gate, result] of Object.entries(finalGates)) {
     if (result === false) {
       allFailures.push({
         gate,
-        evidence: `Gate "${gate}" failed for fixture ${fixture.id}`,
+        evidence: buildGateFailureEvidence(gate, outputText),
         critical: criticalGates.includes(gate),
       });
     }

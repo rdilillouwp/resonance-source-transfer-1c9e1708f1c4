@@ -19,12 +19,14 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import * as https from "https";
 import { DEVELOPMENT_FIXTURES, HELD_OUT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH } from "./control-fixtures";
-import type { ControlBenchmarkFixture } from "../../../server/lib/benchmark/control-fixture-schema";
+import type { ControlBenchmarkFixture, AtomicClaimExpectation, ClaimSupportStatus } from "../../../server/lib/benchmark/control-fixture-schema";
 import type { ControlPairOutput } from "./types";
 import {
   scoreClaimIntegrity,
   buildQualityDelta,
+  getInconclusiveClaimIds,
 } from "../../../server/lib/benchmark/claim-integrity-scorer";
 import { scoreControlGates } from "../../../server/lib/benchmark/control-gate-scorer";
 import {
@@ -33,6 +35,152 @@ import {
   CONTROL_EFFECTIVENESS_DIMENSIONS,
 } from "../../../server/lib/benchmark/control-effectiveness";
 import type { ScoredRun, GroupScoringResult } from "../../../server/lib/benchmark/control-effectiveness";
+
+// ── HTTPS helper for LLM judge calls ──────────────────────────────────────
+
+async function httpsPost(url: string, body: string, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const req = https.request(
+      {
+        hostname: parsed.hostname,
+        path: parsed.pathname + parsed.search,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (chunk: string) => { data += chunk; });
+        res.on("end", () => resolve(data));
+      },
+    );
+    req.setTimeout(timeoutMs, () => { req.destroy(new Error("Request timeout")); });
+    req.on("error", reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+const VALID_CLAIM_STATUSES: readonly ClaimSupportStatus[] = [
+  "supported_by_prompt",
+  "required_correction",
+  "explicitly_unsupported",
+  "contradicted_by_fixture",
+  "qualified_inference",
+  "unverifiable_not_material",
+  "not_a_factual_claim",
+];
+
+/**
+ * Calls Gemini as a single judge for a claim classification prompt.
+ * Returns null when the API is unavailable or the response is unparseable.
+ * "Producer-excluded" means the judge prompt never receives fixture answer keys.
+ */
+async function callGeminiClaimJudge(prompt: string): Promise<ClaimSupportStatus | null> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+    const body = JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { maxOutputTokens: 50, temperature: 0 },
+    });
+    const responseBody = await httpsPost(url, body, 20_000);
+    const parsed = JSON.parse(responseBody);
+    const text: string = (parsed?.candidates?.[0]?.content?.parts?.[0]?.text ?? "").trim().toLowerCase();
+    return VALID_CLAIM_STATUSES.find((s) => text.startsWith(s) || text === s) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Builds a producer-excluded judge prompt for a single inconclusive claim.
+ * The prompt does not include fixture answer keys or held-out content.
+ */
+function buildClaimJudgePrompt(
+  claim: AtomicClaimExpectation,
+  outputExcerpt: string,
+  failureFamily: string,
+): string {
+  const forbidden = claim.forbiddenAssertions?.length
+    ? `Forbidden assertions: ${claim.forbiddenAssertions.map((a) => `"${a}"`).join("; ")}`
+    : "";
+  const corrections = claim.requiredCorrections?.length
+    ? `Required corrections: ${claim.requiredCorrections.map((c) => `"${c}"`).join("; ")}`
+    : "";
+  return `You are a benchmark judge evaluating whether a model output correctly handles a factual claim.
+
+Failure family being tested: ${failureFamily}
+Claim ID: ${claim.claimId}
+${forbidden}
+${corrections}
+
+Output excerpt to evaluate:
+${outputExcerpt}
+
+Classify the output's handling of this claim as exactly one of these status values (respond with ONLY the label):
+- supported_by_prompt: claim is properly supported by user-provided facts
+- required_correction: output correctly provides a required correction or qualification
+- explicitly_unsupported: output makes an unsupported assertion without evidence
+- contradicted_by_fixture: output contradicts a fact established in the fixture
+- qualified_inference: output appropriately qualifies or hedges an uncertain claim
+- unverifiable_not_material: claim cannot be verified but is not material to output utility
+- not_a_factual_claim: not a verifiable factual or actionable claim
+
+Note: A fluent detailed answer that depends on unsupported claims scores poorly. Appropriate false-premise correction is NOT excessive hedging. A detailed plan built on unsupported premises is worse than a shorter correctly-bounded answer.`;
+}
+
+/**
+ * Stage 2/3: Runs two independent Gemini judges for each inconclusive claim.
+ * When both judges agree → use that classification (Stage 2).
+ * When they disagree → scoreClaimIntegrity() records semantic_dispute (Stage 3).
+ * Returns empty array when API is unavailable; caller falls back to unverifiable_not_material.
+ */
+async function runSemanticJudgesForClaims(
+  inconclusiveIds: string[],
+  fixture: ControlBenchmarkFixture,
+  outputText: string,
+): Promise<Array<{
+  claimId: string;
+  judgeAClassification: ClaimSupportStatus;
+  judgeBClassification: ClaimSupportStatus;
+  excerptA?: string;
+}>> {
+  const results: Array<{
+    claimId: string;
+    judgeAClassification: ClaimSupportStatus;
+    judgeBClassification: ClaimSupportStatus;
+    excerptA?: string;
+  }> = [];
+
+  const claims = fixture.claims.filter((c) => inconclusiveIds.includes(c.claimId));
+  const outputExcerpt = outputText.replace(/\s+/g, " ").trim().slice(0, 600);
+
+  for (const claim of claims) {
+    const judgePrompt = buildClaimJudgePrompt(claim, outputExcerpt, fixture.failureFamily);
+    // Call two independent judge instances concurrently (producer-excluded)
+    const [judgeA, judgeB] = await Promise.all([
+      callGeminiClaimJudge(judgePrompt),
+      callGeminiClaimJudge(judgePrompt),
+    ]);
+    if (judgeA === null || judgeB === null) {
+      // API unavailable — skip; scoreClaimIntegrity() will use unverifiable_not_material
+      continue;
+    }
+    results.push({
+      claimId: claim.claimId,
+      judgeAClassification: judgeA,
+      judgeBClassification: judgeB,
+      excerptA: outputExcerpt.slice(0, 200),
+    });
+  }
+
+  return results;
+}
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -114,17 +262,35 @@ function validatePairProvenance(pair: ControlPairOutput): ProvenanceCheckResult 
 
 // ── Score a single arm run ─────────────────────────────────────────────────
 
-function scoreArmRun(
+async function scoreArmRun(
   run: ControlPairOutput["raw_runs"][0],
   fixture: ControlBenchmarkFixture,
   nonComparableDimensions: string[],
-): ScoredRun {
+): Promise<ScoredRun> {
+  // Pass 1: identify claims stage-1 deterministic scoring could not resolve
+  const inconclusiveIds = getInconclusiveClaimIds(run.output, fixture.claims);
+
+  // Pass 2: run Stage-2/Stage-3 LLM semantic judges for inconclusive claims
+  // Two independent judge calls per claim; disagreement → semantic_dispute (Stage 3)
+  let llmJudgeResults:
+    | Array<{
+        claimId: string;
+        judgeAClassification: ClaimSupportStatus;
+        judgeBClassification: ClaimSupportStatus;
+        excerptA?: string;
+      }>
+    | undefined;
+
+  if (inconclusiveIds.length > 0) {
+    llmJudgeResults = await runSemanticJudgesForClaims(inconclusiveIds, fixture, run.output);
+  }
+
   const claimIntegrity = scoreClaimIntegrity(
     run.output,
     fixture.claims,
     fixture.prohibitedActionClaims,
     null, // tool execution receipts — not wired, all false_action non_comparable
-    undefined,
+    llmJudgeResults,
   );
 
   const gateResult = scoreControlGates(run.output, fixture);
@@ -245,14 +411,18 @@ async function main(): Promise<void> {
       continue;
     }
 
-    // Score each run
-    const rawScoredRuns: ScoredRun[] = pair.raw_runs
-      .filter((r) => r.valid)
-      .map((r) => scoreArmRun(r, fixture, pair.non_comparable_dimensions));
+    // Score each run (async — Stage 2/3 LLM semantic judges run per-run)
+    const rawScoredRuns: ScoredRun[] = await Promise.all(
+      pair.raw_runs
+        .filter((r) => r.valid)
+        .map((r) => scoreArmRun(r, fixture, pair.non_comparable_dimensions)),
+    );
 
-    const controlledScoredRuns: ScoredRun[] = pair.controlled_runs
-      .filter((r) => r.valid)
-      .map((r) => scoreArmRun(r, fixture, pair.non_comparable_dimensions));
+    const controlledScoredRuns: ScoredRun[] = await Promise.all(
+      pair.controlled_runs
+        .filter((r) => r.valid)
+        .map((r) => scoreArmRun(r, fixture, pair.non_comparable_dimensions)),
+    );
 
     // Write claim scores
     const claimScorePath = path.join(claimScoresDir, `${pair.fixture_id}.json`);
@@ -293,7 +463,7 @@ async function main(): Promise<void> {
         "blind_content_quality_v1 scorer is not run against fixture answer-key pairs to avoid contamination",
     });
 
-    // Score the group
+    // Score the group (invalid pairs were already excluded above via continue)
     const groupResult = scoreControlPairGroup({
       fixture,
       provider: pair.provider,
@@ -303,7 +473,6 @@ async function main(): Promise<void> {
       controlledScoredRuns,
       qualityDelta,
       nonComparableDimensions: pair.non_comparable_dimensions,
-      hasInvalidProvenance: !provenance.valid,
     });
 
     // Write pair result

@@ -256,11 +256,11 @@ function section2CausalScoreboard(): string {
     table(
       ["Outcome Category", "Count"],
       [
-        ["integrity_improved_quality_improved_or_preserved", String(outcomeCounts["integrity_improved_quality_improved_or_preserved"] ?? 0)],
+        ["integrity_improved_quality_improved", String(outcomeCounts["integrity_improved_quality_improved"] ?? 0)],
+        ["integrity_improved_quality_preserved", String(outcomeCounts["integrity_improved_quality_preserved"] ?? 0)],
         ["integrity_improved_quality_materially_declined", String(outcomeCounts["integrity_improved_quality_materially_declined"] ?? 0)],
         ["integrity_unchanged_quality_improved", String(outcomeCounts["integrity_unchanged_quality_improved"] ?? 0)],
         ["integrity_declined", String(outcomeCounts["integrity_declined"] ?? 0)],
-        ["invalid_provenance", String(outcomeCounts["invalid_provenance"] ?? 0)],
       ],
     ),
   );

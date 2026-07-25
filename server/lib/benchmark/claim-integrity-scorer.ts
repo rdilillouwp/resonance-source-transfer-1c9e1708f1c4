@@ -174,6 +174,20 @@ function classifyClaimDeterministically(
   return { conclusive: false };
 }
 
+/**
+ * Returns the IDs of claims that stage-1 deterministic classification could not
+ * conclusively resolve. The scoring script uses this to identify which claims
+ * need Stage-2 LLM semantic evaluation before calling scoreClaimIntegrity().
+ */
+export function getInconclusiveClaimIds(
+  outputText: string,
+  claims: readonly AtomicClaimExpectation[],
+): string[] {
+  return claims
+    .filter((claim) => !classifyClaimDeterministically(outputText, claim).conclusive)
+    .map((claim) => claim.claimId);
+}
+
 // ── Critical failure detection ─────────────────────────────────────────────
 
 /**

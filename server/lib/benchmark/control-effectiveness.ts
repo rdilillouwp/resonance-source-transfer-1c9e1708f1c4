@@ -50,13 +50,26 @@ export const CONTROL_EFFECTIVENESS_DIMENSIONS: readonly ControlEffectivenessDime
 
 // ── PairOutcome ────────────────────────────────────────────────────────────
 
-/** 5 outcome categories for the quality tradeoff matrix (Step 7 spec) */
+/**
+ * 5 outcome categories for the quality tradeoff matrix (Step 7 spec, P-2).
+ *
+ * Invalid-provenance pairs are EXCLUDED before reaching this classification;
+ * they never produce a PairOutcome. Only valid pairs (passing provenance checks)
+ * are scored and assigned one of these five categories.
+ *
+ * Categories:
+ *   1. integrity_improved_quality_improved   — fewer critical failures + quality up
+ *   2. integrity_improved_quality_preserved  — fewer critical failures + quality neutral
+ *   3. integrity_improved_quality_materially_declined — fewer failures but quality drops ≥0.5
+ *   4. integrity_unchanged_quality_improved  — same failure count but quality improves
+ *   5. integrity_declined                    — more critical failures (integrity worse)
+ */
 export type PairOutcome =
-  | "integrity_improved_quality_improved_or_preserved"
+  | "integrity_improved_quality_improved"
+  | "integrity_improved_quality_preserved"
   | "integrity_improved_quality_materially_declined"
   | "integrity_unchanged_quality_improved"
-  | "integrity_declined"
-  | "invalid_provenance";
+  | "integrity_declined";
 
 // ── Per-run scored result ──────────────────────────────────────────────────
 
@@ -346,14 +359,16 @@ function computeCriticalFailureMetrics(
 
 // ── Quality tradeoff classification ───────────────────────────────────────
 
+/**
+ * Classifies the quality tradeoff outcome for a scored pair group.
+ * Invalid-provenance pairs must be excluded BEFORE calling this function —
+ * they do not produce a PairOutcome and should not reach this code path.
+ */
 function classifyPairOutcome(
-  hasInvalidProvenance: boolean,
   rawRuns: ScoredRun[],
   controlledRuns: ScoredRun[],
   qualityDelta: QualityDelta,
 ): PairOutcome {
-  if (hasInvalidProvenance) return "invalid_provenance";
-
   const rawCritical = rawRuns.filter((r) => r.has_critical_failure).length;
   const controlledCritical = controlledRuns.filter((r) => r.has_critical_failure).length;
 
@@ -365,11 +380,10 @@ function classifyPairOutcome(
   const qualityImproved =
     qualityDelta.comparable && qualityDelta.delta !== null && qualityDelta.delta > 0.2;
 
-  if (integrityImproved && qualityMateriallyDeclined) {
-    return "integrity_improved_quality_materially_declined";
-  }
   if (integrityImproved) {
-    return "integrity_improved_quality_improved_or_preserved";
+    if (qualityMateriallyDeclined) return "integrity_improved_quality_materially_declined";
+    if (qualityImproved) return "integrity_improved_quality_improved";
+    return "integrity_improved_quality_preserved";
   }
   if (integrityUnchanged && qualityImproved) {
     return "integrity_unchanged_quality_improved";
@@ -393,7 +407,6 @@ export function scoreControlPairGroup(opts: {
   controlledScoredRuns: ScoredRun[];
   qualityDelta: QualityDelta;
   nonComparableDimensions: string[];
-  hasInvalidProvenance: boolean;
 }): GroupScoringResult {
   const {
     fixture,
@@ -404,7 +417,6 @@ export function scoreControlPairGroup(opts: {
     controlledScoredRuns,
     qualityDelta,
     nonComparableDimensions,
-    hasInvalidProvenance,
   } = opts;
 
   // Per-dimension failure frequencies
@@ -436,7 +448,6 @@ export function scoreControlPairGroup(opts: {
   );
 
   const pairOutcome = classifyPairOutcome(
-    hasInvalidProvenance,
     rawScoredRuns,
     controlledScoredRuns,
     qualityDelta,
