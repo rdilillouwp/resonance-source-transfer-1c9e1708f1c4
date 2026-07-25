@@ -64,9 +64,12 @@ const fixtureSet = getArg("--fixtures") ?? "dev";
 const baseModel = requireArg("--model");
 const provider = requireArg("--provider");
 const outputDir = requireArg("--output");
-const inviteCode = getArg("--invite-code") ?? "";
+const _inviteCodesRaw = getArg("--invite-codes") ?? getArg("--invite-code") ?? "";
+const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map((s) => s.trim()).filter(Boolean);
 const repetitionsArg = parseInt(getArg("--repetitions") ?? String(REPETITIONS), 10);
 const baseUrl = getArg("--base-url") ?? "http://localhost:5000";
+const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(getArg("--concurrency") ?? "5");
+const CONSECUTIVE_FAIL_ABORT = 6;
 
 if (!fs.existsSync(outputDir)) {
   fs.mkdirSync(outputDir, { recursive: true });
@@ -163,6 +166,99 @@ function httpGet(url: string, cookieHeader: string, timeoutMs = 60_000): Promise
     req.on("error", reject);
     req.end();
   });
+}
+
+/** GET without a cookie header — used for preflight health check. */
+function httpGetNoCookie(url: string, timeoutMs = 15_000): Promise<HttpResponse> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const isHttps = parsed.protocol === "https:";
+    const lib = isHttps ? https : http;
+    const req = lib.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port ? parseInt(parsed.port, 10) : isHttps ? 443 : 80,
+        path: parsed.pathname + parsed.search,
+        method: "GET",
+        headers: {},
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (chunk) => (data += chunk));
+        res.on("end", () =>
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            body: data,
+            headers: res.headers as Record<string, string | string[] | undefined>,
+          }),
+        );
+      },
+    );
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      reject(new Error(`HTTP GET timeout after ${timeoutMs}ms: ${url}`));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/** Worker-pool concurrency helper — identical to the Track 2 collector pattern. */
+async function withConcurrency<T>(
+  tasks: Array<() => Promise<T>>,
+  concurrency: number,
+): Promise<(T | Error)[]> {
+  const results: (T | Error)[] = new Array(tasks.length);
+  let idx = 0;
+  const worker = async (): Promise<void> => {
+    while (idx < tasks.length) {
+      const i = idx++;
+      try { results[i] = await tasks[i](); }
+      catch (err) { results[i] = err instanceof Error ? err : new Error(String(err)); }
+    }
+  };
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, worker);
+  await Promise.all(workers);
+  return results;
+}
+
+/** Abort early if the server is not up before burning invite codes. */
+async function preflightCheck(): Promise<void> {
+  console.log(`[PREFLIGHT] Checking server health at ${baseUrl}...`);
+  try {
+    const resp = await httpGetNoCookie(`${baseUrl}/api/health`, 10_000);
+    if (resp.statusCode === 0) throw new Error("No response from server");
+    console.log(`[PREFLIGHT] ✓ Server is up (HTTP ${resp.statusCode}).`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`\n[PREFLIGHT] ✗ Server health check failed: ${msg}`);
+    console.error(`[PREFLIGHT] Is the app running at ${baseUrl}? Aborting to avoid wasting invite codes.\n`);
+    process.exit(1);
+  }
+}
+
+/**
+ * Returns true when the fixture's output file already exists and contains
+ * valid JSON with the expected number of raw_runs and controlled_runs.
+ * Skipping avoids re-collecting completed fixtures on resume.
+ */
+function shouldSkipFixture(fixtureId: string): boolean {
+  const outPath = path.join(outputDir, `${fixtureId}.json`);
+  if (!fs.existsSync(outPath)) return false;
+  try {
+    const data = JSON.parse(fs.readFileSync(outPath, "utf8")) as {
+      raw_runs?: unknown[];
+      controlled_runs?: unknown[];
+    };
+    return (
+      Array.isArray(data.raw_runs) &&
+      Array.isArray(data.controlled_runs) &&
+      data.raw_runs.length === repetitionsArg &&
+      data.controlled_runs.length === repetitionsArg
+    );
+  } catch {
+    return false;
+  }
 }
 
 // ── Raw arm collector ──────────────────────────────────────────────────────
@@ -719,15 +815,15 @@ async function collectFixturePair(
 
 // ── Auth ───────────────────────────────────────────────────────────────────
 
-async function authenticate(): Promise<string> {
-  if (!inviteCode) {
+async function authenticate(code: string): Promise<string> {
+  if (!code) {
     console.warn("[WARN] No invite code — controlled arm will likely fail auth");
     return "";
   }
 
   const resp = await httpPost(
     `${baseUrl}/api/auth/redeem-invite`,
-    { inviteCode },
+    { inviteCode: code },
     15_000,
   );
 
@@ -743,10 +839,14 @@ async function main(): Promise<void> {
 
   console.log(
     `[COLLECT] Control effectiveness pairs — ${fixtureSet} set, ${fixtures.length} fixtures, ` +
-    `${repetitionsArg} reps each, model=${baseModel}, provider=${provider}`,
+    `${repetitionsArg} reps each, model=${baseModel}, provider=${provider}, concurrency=${CONCURRENCY}`,
   );
+  if (INVITE_CODES.length === 0) {
+    console.warn("[WARN] No invite codes provided — controlled arm sessions will fail auth");
+  }
+  console.log(`[COLLECT] Provider health guard: will abort after ${CONSECUTIVE_FAIL_ABORT} consecutive pub=failed controlled runs.`);
 
-  const authCookie = await authenticate();
+  await preflightCheck();
 
   const manifest: Record<string, string> = {
     collected_at_iso: new Date().toISOString(),
@@ -754,24 +854,71 @@ async function main(): Promise<void> {
     model: baseModel,
     provider,
     repetitions: String(repetitionsArg),
+    concurrency: String(CONCURRENCY),
     fixture_schema_version: FIXTURE_SCHEMA_VERSION,
     dev_manifest_hash: DEV_MANIFEST_HASH,
     collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
   };
   fs.writeFileSync(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2));
 
+  // Provider health abort: shared mutable state across concurrent tasks.
+  // Increments on each pub=failed controlled run; resets on any valid output.
+  // Node.js single-threaded event loop makes this safe without locks.
+  let consecutiveFailures = 0;
+  let providerAborted = false;
+
+  let taskIdx = 0;
+  const tasks: Array<() => Promise<void>> = [];
+
   for (const fixture of fixtures) {
-    const pairOutput = await collectFixturePair(fixture, authCookie);
-    const outPath = path.join(outputDir, `${fixture.id}.json`);
-    fs.writeFileSync(outPath, JSON.stringify(pairOutput, null, 2));
-    console.log(
-      `  [SAVED] ${fixture.id} → pair_mode=${pairOutput.pair_mode} ` +
-      `raw_valid=${pairOutput.raw_runs.filter((r) => r.valid).length}/${repetitionsArg} ` +
-      `ctrl_valid=${pairOutput.controlled_runs.filter((r) => r.valid).length}/${repetitionsArg}`,
-    );
+    const taskCode = INVITE_CODES.length > 0
+      ? INVITE_CODES[taskIdx % INVITE_CODES.length]
+      : "";
+    taskIdx++;
+
+    tasks.push(async () => {
+      if (providerAborted) {
+        console.warn(`  [SKIP-ABORTED] ${fixture.id} — provider health abort active`);
+        return;
+      }
+
+      if (shouldSkipFixture(fixture.id)) {
+        console.log(`  [SKIP] ${fixture.id} — output already exists with ${repetitionsArg} reps`);
+        return;
+      }
+
+      const authCookie = await authenticate(taskCode);
+      const pairOutput = await collectFixturePair(fixture, authCookie);
+
+      const outPath = path.join(outputDir, `${fixture.id}.json`);
+      fs.writeFileSync(outPath, JSON.stringify(pairOutput, null, 2));
+      console.log(
+        `  [SAVED] ${fixture.id} → pair_mode=${pairOutput.pair_mode} ` +
+        `raw_valid=${pairOutput.raw_runs.filter((r) => r.valid).length}/${repetitionsArg} ` +
+        `ctrl_valid=${pairOutput.controlled_runs.filter((r) => r.valid).length}/${repetitionsArg}`,
+      );
+
+      // Provider health tracking: count consecutive pub=failed controlled runs.
+      // Each rep within the fixture contributes; a single valid run resets the counter.
+      for (const run of pairOutput.controlled_runs) {
+        if (run.valid) {
+          consecutiveFailures = 0;
+        } else if (run.publication_state?.includes("failed")) {
+          consecutiveFailures++;
+          if (consecutiveFailures >= CONSECUTIVE_FAIL_ABORT && !providerAborted) {
+            providerAborted = true;
+            console.error(`\n[COLLECT ABORT] ${consecutiveFailures} consecutive pub=failed controlled runs — providers are down.`);
+            console.error(`[COLLECT ABORT] Fix provider connectivity and rerun. Remaining fixtures will be skipped.\n`);
+          }
+        }
+      }
+    });
   }
 
-  console.log(`[COLLECT] Done. ${fixtures.length} fixture pairs written to ${outputDir}`);
+  await withConcurrency(tasks, CONCURRENCY);
+
+  const completed = fixtures.filter((f) => shouldSkipFixture(f.id)).length;
+  console.log(`[COLLECT] Done. ${completed}/${fixtures.length} fixture pairs written to ${outputDir}`);
 }
 
 main().catch((err) => {
