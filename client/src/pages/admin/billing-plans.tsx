@@ -6,8 +6,14 @@ import { api } from "@shared/routes";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, Package, Plus, Save, X, Pencil, UserPlus, CreditCard, Shield, Coins, Trash2 } from "lucide-react";
+import { Loader2, Package, Plus, Save, X, Pencil, UserPlus, CreditCard, Shield, Coins, Trash2, AlertTriangle, CheckCircle, Webhook } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+
+type PaypalStatus = {
+  configured: boolean;
+  webhookIdConfigured: boolean;
+  failedTerminalCount: number;
+};
 
 type Plan = {
   id: number;
@@ -616,6 +622,16 @@ export default function BillingPlans() {
     },
   });
 
+  const { data: paypalStatus } = useQuery<PaypalStatus>({
+    queryKey: ["/api/admin/paypal/status"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/paypal/status");
+      if (!res.ok) throw new Error("Failed");
+      return res.json();
+    },
+    refetchInterval: 60_000,
+  });
+
   function handleEdit(plan: Plan) {
     setEditingPlan(plan);
     setShowEditor(true);
@@ -651,6 +667,76 @@ export default function BillingPlans() {
           <span className="font-bold">Deprecated:</span> Subscription plan management has been replaced by credit packs. This page is retained for data reference only. New users should purchase credit packs from the Pricing &amp; Credits tab.
         </p>
       </div>
+
+      {paypalStatus && (
+        <Card
+          className="glass-panel"
+          style={{
+            border: paypalStatus.failedTerminalCount > 0
+              ? "1px solid rgba(239,68,68,0.35)"
+              : "1px solid rgba(74,222,128,0.2)",
+            background: paypalStatus.failedTerminalCount > 0
+              ? "rgba(239,68,68,0.06)"
+              : "rgba(74,222,128,0.04)",
+          }}
+          data-testid="card-paypal-health"
+        >
+          <CardContent className="p-4">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Webhook className="w-4 h-4 shrink-0" style={{ color: paypalStatus.failedTerminalCount > 0 ? "#ef4444" : "#4ade80" }} />
+                <span className="text-xs font-mono font-bold uppercase tracking-wider" style={{ color: paypalStatus.failedTerminalCount > 0 ? "#ef4444" : "#4ade80" }}>
+                  PayPal Health
+                </span>
+              </div>
+              <div className="flex items-center gap-4 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  {paypalStatus.configured ? (
+                    <CheckCircle className="w-3.5 h-3.5 text-green-400" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
+                  )}
+                  <span className="text-xs font-mono" style={{ color: paypalStatus.configured ? "rgba(74,222,128,0.85)" : "rgba(239,68,68,0.85)" }}>
+                    {paypalStatus.configured ? "Configured" : "Not configured"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {paypalStatus.webhookIdConfigured ? (
+                    <CheckCircle className="w-3.5 h-3.5 text-green-400" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                  )}
+                  <span className="text-xs font-mono" style={{ color: paypalStatus.webhookIdConfigured ? "rgba(74,222,128,0.85)" : "rgba(251,191,36,0.85)" }}>
+                    {paypalStatus.webhookIdConfigured ? "Webhook ID set" : "No webhook ID"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5" data-testid="paypal-failed-terminal-count">
+                  {paypalStatus.failedTerminalCount > 0 ? (
+                    <>
+                      <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
+                      <span className="text-xs font-mono font-bold text-red-400">
+                        {paypalStatus.failedTerminalCount} outstanding failure{paypalStatus.failedTerminalCount !== 1 ? "s" : ""}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className="h-4 px-1.5 text-[10px] font-mono font-bold uppercase"
+                        style={{ color: "#ef4444", borderColor: "rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.1)" }}
+                      >
+                        ACTION REQUIRED
+                      </Badge>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="w-3.5 h-3.5 text-green-400" />
+                      <span className="text-xs font-mono text-green-400/80">None outstanding</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="glass-panel bg-gradient-to-br from-violet-500/10 to-transparent" data-testid="stat-total-plans">
