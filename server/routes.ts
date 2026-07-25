@@ -6737,9 +6737,19 @@ export async function registerRoutes(
     if (!(await requireAdminToken(req, res))) return;
     try {
       const sessionId = Number(req.params.id);
+      if (!Number.isInteger(sessionId) || sessionId <= 0) {
+        return res.status(400).json({ message: "Invalid session id." });
+      }
       const session = await storage.getSession(sessionId);
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
+      }
+      const preview = await storage.deleteSessionSafely(sessionId, { preview: true });
+      if (preview.restrictedBy && preview.restrictedBy.length > 0) {
+        return res.status(409).json({
+          message: "Session cannot be deleted: RESTRICT constraint(s) block removal. Use POST /api/admin/sessions/:id/delete after resolving the constraint.",
+          restrictedBy: preview.restrictedBy,
+        });
       }
       const banIp = req.body?.banIp === true;
       await storage.purgeSession(sessionId);
