@@ -433,7 +433,7 @@
   },
   {
     "file": "server/lib/runtime/retry-manager.ts",
-    "line": 589,
+    "line": 618,
     "column": 116,
     "name": "routeProfile",
     "context": "let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, (ctx.effectiveRouteFamily ?? ctx.",
@@ -442,7 +442,7 @@
   },
   {
     "file": "server/lib/runtime/retry-manager.ts",
-    "line": 892,
+    "line": 921,
     "column": 116,
     "name": "routeProfile",
     "context": "currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, (ctx.effectiveRouteFamily ?? ctx.domainFami",

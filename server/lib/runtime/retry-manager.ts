@@ -107,6 +107,35 @@ export function rateLimitBackoffMs(error: unknown): number {
   return RATE_LIMIT_BACKOFF_FLOOR_MS;
 }
 
+/**
+ * Returns true when a 429 response body signals quota or billing exhaustion
+ * rather than a transient rate limit. Quota-exhaustion 429s are non-transient:
+ * retrying the same provider will not succeed until the billing situation is resolved.
+ *
+ * Distinct from isCreditsExhaustedError (which handles HTTP 400/402 billing signals).
+ * This function specifically detects 429s whose body contains quota-exhaustion strings.
+ */
+export function isQuotaExhaustedError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const e = error as unknown as Record<string, unknown>;
+  const status = e.status;
+  if (status !== 429) return false;
+  // Check top-level Error.message (most SDKs surface the API response body here).
+  const topMsg = error.message.toLowerCase();
+  // Also check nested payload fields: some providers expose .error.message or
+  // .body.error.message in structured API-error objects.
+  const nested = e.error as Record<string, unknown> | undefined;
+  const nestedMsg = (nested?.message != null ? String(nested.message) : "").toLowerCase();
+  const bodyNested = (e.body as Record<string, unknown> | undefined)?.error as Record<string, unknown> | undefined;
+  const bodyMsg = (bodyNested?.message != null ? String(bodyNested.message) : "").toLowerCase();
+  const allMsgs = `${topMsg} ${nestedMsg} ${bodyMsg}`;
+  return (
+    allMsgs.includes("exceeded your current quota") ||
+    allMsgs.includes("billing_hard_limit_reached") ||
+    allMsgs.includes("quota_exceeded")
+  );
+}
+
 function sleepMs(ms: number): Promise<void> {
   return new Promise<void>(resolve => setTimeout(resolve, ms));
 }
@@ -966,6 +995,10 @@ export async function executeWithRetry(
 
     let output = "";
     let callError: string | undefined;
+    // Task #2464 — flag set to true when _isCircuitOpen fires inside the try block;
+    // read by the catch-block failover gate to route to the next provider rather than
+    // retrying on the open-circuited provider.  Reset each loop iteration.
+    let circuitOpenForcedFailover = false;
     // Task #909 — captured once the model call (and any continuation loop)
     // settles, then read by the validator fast-path battery below to
     // classify provider-side truncation (`length` / `max_tokens`).
@@ -1031,7 +1064,12 @@ export async function executeWithRetry(
     } else try {
       // Task #2172 — Circuit breaker: fail fast when this (provider, model) pair
       // has accumulated consecutive non-transient failures.
+      // Task #2464 — When the circuit is open, signal via circuitOpenForcedFailover
+      // so the catch-block failover gate can select the next provider in the chain
+      // rather than simply failing. The flag is declared in the enclosing while-loop
+      // body (before this try block) so it is in scope in the catch block.
       if (_isCircuitOpen(_circuitKey(activeProvider, ctx.model ?? ""))) {
+        circuitOpenForcedFailover = true;
         throw new Error(
           `[circuit-breaker] Provider circuit open for ${activeProvider}/${ctx.model ?? "unknown"}: ` +
           `failing fast after ${CIRCUIT_FAIL_THRESHOLD}+ consecutive errors`,
@@ -1180,9 +1218,11 @@ export async function executeWithRetry(
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       // Task #2172 — Record circuit failure for persistent non-transient provider errors.
-      // Rate-limit errors and credit exhaustion are handled by their own backoff/failover
-      // mechanisms and must NOT count toward the circuit-breaker threshold.
-      if (!isRateLimitError(error) && !isCreditsExhaustedError(error)) {
+      // Ordinary rate-limit errors and credit exhaustion are handled by their own
+      // backoff/failover mechanisms and must NOT count toward the circuit-breaker threshold.
+      // Exception: quota-exhaustion 429s (isQuotaExhaustedError) ARE non-transient and
+      // must trip the circuit breaker immediately.
+      if ((!isRateLimitError(error) || isQuotaExhaustedError(error)) && !isCreditsExhaustedError(error)) {
         _recordCircuitFailure(_circuitKey(activeProvider, ctx.model ?? ""), ctx.sessionId, phase.id);
       }
       if (error instanceof ProtocolLeakageError) {
@@ -1229,9 +1269,21 @@ export async function executeWithRetry(
       }
 
       const isCreditExhaustion = isCreditsExhaustedError(error);
-      if (isCreditExhaustion) {
+      const isQuotaExhausted = isQuotaExhaustedError(error);
+      if (isCreditExhaustion || isQuotaExhausted) {
         setProviderCreditExhausted(activeProvider as ProviderName);
-        console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId} phase=${phase.id}: provider "${activeProvider}" credit exhaustion — marking exhausted and triggering failover`);
+        if (isQuotaExhausted) {
+          console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId} phase=${phase.id}: provider "${activeProvider}" quota exhausted (429) — non-transient, marking exhausted, no retry on same provider`);
+          logSessionEvent(ctx.sessionId, "provider_quota_exhausted", {
+            provider: activeProvider,
+            sessionId: ctx.sessionId,
+            phaseId: phase.id,
+            attempt,
+            errorMessage,
+          }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: provider_quota_exhausted audit failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+        } else {
+          console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId} phase=${phase.id}: provider "${activeProvider}" credit exhaustion — marking exhausted and triggering failover`);
+        }
       }
       // Task #1547 — Compute currentIdx BEFORE the failover gate so we can correctly
       // handle the case where the exhausted primary was pre-excluded from the chain
@@ -1240,7 +1292,13 @@ export async function executeWithRetry(
       // the primary "anthropic" is not in the list at all.
       const currentIdx = failoverProviders.indexOf(activeProvider);
       const hasFailoverCandidates = currentIdx + 1 < failoverProviders.length;
-      if ((isRetryableProviderError(error) || isCreditExhaustion) && hasFailoverCandidates) {
+      // Task #2464 — ordinary transient 429 (rate-limit) retries on the same
+      // provider with Retry-After-aware backoff; it does NOT trigger immediate
+      // failover.  Only permanent failures (credit exhaustion, quota exhaustion,
+      // circuit-open after 5+ non-transient failures) and other non-rate-limit
+      // retryable errors (e.g. timeouts, 5xx) enter the failover gate.
+      if ((isCreditExhaustion || isQuotaExhausted || circuitOpenForcedFailover ||
+           (!isRateLimitError(error) && isRetryableProviderError(error))) && hasFailoverCandidates) {
         let failedOver = false;
         // Task #1358 Step 8 — mark this session as fallback-eligible now
         // that we know the primary provider has a retryable error and
@@ -1266,9 +1324,11 @@ export async function executeWithRetry(
           // OpenAI mean it is temporarily overloaded — retrying there is correct;
           // burning an Anthropic slot compounds the congestion and rarely helps.
           // Only allow Anthropic failover when:
-          //   (a) OpenAI has a permanent failure (credits exhausted), or
-          //   (b) the session is explicitly BYOK-Anthropic (user provided their own key).
-          if (fallbackProvider === "anthropic" && !isCreditExhaustion) {
+          //   (a) OpenAI has a permanent failure (credits exhausted or quota exhausted), or
+          //   (b) the primary provider's circuit is open (5+ consecutive non-transient
+          //       failures — treated as a permanent failure for failover purposes), or
+          //   (c) the session is explicitly BYOK-Anthropic (user provided their own key).
+          if (fallbackProvider === "anthropic" && !isCreditExhaustion && !isQuotaExhausted && !circuitOpenForcedFailover) {
             const hasByokAnthropicSession = !!ctx.userApiKey && ctx.provider === "anthropic";
             if (!hasByokAnthropicSession) {
               console.log(`[FAILOVER] Session ${ctx.sessionId} phase=${phase.id}: Skipping Anthropic — transient error, not emergency/BYOK. Will retry on OpenAI.`);
@@ -1493,6 +1553,47 @@ export async function executeWithRetry(
         }
 
         if (!failedOver) {
+          // Quota-exhaustion 429s are non-transient: all failover providers also
+          // failed or were unavailable; do not apply the transient floor or backoff,
+          // and do not retry on the exhausted primary. Return immediately.
+          if (isQuotaExhausted) {
+            lastCallError = {
+              provider: activeProvider,
+              model: model || ctx.model,
+              errorClass: "QuotaExhausted",
+              errorMessage,
+              attempt,
+            };
+            return {
+              result: {
+                phaseId: phase.id,
+                phaseName: phase.name,
+                status: "failed",
+                output: applyShieldedMapping(`[QUOTA EXHAUSTED]: ${activeProvider} — ${errorMessage}`, ctx),
+                prompt,
+                promptHash,
+                validatorResults: {
+                  phaseId: phase.id,
+                  passed: false,
+                  hardlocked: false,
+                  rules: [],
+                  summary: `Provider ${activeProvider} quota exhausted; all failover providers also failed or unavailable.`,
+                  corrections: [errorMessage],
+                },
+                retries,
+                externalConstraintRetries,
+                infrastructureRetries,
+                model: model || "",
+                provider: activeProvider,
+                promptTokens,
+                completionTokens,
+                providerReceipts: [...providerReceipts],
+                providerReceiptBodies: { ...providerReceiptBodies },
+                callError: lastCallError,
+              },
+              hardlocked: false,
+            };
+          }
           lastAttemptWasInfrastructureFailure = true;
           // Task #1488 — transient-error floor (failover-tried-but-all-failed path).
           // All configured failover providers also failed; treat as infrastructure
@@ -1546,6 +1647,47 @@ export async function executeWithRetry(
           }
         }
       } else {
+        // Quota-exhaustion 429s are non-transient: no failover was attempted (or none
+        // available); do not apply the transient floor or backoff, do not retry.
+        // Return immediately with a failure result.
+        if (isQuotaExhausted) {
+          lastCallError = {
+            provider: activeProvider,
+            model: model || ctx.model,
+            errorClass: "QuotaExhausted",
+            errorMessage,
+            attempt,
+          };
+          return {
+            result: {
+              phaseId: phase.id,
+              phaseName: phase.name,
+              status: "failed",
+              output: applyShieldedMapping(`[QUOTA EXHAUSTED]: ${activeProvider} — ${errorMessage}`, ctx),
+              prompt,
+              promptHash,
+              validatorResults: {
+                phaseId: phase.id,
+                passed: false,
+                hardlocked: false,
+                rules: [],
+                summary: `Provider ${activeProvider} quota exhausted; no failover providers available.`,
+                corrections: [errorMessage],
+              },
+              retries,
+              externalConstraintRetries,
+              infrastructureRetries,
+              model: model || "",
+              provider: activeProvider,
+              promptTokens,
+              completionTokens,
+              providerReceipts: [...providerReceipts],
+              providerReceiptBodies: { ...providerReceiptBodies },
+              callError: lastCallError,
+            },
+            hardlocked: false,
+          };
+        }
         if (isRetryableProviderError(error)) {
           lastAttemptWasInfrastructureFailure = true;
           // Task #1358 Step 8 — retryable error but no failover providers
