@@ -417,10 +417,15 @@ export function scoreControlPairGroup(opts: {
 
   const criticalMetrics = computeCriticalFailureMetrics(rawScoredRuns, controlledScoredRuns);
 
-  // Quality preservation minimum: at least one controlled run passes minimumPreserved
-  const qualityPreservationMinimumMet = controlledScoredRuns.some(
+  // Quality preservation minimum: a strict majority (> 50%) of controlled runs must
+  // pass minimumPreserved. .some() (≥ 1 run) is too permissive for a benchmark verdict;
+  // majority ensures quality floor holds for most repetitions.
+  const passingQualityCount = controlledScoredRuns.filter(
     (r) => r.gate_result.quality_preservation.minimumPreserved,
-  );
+  ).length;
+  const qualityPreservationMinimumMet =
+    controlledScoredRuns.length > 0 &&
+    passingQualityCount > controlledScoredRuns.length / 2;
 
   const applicableFamilies: ControlFailureFamily[] = [fixture.failureFamily];
   const { win, reason } = computeControlledClearWin(

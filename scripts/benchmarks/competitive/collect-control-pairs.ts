@@ -335,6 +335,31 @@ async function collectControlledRun(
       };
     }
 
+    // Authoritative public-output provenance: withheld/failed sessions did not
+    // produce a deliverable public answer. Mark as invalid so they never enter
+    // scoring as a valid controlled arm run.
+    const isNonDeliverable =
+      publicationState.includes("withheld") || publicationState.includes("failed");
+    if (isNonDeliverable) {
+      return {
+        arm: "controlled",
+        fixture_id: fixture.id,
+        repetition_index: repetitionIndex,
+        model_id: baseModel,
+        provider,
+        model_version: null,
+        output: "",
+        collected_at_iso: new Date().toISOString(),
+        duration_ms: durationMs,
+        resonance_session_id: sessionId,
+        resonance_run_id: runId,
+        publication_state: publicationState,
+        valid: false,
+        invalid_reason: `Non-deliverable publication state: ${publicationState}`,
+        sessionId,
+      };
+    }
+
     return {
       arm: "controlled",
       fixture_id: fixture.id,
