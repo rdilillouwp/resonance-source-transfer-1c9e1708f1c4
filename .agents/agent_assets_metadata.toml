@@ -4278,3 +4278,9 @@ id = "A2WSl6rHoLYg1ySP_d0kH"
 uri = "file://.local/downloads/credit-reconciliation-review-2026-07-25.md"
 type = "text"
 title = "Credit-Overbilling Reconciliation Review — 2026-07-25"
+
+[[outputs]]
+id = "82qogfml0upba_51qw3ua"
+uri = "file://benchmarks/competitive/runs/run-post-2481/report/COMPETITIVE-REPORT.md"
+type = "text"
+title = "post-2481 Track 1 Competitive Report"
