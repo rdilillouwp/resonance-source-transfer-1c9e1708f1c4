@@ -22,11 +22,17 @@ interface FKCascadeCheck {
   referencedTable: string;
 }
 
+interface IndexCheck {
+  indexName: string;
+  table: string;
+}
+
 interface SchemaHealthResult {
   valid: boolean;
   missingTables: string[];
   missingColumns: { table: string; column: string }[];
   missingFKCascades: FKCascadeCheck[];
+  missingIndexes: IndexCheck[];
   migrationHealth: MigrationHealthResult;
   checkedAt: string;
 }
@@ -206,6 +212,14 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "phase_executions", column: "terminal_attempt_status" },
 ];
 
+// ─── Required indexes — absence degrades query performance or breaks uniqueness ─
+// Each entry is verified via pg_indexes. A missing entry means the migration
+// that creates the index was not applied.
+const REQUIRED_INDEXES: IndexCheck[] = [
+  // Task #2466: unique partial index on verification_id for /verify lookups (migration 0099)
+  { indexName: "sessions_verification_id_unique", table: "sessions" },
+];
+
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────
 // These are the 7 FK constraints added by migration 0066_session_fk_cascade.sql.
 // Constraint names follow the Drizzle naming convention:
@@ -286,6 +300,7 @@ export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
   const missingTables: string[] = [];
   const missingColumns: { table: string; column: string }[] = [];
   const missingFKCascades: FKCascadeCheck[] = [];
+  const missingIndexes: IndexCheck[] = [];
 
   const tableResult = await db.execute(sql`
     SELECT table_name FROM information_schema.tables 
@@ -347,14 +362,35 @@ export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
     fkCheckFailed = true;
   }
 
+  // ── Required index verification ────────────────────────────────────────────
+  // Query pg_indexes to confirm each required index exists. A missing entry
+  // means the migration that creates the index was not applied.
+  try {
+    const indexResult = await db.execute(sql`
+      SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
+    `);
+    const existingIndexes = new Set(
+      (indexResult.rows as { indexname: string }[]).map(r => r.indexname)
+    );
+    for (const idx of REQUIRED_INDEXES) {
+      if (!existingIndexes.has(idx.indexName)) {
+        missingIndexes.push(idx);
+      }
+    }
+  } catch (error) {
+    console.error("[SCHEMA-HEALTH] Index check failed to execute:", error);
+  }
+
   const migrationHealth = checkMigrationHealth();
 
   const result: SchemaHealthResult = {
     valid: missingTables.length === 0 && missingColumns.length === 0 &&
-           missingFKCascades.length === 0 && migrationHealth.healthy && !fkCheckFailed,
+           missingFKCascades.length === 0 && missingIndexes.length === 0 &&
+           migrationHealth.healthy && !fkCheckFailed,
     missingTables,
     missingColumns,
     missingFKCascades,
+    missingIndexes,
     migrationHealth,
     checkedAt: new Date().toISOString(),
   };

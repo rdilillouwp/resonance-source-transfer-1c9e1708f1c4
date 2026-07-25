@@ -303,6 +303,7 @@ export const sessions = pgTable("sessions", {
   inviteCodeIdIdx: index("idx_sessions_invite_code_id").on(table.inviteCodeId),
   userSessionIdIdx: index("idx_sessions_user_session_id").on(table.userSessionId),
   clientIpIdx: index("idx_sessions_client_ip").on(table.clientIp),
+  verificationIdIdx: uniqueIndex("sessions_verification_id_unique").on(table.verificationId).where(sql`verification_id IS NOT NULL`),
   // Task #1638: DB-level safety net — terminal sessions cannot have NULL publication_state.
   // Non-terminal statuses (running, in_progress, finalizing, interrupted, queued, pending)
   // are excluded and may legally have NULL. See migration 0057_sessions_terminal_publication_state_not_null.sql.
