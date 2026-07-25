@@ -331,6 +331,63 @@ export interface PublicationStateWriteReceipt {
   synthValidationState: string;
 }
 
+export interface DeletionSummary {
+  sessionId: number;
+  preview: boolean;
+  deleted: boolean;
+  counts: {
+    phaseExecutions: number;
+    auditLogs: number;
+    feedback: number;
+    symbolExtractions: number;
+    generatedAssets: number;
+    outputBundles: number;
+    executiveSummaries: number;
+    behavioralEvents: number;
+    researchCitations: number;
+    behavioralResonanceScores: number;
+    evidenceItems: number;
+    evidenceObjects: number;
+    evidenceClaims: number;
+    credibilityDimensionScores: number;
+    evidenceConflicts: number;
+    claimWeightAdjustments: number;
+    evidenceQuarantine: number;
+    broadTermDefinitions: number;
+    evidenceDecisionOutcomes: number;
+    goalValidationResults: number;
+    sessionSnapshotCorrections: number;
+    autoBenchmarkCases: number;
+    sessionReplay: number;
+    runtimeAttributionRecords: number;
+    synthesisAttempts: number;
+    outcomeFeedback: number;
+    sessionGuidance: number;
+    sharedRecords: number;
+    sessionReceipts: number;
+    phasePrerequisiteProxies: number;
+    publicationRecords: number;
+    patternEvolutionLog: number;
+    sourceDocuments: number;
+    runHardeningLogs: number;
+    memoryEntries: number;
+    adaptiveMemoryEntries: number;
+    crossRunPatternsFirst: number;
+    crossRunPatternsLatest: number;
+    hardeningMemoryEntries: number;
+    userReports: number;
+    ndaAcceptanceEvents: number;
+    parseRuns: number;
+    benchmarkResults: number;
+    evaluationSets: number;
+    decisionProofObjects: number;
+    enterpriseAuditEntries: number;
+    decisionCertificates: number;
+    falsifiabilityRecords: number;
+  };
+  restrictedBy?: string[];
+}
+
 export interface IStorage {
   getProtocols(): Promise<Protocol[]>;
   getProtocol(id: number): Promise<Protocol | undefined>;
@@ -483,6 +540,18 @@ export interface IStorage {
    */
   listFinishedSessionsOlderThan(cutoff: Date, terminalStatuses: string[]): Promise<{ id: number; updatedAt: Date | null; status: string }[]>;
   getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>>;
+  /**
+   * Task #2467 — Session child-table FK policy.
+   * Deletes a session and enforces the FK taxonomy:
+   *   CASCADE  — ephemeral child rows are removed automatically
+   *   SET NULL — audit/memory rows are retained with session_id nulled
+   *   RESTRICT — compliance rows (certificates, proof objects, enterprise audit
+   *              entries, falsifiability records) block deletion with a FK error
+   * When opts.preview is true the function counts affected rows and returns
+   * without deleting anything. On successful deletion a session_deleted audit
+   * event is emitted (session_id is later nulled by the SET NULL policy).
+   */
+  deleteSessionSafely(sessionId: number, opts?: { preview?: boolean }): Promise<DeletionSummary>;
 
   submitFeedback(data: InsertFeedback): Promise<Feedback>;
   listFeedback(): Promise<Feedback[]>;
@@ -9555,6 +9624,147 @@ export class DatabaseStorage implements IStorage {
       ))
       .orderBy(asc(paypalCaptureAttempts.nextRetryAt))
       .limit(limit);
+  }
+
+  async deleteSessionSafely(sessionId: number, opts?: { preview?: boolean }): Promise<DeletionSummary> {
+    const preview = opts?.preview ?? false;
+
+    const countResult = await db.execute(sql`
+      SELECT
+        (SELECT COUNT(*)::int FROM phase_executions          WHERE session_id = ${sessionId}) AS phase_executions,
+        (SELECT COUNT(*)::int FROM audit_logs                WHERE session_id = ${sessionId}) AS audit_logs,
+        (SELECT COUNT(*)::int FROM feedback                  WHERE session_id = ${sessionId}) AS feedback,
+        (SELECT COUNT(*)::int FROM symbol_extractions        WHERE session_id = ${sessionId}) AS symbol_extractions,
+        (SELECT COUNT(*)::int FROM generated_assets          WHERE session_id = ${sessionId}) AS generated_assets,
+        (SELECT COUNT(*)::int FROM output_bundles            WHERE session_id = ${sessionId}) AS output_bundles,
+        (SELECT COUNT(*)::int FROM executive_summaries       WHERE session_id = ${sessionId}) AS executive_summaries,
+        (SELECT COUNT(*)::int FROM behavioral_events         WHERE session_id = ${sessionId}) AS behavioral_events,
+        (SELECT COUNT(*)::int FROM research_citations        WHERE session_id = ${sessionId}) AS research_citations,
+        (SELECT COUNT(*)::int FROM behavioral_resonance_scores WHERE session_id = ${sessionId}) AS behavioral_resonance_scores,
+        (SELECT COUNT(*)::int FROM evidence_items            WHERE session_id = ${sessionId}) AS evidence_items,
+        (SELECT COUNT(*)::int FROM evidence_objects          WHERE session_id = ${sessionId}) AS evidence_objects,
+        (SELECT COUNT(*)::int FROM evidence_claims           WHERE session_id = ${sessionId}) AS evidence_claims,
+        (SELECT COUNT(*)::int FROM credibility_dimension_scores WHERE session_id = ${sessionId}) AS credibility_dimension_scores,
+        (SELECT COUNT(*)::int FROM evidence_conflicts        WHERE session_id = ${sessionId}) AS evidence_conflicts,
+        (SELECT COUNT(*)::int FROM claim_weight_adjustments  WHERE session_id = ${sessionId}) AS claim_weight_adjustments,
+        (SELECT COUNT(*)::int FROM evidence_quarantine       WHERE session_id = ${sessionId}) AS evidence_quarantine,
+        (SELECT COUNT(*)::int FROM broad_term_definitions    WHERE session_id = ${sessionId}) AS broad_term_definitions,
+        (SELECT COUNT(*)::int FROM evidence_decision_outcomes WHERE session_id = ${sessionId}) AS evidence_decision_outcomes,
+        (SELECT COUNT(*)::int FROM goal_validation_results   WHERE session_id = ${sessionId}) AS goal_validation_results,
+        (SELECT COUNT(*)::int FROM session_snapshot_corrections WHERE session_id = ${sessionId}) AS session_snapshot_corrections,
+        (SELECT COUNT(*)::int FROM auto_benchmark_cases      WHERE session_id = ${sessionId}) AS auto_benchmark_cases,
+        (SELECT COUNT(*)::int FROM session_replay            WHERE session_id = ${sessionId}) AS session_replay,
+        (SELECT COUNT(*)::int FROM runtime_attribution_records WHERE session_id = ${sessionId}) AS runtime_attribution_records,
+        (SELECT COUNT(*)::int FROM synthesis_attempts        WHERE session_id = ${sessionId}) AS synthesis_attempts,
+        (SELECT COUNT(*)::int FROM outcome_feedback          WHERE session_id = ${sessionId}) AS outcome_feedback,
+        (SELECT COUNT(*)::int FROM session_guidance          WHERE session_id = ${sessionId}) AS session_guidance,
+        (SELECT COUNT(*)::int FROM shared_records            WHERE session_id = ${sessionId}) AS shared_records,
+        (SELECT COUNT(*)::int FROM session_receipts          WHERE session_id = ${sessionId}) AS session_receipts,
+        (SELECT COUNT(*)::int FROM phase_prerequisite_proxies WHERE session_id = ${sessionId}) AS phase_prerequisite_proxies,
+        (SELECT COUNT(*)::int FROM publication_records       WHERE session_id = ${sessionId}) AS publication_records,
+        (SELECT COUNT(*)::int FROM pattern_evolution_log     WHERE session_id = ${sessionId}) AS pattern_evolution_log,
+        (SELECT COUNT(*)::int FROM source_documents          WHERE session_id = ${sessionId}) AS source_documents,
+        (SELECT COUNT(*)::int FROM run_hardening_logs        WHERE session_id = ${sessionId}) AS run_hardening_logs,
+        (SELECT COUNT(*)::int FROM memory_entries            WHERE source_session_id = ${sessionId}) AS memory_entries,
+        (SELECT COUNT(*)::int FROM adaptive_memory_entries   WHERE source_session_id = ${sessionId}) AS adaptive_memory_entries,
+        (SELECT COUNT(*)::int FROM cross_run_patterns        WHERE first_seen_run_id = ${sessionId}) AS cross_run_patterns_first,
+        (SELECT COUNT(*)::int FROM cross_run_patterns        WHERE latest_seen_run_id = ${sessionId}) AS cross_run_patterns_latest,
+        (SELECT COUNT(*)::int FROM hardening_memory_entries  WHERE last_seen_session_id = ${sessionId}) AS hardening_memory_entries,
+        (SELECT COUNT(*)::int FROM user_reports              WHERE session_id = ${sessionId}) AS user_reports,
+        (SELECT COUNT(*)::int FROM nda_acceptance_events     WHERE session_id = ${sessionId}) AS nda_acceptance_events,
+        (SELECT COUNT(*)::int FROM parse_runs                WHERE session_id = ${sessionId}) AS parse_runs,
+        (SELECT COUNT(*)::int FROM benchmark_results         WHERE pipeline_session_id = ${sessionId}) AS benchmark_results,
+        (SELECT COUNT(*)::int FROM evaluation_sets           WHERE source_session_id = ${sessionId}) AS evaluation_sets,
+        (SELECT COUNT(*)::int FROM decision_proof_objects    WHERE session_id = ${sessionId}) AS decision_proof_objects,
+        (SELECT COUNT(*)::int FROM enterprise_audit_entries  WHERE session_id = ${sessionId}) AS enterprise_audit_entries,
+        (SELECT COUNT(*)::int FROM decision_certificates     WHERE session_id = ${sessionId}) AS decision_certificates,
+        (SELECT COUNT(*)::int FROM falsifiability_records    WHERE run_id = ${sessionId}) AS falsifiability_records
+    `);
+
+    const row = (countResult.rows[0] ?? {}) as Record<string, number>;
+    const counts: DeletionSummary["counts"] = {
+      phaseExecutions:            row.phase_executions            ?? 0,
+      auditLogs:                  row.audit_logs                  ?? 0,
+      feedback:                   row.feedback                    ?? 0,
+      symbolExtractions:          row.symbol_extractions          ?? 0,
+      generatedAssets:            row.generated_assets            ?? 0,
+      outputBundles:              row.output_bundles              ?? 0,
+      executiveSummaries:         row.executive_summaries         ?? 0,
+      behavioralEvents:           row.behavioral_events           ?? 0,
+      researchCitations:          row.research_citations          ?? 0,
+      behavioralResonanceScores:  row.behavioral_resonance_scores ?? 0,
+      evidenceItems:              row.evidence_items              ?? 0,
+      evidenceObjects:            row.evidence_objects            ?? 0,
+      evidenceClaims:             row.evidence_claims             ?? 0,
+      credibilityDimensionScores: row.credibility_dimension_scores ?? 0,
+      evidenceConflicts:          row.evidence_conflicts          ?? 0,
+      claimWeightAdjustments:     row.claim_weight_adjustments    ?? 0,
+      evidenceQuarantine:         row.evidence_quarantine         ?? 0,
+      broadTermDefinitions:       row.broad_term_definitions      ?? 0,
+      evidenceDecisionOutcomes:   row.evidence_decision_outcomes  ?? 0,
+      goalValidationResults:      row.goal_validation_results     ?? 0,
+      sessionSnapshotCorrections: row.session_snapshot_corrections ?? 0,
+      autoBenchmarkCases:         row.auto_benchmark_cases        ?? 0,
+      sessionReplay:              row.session_replay              ?? 0,
+      runtimeAttributionRecords:  row.runtime_attribution_records ?? 0,
+      synthesisAttempts:          row.synthesis_attempts          ?? 0,
+      outcomeFeedback:            row.outcome_feedback            ?? 0,
+      sessionGuidance:            row.session_guidance            ?? 0,
+      sharedRecords:              row.shared_records              ?? 0,
+      sessionReceipts:            row.session_receipts            ?? 0,
+      phasePrerequisiteProxies:   row.phase_prerequisite_proxies  ?? 0,
+      publicationRecords:         row.publication_records         ?? 0,
+      patternEvolutionLog:        row.pattern_evolution_log       ?? 0,
+      sourceDocuments:            row.source_documents            ?? 0,
+      runHardeningLogs:           row.run_hardening_logs          ?? 0,
+      memoryEntries:              row.memory_entries              ?? 0,
+      adaptiveMemoryEntries:      row.adaptive_memory_entries     ?? 0,
+      crossRunPatternsFirst:      row.cross_run_patterns_first    ?? 0,
+      crossRunPatternsLatest:     row.cross_run_patterns_latest   ?? 0,
+      hardeningMemoryEntries:     row.hardening_memory_entries    ?? 0,
+      userReports:                row.user_reports                ?? 0,
+      ndaAcceptanceEvents:        row.nda_acceptance_events       ?? 0,
+      parseRuns:                  row.parse_runs                  ?? 0,
+      benchmarkResults:           row.benchmark_results           ?? 0,
+      evaluationSets:             row.evaluation_sets             ?? 0,
+      decisionProofObjects:       row.decision_proof_objects      ?? 0,
+      enterpriseAuditEntries:     row.enterprise_audit_entries    ?? 0,
+      decisionCertificates:       row.decision_certificates       ?? 0,
+      falsifiabilityRecords:      row.falsifiability_records      ?? 0,
+    };
+
+    const restrictedBy: string[] = [];
+    if (counts.decisionProofObjects   > 0) restrictedBy.push("decision_proof_objects");
+    if (counts.enterpriseAuditEntries > 0) restrictedBy.push("enterprise_audit_entries");
+    if (counts.decisionCertificates   > 0) restrictedBy.push("decision_certificates");
+    if (counts.falsifiabilityRecords  > 0) restrictedBy.push("falsifiability_records");
+
+    if (preview) {
+      return {
+        sessionId,
+        preview: true,
+        deleted: false,
+        counts,
+        ...(restrictedBy.length > 0 ? { restrictedBy } : {}),
+      };
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.insert(auditLogs).values({
+        sessionId,
+        action: "session_deleted",
+        details: { counts, restrictedBy } as Record<string, unknown>,
+      });
+      await tx.delete(sessions).where(eq(sessions.id, sessionId));
+    });
+
+    return {
+      sessionId,
+      preview: false,
+      deleted: true,
+      counts,
+      ...(restrictedBy.length > 0 ? { restrictedBy } : {}),
+    };
   }
 }
 

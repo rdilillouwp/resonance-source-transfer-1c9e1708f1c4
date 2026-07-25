@@ -1051,7 +1051,7 @@ export type InsertCrossRunPattern = z.infer<typeof insertCrossRunPatternSchema>;
 
 export const behavioralEvents = pgTable("behavioral_events", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id),
   signalType: text("signal_type").notNull(),
   signalValue: numeric("signal_value", { precision: 10, scale: 4 }),
   elementId: text("element_id"),
