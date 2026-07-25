@@ -667,6 +667,7 @@ app.use((req, res, next) => {
     if (err && err.name === "InputTooLargeError") {
       return res.status(413).json({
         error: "input_too_large",
+        message: `Your input is too large (${(err.byteLength / 1024).toFixed(1)} KB). The maximum allowed size is 64 KB. Please shorten your input and try again.`,
         channel: err.channel,
         byteLength: err.byteLength,
         limit: err.limit,

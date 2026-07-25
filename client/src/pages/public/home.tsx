@@ -813,6 +813,13 @@ export default function PublicHome() {
         }
         throw new Error(body.message || "Forbidden");
       }
+      if (res.status === 413) {
+        const body413 = await res.json().catch(() => ({}));
+        const msg413 = (body413 as { message?: string }).message || "Your input is too large. Please shorten your text and try again.";
+        homeToast({ title: "Input too large", description: msg413, variant: "destructive" });
+        setRunState("idle");
+        return;
+      }
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
       setComparisonGroupId(data.comparisonGroupId);
@@ -1252,6 +1259,13 @@ export default function PublicHome() {
           return;
         }
         throw new Error(body.message || "Forbidden");
+      }
+      if (res.status === 413) {
+        const body413 = await res.json().catch(() => ({}));
+        const msg413 = (body413 as { message?: string }).message || "Your input is too large. Please shorten your text and try again.";
+        homeToast({ title: "Input too large", description: msg413, variant: "destructive" });
+        setRunState("idle");
+        return;
       }
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();

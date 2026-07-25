@@ -499,6 +499,7 @@ export const ACCEPTED_FILE_TYPES: Record<ProviderName, { exts: string[]; accept:
 };
 
 export const INPUT_LIMIT = 200000;
+export const INPUT_BYTE_LIMIT = 65_536;
 
 export const STRUCTURE_INTERACTION_OPTIONS: { id: StructureInteractionSignal; label: string; desc: string }[] = [
   { id: "tensions", label: "Key tensions", desc: "What forces are pulling in different directions?" },

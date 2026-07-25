@@ -15,7 +15,7 @@ import { type SelectedAnalysisType } from "@/lib/analysis-types";
 import { REASONING_ESCALATION_EXTRA_CREDIT_COST } from "@shared/constants";
 import {
   type RunState, type ProviderName, type ExecutionMode,
-  ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
+  ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT, INPUT_BYTE_LIMIT,
   DEMO_PROMPTS, type DemoPrompt,
   CALIBRATION_PROMPTS, type CalibrationPrompt,
 } from "./types";
@@ -535,13 +535,34 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       )}
       <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className={`text-[12px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/80" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/70" : "text-white/60"}`}>
-            {input.length.toLocaleString()}{!isAdmin ? ` / ${INPUT_LIMIT.toLocaleString()}` : ""}
-          </span>
-          {!isAdmin && <HelpIcon testId="help-char-limit" text="Maximum input length is 10,000 characters. Longer content can be uploaded as a file." />}
+          {!isAdmin ? (() => {
+            const byteCount = new TextEncoder().encode(input).length;
+            const byteKB = (byteCount / 1024).toFixed(1);
+            const limitKB = (INPUT_BYTE_LIMIT / 1024).toFixed(0);
+            const isOver = byteCount > INPUT_BYTE_LIMIT;
+            const isNear = byteCount > INPUT_BYTE_LIMIT * 0.85;
+            return (
+              <>
+                <span
+                  className={`text-[12px] font-mono tabular-nums transition-colors ${isOver ? "text-red-400/80" : isNear ? "text-yellow-400/70" : "text-white/60"}`}
+                  data-testid="text-byte-counter"
+                >
+                  {byteKB} KB / {limitKB} KB
+                </span>
+                <HelpIcon testId="help-char-limit" text="The 64 KB byte limit applies regardless of character count — multi-byte characters (e.g. Chinese, Japanese, Korean) use more bytes per character. Longer content can be uploaded as a file." />
+              </>
+            );
+          })() : (
+            <span className="text-[12px] font-mono tabular-nums text-white/60">
+              {input.length.toLocaleString()} chars
+            </span>
+          )}
         </div>
-        {!isAdmin && input.length >= INPUT_LIMIT && (
-          <span className="text-[12px] font-mono text-red-400/60">Input limit reached</span>
+        {!isAdmin && new TextEncoder().encode(input).length > INPUT_BYTE_LIMIT && (
+          <span className="text-[12px] font-mono text-red-400/60" data-testid="text-byte-limit-reached">Input too large — shorten your text</span>
+        )}
+        {!isAdmin && new TextEncoder().encode(input).length > INPUT_BYTE_LIMIT * 0.85 && new TextEncoder().encode(input).length <= INPUT_BYTE_LIMIT && (
+          <span className="text-[12px] font-mono text-yellow-400/60" data-testid="text-byte-limit-warning">Approaching size limit</span>
         )}
       </div>
       {/* PAR point-of-use notice — informational only. Failure to display must
@@ -564,7 +585,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         <Button
           data-testid="button-run-protocol"
           onClick={viewOnly ? undefined : onRun}
-          disabled={viewOnly || (!input.trim() && !imageData && !documentId) || isRunning || pdfParsing || (!isAdmin && input.length > INPUT_LIMIT)}
+          disabled={viewOnly || (!input.trim() && !imageData && !documentId) || isRunning || pdfParsing || (!isAdmin && input.length > INPUT_LIMIT) || (!isAdmin && new TextEncoder().encode(input).length > INPUT_BYTE_LIMIT)}
           size="sm"
           className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] min-h-[44px] shrink-0"
           style={{ background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>
