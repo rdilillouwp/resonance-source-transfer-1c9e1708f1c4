@@ -72,6 +72,9 @@ const VALID_CLAIM_STATUSES: readonly ClaimSupportStatus[] = [
   "qualified_inference",
   "unverifiable_not_material",
   "not_a_factual_claim",
+  // semantic_dispute is generated internally by Stage-3 judge disagreement, not by the LLM
+  // response, but including it here ensures round-trip parse safety if a judge returns it.
+  "semantic_dispute",
 ];
 
 /**

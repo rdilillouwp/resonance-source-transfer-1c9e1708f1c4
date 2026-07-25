@@ -80,12 +80,25 @@ interface HttpResponse {
   headers: Record<string, string | string[] | undefined>;
 }
 
-function httpPost(url: string, payload: unknown, timeoutMs = 30_000): Promise<HttpResponse> {
+function httpPost(
+  url: string,
+  payload: unknown,
+  timeoutMs = 30_000,
+  cookieHeader?: string,
+): Promise<HttpResponse> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload);
     const parsed = new URL(url);
     const isHttps = parsed.protocol === "https:";
     const lib = isHttps ? https : http;
+
+    const headers: Record<string, string | number> = {
+      "Content-Type": "application/json",
+      "Content-Length": Buffer.byteLength(body),
+    };
+    if (cookieHeader) {
+      headers["Cookie"] = cookieHeader;
+    }
 
     const req = lib.request(
       {
@@ -93,10 +106,7 @@ function httpPost(url: string, payload: unknown, timeoutMs = 30_000): Promise<Ht
         port: parsed.port ? parseInt(parsed.port, 10) : isHttps ? 443 : 80,
         path: parsed.pathname + parsed.search,
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": Buffer.byteLength(body),
-        },
+        headers,
       },
       (res) => {
         let data = "";
@@ -233,11 +243,12 @@ async function collectControlledRun(
   const startMs = Date.now();
 
   try {
-    // Step 1: Create session
+    // Step 1: Create session — pass auth cookie so session creation is authenticated
     const createResp = await httpPost(
       `${baseUrl}/api/sessions`,
       { userInput: fixture.prompt },
       30_000,
+      authCookie,
     );
     if (createResp.statusCode !== 200 && createResp.statusCode !== 201) {
       return {
