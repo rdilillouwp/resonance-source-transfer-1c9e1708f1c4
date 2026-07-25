@@ -1023,7 +1023,15 @@ async function predictVerifiedPhaseRescue(args: {
   // Centralized selection is explicitly chronological and evaluates the full
   // phase-artifact metadata contract before choosing a row. This prevents a
   // newest-first storage result from being reversed accidentally with pop().
-  const latestEligible = selectLatestEligiblePhaseCandidate(logs, args.phaseRoute);
+  const latestEligible = selectLatestEligiblePhaseCandidate(
+    logs,
+    args.phaseRoute,
+    (action, details) => {
+      logSessionEvent(args.sessionId, action, details).catch(
+        logNonFatal(args.sessionId, action),
+      );
+    },
+  );
   if (!latestEligible) return { willFire: false, body: null };
 
   const validated = validateVerifiedPhaseRecoveryArtifact(
@@ -1645,6 +1653,11 @@ export async function finalizeSession(
       const phaseGateVerifiedCandidate = selectLatestEligiblePhaseCandidate(
         executedLogs,
         preFinalizeSession?.phaseRoute,
+        (action, details) => {
+          logSessionEvent(sessionId, action, details).catch(
+            logNonFatal(sessionId, action),
+          );
+        },
       );
       const phaseGateSelectedCandidate = selectHardGateRecoveryCandidateWithSource(
         preFinalizeSession?.synthesizedOutput ?? null,
@@ -3382,6 +3395,23 @@ Return ONLY the question text, nothing else.`,
           .catch(logNonFatal(sessionId, action));
       },
     );
+    // Task #2459 — Sort synthesis candidates by plan execution order for
+    // deterministic synthesis assembly. collectPhasePassedCandidates sorts by
+    // createdAt; when _sealedPlanForParity is available its phaseEligibility
+    // array provides the authoritative plan position for each phase.
+    if (_sealedPlanForParity?.phaseEligibility?.length) {
+      const _planOrderIndex = new Map<string, number>(
+        _sealedPlanForParity.phaseEligibility.map((p, i) => [p.phaseId, i] as [string, number]),
+      );
+      _synthArtifactCandidates.sort((a, b) => {
+        const ai = _planOrderIndex.get(a.phaseId) ?? Number.MAX_SAFE_INTEGER;
+        const bi = _planOrderIndex.get(b.phaseId) ?? Number.MAX_SAFE_INTEGER;
+        if (ai !== bi) return ai - bi;
+        // Tiebreak for phases not in plan (should not occur with a sealed plan):
+        const tsDiff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        return tsDiff !== 0 ? tsDiff : a.auditLogId - b.auditLogId;
+      });
+    }
     // FIX-002 (containment): Source-level scaffold containment at synthesis input boundary.
     // Task #2439 Phase D upgrade: previously fail-open instrumentation only.
     // Now actively strips scaffold labels from each phase candidate output BEFORE they

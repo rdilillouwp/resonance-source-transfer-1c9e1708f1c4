@@ -937,6 +937,7 @@ export function evaluatePhaseArtifact(
 export function selectLatestEligiblePhaseCandidate(
   logs: PhasePassedAuditLog[],
   allowedPhaseIds?: readonly string[] | null,
+  emitAudit?: (action: string, details: Record<string, unknown>) => void,
 ): PhaseCandidateMetadata | null {
   const allowed = allowedPhaseIds && allowedPhaseIds.length > 0
     ? new Set(allowedPhaseIds)
@@ -950,13 +951,34 @@ export function selectLatestEligiblePhaseCandidate(
     allowed === null || allowed.has(candidate.phaseId),
   );
 
-  for (let index = candidates.length - 1; index >= 0; index -= 1) {
-    const candidate = candidates[index];
-    if (isPhaseArtifactSynthesisEligible(candidate).eligible) {
-      return candidate;
-    }
+  // Task #2459 — Case 6 observability: collect all eligible candidates before
+  // returning the newest so we can detect multi-candidate resolution and emit
+  // a structured audit event. The selection result is identical to the original
+  // backward-walk: eligibleCandidates is sorted oldest-to-newest (inherited
+  // from extractPhasePassedCandidates), so the last element is the newest.
+  const eligibleCandidates = candidates.filter(
+    c => isPhaseArtifactSynthesisEligible(c).eligible,
+  );
+  if (eligibleCandidates.length === 0) return null;
+
+  const selected = eligibleCandidates[eligibleCandidates.length - 1];
+
+  // Emit Case 6 audit event when multiple eligible candidates existed and
+  // newest-run-wins was applied. Single-candidate phases never emit this.
+  if (eligibleCandidates.length > 1) {
+    emitAudit?.("phase_candidate_newest_run_selected", {
+      phaseId: selected.phaseId,
+      candidateCount: eligibleCandidates.length,
+      selectedAuditLogId: selected.auditLogId,
+      selectedExecutionRunId: selected.executionRunId ?? null,
+      selectedTimestamp: new Date(selected.createdAt).toISOString(),
+      allCandidateAuditLogIds: eligibleCandidates.map(c => c.auditLogId),
+      selectionRule: "newest_eligible_chronological",
+      selectorVersion: PHASE_CANONICAL_SELECTOR_VERSION,
+    });
   }
-  return null;
+
+  return selected;
 }
 
 // ─── Coverage computation ─────────────────────────────────────────────────
