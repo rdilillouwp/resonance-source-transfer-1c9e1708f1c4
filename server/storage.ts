@@ -1600,6 +1600,7 @@ export interface IStorage {
    */
   getRetryablePaypalCaptureAttempts(limit?: number): Promise<PaypalCaptureAttempt[]>;
   getAdminPaypalCaptureAttempts(status?: string, limit?: number): Promise<PaypalCaptureAttempt[]>;
+  countPaypalCaptureAttemptsByStatus(status: string): Promise<number>;
   resetPaypalCaptureAttemptToRetryable(id: number): Promise<PaypalCaptureAttempt>;
 }
 
@@ -9672,6 +9673,13 @@ export class DatabaseStorage implements IStorage {
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(paypalCaptureAttempts.createdAt))
       .limit(limit);
+  }
+
+  async countPaypalCaptureAttemptsByStatus(status: string): Promise<number> {
+    const [row] = await db.select({ total: count() })
+      .from(paypalCaptureAttempts)
+      .where(eq(paypalCaptureAttempts.status, status));
+    return row?.total ?? 0;
   }
 
   async resetPaypalCaptureAttemptToRetryable(id: number): Promise<PaypalCaptureAttempt> {

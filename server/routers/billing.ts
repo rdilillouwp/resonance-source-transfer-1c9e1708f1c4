@@ -123,10 +123,17 @@ router.get("/api/admin/billing/orgs/:id", async (req, res) => {
 
 router.get("/api/admin/paypal/status", async (req, res) => {
   if (!(await requireAdminToken(req, res))) return;
-  res.json({
-    configured: isPaypalConfigured(),
-    webhookIdConfigured: !!process.env.PAYPAL_WEBHOOK_ID,
-  });
+  try {
+    const failedTerminalCount = await storage.countPaypalCaptureAttemptsByStatus("failed_terminal");
+    res.json({
+      configured: isPaypalConfigured(),
+      webhookIdConfigured: !!process.env.PAYPAL_WEBHOOK_ID,
+      failedTerminalCount,
+    });
+  } catch (err: unknown) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
 });
 
 router.get("/api/admin/paypal-capture-attempts", async (req, res) => {

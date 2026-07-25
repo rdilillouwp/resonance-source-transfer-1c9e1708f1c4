@@ -19,30 +19,30 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5397,
+    "line": 5398,
     "column": 26,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. [line updated for import+interface drift] [+2 for IStorage interface additions in task #2482]"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. [line updated for import+interface drift] [+2 for IStorage interface additions in task #2482] [+1 for countPaypalCaptureAttemptsByStatus interface line added in task #2486]"
   },
   {
     "file": "server/storage.ts",
-    "line": 5397,
+    "line": 5398,
     "column": 40,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. [line updated for import+interface drift] [+2 for IStorage interface additions in task #2482]"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. [line updated for import+interface drift] [+2 for IStorage interface additions in task #2482] [+1 for countPaypalCaptureAttemptsByStatus interface line added in task #2486]"
   },
   {
     "file": "server/storage.ts",
-    "line": 5404,
+    "line": 5405,
     "column": 21,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, \"test_mode\"),",
     "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"test_mode\"), not one of the 5 canonical SynthesisRouteFamily values, so lockedRouteFamily precedence does not apply here: this is a literal legacy-mode equality check (session.routeProfile === \"test_mode\"), which is orthogonal to route-family routing and cannot be expressed via lockedRouteFamily. [line updated for import+interface drift] [+2 for IStorage interface additions in task #2482]"
+    "note": "Comparison target is a legacy execution-tier/mode token (\"test_mode\"), not one of the 5 canonical SynthesisRouteFamily values, so lockedRouteFamily precedence does not apply here: this is a literal legacy-mode equality check (session.routeProfile === \"test_mode\"), which is orthogonal to route-family routing and cannot be expressed via lockedRouteFamily. [line updated for import+interface drift] [+2 for IStorage interface additions in task #2482] [+1 for countPaypalCaptureAttemptsByStatus interface line added in task #2486]"
   },
   {
     "file": "server/routers/verify.ts",
@@ -478,12 +478,12 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5592,
+    "line": 5593,
     "column": 27,
     "name": "routeProfile",
     "context": "const profile = row.routeProfile ?? \"\";",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: reads routeProfile from a DB row into a local variable for subsequent label/filter use. Does not gate execution-tier, budget, phase-family, or enforcement behavior. No lockedRouteFamily precedence applies here. [line updated for import+interface drift] [+2 for IStorage interface additions in task #2482]"
+    "note": "Display/report/telemetry/labeling use of routeProfile: reads routeProfile from a DB row into a local variable for subsequent label/filter use. Does not gate execution-tier, budget, phase-family, or enforcement behavior. No lockedRouteFamily precedence applies here. [line updated for import+interface drift] [+2 for IStorage interface additions in task #2482] [+1 for countPaypalCaptureAttemptsByStatus interface line added in task #2486]"
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",
