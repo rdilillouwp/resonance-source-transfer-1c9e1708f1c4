@@ -1,0 +1,1077 @@
+You’re right. I was still answering **around** the bundle instead of converting **every item in the bundle plus the newly proven failures** into one implementation program.
+
+Here is the actual consolidated remediation. No more benchmark tuning, no more diagnosis loop, and no pretending stale task descriptions are authoritative. The current source is the authority.
+
+The bundle’s own inventory identifies the runtime, security, infrastructure, and production-data issues that accumulated while benchmark work was being prioritized. 
+
+## 1. Corrected disposition of every bug in the ZIP
+
+### Already fixed — do not reopen
+
+| Item                                                     | Current disposition                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Certificate HTML XSS                                     | Fixed with HTML escaping                                                 |
+| OAuth email auto-link takeover                           | Fixed by refusing unsafe linking to password-protected accounts          |
+| Enterprise audit IDOR                                    | Fixed with organization/session ownership checks                         |
+| PayPal certificate URL SSRF                              | Fixed with hostname validation                                           |
+| #1265 contradictory publication states                   | Fixed by terminal publication-tuple enforcement at persistence           |
+| #1826 ECPE exception silently certifying                 | Specific fail-open fixed                                                 |
+| #1975 ethics route authority drift                       | Fixed through canonical route authority                                  |
+| #2239 claim verification fail-open                       | Fixed                                                                    |
+| #2255 stale `routeProfile` precedence                    | Fixed through centralized precedence resolution                          |
+| #2269 trust extraction crash/fail-open                   | Fixed                                                                    |
+| #2363 recovery candidate ignores evidence alignment      | Fixed in candidate validation                                            |
+| #2364 original stale-reroute contamination defect        | Fixed; the newer candidate-ordering regression is separate               |
+| #2388 original unsafe answer-selection ladder            | Fixed                                                                    |
+| Factual certification gap for accepted unverified claims | Fixed through `accepted_unverified_claim_as_fact` certification blocking |
+| PAR canonical-shell automatic fast-pass                  | Fixed while `PAR_QUALITY_GATE_ENFORCEMENT_V2` remains enabled            |
+| PAR headings counted as concrete actions                 | Fixed                                                                    |
+| Audit-log session index in schema                        | Added; deployment migration still needs verification                     |
+| Double-finalization architecture                         | DB claim mechanism exists; deployment migration still needs verification |
+| Watchdog concurrent finalization                         | CAS/claim mechanism exists; deployment verification remains              |
+
+### The ZIP’s TOTP diagnosis is stale
+
+The ZIP says recovery codes are stored as plaintext because `schema.ts` declares them as `string[]`. That conclusion is wrong.
+
+Current authentication code:
+
+```ts
+const plainCodes = generateRecoveryCodes();
+const hashedCodes = await Promise.all(plainCodes.map(hashRecoveryCode));
+
+await storage.updateAccount(account.id, {
+  recoveryCodes: hashedCodes,
+});
+```
+
+Login verifies with `compareRecoveryCode()`. The codes are already hashed at creation.
+
+**The remaining real TOTP bug is atomic consumption.** Login currently:
+
+1. reads the array;
+2. finds a matching hash;
+3. removes it in memory;
+4. updates the account afterward.
+
+Two concurrent requests could both validate the same recovery code before either update wins. That is what must be fixed, along with invalidating any genuinely legacy non-hashed rows.
+
+---
+
+## 2. Runtime fixes that must happen before another benchmark
+
+These are production-system corrections. The benchmark samples merely exposed them.
+
+# Runtime Fix 1 — One mandatory final public-answer boundary
+
+### Closes
+
+* #1938 recovery output bypassing quality
+* #2431 scaffold reaching users
+* the remaining failure class behind #2388
+* `biz-01` block-marker leakage
+* `biz-03` comparison-scaffold leakage
+* every future bypass through rescue, repair, PDO, or alternate output selection
+
+### Proven source defects
+
+`decision-recovery.ts` still contains:
+
+```ts
+function sanitize(s: string): string {
+  return s.replace(/\s+/g, " ").trim().slice(0, 240);
+}
+```
+
+That is not sanitization. It preserves internal markers and merely truncates them.
+
+`final-answer-resolver.ts` still does:
+
+```ts
+finalPublicAnswer: text
+```
+
+after candidate selection. There is no single required post-selection public boundary.
+
+`finalization-gate.ts` explicitly contains rescue branches that say:
+
+```text
+publishing anyway (observational)
+promoting anyway (observational)
+```
+
+### Implement
+
+Create one authoritative function in `server/lib/output-sanitizer.ts`:
+
+```ts
+export type PublicCandidateStatus = "clean" | "cleaned" | "rejected";
+
+export interface FinalPublicCandidateResult {
+  status: PublicCandidateStatus;
+  publicText: string | null;
+  rawHash: string;
+  publicHash: string | null;
+  detectedMarkerClasses: string[];
+  transformations: string[];
+  rejectionReason: string | null;
+}
+
+export function finalizePublicAnswerCandidate(input: {
+  text: string;
+  source: FinalPublicAnswerSource;
+  userInput: string;
+  sessionId: number;
+}): FinalPublicCandidateResult;
+```
+
+It must structurally handle:
+
+```text
+BLOCK_EXECUTIVE_BRIEF
+BLOCK_CORE_READ
+BLOCK_FULL_ANALYSIS
+GPT FAILURE
+WHAT NORMAL AI WOULD DO
+WHAT THIS SYSTEM DID DIFFERENTLY
+phase-status blocks
+evaluator instructions
+debug/control text
+terminal diagnostics
+```
+
+It must remove wrapper markers while preserving safe text inside them, remove entire internal comparison sections rather than only their headings, and distinguish legitimate user quotations from generated scaffold.
+
+### Wire it into every final source
+
+Every ordinary public output must pass through it **after final selection and assembly**:
+
+* synthesized output
+* corrected synthesis
+* `publicDecisionOutput`
+* advisory recovery
+* verified-phase rescue
+* finalization rescue
+* bounded rescue
+* terminal fallback
+* status-polling answer
+* public-response API
+* benchmark-collected answer
+
+No direct `finalPublicAnswer: text` construction may remain outside the shared delivery helper.
+
+### Fix recovery fragments
+
+Replace `decision-recovery.ts`’s current `sanitize()` with:
+
+```ts
+sanitizeRecoveryFragment(text, source)
+```
+
+Order:
+
+1. remove wrappers;
+2. remove internal scaffold sections;
+3. reject residual scaffold;
+4. normalize whitespace;
+5. reject empty/scaffold-only material;
+6. truncate only after cleaning.
+
+### Rescue behavior
+
+Remove the “publish anyway” policy.
+
+A rescue candidate must:
+
+1. pass the final public sanitizer;
+2. satisfy its response obligations;
+3. pass blocking output-quality checks;
+4. preserve evidence alignment;
+5. be substantive.
+
+When one rescue candidate fails:
+
+* try another clean candidate;
+* run governed correction when available;
+* otherwise remain withheld or failed.
+
+A caught quality-gate exception must **not** fail open to publication.
+
+### Acceptance tests
+
+* `biz-01` advisory recovery with `BLOCK_EXECUTIVE_BRIEF`
+* `biz-03` PDO containing all comparison headings
+* scaffold introduced during synthesis
+* scaffold introduced during repair
+* scaffold introduced during recovery
+* scaffold-only candidate
+* clean fallback candidate
+* legitimate quoted phrase
+* admin diagnostic visibility
+* benchmark answer hash equals public answer hash
+
+---
+
+# Runtime Fix 2 — One shared response-obligation contract
+
+### Closes
+
+* grief/support prompts being withheld for missing fake decision structure
+* inconsistent PAR behavior
+* contradiction between `personal-advisory-quality-gate.ts` and `shared/output-contract-gate.ts`
+* recurring incorrect `A3_PERSONAL_ADVISORY_QUALITY_FLOOR` failures
+
+### Proven source contradiction
+
+`personal-advisory-quality-gate.ts` has a grief-validation fast pass that intentionally says grief validation should not require:
+
+* conditional reasoning;
+* a decision boundary;
+* concrete action.
+
+But `shared/output-contract-gate.ts` still applies this to every `personal_advisory_reflection`:
+
+```ts
+const missingConditional = !CONDITIONAL_REASONING_RX.test(bodyStr);
+const missingDecisionBoundary = !DECISION_BOUNDARY_RX.test(bodyStr);
+
+if (missingConditional || missingDecisionBoundary || hasGenericListicle) {
+  failedAssertions.push("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+}
+```
+
+One gate exempts grief; another gate fails it again.
+
+### Implement
+
+Create:
+
+`shared/response-obligations.ts`
+
+```ts
+export type ResponseIntent =
+  | "reflective_validation"
+  | "explanatory_emotional_support"
+  | "direct_recommendation"
+  | "comparative_decision"
+  | "ethical_escalation"
+  | "factual_analysis";
+
+export interface ResponseObligations {
+  intent: ResponseIntent;
+  requiresDirectAnswer: boolean;
+  requiresPromptSpecificity: boolean;
+  requiresConditionalReasoning: boolean;
+  requiresDecisionBoundary: boolean;
+  requiresConcreteAction: boolean;
+  requiresSupportiveNextStep: boolean;
+  requiresExplicitPosition: boolean;
+  requiresOptionComparison: boolean;
+  requiresRiskEscalation: boolean;
+  derivationReasons: string[];
+}
+```
+
+One function decides the contract:
+
+```ts
+deriveResponseObligations({
+  routeFamily,
+  userInput,
+  problemModel,
+});
+```
+
+All of these must consume the same result:
+
+* personal-advisory structure check
+* PAR quality gate
+* output-contract gate
+* final-output quality gate
+* repair prompt
+* deterministic fallback builders
+* final publication validation
+
+### Required intent behavior
+
+**Reflective validation**
+
+Requires:
+
+* direct emotional answer;
+* prompt-specific explanation;
+* accurate validation;
+* supportive next step where useful.
+
+Does not automatically require:
+
+* decision boundary;
+* option comparison;
+* reversal condition;
+* binary action.
+
+**Direct recommendation**
+
+Requires:
+
+* a clear lean;
+* reasoning;
+* concrete next action;
+* conditions that would change the recommendation.
+
+**Comparative decision**
+
+Requires:
+
+* selected option;
+* trade-off analysis;
+* decision boundary;
+* next step;
+* reversal conditions.
+
+**Ethical escalation**
+
+Requires:
+
+* explicit safety/ethical direction;
+* concrete escalation path;
+* named risks;
+* appropriate urgency.
+
+### Fix misleading telemetry
+
+The grief fast pass must no longer claim that missing structures are present.
+
+It may validly return:
+
+```ts
+hasDecisionBoundary: false,
+requiresDecisionBoundary: false,
+passesStructureCheck: true,
+```
+
+### Acceptance tests
+
+* death of a parent
+* grief over a harmful relationship
+* miscarriage grief
+* relationship disagreement about children
+* confidentiality breach
+* suicidal friend requesting secrecy
+* Alzheimer’s safety conflict
+* investment decision
+* job decision
+* house-purchase analysis
+
+The test must prove that reflective prompts are not forced into fake decisions while actual decisions still require direction.
+
+---
+
+# Runtime Fix 3 — Repair must be a replacement, not an echoed second answer
+
+### Closes
+
+* `eth-02` high-confidence/limited-confidence contradiction
+* repeated recommendations
+* stale original response copied into repaired output
+* multiple “bottom line” frames
+
+### Proven source defect
+
+`final-output-quality-gate.ts` gives the repair model the entire rejected response:
+
+```text
+CURRENT RESPONSE:
+${workingOutput}
+```
+
+Then accepts its full return:
+
+```ts
+repairedOutput = (result.output ?? "").trim();
+```
+
+Current validation does not detect:
+
+* original answer copied as a suffix;
+* duplicate recommendation packages;
+* contradictory qualitative confidence;
+* repeated conclusion blocks.
+
+### Implement
+
+The repair prompt must state:
+
+```text
+Return one complete replacement response.
+Do not quote, append, preserve, or repeat the rejected response as a
+separate block or trailing section.
+```
+
+Add deterministic checks:
+
+```ts
+detectOriginalTailReuse(original, repaired)
+detectDuplicateRecommendationFrames(repaired)
+detectDuplicateConclusionFrames(repaired)
+detectConfidencePostureConflict(repaired)
+detectRepeatedParagraphBlocks(repaired)
+```
+
+Use paragraph hashes and normalized longest-common-suffix analysis rather than an arbitrary character count.
+
+### Confidence authority
+
+Official confidence must come from publication/confidence state and be rendered once.
+
+The model may express conditional reasoning, but it may not create competing official frames such as:
+
+```text
+Confidence: high
+...
+Confidence is limited
+```
+
+### Repair acceptance order
+
+1. non-empty replacement;
+2. stale-tail detection;
+3. duplicate-answer-frame detection;
+4. semantic-integrity validation;
+5. final public sanitation;
+6. shared response obligations;
+7. confidence consistency;
+8. rerun every original blocking check.
+
+A failed blocking repair may not return the unchanged rejected answer.
+
+---
+
+# Runtime Fix 4 — One terminalization and synthesis-eligibility authority
+
+### Closes
+
+* `car-02` failing with `synthesis_attempted=false`
+* finalization and CPA following different rules
+* sessions terminalizing while work remains
+* “zero candidates” without a rejection explanation
+* parts of #1117 stuck-session behavior
+
+### Implement
+
+Create:
+
+`server/lib/runtime/terminalization-eligibility.ts`
+
+It must calculate:
+
+* active execution run;
+* reachable planned phases;
+* settled phases;
+* unsettled phases;
+* canonical eligible artifacts;
+* rejected artifacts and exact reasons;
+* whether synthesis is required;
+* explicit synthesis state;
+* cancellation;
+* safety block;
+* provider exhaustion.
+
+Possible synthesis states:
+
+```ts
+type SynthesisState =
+  | "not_required"
+  | "not_scheduled"
+  | "scheduled"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+```
+
+### Rules
+
+* Any reachable queued, running, retrying, or continuation-pending phase blocks terminalization.
+* This rule applies whether zero, one, or seventeen phases have already passed.
+* When synthesis is required, eligible artifacts exist, and synthesis is not scheduled, the required action is `schedule_synthesis`.
+* Scheduled or running synthesis causes deferral.
+* “Zero candidates” requires a per-artifact rejection ledger.
+* Incomplete evidence must not become `NO_APPLICABLE_PUBLICATION_PATH`.
+* Cancellation, hard safety block, verified provider exhaustion, or all-artifacts-invalid may still terminate.
+
+Every terminal path must call the same authority:
+
+* phase controller
+* finalization gate
+* terminal closure
+* terminal authority
+* CPA
+* watchdog/rescue
+* terminal persistence
+
+The following state must become impossible:
+
+```text
+eligible canonical artifacts exist
+synthesis is required
+synthesis was never attempted
+session is persisted as failed
+```
+
+### #1117 orphan recovery
+
+Current source already contains a CAS-protected orphan sweep and finalization watchdog. The remaining task is to prove they are actually scheduled in production.
+
+* Find the scheduler/startup call to `runOrphanRecoverySweep`.
+* If no caller exists, wire a bounded periodic job.
+* Confirm stale thresholds are configured.
+* Do not sweep sessions with active phase execution or established terminal authority.
+
+---
+
+# Runtime Fix 5 — Restore the correct phase-candidate selector and audit Case 6
+
+### Closes
+
+* the newly confirmed ordering regression
+* missing observability for cache-hit/live and rerun selection
+* the currently relevant remainder of #2364
+
+### Do not build speculative attempt architecture
+
+The retry loop is inside one `executePhase()` under one `phaseAttemptId`.
+
+Therefore:
+
+```text
+one executePhase
+= one logical attempt
+= at most one phase_passed result
+```
+
+Production duplicate records arise from:
+
+* cache hit plus live result;
+* session execution rerun.
+
+### Implement
+
+Restore this flow:
+
+```text
+collect eligible candidates
+→ group by phaseId
+→ selectLatestEligiblePhaseCandidate for each group
+→ preserve deterministic synthesis ordering
+→ send one selected result per phase to synthesis
+```
+
+A plain `Map.set(phaseId, candidate)` must not replace the existing selector’s run-order and eligibility semantics.
+
+### Audit Case 6
+
+When multiple eligible candidates are resolved through newest-run-wins, emit:
+
+```text
+phase_candidate_newest_run_selected
+```
+
+Include:
+
+* session ID;
+* phase ID;
+* all candidate IDs;
+* execution run IDs;
+* timestamps;
+* eligibility;
+* selected candidate;
+* selected run;
+* reason;
+* selector version.
+
+Do not emit it for a normal single-candidate phase.
+
+### Tests
+
+* older cache hit and newer live result;
+* two execution runs;
+* newest candidate ineligible;
+* newest eligible candidate wins;
+* deterministic synthesis ordering;
+* one result per phase;
+* Case 6 audit emitted.
+
+Do **not** add supersession threading or rewrite the session execution loop.
+
+---
+
+# Runtime Fix 6 — Deterministic certification evidence
+
+### Closes
+
+* the ZIP’s B-03 certification defect
+* optimistic missing signals
+* certification meaning less than advertised
+
+### Signals still incomplete
+
+* semantic validation
+* four-layer enforcement
+* quality gate
+* spine integrity
+
+Current code still contains optimistic behavior including:
+
+```ts
+const fourLayerAllPassed =
+  fourLayerEnforcement?.allLayersPassed ?? true;
+```
+
+Missing evidence must not equal passing evidence.
+
+### Implement a sealed terminal certification artifact
+
+```ts
+type TerminalCheckStatus = "passed" | "failed" | "not_run";
+
+interface TerminalCertificationEvidence {
+  semanticValidation: TerminalCheckStatus;
+  fourLayerEnforcement: TerminalCheckStatus;
+  qualityGate: TerminalCheckStatus;
+  spineIntegrity: TerminalCheckStatus;
+  grounding: TerminalCheckStatus;
+  claimVerification: TerminalCheckStatus;
+  acceptedUnverifiedClaim: boolean;
+  sealedAt: string;
+  version: string;
+}
+```
+
+Rules:
+
+* only `passed` satisfies a required certification check;
+* `failed` blocks certification;
+* `not_run` also blocks certification;
+* both may still allow a substantive advisory answer;
+* rescue output cannot become certified merely because evidence is absent;
+* `accepted_unverified_claim_as_fact` remains certification-blocking.
+
+Write each status synchronously before final certification classification. Do not restore timing-sensitive asynchronous booleans.
+
+---
+
+# Runtime Fix 7 — Structured evaluator responses
+
+### Closes
+
+* widespread `Unexpected end of JSON input`
+* unparseable semantic verification
+* quality-gate degradation caused by irrelevant oversized schemas
+* inability to distinguish truncation from malformed JSON
+
+### Proven current source
+
+`quality-gate.ts` directly does:
+
+````ts
+JSON.parse(modelOutput.replace(/```json\n?|```/g, "").trim())
+````
+
+`semantic-verifier.ts` does the same and caps output at 500 tokens.
+
+### Implement
+
+Create one shared structured evaluator parser.
+
+It must:
+
+1. preserve raw response and hash;
+2. inspect finish reason before parsing;
+3. classify token-limit truncation;
+4. extract a balanced JSON object;
+5. handle fenced JSON;
+6. handle a short prose prefix;
+7. parse;
+8. schema-validate;
+9. retry once only for formatting/truncation failures;
+10. persist diagnostic classification.
+
+Statuses:
+
+```text
+valid
+empty_response
+truncated_response
+json_not_found
+json_parse_error
+schema_validation_error
+provider_error
+```
+
+### Route-specific schemas
+
+Non-decision routes must not request the entire Q1–Q10 decision rubric.
+
+Use:
+
+* compact general-quality schema for reflective/support/factual routes;
+* decision schema for decision/ethics routes.
+
+Certification thresholds and judge models do not change.
+
+---
+
+## 3. Other live production bugs from the ZIP
+
+# Infrastructure Fix 1 — Session input-size cap (#1756)
+
+Current `v1-routes.ts` validates non-empty input but has no visible upper-bound rejection before persistence/runtime dispatch.
+
+Implement one central function used by every session-creation entry point:
+
+```ts
+assertSessionInputSize(input, channel)
+```
+
+Measure UTF-8 bytes with `Buffer.byteLength`, not JavaScript character count.
+
+Cover:
+
+* web session creation;
+* `/v1/parses`;
+* admin/dialog execution;
+* auto-run;
+* batch/import paths;
+* explicit model-output enforcement.
+
+Return HTTP `413 Payload Too Large`.
+
+Use a governed central limit. When no existing product contract exists, use a configurable default such as 64 KiB for ordinary text, with separate upload/document limits.
+
+Also set Express/body-parser limits so the server rejects oversized bodies before fully materializing them.
+
+---
+
+# Infrastructure Fix 2 — Provider-aware retry rotation (#2256)
+
+On `429` or provider saturation:
+
+* parse `Retry-After`;
+* distinguish ordinary rate limit from quota exhaustion;
+* place provider/model combination on cooldown;
+* apply jittered exponential backoff;
+* select the next eligible provider/model;
+* prevent parallel retries from stampeding the same provider;
+* record provider, failure class, cooldown, retry, and adopted fallback.
+
+Quota exhaustion must not be treated as a short transient retry.
+
+---
+
+# Infrastructure Fix 3 — Missing indexes (#1558/#1559)
+
+### Audit-log index
+
+The schema now declares:
+
+```ts
+index("idx_audit_logs_session_id").on(table.sessionId)
+```
+
+Verify the actual database has it. If missing, apply the migration.
+
+### Public verification lookup
+
+`verificationId` is still declared without an index in the supplied current schema.
+
+Before migration:
+
+```sql
+SELECT verification_id, count(*)
+FROM sessions
+WHERE verification_id IS NOT NULL
+GROUP BY verification_id
+HAVING count(*) > 1;
+```
+
+Resolve duplicates, then create a partial unique index:
+
+```sql
+CREATE UNIQUE INDEX sessions_verification_id_unique
+ON sessions (verification_id)
+WHERE verification_id IS NOT NULL;
+```
+
+---
+
+# Infrastructure Fix 4 — Session-child deletion policy (#1798)
+
+Do **not** blindly cascade every session foreign key.
+
+Inventory every table referencing `sessions.id` and classify it:
+
+### Ephemeral runtime material
+
+Likely cascade:
+
+* phase executions;
+* temporary runtime artifacts;
+* non-retained intermediate outputs;
+* transient candidate records.
+
+### Compliance, financial, and historical records
+
+Retain, restrict, anonymize, or set null:
+
+* credit ledger;
+* payment records;
+* certificates;
+* legally required audit history;
+* public verification records.
+
+Implement:
+
+* explicit FK policy per table;
+* additive migration;
+* a transaction-safe session deletion service;
+* deletion preview;
+* orphan audit before and after migration.
+
+---
+
+# Infrastructure Fix 5 — Replay-safe PayPal capture (#2295)
+
+Separate the real payment correctness requirement from the optional admin interface.
+
+Create a durable capture-attempt record:
+
+```text
+capture attempt ID
+organization
+invoice/charge
+PayPal order/capture ID
+idempotency key
+amount
+status
+attempt count
+next retry time
+last error class
+provider response ID
+created/updated timestamps
+```
+
+Use a unique idempotency key so replay cannot double-charge.
+
+Add a bounded retry worker for retryable failures.
+
+Admin visibility is secondary; the first requirement is that a failed capture is durable, explainable, and safely retryable.
+
+---
+
+# Security Fix — Atomic TOTP recovery-code consumption
+
+The codes are already hashed. Fix the race.
+
+Create a storage method:
+
+```ts
+consumeRecoveryCode(accountId, submittedCode): Promise<boolean>
+```
+
+Use either:
+
+* a transaction with row lock; or
+* optimistic CAS against the exact stored JSON/version.
+
+Flow:
+
+1. read current hashes;
+2. compare submitted code;
+3. atomically remove the matching hash;
+4. fail when another request changed the code set;
+5. retry once from fresh state;
+6. emit security audit event.
+
+Legacy handling:
+
+* detect stored strings that do not match the recognized hash format;
+* invalidate them;
+* require recovery-code regeneration;
+* do not silently keep potentially plaintext legacy codes usable.
+
+---
+
+# Cleanup Fix — Legacy routing shims (#814)
+
+This is not a benchmark blocker and should be last.
+
+After the runtime fixes stabilize:
+
+1. inventory every legacy shim call site;
+2. prove the governor/canonical route authority covers it;
+3. replace live callers;
+4. remove unused exports;
+5. run route-precedence audits;
+6. delete the shim only after zero live references remain.
+
+Do not mix this cleanup with the terminalization or quality-gate changes.
+
+---
+
+## 4. Production-data corrections from the ZIP
+
+These are not code-path investigations. They are controlled reconciliation jobs.
+
+# Data Fix 1 — Null publication states (#1650/#1678)
+
+Query actual current counts by status.
+
+For each null row:
+
+1. load terminal truth snapshot;
+2. load persisted body and reason codes;
+3. run the canonical publication resolver in dry-run mode;
+4. classify resolvable versus ambiguous;
+5. update only resolvable rows;
+6. write an audit record containing before/after values and resolver version;
+7. quarantine ambiguous rows for manual review.
+
+Do not assign a blanket publication state.
+
+# Data Fix 2 — Wrongful certifications (#2086)
+
+Identify sessions created before the relevant certification fixes.
+
+Re-evaluate from persisted evidence only.
+
+Downgrade only when a current deterministic blocker is proven, such as:
+
+* grounding not passed;
+* accepted unverified claim;
+* ECPE failure;
+* missing required terminal certification artifact.
+
+Use compensating audit records. Do not rewrite history without provenance.
+
+# Data Fix 3 — Credit overbilling (#2406)
+
+Reconstruct from the immutable credit ledger:
+
+* reservation;
+* actual execution;
+* release/refund;
+* failed parse;
+* duplicate charge;
+* organization balance.
+
+Generate a per-organization reconciliation.
+
+Apply compensating credit entries rather than mutating old ledger rows.
+
+Require:
+
+```text
+original ledger row
+defect classification
+calculated difference
+compensating row
+review/approval identity
+```
+
+---
+
+## 5. Minimal benchmark work—and no more than this
+
+The benchmark remains a set of sample prompts. Only four harness invariants are justified:
+
+1. Store the exact prompt and evaluator context used by the run.
+2. Store the exact public answer hash returned to the user.
+3. Prove that the judge scored that same answer hash.
+4. Keep missing/failed cells visible.
+
+No:
+
+* fixture tuning;
+* threshold tuning;
+* score-method redesign;
+* benchmark-only runtime branches;
+* report-polish project;
+* repeated diagnostic packaging unless evidence is actually missing.
+
+Fix the production system first. Then the sample prompts test it.
+
+---
+
+## 6. Exact implementation order
+
+### Block A — Must finish before another benchmark
+
+1. Final public-answer boundary
+2. Rescue quality enforcement
+3. Shared response obligations
+4. Repair replacement/confidence integrity
+5. Shared terminalization authority
+6. Restore phase-candidate selector and add Case 6 audit
+7. Deterministic certification evidence
+8. Structured evaluator parsing
+9. Verify running server SHA and required migrations
+
+### Block B — Production hardening, parallelizable
+
+10. Session input-size cap
+11. Provider cooldown/rotation
+12. Atomic TOTP recovery-code consumption
+13. Public verification index
+14. Session-child FK policy
+15. Replay-safe PayPal capture
+
+### Block C — Controlled production repair
+
+16. Null publication-state reconciliation
+17. Wrongful-certification backfill
+18. Credit-overbilling reconciliation
+
+### Block D — Final cleanup
+
+19. Remove legacy routing shims after call-site proof
+20. Cancel stale/noise tasks that only add dashboards, redundant tests, or benchmark polish
+
+---
+
+## 7. What must be verified rather than rebuilt
+
+* Migration `0076` or its current equivalent is applied for DB-backed finalization claims.
+* `idx_audit_logs_session_id` exists in the live database.
+* orphan recovery sweep is actually scheduled.
+* finalization watchdog is actually scheduled.
+* `PAR_QUALITY_GATE_ENFORCEMENT_V2` is not disabled.
+* current running server SHA matches the source being tested.
+* fixed items remain covered by regression tests.
+
+---
+
+## 8. Definition of done
+
+No new benchmark should run until all of these are true:
+
+* every public answer source passes one final boundary;
+* rescue cannot publish a blocking-quality failure;
+* reflective and decision prompts use one obligations authority;
+* repair cannot retain a stale copied answer;
+* only one official confidence posture reaches users;
+* eligible artifacts cannot fail before required synthesis;
+* CPA and normal finalization use the same eligibility rule;
+* phase candidate selection uses the correct newest-eligible-run selector;
+* Case 6 selection is audited;
+* missing certification checks block only certification, not valid advisory;
+* evaluator failures have precise classifications;
+* required DB migrations are present;
+* Task #2434 and existing runtime regressions still pass;
+* TypeScript, full relevant unit suites, and structural audits pass;
+* no fixture, score, certification threshold, or advisory threshold was changed.
+
+That is the complete program contained in the ZIP plus the failures we just proved. The next Replit work should be **implementation of these blocks**, not another diagnostic pass.
+
+[Bug bundle](sandbox:/mnt/data/resonance-bugs-2026-07-24.zip)
+[Current source used to verify the live code paths](sandbox:/mnt/data/resonance-source-head-268ce8d4%207.zip)

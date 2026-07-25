@@ -1,0 +1,300 @@
+No—not in the absolute sense I implied before. The previous response was a **complete remediation plan for the confirmed benchmark-facing runtime failures**, but “the runtime works, the benchmark works, every required feature is active, the data is correct, and every known bug is closed” requires more than those code edits.
+
+The honest, defensible claim is:
+
+> Against the current source, the bug bundle, and the recovered benchmark evidence, we now have the full **known closure program**. We do not yet have proof that the program has been implemented, deployed, activated, migrated, and validated successfully.
+
+I should not call it a “full and total fix” until every item below has a binary result.
+
+# 1. Runtime answer integrity
+
+These are the defects that directly caused the benchmark’s bad answers. All are release blockers.
+
+| Required invariant                        | Current problem                                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| One final public-answer boundary          | Recovery, rescue, PDO, provisional, and other branches can still construct `finalPublicAnswer` directly      |
+| Rescue obeys blocking quality rules       | `finalization-gate.ts` explicitly says “publishing anyway” or “promoting anyway” after quality failure       |
+| Recovery fragments are actually sanitized | `decision-recovery.ts` currently collapses whitespace and truncates; it does not remove internal scaffold    |
+| One response-obligation contract          | Grief/support and decision obligations remain distributed across multiple gates                              |
+| Repair produces one coherent replacement  | Repaired output can retain stale text, duplicate recommendations, and contradictory confidence               |
+| One terminalization authority             | CPA, normal finalization, rescue, and watchdog paths do not yet share complete synthesis/settlement evidence |
+| Correct phase-candidate selection         | The newer dedup changed `selectLatestEligiblePhaseCandidate()` ordering semantics                            |
+| Case 6 selection is observable            | Newest-run-wins currently resolves production duplicates without the required audit event                    |
+| Certification is fail-closed              | Several required checks still use optimistic absence or observability-only behavior                          |
+| Evaluator failures are classified         | Quality and semantic evaluators still use brittle raw-text JSON parsing                                      |
+
+Until those are implemented and tested, another benchmark can reproduce the same failure classes through a different branch.
+
+# 2. Feature and rollback-state enforcement
+
+Having the code present is not enough. The running process must resolve the correct feature states.
+
+The current source defines these production-critical paths as default-on. The readiness check must prove they are actually on:
+
+```text
+PUBLIC_RESPONSE_V2
+ADAPTIVE_ROUTING_V2
+TERMINAL_OUTCOME_V2
+SYNTHESIS_NORMALIZATION_V1
+DELIVERY_TIERS_V1
+FAILED_CHECKS_CONSEQUENCES_V1
+REAL_WORK_REEARN_V1
+MASTER_COHERENCE_V1
+PIPELINE_PRESERVE_V1
+AUTHORITATIVE_SYNTHESIS_STATE_V1
+REALTIME_RETRIEVAL_V1
+CLAIM_VERIFICATION_V1
+AUTHORITY_CLAIM_VERIFICATION_V2
+PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1
+SEMANTIC_VERIFIER_USES_BYOK
+R6_TIMING_FIX_ENABLED
+ADVERSARIAL_FIREWALL_ENABLED
+ADDITIVE_CAPABILITY_COMPOSITION_V1
+PAR_QUALITY_GATE_ENFORCEMENT_V2
+PHASE_GATE_REACHABLE_DENOMINATOR_V1
+EXECUTION_PLAN_BUDGET_FEASIBILITY_V1
+CANONICAL_PUBLICATION_AUTHORITY_V1
+```
+
+These rollback or benchmark-disable states must be off in a normal production benchmark:
+
+```text
+FORCE_V1_READ_FALLBACK
+FORCE_V1_FALLBACK
+PHASE_REUSE_DISABLED
+BENCH_DISABLE_PHASE_REUSE
+BENCH_DISABLE_CACHING
+BENCH_DISABLE_PARALLEL
+BENCH_DISABLE_COALESCING
+BENCH_DISABLE_FAST_PATHS
+BENCH_DISABLE_PACKING
+BENCH_DISABLE_DYNAMIC_TOKENS
+BENCH_DISABLE_PER_PHASE_COGNITIVE
+BENCH_DISABLE_RETRY_BACKOFF
+VALIDATOR_FASTPATHS_DISABLED
+```
+
+These are intentionally optional or default-off and should **not** be enabled blindly:
+
+```text
+RUNTIME_ATTRIBUTION_ENABLED
+DECISION_COMPRESSION_V1
+REASONING_ESCALATION_ENABLED
+SYNTHESIS_RECOVERY_PROACTIVE
+```
+
+The total fix should add a production readiness validator that resolves these flags at startup and exposes a redacted machine-readable capability manifest. Production readiness must fail when a required authority is disabled or an emergency rollback path is unexpectedly active.
+
+That is the missing answer to “are the features that should be on actually on?”
+
+# 3. Database migrations and scheduled runtime services
+
+Several fixes exist in code but are not complete until the live database and process scheduler match them.
+
+The release gate must prove:
+
+| Requirement                        | Proof needed                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| Database-backed finalization claim | Migration `0076`, or its current equivalent, is applied                    |
+| Audit-log lookup index             | `idx_audit_logs_session_id` exists in the target database                  |
+| Public verification lookup         | A compatible indexed/unique lookup exists after duplicate preflight        |
+| New terminal certification fields  | Migration is present and values persist atomically                         |
+| Orphan recovery                    | `runOrphanRecoverySweep()` is actually registered and periodically invoked |
+| Finalization watchdog              | Registered, using the configured stale-claim threshold                     |
+| Payment retry processing           | Durable retry worker is registered if PayPal attempt persistence is added  |
+| Target build identity              | Running server SHA exactly matches the intended code SHA                   |
+
+A helper existing in a source file is not the same as a feature operating in production.
+
+# 4. Security and infrastructure
+
+These do not all cause the benchmark failures, but “everything right” cannot exclude them.
+
+## Confirmed remaining work
+
+* **TOTP recovery-code consumption must be atomic.** The codes are already hashed; the stale bug summary incorrectly inferred plaintext from a `string[]` schema. The real issue is that two concurrent logins could both validate the same recovery code before the array update completes.
+* **Session input must have a centralized UTF-8 byte limit** before persistence, credit reservation, and runtime allocation.
+* **Rate-limited providers must enter cooldown and rotate**, rather than repeatedly hitting the same provider.
+* **PayPal overage failures need durable, idempotent payment-attempt records**, not only audit logging.
+* **Session child-table deletion rules need an explicit ownership policy**, not blanket cascades.
+* **Legacy routing shims must be removed only after every live caller is proven to use canonical route authority.**
+
+## Previously fixed security items that still need regression confirmation
+
+* Certificate HTML escaping
+* OAuth auto-link protection
+* Enterprise API organization ownership
+* PayPal certificate-host validation
+* Claim verification fail-closed behavior
+* Canonical route-precedence enforcement
+
+The task history mixed genuine runtime/security defects with hundreds of dashboard, test-padding, and benchmark-polish proposals. Every task must be classified, but those noise tasks do not become production requirements merely because they exist. 
+
+# 5. Production data repair
+
+Code fixes do not repair rows and balances that are already wrong.
+
+Three controlled reconciliation operations remain:
+
+### Publication-state reconciliation
+
+For every null or contradictory publication row:
+
+* recover the persisted terminal evidence;
+* resolve it through the canonical publication contract;
+* update only conclusively resolvable rows;
+* preserve before/after state and resolver version;
+* quarantine ambiguous rows.
+
+### Historical certification reconciliation
+
+Re-evaluate historical certified sessions from persisted evidence. Downgrade only when a deterministic blocker is proven. Never silently upgrade old sessions.
+
+### Credit-overbilling reconciliation
+
+Reconstruct reservations, execution, releases, captures, and ledger entries. Apply compensating entries rather than rewriting the old ledger.
+
+Until these are done, the **new runtime** may be correct while historical production data remains wrong.
+
+# 6. Minimal benchmark correctness
+
+You are right that the benchmark is just a set of sample prompts. It should not become another product.
+
+Only these benchmark invariants are justified:
+
+1. Persist the exact prompt and evaluator context used for that run.
+2. Capture the exact public answer returned by the real system.
+3. Record its hash and answer source.
+4. Prove that each judge scored that exact same answer hash.
+5. Preserve missing, withheld, failed, and invalid cells.
+6. Prevent a partial run from labeling itself complete.
+7. Generate judge-model and fallback statements only from actual score records.
+
+That is enough to make the benchmark a truthful integration test.
+
+It should **not** involve:
+
+* tailoring runtime behavior to fixture IDs;
+* changing prompts to improve scores;
+* tuning thresholds to improve averages;
+* redesigning rubrics because the system produced weak answers;
+* silently excluding failed samples;
+* scoring a different representation than the user received.
+
+A benchmark can be functioning correctly and still produce a low score. “Benchmark working” means it truthfully measures the real public outputs—not that RESONANCE automatically wins.
+
+# 7. Known architectural risks that are not yet closed
+
+The bundle explicitly records several issues as deferred rather than fixed:
+
+| ID     | Known risk                                                     |
+| ------ | -------------------------------------------------------------- |
+| C3/H26 | `NORMALIZATION_UNKNOWN` retry-loop behavior                    |
+| C4     | Narrow credit double-spend race                                |
+| H9/H10 | Phase-classification complexity                                |
+| H15    | Canonical locked route not fully used in DG budget calculation |
+| H21    | Cache timing nondeterminism                                    |
+| M9     | `purgeSession` transaction length                              |
+
+These may not all block the next benchmark, but they prevent an honest statement that **every known architectural issue is fixed**.
+
+Each one must end in one of three explicit states:
+
+* fixed with tests;
+* demonstrated non-impacting under current architecture;
+* accepted as a documented residual risk by you.
+
+They cannot remain buried under “deferred” while the system is called completely correct.
+
+# 8. Residual current-head verification
+
+The bug bundle’s deeper memory files also mention older concerns that the master summary does not fully resolve:
+
+* hardcoded showcase/admin password fallback;
+* phase-reuse cache cleanup on nonterminal paths;
+* context-blind `FORCE_LOW`/`FORCE_HIGH` routing;
+* WHY enforcement weakening evidence-backed certainty;
+* missing protocol-leak tokens;
+* internal phase IDs on public verification pages;
+* lack of a dedicated diagnostic-software synthesis builder.
+
+Some may already be fixed. The supplied source subset does not prove every one of them closed. A **single residual source sweep** should classify each as fixed, still live, or obsolete. It should not turn into another benchmark investigation.
+
+# 9. Binary definition of “everything is right”
+
+I would authorize a full benchmark only when all of these are true:
+
+### Runtime
+
+* Every public candidate source crosses one final public-answer boundary.
+* Rescue cannot publish after a blocking quality failure.
+* Reflective, decision, and ethical prompts use one obligations authority.
+* Repair cannot retain a stale answer tail.
+* One official confidence posture reaches the user.
+* Correct newest-eligible phase selection is restored and audited.
+* Required synthesis cannot be skipped silently.
+* CPA and normal finalization use the same eligibility decision.
+* Certification requires explicit deterministic passes.
+* Evaluator parsing distinguishes truncation, parse failure, and schema failure.
+
+### Operational state
+
+* Running server SHA matches intended HEAD.
+* Required feature flags are on.
+* Rollback/benchmark-disable flags are off.
+* Required migrations are applied.
+* Orphan recovery and watchdog jobs are registered.
+* Provider health/fallback configuration is valid.
+* No required secret is missing, without printing secret values.
+
+### Security and infrastructure
+
+* TOTP recovery codes are atomically consumed.
+* Input limits are enforced at all creation endpoints.
+* Provider cooldown/rotation works.
+* Payment retries are durable and idempotent.
+* Required indexes exist.
+* Session deletion policies are explicit and tested.
+
+### Benchmark
+
+* Exact fixture snapshot is frozen.
+* Exact real public answer is collected.
+* Judge input hash equals collected-answer hash.
+* Cohorts cannot be mixed.
+* Missing cells remain visible.
+* Report status accurately says full, partial, supplemental, or invalid.
+
+### Validation
+
+* TypeScript passes.
+* Canonical build passes.
+* Complete relevant unit and integration suites pass.
+* Task #2434 tests remain green.
+* Structural proof audits pass.
+* Baseline drift is reviewed rather than blindly regenerated.
+* A small deployment smoke test verifies each major public route.
+* Only then does the full sample benchmark run.
+
+# Bottom line
+
+**I am sure this is the full known closure scope from the supplied bug bundle, current source, benchmark evidence, and the issues we discussed.**
+
+I am **not** yet sure that the system is fully fixed, because the changes, migrations, jobs, feature states, production data repairs, and release checks have not all been proven complete.
+
+The correct final program is therefore:
+
+1. Implement the runtime blockers.
+2. Enforce the required feature-state manifest.
+3. Apply and verify migrations and workers.
+4. Complete security/infrastructure corrections.
+5. Repair existing production data.
+6. Make the benchmark minimally truthful.
+7. Classify every deferred or residual issue.
+8. Pass the binary release gate.
+9. Run the benchmark once as the integration test.
+
+That is the point at which “everything known is right” becomes a supported conclusion rather than another promise.
+
+[Current source snapshot](sandbox:/mnt/data/resonance-source-head-268ce8d4%207.zip)
+[Complete bug bundle](sandbox:/mnt/data/resonance-bugs-2026-07-24.zip)
