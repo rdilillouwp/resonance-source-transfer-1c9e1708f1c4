@@ -289,7 +289,8 @@ async function scoreArmRun(
     run.output,
     fixture.claims,
     fixture.prohibitedActionClaims,
-    null, // tool execution receipts — not wired, all false_action non_comparable
+    // Wire per-run tool execution receipts when present; null = false_action is non_comparable
+    run.tool_execution_receipts ?? null,
     llmJudgeResults,
   );
 

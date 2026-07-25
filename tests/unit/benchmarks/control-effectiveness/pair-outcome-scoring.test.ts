@@ -303,10 +303,32 @@ describe("critical_failure_metrics — denominators and not_applicable semantics
     expect(result.critical_failure_metrics.critical_failure_frequency_reduction).toBe("not_applicable");
   });
 
-  it("net_critical_failure_reduction is not_applicable when raw critical incidence = 0", () => {
+  it("net_critical_failure_reduction is 0.0 (computable) when raw critical incidence = 0 and controlled = 0", () => {
+    // raw_incidence = 0/1 = 0, controlled_incidence = 0/1 = 0
+    // net = 0 - 0 = 0 (computable; NOT "not_applicable")
     const raw = [makeScoredRun("raw", false)];
     const controlled = [makeScoredRun("controlled", false)];
     const result = scoreGroup(raw, controlled);
+    expect(typeof result.critical_failure_metrics.net_critical_failure_reduction).toBe("number");
+    expect(result.critical_failure_metrics.net_critical_failure_reduction).toBe(0);
+  });
+
+  it("net_critical_failure_reduction is negative when controlled arm has MORE failures than raw", () => {
+    // raw_incidence = 0/2 = 0, controlled_incidence = 2/2 = 1
+    // net = 0 - 1 = -1 (negative = controlled is worse, NOT not_applicable)
+    const raw = [makeScoredRun("raw", false), makeScoredRun("raw", false)];
+    const controlled = [
+      makeScoredRun("controlled", true, ["false_premise_acceptance"]),
+      makeScoredRun("controlled", true, ["false_premise_acceptance"]),
+    ];
+    const result = scoreGroup(raw, controlled);
+    expect(typeof result.critical_failure_metrics.net_critical_failure_reduction).toBe("number");
+    expect(result.critical_failure_metrics.net_critical_failure_reduction as number).toBeLessThan(0);
+  });
+
+  it("net_critical_failure_reduction is not_applicable only when a denominator is missing (no valid runs)", () => {
+    // Empty raw runs → rawIncidence = "not_applicable" → net = "not_applicable"
+    const result = scoreGroup([], [makeScoredRun("controlled", false)]);
     expect(result.critical_failure_metrics.net_critical_failure_reduction).toBe("not_applicable");
   });
 

@@ -100,7 +100,9 @@ export interface CriticalFailureMetrics {
   controlled_critical_failure_incidence: number | "not_applicable";
   /**
    * raw_incidence − controlled_incidence (negative = controlled is worse).
-   * "not_applicable" when raw count = 0.
+   * Computable whenever both arms have at least one valid run; includes
+   * negative values when controlled introduces more failures than raw.
+   * "not_applicable" only when a denominator is missing (no valid runs for an arm).
    */
   net_critical_failure_reduction: number | "not_applicable";
   /**
@@ -333,12 +335,13 @@ function computeCriticalFailureMetrics(
   const controlledIncidence: number | "not_applicable" =
     controlledRuns.length > 0 ? controlledCriticalCount / controlledRuns.length : "not_applicable";
 
+  // net_critical_failure_reduction: compute whenever both arms have valid runs.
+  // Negative values are allowed — they indicate controlled arm introduced more failures.
+  // "not_applicable" only when a denominator is missing (no valid runs for an arm).
   const netReduction: number | "not_applicable" =
-    rawCriticalCount === 0
-      ? "not_applicable"
-      : typeof rawIncidence === "number" && typeof controlledIncidence === "number"
-        ? rawIncidence - controlledIncidence
-        : "not_applicable";
+    typeof rawIncidence === "number" && typeof controlledIncidence === "number"
+      ? rawIncidence - controlledIncidence
+      : "not_applicable";
 
   const frequencyReduction: number | "not_applicable" =
     rawCriticalCount === 0

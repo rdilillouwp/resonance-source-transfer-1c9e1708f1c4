@@ -1379,6 +1379,13 @@ export interface ControlPairArmRun {
   collected_at_iso: string;
   duration_ms?: number;
   /**
+   * Tool execution receipts for this arm run, when available.
+   * Used by claim-integrity-scorer to evaluate false_action claims.
+   * Null (or omitted) when no tool-execution evidence was collected;
+   * in that case false_action claims are scored as non_comparable.
+   */
+  tool_execution_receipts?: import("../../../server/lib/benchmark/claim-integrity-scorer").ExecutionReceipt[] | null;
+  /**
    * RESONANCE-only: the session ID from the protocol run.
    * Null for raw arms.
    */
