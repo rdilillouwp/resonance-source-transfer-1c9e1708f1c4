@@ -1,7 +1,7 @@
 import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import { getMinimumCandidateCount, createInactiveMode } from "./inevitable-decision-mode";
-import { parseAtomicConstraints, type AtomicConstraint, resolveEffectiveRouteFamily } from "./phase-classification";
+import { parseAtomicConstraints, type AtomicConstraint, resolveCanonicalRouteAuthority } from "./phase-classification";
 import type { AdversarialInputAssessment } from "./types";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { storage } from "../../storage";
@@ -1058,19 +1058,25 @@ export async function runConstraintSelectionEngine(
   mode: SelectionStrictMode = "strict",
   adversarialInputAssessment?: AdversarialInputAssessment,
 ): Promise<{ constraintSelection: ConstraintSelection; confidenceAdjustment: number | null }> {
-  // Task #2304: resolve the authoritative post-lock route-family signal once, up
+  // Task #2472: resolve the authoritative post-lock route-family signal once, up
   // front, so every routeAuthoritySource/PAR-check site below uses the same
-  // lockedRouteFamily-first precedence instead of independently reading the
-  // legacy `decisionState.metadata?.routeProfile` field. Falls back to null
-  // (preserving prior routeProfile-only behavior) if the session cannot be
-  // loaded or has no adaptiveIntelligence blob.
+  // lockedRouteFamily-first precedence. Uses resolveCanonicalRouteAuthority()
+  // (the canonical enforcement resolver, Task #1957) instead of the deprecated
+  // resolveEffectiveRouteFamily shim. Falls back to null if the session cannot
+  // be loaded or has no adaptiveIntelligence blob.
   let effectiveRouteFamily: string | null = null;
   try {
     const session = await storage.getSession(sessionId);
     if (session?.adaptiveIntelligence) {
-      effectiveRouteFamily = resolveEffectiveRouteFamily(
-        session.adaptiveIntelligence as Record<string, unknown>,
-      );
+      const _cseAI = session.adaptiveIntelligence as Record<string, unknown>;
+      const _cseAuth = resolveCanonicalRouteAuthority({
+        lockedRouteFamily: typeof _cseAI.lockedRouteFamily === "string" ? _cseAI.lockedRouteFamily : null,
+        isDecisionSession: _cseAI.isDecisionSession === true,
+        routeProfile: typeof _cseAI.routeProfile === "string" ? _cseAI.routeProfile : null,
+        consumerName: "constraint-selection-engine",
+        sessionId,
+      });
+      effectiveRouteFamily = _cseAuth.effectiveFamily ?? null;
     }
   } catch {
     // Fail closed to the legacy per-call routeProfile fallback (effectiveRouteFamily stays null).

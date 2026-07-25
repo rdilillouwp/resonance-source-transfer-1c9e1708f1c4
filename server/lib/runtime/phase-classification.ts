@@ -218,6 +218,12 @@ export function isRequiredPhase(phaseId: string): boolean {
  * instead. This function returns only the family string and does NOT correctly resolve
  * `isDecisionRoute` when `isDecisionSession` is stale (e.g. PAR sessions where the
  * governor overrode a pre-governor DRA classification). See Task #1957.
+ *
+ * NON-ENFORCEMENT USE ONLY (Task #2472): The only remaining caller is
+ * `emergence-detector.ts::resolveEffectiveRouteProfile`, which maps the creative
+ * family to a legacy depth token for emergence detection — a non-gate, non-critical
+ * path. Do not call this function from any routing gate, enforcement decision, or
+ * publication/certification authority check.
  */
 export function resolveEffectiveRouteFamily(
   adaptiveIntelligence: Record<string, unknown>,

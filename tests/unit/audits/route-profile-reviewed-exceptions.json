@@ -226,30 +226,30 @@
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 455,
+    "line": 461,
     "column": 40,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #2472: line drifted 455->461 due to 6-line JSDoc narrowing insertion in resolveEffectiveRouteFamily; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 455,
+    "line": 461,
     "column": 40,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #2472: line drifted 455->461 due to 6-line JSDoc narrowing insertion in resolveEffectiveRouteFamily; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 455,
+    "line": 461,
     "column": 40,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #2472: line drifted 455->461 due to 6-line JSDoc narrowing insertion in resolveEffectiveRouteFamily; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/system-evolution-hook.ts",
@@ -352,12 +352,12 @@
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 441,
+    "line": 447,
     "column": 78,
     "name": "routeProfile",
     "context": "resolvedRouteProfile: (typeof args.routeProfile === \"string\" && args.routeProfile.length > 0) ? args.routeProfile : null,",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2376 session-execution-plan fast path. This site builds a CanonicalRouteAuthority result from a validated executionPlan; routeProfile is propagated as a TERTIARY display-only field for downstream consumers that need it. The function enforces a full lockedRouteFamily \u2192 execution_plan \u2192 routeProfile priority chain: lockedRouteFamily is checked and wins before this point; executionPlan.lockedRouteFamily wins over the raw routeProfile field. The scanner cannot recognize the multi-branch precedence chain in resolveCanonicalRouteAuthority."
+    "note": "Task #2376 session-execution-plan fast path. This site builds a CanonicalRouteAuthority result from a validated executionPlan; routeProfile is propagated as a TERTIARY display-only field for downstream consumers that need it. The function enforces a full lockedRouteFamily \u2192 execution_plan \u2192 routeProfile priority chain: lockedRouteFamily is checked and wins before this point; executionPlan.lockedRouteFamily wins over the raw routeProfile field. The scanner cannot recognize the multi-branch precedence chain in resolveCanonicalRouteAuthority. (Task #2472: line drifted 441->447 due to 6-line JSDoc narrowing insertion in resolveEffectiveRouteFamily; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/session-execution-plan.ts",
@@ -415,21 +415,21 @@
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 455,
+    "line": 461,
     "column": 69,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #2472: line drifted 455->461 due to 6-line JSDoc narrowing insertion in resolveEffectiveRouteFamily; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 455,
+    "line": 461,
     "column": 96,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #2472: line drifted 455->461 due to 6-line JSDoc narrowing insertion in resolveEffectiveRouteFamily; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/retry-manager.ts",
@@ -520,5 +520,41 @@
     "context": "const lower = routeProfile.toLowerCase();",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 299->304 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1127,
+    "column": 106,
+    "name": "routeProfile",
+    "context": "const _routeProfile = effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile ?? null);",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2472 canonical-resolver migration: `effectiveRouteFamily` (derived from resolveCanonicalRouteAuthority \u2014 the canonical enforcement resolver) is the primary authority; decisionState.metadata?.routeProfile is used ONLY as a last-resort fallback when effectiveRouteFamily is null. The scanner does not recognize the `effectiveRouteFamily != null ? effectiveRouteFamily : routeProfile` ternary as a precedence guard because it inspects identifier names, not resolved values. Category precedence-pattern-not-regex-recognized: the guard IS present but uses a named intermediate variable that the static scanner cannot trace to lockedRouteFamily."
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1128,
+    "column": 9,
+    "name": "_routeProfile",
+    "context": "if (_routeProfile === \"personal_advisory_reflection\" && userInput && userInput.trim().length >= 10) {",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2472 canonical-resolver migration: `effectiveRouteFamily` (derived from resolveCanonicalRouteAuthority \u2014 the canonical enforcement resolver) is the primary authority; decisionState.metadata?.routeProfile is used ONLY as a last-resort fallback when effectiveRouteFamily is null. The scanner does not recognize the `effectiveRouteFamily != null ? effectiveRouteFamily : routeProfile` ternary as a precedence guard because it inspects identifier names, not resolved values. Category precedence-pattern-not-regex-recognized: the guard IS present but uses a named intermediate variable that the static scanner cannot trace to lockedRouteFamily."
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1201,
+    "column": 107,
+    "name": "routeProfile",
+    "context": "const _routeProfileU = effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile ?? null);",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2472 canonical-resolver migration: `effectiveRouteFamily` (derived from resolveCanonicalRouteAuthority \u2014 the canonical enforcement resolver) is the primary authority; decisionState.metadata?.routeProfile is used ONLY as a last-resort fallback when effectiveRouteFamily is null. The scanner does not recognize the `effectiveRouteFamily != null ? effectiveRouteFamily : routeProfile` ternary as a precedence guard because it inspects identifier names, not resolved values. Category precedence-pattern-not-regex-recognized: the guard IS present but uses a named intermediate variable that the static scanner cannot trace to lockedRouteFamily."
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1203,
+    "column": 7,
+    "name": "_routeProfileU",
+    "context": "_routeProfileU === \"personal_advisory_reflection\" &&",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2472 canonical-resolver migration: `effectiveRouteFamily` (derived from resolveCanonicalRouteAuthority \u2014 the canonical enforcement resolver) is the primary authority; decisionState.metadata?.routeProfile is used ONLY as a last-resort fallback when effectiveRouteFamily is null. The scanner does not recognize the `effectiveRouteFamily != null ? effectiveRouteFamily : routeProfile` ternary as a precedence guard because it inspects identifier names, not resolved values. Category precedence-pattern-not-regex-recognized: the guard IS present but uses a named intermediate variable that the static scanner cannot trace to lockedRouteFamily."
   }
 ]

@@ -53,7 +53,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -12928,8 +12928,6 @@ async function advanceSessionInner(
   const lockedRouteFamilyFromAI = typeof sessionAIForDomain.lockedRouteFamily === "string" && sessionAIForDomain.lockedRouteFamily.length > 0
     ? sessionAIForDomain.lockedRouteFamily
     : null;
-  // lockedRouteFamily is authoritative; fall back to legacy routeFamily for older sessions
-  const effectiveRouteFamily = resolveEffectiveRouteFamily(sessionAIForDomain);
   // Task #2356: use canonical resolver — prevents sessionRouteProfileStr (a legacy
   // pre-governor value) from overriding lockedRouteFamilyFromAI when they disagree
   // (e.g. sessionRouteProfileStr="decision_ethics_tradeoff" but lock="personal_advisory_reflection").
@@ -12947,6 +12945,9 @@ async function advanceSessionInner(
     executionPlan: (sessionAIForDomain.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
   });
   const ctxDomainFamily: string | undefined = _ctxRouteAuth.effectiveFamily ?? undefined;
+  // Task #2472: effectiveRouteFamily now derived from the canonical resolver instead of the
+  // deprecated resolveEffectiveRouteFamily shim. _ctxRouteAuth is already computed above.
+  const effectiveRouteFamily = _ctxRouteAuth.effectiveFamily ?? null;
   // Task #2356: reconcile stored effective family against freshly resolved authority.
   // Fires a route_effective_family_mismatch audit event when lock and domainFamily disagree.
   // The reconciled authority is identical to _ctxRouteAuth — this call is for audit/event emission.
@@ -14029,7 +14030,6 @@ async function advanceSessionInner(
         // grounding-mode selection AND for spineIntegrityHistory persistence below.
         const spineSession = await getCachedSession(sessionId);
         const spineAI = (spineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-        const spineRouteFamily = resolveEffectiveRouteFamily(spineAI);
         // Task #1957: PAR-aware phase classification — phase_21 must not hardlock PAR sessions.
         _spineCanonicalAuth = resolveCanonicalRouteAuthority({
           lockedRouteFamily: typeof spineAI.lockedRouteFamily === "string" ? spineAI.lockedRouteFamily : null,
@@ -14049,7 +14049,7 @@ async function advanceSessionInner(
         // ("harm", "fairness", "obligation") is expected to diverge from input tokens.
         const isEvidencePhase = /^phase_(9|10|15|16|17)b?$/.test(currentPhase.id);
         const isEthicsPhase = currentPhase.id.startsWith("ethics_phase_");
-        const enforceEntityGrounding = isEvidencePhase && spineRouteFamily === "research_analysis_evidence";
+        const enforceEntityGrounding = isEvidencePhase && _spineCanonicalAuth.effectiveFamily === "research_analysis_evidence";
         const phaseGroundingMode: PhaseGroundingMode = enforceEntityGrounding
           ? "strict_evidence"
           : isEthicsPhase
@@ -14078,7 +14078,7 @@ async function advanceSessionInner(
             await logSessionEvent(sessionId, "spine_enforcement_gate_triggered",
               buildSpineEnforcementFailPayload(currentPhase.id, spineIntegrity));
           } else if (phaseRequired && isGroundingSoftDemote) {
-            console.warn(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: grounding soft-demote on REQUIRED phase — advisory only, not blocking — overlap=${(spineIntegrity.entityOverlapRatio * 100).toFixed(1)}% routeFamily=${spineRouteFamily ?? "unclassified"}`);
+            console.warn(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: grounding soft-demote on REQUIRED phase — advisory only, not blocking — overlap=${(spineIntegrity.entityOverlapRatio * 100).toFixed(1)}% routeFamily=${_spineCanonicalAuth.effectiveFamily ?? "unclassified"}`);
             await logSessionEvent(sessionId, "spine_enforcement_gate_triggered",
               buildSpineEnforcementSoftDemotePayload(currentPhase.id, spineIntegrity));
           } else {
