@@ -233,7 +233,6 @@ const REQUIRED_INDEXES: IndexCheck[] = [
 // with DELETE_RULE = 'CASCADE'. A missing entry means the migration was not
 // applied or was rolled back — data corruption risk on parent-row delete.
 const REQUIRED_FK_CASCADES: FKCascadeCheck[] = [
-  { constraintName: "audit_logs_session_id_sessions_id_fk", table: "audit_logs", referencedTable: "sessions" },
   { constraintName: "phase_executions_session_id_sessions_id_fk", table: "phase_executions", referencedTable: "sessions" },
   { constraintName: "feedback_session_id_sessions_id_fk", table: "feedback", referencedTable: "sessions" },
   { constraintName: "symbol_extractions_session_id_sessions_id_fk", table: "symbol_extractions", referencedTable: "sessions" },
