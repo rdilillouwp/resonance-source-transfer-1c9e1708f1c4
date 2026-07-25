@@ -1240,6 +1240,20 @@ async function main(): Promise<void> {
   fs.writeFileSync(jsonPath, JSON.stringify(report, null, 2));
   fs.writeFileSync(mdPath, markdown);
 
+  // Part 1B key accounting defect → hard exit. Any missing/unexpected/duplicate/
+  // multiply-classified key means Part 1B is non-publishable and must not be used.
+  if (!report.part1b?.key_accounting?.valid) {
+    console.error("\n✗ Part 1B INVALID — key accounting defect. Report MUST NOT be used for rankings or baseline deltas.");
+    const ka = report.part1b?.key_accounting as {
+      missing_keys?: string[]; unexpected_keys?: string[]; duplicate_keys?: string[]; multiply_classified_keys?: string[];
+    } | undefined;
+    if (ka?.missing_keys?.length) console.error(`  missing: ${ka.missing_keys.join(", ")}`);
+    if (ka?.unexpected_keys?.length) console.error(`  unexpected: ${ka.unexpected_keys.join(", ")}`);
+    if (ka?.duplicate_keys?.length) console.error(`  duplicate: ${ka.duplicate_keys.join(", ")}`);
+    if (ka?.multiply_classified_keys?.length) console.error(`  multiply-classified: ${ka.multiply_classified_keys.join(", ")}`);
+    process.exit(1);
+  }
+
   if (!report.comparability?.comparable) {
     console.error("\n✗ Competitive comparison rejected:");
     for (const reason of report.comparability?.reasons ?? ["unknown panel-integrity failure"]) {

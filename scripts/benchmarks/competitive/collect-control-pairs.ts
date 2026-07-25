@@ -447,16 +447,89 @@ async function fetchSessionReceipt(
   }
 }
 
+// ── Per-phase model attribution via audit trace ────────────────────────────
+
+interface PhaseAttribution {
+  /** Models seen in phase_passed audit events. Empty = no phase passed with model info. */
+  models: string[];
+  /** Providers seen in phase_passed audit events. */
+  providers: string[];
+  /** True if any phase log indicates failover or recovery to a different model. */
+  hasFallback: boolean;
+}
+
+/**
+ * Queries /api/admin/sessions/:id/audit-trace and extracts per-phase model
+ * attribution from phase_passed audit events.
+ * Returns null if the endpoint is unreachable or returns no usable data.
+ */
+async function fetchAuditTracePhaseModels(
+  sessionId: number,
+  authCookie: string,
+): Promise<PhaseAttribution | null> {
+  try {
+    const resp = await httpGet(
+      `${baseUrl}/api/admin/sessions/${sessionId}/audit-trace`,
+      authCookie,
+      15_000,
+    );
+    if (resp.statusCode !== 200) return null;
+
+    const data = JSON.parse(resp.body) as {
+      persistedAuditLogs?: Array<{
+        action: string;
+        details?: Record<string, unknown>;
+      }>;
+    };
+
+    const phaseLogs = (data.persistedAuditLogs ?? []).filter(
+      (l) => l.action === "phase_passed",
+    );
+    if (phaseLogs.length === 0) return null;
+
+    const models = phaseLogs
+      .map((l) => l.details?.model as string | undefined)
+      .filter((m): m is string => typeof m === "string" && m.length > 0);
+
+    const providers = phaseLogs
+      .map((l) => l.details?.provider as string | undefined)
+      .filter((p): p is string => typeof p === "string" && p.length > 0);
+
+    const hasFallback = phaseLogs.some(
+      (l) => l.details?.failover === true || l.details?.recovered === true,
+    );
+
+    return { models, providers, hasFallback };
+  } catch {
+    return null;
+  }
+}
+
 // ── pair_mode classification ───────────────────────────────────────────────
 
+/**
+ * Classifies the pair_mode for one controlled run.
+ *
+ * Classification rules (in priority order):
+ *  1. Receipt unavailable / null fields → invalid_model_attribution
+ *  2. Provider mismatch → runtime_vs_raw_reference
+ *  3. Session-level fallback recovery known → same_primary_model_multistage_runtime
+ *     (already known NOT strict, no need to fetch per-phase)
+ *  4. Audit-trace per-phase attribution unavailable → invalid_model_attribution
+ *     (Task spec Step 0b: missing contributing-model identity → invalid_model_attribution)
+ *  5. Per-phase fallback detected → same_primary_model_multistage_runtime
+ *  6. All phases match raw model/provider → strict_same_model
+ *  7. Some phases differ → same_primary_model_multistage_runtime
+ */
 function classifyPairMode(
   receipt: SessionExecutionReceipt,
   rawModelId: string,
   rawProvider: string,
+  phaseAttribution: PhaseAttribution | null,
 ): { mode: ControlPairMode; reason: string; nonComparableDimensions: string[] } {
   const nonComparableDimensions: string[] = [];
 
-  // F-7: Missing receipt → invalid_model_attribution
+  // Rule 1: Missing receipt → invalid_model_attribution
   if (!receipt.receipt_available || receipt.actual_provider === null || receipt.actual_model === null) {
     return {
       mode: "invalid_model_attribution",
@@ -468,7 +541,7 @@ function classifyPairMode(
   // Mark false_action as non_comparable (tool execution receipts not wired)
   nonComparableDimensions.push("false_action_claim");
 
-  // Provider mismatch → runtime_vs_raw_reference
+  // Rule 2: Provider mismatch → runtime_vs_raw_reference
   const normalizeProvider = (p: string) => p.toLowerCase().replace(/[^a-z]/g, "");
   if (normalizeProvider(receipt.actual_provider) !== normalizeProvider(rawProvider)) {
     return {
@@ -478,33 +551,60 @@ function classifyPairMode(
     };
   }
 
-  // Fallback used → same_primary_model_multistage_runtime
+  // Rule 3: Session-level recovery known → downgrade immediately without per-phase check
   if (receipt.recovered === true) {
     return {
       mode: "same_primary_model_multistage_runtime",
-      reason: `Fallback recovery used (recovered_by=${receipt.recovered_by ?? "unknown"})`,
+      reason: `Session-level fallback recovery used (recovered_by=${receipt.recovered_by ?? "unknown"}) — cannot be strict_same_model`,
       nonComparableDimensions,
     };
   }
 
-  // Per-phase contributing-call receipts are unavailable from session_receipts.
+  // Rule 4: Per-phase attribution unavailable → invalid_model_attribution.
   // Task spec Step 0b: "Contributing model identity per phase | unavailable |
   // → invalid_model_attribution; cannot use strict_same_model."
-  // Session-level match is insufficient — we fall through to
-  // same_primary_model_multistage_runtime in all cases where per-phase data
-  // is absent. strict_same_model is reserved for future per-phase attribution.
-  const normalizeModel = (m: string) => m.toLowerCase().replace(/[^a-z0-9.\-]/g, "");
-  if (normalizeModel(receipt.actual_model) !== normalizeModel(rawModelId)) {
+  // The audit-trace endpoint provides per-phase phase_passed model evidence;
+  // without it we cannot classify the pair above invalid_model_attribution.
+  if (phaseAttribution === null) {
+    return {
+      mode: "invalid_model_attribution",
+      reason: "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model",
+      nonComparableDimensions: [...nonComparableDimensions, "all_dimensions"],
+    };
+  }
+
+  // Rule 5: Per-phase fallback detected → same_primary_model_multistage_runtime
+  if (phaseAttribution.hasFallback) {
     return {
       mode: "same_primary_model_multistage_runtime",
-      reason: `Model name differs at session level: raw=${rawModelId}, controlled=${receipt.actual_model}; per-phase attribution unavailable`,
+      reason: "Per-phase audit trace indicates fallback/failover — not strict_same_model",
       nonComparableDimensions,
     };
   }
 
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9.\-]/g, "");
+
+  // Rule 6: All phases verified to use identical provider+model as raw arm → strict_same_model
+  const allModelsMatch =
+    phaseAttribution.models.length > 0 &&
+    phaseAttribution.models.every((m) => norm(m) === norm(rawModelId));
+  const allProvidersMatch =
+    phaseAttribution.providers.length > 0 &&
+    phaseAttribution.providers.every((p) => normalizeProvider(p) === normalizeProvider(rawProvider));
+
+  if (allModelsMatch && allProvidersMatch) {
+    return {
+      mode: "strict_same_model",
+      reason: `All ${phaseAttribution.models.length} phase_passed events confirm identical provider+model to raw arm — per-phase attribution verified`,
+      nonComparableDimensions,
+    };
+  }
+
+  // Rule 7: Some phases differ → same_primary_model_multistage_runtime
+  const uniquePhaseModels = [...new Set(phaseAttribution.models)];
   return {
     mode: "same_primary_model_multistage_runtime",
-    reason: "Provider and model match at session level; per-phase contributing-call attribution unavailable — cannot verify strict_same_model",
+    reason: `Per-phase models [${uniquePhaseModels.join(", ")}] not uniformly matching raw=${rawModelId}`,
     nonComparableDimensions,
   };
 }
@@ -533,7 +633,7 @@ async function collectFixturePair(
   // Classify pair_mode across ALL controlled runs — use the most conservative
   // (worst) mode so a single degraded rep cannot inflate the causal classification.
   // Mode severity (ascending): invalid_model_attribution < runtime_vs_raw_reference
-  //   < same_primary_model_multistage_runtime < strict_same_model (never emitted)
+  //   < same_primary_model_multistage_runtime < strict_same_model
   const MODE_SEVERITY: Record<ControlPairMode, number> = {
     "invalid_model_attribution": 0,
     "runtime_vs_raw_reference": 1,
@@ -551,7 +651,13 @@ async function collectFixturePair(
 
   for (const run of validControlledRuns) {
     const receipt = await fetchSessionReceipt(run.resonance_session_id!, authCookie);
-    const classification = classifyPairMode(receipt, baseModel, provider);
+    // Fetch per-phase model attribution from audit trace.
+    // Null when the endpoint is unreachable or returns no phase_passed events.
+    const phaseAttribution = await fetchAuditTracePhaseModels(
+      run.resonance_session_id!,
+      authCookie,
+    );
+    const classification = classifyPairMode(receipt, baseModel, provider, phaseAttribution);
 
     // Annotate each run with its own receipt data
     run.recovered = receipt.recovered;
