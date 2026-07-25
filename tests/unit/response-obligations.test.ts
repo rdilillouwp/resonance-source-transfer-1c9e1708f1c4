@@ -138,6 +138,24 @@ describe("Rule 3 — grief / loss signal without decision axis", () => {
     expect(result.requiresConditionalReasoning).toBe(false);
     expect(result.requiredElements).toEqual([]);
   });
+
+  // Task #2456: relationship validation prompt with "is it normal" signal but NO
+  // grief keyword (no "died", "passed away", "grief", etc.). The validation signal
+  // in GRIEF_VALIDATION_SIGNALS fires on "is it normal to feel" regardless of
+  // whether explicit grief language is present — and without a decision axis the
+  // resolver returns reflective_validation → requiresDecisionBoundary: false.
+  it("relationship validation (no grief keyword, 'is it normal' signal) → reflective_validation, no decision boundary required", () => {
+    const result = derive(
+      "My partner has been dismissive lately and I feel completely unheard. " +
+        "Is it normal to feel invisible in a long-term relationship?",
+    );
+    expect(result.intent).toBe("reflective_validation");
+    expect(result.requiresDecisionBoundary).toBe(false);
+    expect(result.requiresConditionalReasoning).toBe(false);
+    expect(result.requiresConcreteAction).toBe(false);
+    expect(result.requiredElements).toEqual([]);
+    expect(result.derivationReason).toContain("grief_signal_no_decision_axis");
+  });
 });
 
 // ─── Rule 4: Binary / comparative choice ─────────────────────────────────────
@@ -242,6 +260,26 @@ describe("Rule 7 — default PAR direct_recommendation", () => {
     );
     expect(result.intent).toBe("direct_recommendation");
     expect(result.requiresDecisionBoundary).toBe(true);
+  });
+
+  // Task #2456: business advisory prompt on PAR route — no grief/crisis/binary
+  // signals, no emotional-support signals. Falls through to Rule 7 default.
+  // Verifies that requiresDecisionBoundary (and all three elements) are required.
+  it("business advisory prompt on PAR route → direct_recommendation, all three elements required", () => {
+    const result = derive(
+      "I have been running my small consulting business for two years. " +
+        "Revenue is stagnating and I am not sure how to grow. What should I do?",
+    );
+    expect(result.intent).toBe("direct_recommendation");
+    expect(result.requiresDecisionBoundary).toBe(true);
+    expect(result.requiresConditionalReasoning).toBe(true);
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.requiredElements).toEqual([
+      "conditional_reasoning",
+      "decision_boundary",
+      "concrete_action",
+    ]);
+    expect(result.derivationReason).toBe("default_par");
   });
 });
 

@@ -1205,14 +1205,39 @@ async function gateOneOutput(
           `reasoning with stated assumptions in advisory framing instead of declining.`,
       );
     } else if (f.check === "advisory_structure") {
-      problemDescriptions.push(
-        `PERSONAL ADVISORY STRUCTURE FAILURE (${f.detail}): ` +
-          `The rewrite MUST include ALL THREE of:\n` +
-          `  1) Conditional reasoning — a "WHEN THIS CHANGES:" section naming conditions where advice shifts\n` +
-          `  2) Decision boundary — explicit "if X → do Y; if not → do Z" fork specific to this user\n` +
-          `  3) Concrete next action — one named action the user can take today\n` +
-          `Do NOT use numbered lists. Use prose paragraphs or named sections.`,
-      );
+      // Task #2456: obligations-aware repair description — only instruct the LLM to
+      // add elements that were actually missing AND required by the derived intent.
+      // f.detail = "missing=[X,Y,...] listicle=Z" — parse the missing element list.
+      // This prevents telling the LLM to add decision_boundary / conditional_reasoning
+      // when the prompt intent (reflective, emotional-support) never required them.
+      const _missingMatch = /missing=\[([^\]]*)\]/.exec(f.detail);
+      const _missingElements = _missingMatch?.[1]
+        ? _missingMatch[1].split(",").filter(Boolean)
+        : [];
+      const _listicleOnly = _missingElements.length === 0;
+      const _advisoryElementDescriptions: Record<string, string> = {
+        conditional_reasoning: `Conditional reasoning — a "WHEN THIS CHANGES:" section naming conditions where advice shifts`,
+        decision_boundary: `Decision boundary — explicit "if X → do Y; if not → do Z" fork specific to this user`,
+        concrete_action: `Concrete next action — one named action the user can take today`,
+      };
+      if (_listicleOnly) {
+        problemDescriptions.push(
+          `LISTICLE FORMAT IN ADVISORY RESPONSE (${f.detail}): ` +
+            `Rewrite as connected prose paragraphs with explicit reasoning. ` +
+            `Do NOT use bullet points or numbered lists as the primary format. ` +
+            `Use named sections and full sentences instead.`,
+        );
+      } else {
+        const _requiredLines = _missingElements
+          .map((el, i) => `  ${i + 1}) ${_advisoryElementDescriptions[el] ?? el}`)
+          .join("\n");
+        problemDescriptions.push(
+          `PERSONAL ADVISORY STRUCTURE FAILURE (${f.detail}): ` +
+            `The rewrite MUST include the following missing element${_missingElements.length !== 1 ? "s" : ""}:\n` +
+            `${_requiredLines}\n` +
+            `Do NOT use numbered lists. Use prose paragraphs or named sections.`,
+        );
+      }
     } else if (f.check === "substance") {
       problemDescriptions.push(
         `INSUFFICIENT SUBSTANCE (${f.detail}): Expand into a substantive, specific answer ` +

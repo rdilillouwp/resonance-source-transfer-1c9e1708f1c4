@@ -483,3 +483,73 @@ describe("Non-PAR routes — obligations never suppress decision/conditional che
     expect(resultWithNull.isMissing).toBe(true); // not suppressed — correct behavior
   });
 });
+
+// ─── 10. Task #2456 — post-repair obligations check ──────────────────────────
+//
+// Verifies that the post-repair structure check in FOQG (which calls
+// checkPersonalAdvisoryStructure) does NOT withhold a repaired grief response
+// for a missing decision boundary that was never required by the prompt intent.
+//
+// The FOQG post-repair path (final-output-quality-gate.ts:1519–1564) derives
+// _postRepairObligs and computes allMissingAreNonRequired before deciding to
+// withhold. This suite exercises the underlying structure check that feeds it.
+
+// Relationship validation prompt: no explicit grief keyword ("died", "passed
+// away", "grief", etc.) but "is it normal to feel" fires GRIEF_VALIDATION_SIGNALS
+// pattern 8. Without a decision axis → reflective_validation intent → nothing required.
+const RELATIONSHIP_VALIDATION_PROMPT =
+  "My partner has been dismissive lately and I feel completely unheard. " +
+  "Is it normal to feel invisible in a long-term relationship?";
+
+// A grief-like output that would result from a repair pass: empathetic, expanded,
+// but still lacks explicit decision_boundary or conditional_reasoning markers.
+const REPAIRED_GRIEF_STYLE_OUTPUT =
+  "Feeling invisible when you are consistently dismissed is not a flaw in your perception — " +
+  "it is a natural response to not having your presence acknowledged. " +
+  "In long-term relationships, emotional distance often builds gradually, and the person " +
+  "who notices first tends to carry the weight of uncertainty alone. " +
+  "What you are experiencing is real, and it makes sense that you are questioning it. " +
+  "The question worth sitting with is not whether your feelings are valid — they are — " +
+  "but what you want your relationship to feel like, and whether that gap feels closeable. " +
+  "One grounded step: name one specific moment from the past week when you felt unheard " +
+  "and write down what you wished had happened instead. That clarity often opens the right conversation.";
+
+describe("Task #2456 — post-repair obligations check: grief/reflective response not re-failed", () => {
+  it("relationship validation prompt derives reflective_validation — no decision boundary required", () => {
+    const obligs = deriveResponseObligations({
+      routeFamily: PAR,
+      userInput: RELATIONSHIP_VALIDATION_PROMPT,
+    });
+    // Rule 3 fires on "is it normal to feel" even without explicit grief keywords.
+    expect(obligs.intent).toBe("reflective_validation");
+    expect(obligs.requiresDecisionBoundary).toBe(false);
+    expect(obligs.requiresConditionalReasoning).toBe(false);
+    expect(obligs.requiredElements).toEqual([]);
+  });
+
+  it("repaired grief-style output PASSES checkPersonalAdvisoryStructure — missingElements: []", () => {
+    // Simulates the FOQG post-repair check: even if the repaired output lacks
+    // decision_boundary / conditional_reasoning markers, the structure check
+    // must return passesStructureCheck=true for a reflective_validation prompt.
+    // This proves the FOQG allMissingAreNonRequired fallback would allow delivery,
+    // not withhold — the missing elements are non-required by obligations.
+    const result = checkPersonalAdvisoryStructure(
+      REPAIRED_GRIEF_STYLE_OUTPUT,
+      PAR,
+      RELATIONSHIP_VALIDATION_PROMPT,
+    );
+    expect(result.passesStructureCheck).toBe(true);
+    expect(result.missingElements).toEqual([]);
+    expect(result.missingRequiredElements ?? []).toEqual([]);
+  });
+
+  it("validateOutputContract A3 does NOT fire for repaired grief-style output on reflective prompt", () => {
+    const result = validateOutputContract(
+      REPAIRED_GRIEF_STYLE_OUTPUT,
+      { userInput: RELATIONSHIP_VALIDATION_PROMPT, safetyBlocked: false },
+      PAR,
+      "advisory",
+    );
+    expect(result.failedAssertions).not.toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+  });
+});
