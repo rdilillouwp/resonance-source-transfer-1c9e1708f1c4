@@ -273,6 +273,16 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         return res.status(400).json({ error: "input is required." });
       }
 
+      const { assertSessionInputByteLimit: _v1ByteGuard, InputTooLargeError: _V1InputTooLargeError } = await import("./lib/runtime/input-guard");
+      try {
+        _v1ByteGuard(input, "v1_api");
+      } catch (byteLimitErr) {
+        if (byteLimitErr instanceof _V1InputTooLargeError) {
+          return res.status(413).json({ error: "input_too_large", channel: byteLimitErr.channel, byteLength: byteLimitErr.byteLength, limit: byteLimitErr.limit });
+        }
+        throw byteLimitErr;
+      }
+
       const hasExplicitModelOutput = !!modelOutput && typeof modelOutput === "string" && modelOutput.trim().length > 0;
 
       const boundaryCheck = enforceSystemBoundary(input.trim(), hasExplicitModelOutput);

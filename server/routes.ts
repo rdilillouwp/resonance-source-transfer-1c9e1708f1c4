@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import type { Server } from "http";
+import { assertSessionInputByteLimit, InputTooLargeError } from "./lib/runtime/input-guard";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
 import {
@@ -6765,6 +6766,8 @@ export async function registerRoutes(
       const input = api.sessions.create.input.parse(req.body);
       const { subjectInput, ...sessionInput } = input;
 
+      assertSessionInputByteLimit(subjectInput, "admin_dialog");
+
       const protocol = await storage.getProtocol(sessionInput.protocolId);
       if (!protocol) {
         return res.status(400).json({ message: `Invalid protocolId: no protocol found with id ${sessionInput.protocolId}` });
@@ -9682,6 +9685,8 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Session has no recorded input. Cannot auto-run without original user input." });
       }
       const input = inputLog.prompt;
+
+      assertSessionInputByteLimit(input, "auto_run");
 
       const protocolDef = {
         id: protocol.id,
@@ -14514,6 +14519,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (!isAdminSession && input.length > 200000) {
         return res.status(400).json({ message: "Input too long. Maximum 200,000 characters." });
       }
+
+      assertSessionInputByteLimit(input, "web");
 
       let multiQuestionWarning: string | null = null;
       const multiQuestionCheck = detectMultipleQuestions(input);

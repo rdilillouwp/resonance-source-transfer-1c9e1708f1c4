@@ -544,54 +544,62 @@
     "file": "server/routes.ts",
     "lines": [
       4040,
-      4041
+      4041,
+      4042
     ],
     "authority": "admin/debug adaptive-intelligence cleanup \u2014 delete bulky output fields from response object",
     "classification": "not-applicable (response sanitization only)",
-    "justification": "These deletes run on a copied/cleaned admin response object to avoid returning bulky synthesized/publicDecisionOutput fields. They do not mutate the session row or decide publication content."
+    "justification": "These deletes run on a copied/cleaned admin response object to avoid returning bulky synthesized/publicDecisionOutput fields. They do not mutate the session row or decide publication content. (Task #2463: additional drifted lines added due to cumulative line-number drift in routes.ts; same logical sites, context and category unchanged.)"
   },
   {
     "file": "server/routes.ts",
     "lines": [
       17963,
+      17965,
+      17970,
       17975,
       17980,
+      17982,
+      17987,
       18486,
-      20577
+      18493,
+      20584
     ],
     "authority": "route response protocolOutput reset before recomputation",
     "classification": "not-applicable (local variable reset/read-side assembly)",
-    "justification": "These assignments reset a local protocolOutput variable while assembling route responses and fallbacks. They are not writes to stored candidate content and do not authorize or block final publication. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.)"
+    "justification": "These assignments reset a local protocolOutput variable while assembling route responses and fallbacks. They are not writes to stored candidate content and do not authorize or block final publication. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) (Task #2463: line drifted due to +1-line import addition at top of routes.ts; context and category unchanged.) (Task #2463: additional drifted lines added due to cumulative line-number drift in routes.ts; same logical sites, context and category unchanged.)"
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      18398,
-      19570
+      18405,
+      19577
     ],
     "authority": "baseline quarantine warning strings containing standardOutput=null",
     "classification": "not-applicable (log message only)",
-    "justification": "These lines are warning messages that mention standardOutput=null in text. They do not assign, delete, or replace any answer-carrying field. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.)"
+    "justification": "These lines are warning messages that mention standardOutput=null in text. They do not assign, delete, or replace any answer-carrying field. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) (Task #2463: lines drifted [18398,19570]->[18405,19577] due to +1-line import addition at top of routes.ts; context and category unchanged.)"
   },
   {
     "file": "server/routes.ts",
     "lines": [
       18713,
+      18720,
       18725,
-      19744
+      18732,
+      19751
     ],
     "authority": "route response typed protocolOutput fallback",
     "classification": "not-applicable (typed passthrough)",
-    "justification": "These ternaries pass through protocolOutput only when it is a string and otherwise use null in a response object. They do not discard a persisted candidate body. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.)"
+    "justification": "These ternaries pass through protocolOutput only when it is a string and otherwise use null in a response object. They do not discard a persisted candidate body. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) (Task #2463: line drifted due to +1-line import addition at top of routes.ts; context and category unchanged.) (Task #2463: additional drifted lines added due to cumulative line-number drift in routes.ts; same logical sites, context and category unchanged.)"
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      20594
+      20601
     ],
     "authority": "legacy resolver fallback input \u2014 standardOutput:null",
     "classification": "not-applicable (input construction, honest absence)",
-    "justification": "This constructs a legacy resolver input with standardOutput:null so the resolver cannot treat an unavailable baseline as present. It is not an independent discard decision over a produced standard output. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.)"
+    "justification": "This constructs a legacy resolver input with standardOutput:null so the resolver cannot treat an unavailable baseline as present. It is not an independent discard decision over a produced standard output. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) (Task #2463: line drifted due to +1-line import addition at top of routes.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",

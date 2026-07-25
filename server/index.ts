@@ -620,14 +620,23 @@ app.use((req, res, next) => {
   }
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      return next(err);
+    }
+
+    if (err && err.name === "InputTooLargeError") {
+      return res.status(413).json({
+        error: "input_too_large",
+        channel: err.channel,
+        byteLength: err.byteLength,
+        limit: err.limit,
+      });
+    }
+
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
 
     console.error("Internal Server Error:", err);
-
-    if (res.headersSent) {
-      return next(err);
-    }
 
     return res.status(status).json({ message });
   });
