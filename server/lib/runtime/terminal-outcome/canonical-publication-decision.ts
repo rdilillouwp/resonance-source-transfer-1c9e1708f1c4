@@ -1334,9 +1334,42 @@ export async function runCanonicalPublicationForSession(
   // Emits terminalization_evidence_incomplete audit event before throwing so the
   // "defer + audit event + no terminal write" contract is satisfied at this site.
   {
-    const _rcpSynthState: SynthesisState =
-      evidence.synthesisState ??
-      (evidence.synthesisAttempted === true ? "completed" : "not_scheduled");
+    // Task #2493 — Authoritative override: if synthesisAttempted=true AND
+    // synthesized_output is present in the candidate inventory, synthesis
+    // definitively completed — regardless of what synthesisState claims.
+    //
+    // Root cause: sessions 33246-33252 had synthesisAttempted=true and
+    // synthesized_output populated, but synthesisStatus="skipped_with_reason"
+    // which maps to synthesisState="not_required". Step 4 of
+    // evaluateTerminalizationEligibility fires when synthesisRequired=true,
+    // eligibleArtifactIds>0, and synthesisState is "not_scheduled" OR
+    // "not_required" — causing the stall sweeper to spin with 1,200+ events.
+    //
+    // Two facts together are definitive proof that synthesis completed:
+    //   1. ai.synthesisAttempted === true (the synthesis subsystem ran)
+    //   2. synthesized_output is populated (a body was produced)
+    // Any synthesisState value other than "completed" in that combination
+    // is stale or incorrect and must be overridden.
+    //
+    // Fallback for cases where synthesisAttempted was not stamped: if
+    // synthesized_output is present, infer synthesis completed.
+    const _rcpHasSynthesizedOutput = evidence.candidateInventory.some(
+      (c) => c.source === "synthesized_output" && c.bodyLength > 0,
+    );
+    const _rcpSynthState: SynthesisState = _rcpHasSynthesizedOutput
+      ? "completed"
+      : evidence.synthesisState ??
+        (evidence.synthesisAttempted === true ? "completed" : "not_scheduled");
+    if (_rcpHasSynthesizedOutput && evidence.synthesisState !== "completed") {
+      // Emit a recovery audit event so this inference is observable.
+      logSessionEvent(sessionId, "synthesis_completed_inferred_from_synthesized_output", {
+        site: "runCanonicalPublicationForSession",
+        inferredSynthesisState: "completed",
+        priorSynthesisState: evidence.synthesisState ?? null,
+        synthesisAttempted: evidence.synthesisAttempted,
+        candidateCount: evidence.candidateInventory.length,
+      }).catch(() => {});
+    }
     const _rcpEligibleIds = evidence.candidateInventory
       .filter((c) => c.deliveryEligible)
       .map((c) => c.artifactId);
