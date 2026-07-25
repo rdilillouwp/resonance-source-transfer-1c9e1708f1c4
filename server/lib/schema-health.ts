@@ -151,6 +151,7 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   // User session memory
   { table: "user_sessions", column: "memory_enabled" },
   { table: "user_sessions", column: "display_mode_preference" },
+  { table: "user_sessions", column: "reserved_run_balance" },
   // Publication state columns (Task #1017)
   { table: "sessions", column: "publication_state" },
   { table: "sessions", column: "output_status" },

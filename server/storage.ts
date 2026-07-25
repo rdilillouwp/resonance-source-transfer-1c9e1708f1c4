@@ -610,6 +610,11 @@ export interface IStorage {
   hasActiveSessionForToken(token: string): Promise<boolean>;
   prepareNewRun(token: string, requiredUses?: number, runMode?: string, extraCreditCost?: number): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number; reasoningEscalationCost?: number }>;
   atomicReserveAccountRun(accountId: number, token: string, amount: number): Promise<{ ok: boolean; reason?: string; newBalance?: number }>;
+  // Claim the session token for an account-based run at run-start.
+  // When userSessions.reservedRunBalance is non-null (normal path), only the
+  // token is claimed — prepareNewRun already deducted the balance. When null
+  // (bypass path), this method deducts the balance atomically before claiming.
+  atomicClaimSessionToken(token: string, accountId: number, amount: number): Promise<{ ok: boolean; reason?: string }>;
 
   listCreditPacks(): Promise<import("@shared/schema").CreditPack[]>;
   getCreditPack(id: number): Promise<import("@shared/schema").CreditPack | undefined>;
@@ -3972,6 +3977,110 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
+  // Claim the session token for an account-based run at run-start.
+  //
+  // Two-path behavior controlled by userSessions.reservedRunBalance:
+  //
+  //  NON-NULL (normal path): prepareNewRun ran first and already deducted the
+  //   account balance. This method only claims the token (hasRun=true) and
+  //   clears the reservation. No second deduction occurs, preventing
+  //   double-charging.
+  //
+  //  NULL (bypass path): the client hit /api/public/run directly without
+  //   calling /api/public/prepare-new-run. This method deducts the balance and
+  //   claims the token in the same transaction, preserving billing integrity.
+  //
+  // IMPORTANT: This method must only be called for account-based sessions
+  // (runUserSession.accountId is set). Invite-code sessions still use
+  // tryMarkSessionTokenUsed + deductInviteCodeCredits / incrementInviteCodeUseCount
+  // at run-start because prepareNewRun is a preview-only call for those paths
+  // and does not perform deduction.
+  async atomicClaimSessionToken(token: string, accountId: number, amount: number): Promise<{ ok: boolean; reason?: string }> {
+    return db.transaction(async (tx) => {
+      // Lock the userSessions row to serialize concurrent run-start attempts
+      // for the same token.
+      const [session] = await tx.select({
+        hasRun: userSessions.hasRun,
+        reservedRunBalance: userSessions.reservedRunBalance,
+      }).from(userSessions)
+        .where(eq(userSessions.sessionToken, token))
+        .for("update");
+
+      if (!session) return { ok: false, reason: "Invalid session." };
+      if (session.hasRun) return { ok: false, reason: "This access code has already been used for a run." };
+
+      if (session.reservedRunBalance !== null) {
+        // Normal path: prepareNewRun pre-deducted the account balance.
+        // Validate that the reserved amount covers the actual run cost.
+        // Escalation cost may differ between prepare and run if the client
+        // changed settings between calls; deduct any shortfall now.
+        const shortfall = amount - session.reservedRunBalance;
+        if (shortfall > 0) {
+          // Run costs more than what was reserved (e.g. escalation enabled
+          // at run-start but not at prepare-time). Lock accounts and deduct
+          // the difference to close the undercharge gap.
+          const [acct] = await tx.select({ runBalance: accounts.runBalance })
+            .from(accounts)
+            .where(eq(accounts.id, accountId))
+            .for("update");
+          if (!acct) return { ok: false, reason: "Account not found." };
+          if (acct.runBalance < shortfall) {
+            return {
+              ok: false,
+              reason: `Not enough runs remaining for the additional reasoning escalation cost (needs ${shortfall} more). Purchase a run pack to continue.`,
+            };
+          }
+          const [extra] = await tx.update(accounts)
+            .set({ runBalance: sql`${accounts.runBalance} - ${shortfall}`, updatedAt: sql`CURRENT_TIMESTAMP` })
+            .where(and(eq(accounts.id, accountId), gte(accounts.runBalance, shortfall)))
+            .returning({ newBalance: accounts.runBalance });
+          if (!extra) return { ok: false, reason: "Insufficient run balance." };
+        }
+        // Claim the token and clear the reservation.
+        const [claimed] = await tx.update(userSessions)
+          .set({ hasRun: true, reservedRunBalance: null })
+          .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, false)))
+          .returning({ id: userSessions.id });
+        if (!claimed) return { ok: false, reason: "This access code has already been used for a run." };
+        return { ok: true };
+      }
+
+      // Bypass path: prepareNewRun was not called. Deduct the account balance
+      // now so billing integrity is preserved regardless of whether the client
+      // followed the expected prepare → run flow.
+      const [acct] = await tx.select({ runBalance: accounts.runBalance })
+        .from(accounts)
+        .where(eq(accounts.id, accountId))
+        .for("update");
+
+      if (!acct) return { ok: false, reason: "Account not found." };
+      if (acct.runBalance < amount) {
+        return {
+          ok: false,
+          reason: amount > 1
+            ? `No runs remaining for this run (requires ${amount}). Purchase a run pack to continue.`
+            : "No runs remaining. Purchase a run pack to continue.",
+        };
+      }
+
+      const [deducted] = await tx.update(accounts)
+        .set({ runBalance: sql`${accounts.runBalance} - ${amount}`, updatedAt: sql`CURRENT_TIMESTAMP` })
+        .where(and(eq(accounts.id, accountId), gte(accounts.runBalance, amount)))
+        .returning({ newBalance: accounts.runBalance });
+
+      if (!deducted) return { ok: false, reason: "Insufficient run balance." };
+
+      const [claimed] = await tx.update(userSessions)
+        .set({ hasRun: true, reservedRunBalance: null })
+        .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, false)))
+        .returning({ id: userSessions.id });
+
+      if (!claimed) return { ok: false, reason: "This access code has already been used for a run." };
+
+      return { ok: true };
+    });
+  }
+
   async validateSessionToken(token: string): Promise<boolean> {
     const [row] = await db.select({ id: userSessions.id })
       .from(userSessions)
@@ -4051,22 +4160,65 @@ export class DatabaseStorage implements IStorage {
       }
 
       if (userSession.accountId) {
-        const [acct] = await tx.select({ runBalance: accounts.runBalance }).from(accounts)
-          .where(eq(accounts.id, userSession.accountId));
+        // LOCK ORDER: userSessions (FOR UPDATE) first, then accounts (FOR UPDATE).
+        // This must match atomicClaimSessionToken's bypass-path lock order
+        // (userSessions → accounts) to prevent deadlock when a concurrent
+        // prepare and run interact on the same account/session simultaneously.
+        //
+        // Locking userSessions first also enables idempotency: if the row
+        // already carries a non-null reservedRunBalance, a prior prepareNewRun
+        // call already deducted the account balance and we must not deduct again.
+        const [lockedSession] = await tx.select({
+          hasRun: userSessions.hasRun,
+          reservedRunBalance: userSessions.reservedRunBalance,
+        }).from(userSessions)
+          .where(eq(userSessions.sessionToken, token))
+          .for("update");
+
+        if (!lockedSession) return { ok: false, reason: "Session not found." };
+
+        // Idempotent: a prior prepareNewRun call already stamped a reservation.
+        // The balance was deducted in that call; do not deduct again. The
+        // run-start atomicClaimSessionToken will consume the existing reservation.
+        if (lockedSession.reservedRunBalance !== null) {
+          return { ok: true };
+        }
+
+        // Lock accounts second (consistent order: userSessions → accounts).
+        const [acct] = await tx.select({ runBalance: accounts.runBalance })
+          .from(accounts)
+          .where(eq(accounts.id, userSession.accountId))
+          .for("update");
         if (!acct) return { ok: false, reason: "Account not found." };
         const requiredRunBalance = 1 + extraCreditCost;
         if (acct.runBalance < requiredRunBalance) {
-          // Pre-flight block: nothing was deducted. Make the message explicit
-          // so users understand they have not been charged for an attempted run.
+          // Pre-flight block: balance insufficient; deduction has NOT occurred.
           const reason = extraCreditCost > 0
             ? `This run needs ${requiredRunBalance} runs (1 base + ${extraCreditCost} for deeper reasoning escalation), but only ${acct.runBalance} remain. No runs were used for this attempt.`
             : "No runs remaining. Purchase a run pack to continue. No run was used for this attempt.";
           return { ok: false, reason, viewOnly: true };
         }
+        // Deduct within the same transaction while the FOR UPDATE lock is held.
+        // This closes the concurrent-approval gap: the second caller, after
+        // acquiring the row lock, reads the post-deduction balance and is
+        // rejected. The WHERE clause is a defensive floor guard (should not
+        // fail under the lock, but guards against any unexpected re-entrancy).
+        const [deducted] = await tx.update(accounts)
+          .set({ runBalance: sql`${accounts.runBalance} - ${requiredRunBalance}`, updatedAt: sql`CURRENT_TIMESTAMP` })
+          .where(and(eq(accounts.id, userSession.accountId), gte(accounts.runBalance, requiredRunBalance)))
+          .returning({ newBalance: accounts.runBalance });
+        if (!deducted) {
+          return { ok: false, reason: "Insufficient run balance.", viewOnly: true };
+        }
+        // Reset hasRun and stamp the reservation so atomicClaimSessionToken knows
+        // the balance was already deducted here. reservedRunBalance is the
+        // "receipt" that proves prepareNewRun ran: when non-null, run-start only
+        // claims the token and does not deduct again. When null (bypass case),
+        // run-start performs the deduction itself to preserve billing integrity.
         await tx.update(userSessions)
-          .set({ hasRun: false })
+          .set({ hasRun: false, reservedRunBalance: requiredRunBalance })
           .where(eq(userSessions.sessionToken, token));
-        return { ok: true, creditBalance: acct.runBalance, creditCost: 1, ...(extraCreditCost > 0 ? { reasoningEscalationCost: extraCreditCost } : {}) };
+        return { ok: true, creditBalance: deducted.newBalance, creditCost: 1, ...(extraCreditCost > 0 ? { reasoningEscalationCost: extraCreditCost } : {}) };
       }
 
       const [invite] = await tx.select().from(inviteCodes)

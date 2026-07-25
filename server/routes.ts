@@ -13759,7 +13759,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const token = getSessionToken(req) as string;
       // Task #2268: preview-only opt-in check so the client can show the combined
       // cost (base + reasoning-escalation extra) before the user commits to the run.
-      // This does NOT deduct or persist anything — the actual charge and the
+      // For account-based sessions this DOES deduct the credit balance and stamps
+      // a reserved_run_balance receipt on user_sessions (see prepareNewRun in
+      // storage.ts). For invite-code sessions this does NOT deduct — the actual charge and the
       // session's reasoningEscalationOptIn column are set at /api/public/run.
       // Mirror the /api/public/run eligibility gate (OpenAI-only) here so the
       // preview cost cannot diverge from what would actually be charged: if the
@@ -15192,25 +15194,21 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (runToken && !isAdminSession) {
         if (runUserSession?.accountId) {
-          // Atomic reservation: balance check and deduction happen in one
-          // SQL UPDATE (WHERE runBalance >= amount RETURNING), and the token
-          // claim is wrapped in the same DB transaction. This eliminates the
-          // race window that existed when tryMarkSessionTokenUsed and
-          // deductAccountRun were issued as separate, independently-raceable
-          // operations. If the deduction fails (insufficient balance) or the
-          // token was already claimed, the whole transaction rolls back.
-          const reserved = await storage.atomicReserveAccountRun(
-            runUserSession.accountId,
-            runToken,
-            1 + escalationExtraCost,
-          );
-          if (!reserved.ok) {
+          // Balance deduction was performed atomically in /api/public/prepare-new-run
+          // via prepareNewRun (SELECT … FOR UPDATE + inline UPDATE in one transaction).
+          // Here we only need to claim the token to prevent the same session from
+          // starting a second concurrent run. atomicClaimSessionToken sets hasRun=true
+          // WHERE hasRun=false so that two concurrent run-start requests for the same
+          // token are serialized and only one proceeds.
+          const claimed = await storage.atomicClaimSessionToken(runToken, runUserSession.accountId, 1 + escalationExtraCost);
+          if (!claimed.ok) {
+            const isAlreadyUsed = claimed.reason?.includes("already been used") ?? false;
             return res.status(403).json({
-              message: reserved.reason === "This access code has already been used for a run."
+              message: isAlreadyUsed
                 ? "This access code has already been used for a run. Your results are still viewable."
-                : (escalationExtraCost > 0
-                  ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
-                  : "No runs remaining. Purchase a run pack to continue."),
+                : (claimed.reason ?? (escalationExtraCost > 0
+                    ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
+                    : "No runs remaining. Purchase a run pack to continue.")),
               viewOnly: true,
             });
           }
@@ -17557,22 +17555,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (runToken && !isAdminSession) {
         if (runUserSession?.accountId) {
-          // Atomic reservation: balance check and deduction happen in one
-          // SQL UPDATE (WHERE runBalance >= amount RETURNING), and the token
-          // claim is wrapped in the same DB transaction. See the equivalent
-          // block in the single-session run handler for the full rationale.
-          const reserved = await storage.atomicReserveAccountRun(
-            runUserSession.accountId,
-            runToken,
-            1 + escalationExtraCost,
-          );
-          if (!reserved.ok) {
+          // Balance deduction was performed atomically in /api/public/prepare-new-run
+          // via prepareNewRun (SELECT … FOR UPDATE + inline UPDATE in one transaction).
+          // Here we only need to claim the token. See the single-session run handler
+          // for the full rationale.
+          const claimed = await storage.atomicClaimSessionToken(runToken, runUserSession.accountId, 1 + escalationExtraCost);
+          if (!claimed.ok) {
+            const isAlreadyUsed = claimed.reason?.includes("already been used") ?? false;
             return res.status(403).json({
-              message: reserved.reason === "This access code has already been used for a run."
+              message: isAlreadyUsed
                 ? "This access code has already been used for a run."
-                : (escalationExtraCost > 0
-                  ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
-                  : "No runs remaining. Purchase a run pack to continue."),
+                : (claimed.reason ?? (escalationExtraCost > 0
+                    ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
+                    : "No runs remaining. Purchase a run pack to continue.")),
               viewOnly: true,
             });
           }

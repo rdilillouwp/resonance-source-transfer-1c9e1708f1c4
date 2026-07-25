@@ -750,6 +750,13 @@
       "when": 1784822584816,
       "tag": "0099_session_fk_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1784954196583,
+      "tag": "0100_user_sessions_reserved_run_balance",
+      "breakpoints": true
     }
   ]
 }

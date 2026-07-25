@@ -437,6 +437,10 @@ export const userSessions = pgTable("user_sessions", {
   memoryEnabled: boolean("memory_enabled").notNull().default(false),
   termsAcceptedAt: timestamp("terms_accepted_at"),
   displayModePreference: text("display_mode_preference"),
+  // Set by prepareNewRun when it deducts credits; consumed by
+  // atomicClaimSessionToken at run-start.  Null means the run was started
+  // without a prior prepare call (bypass path — run-start deducts directly).
+  reservedRunBalance: integer("reserved_run_balance"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
