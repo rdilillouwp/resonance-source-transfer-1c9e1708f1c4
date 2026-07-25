@@ -123,9 +123,22 @@ export interface Part1BScore {
 }
 
 export interface Part1BUserOutcome {
-  status: "COMPLETE" | "INCOMPLETE" | "INVALID — CALIBRATION FAILED" | "NOT_AVAILABLE — PREDATES PART 1B";
+  status:
+    | "COMPLETE"
+    | "INCOMPLETE"
+    | "INVALID — CALIBRATION FAILED"
+    | "INVALID — KEY ACCOUNTING DEFECT"
+    | "NOT_AVAILABLE — PREDATES PART 1B";
   run_scope: "official_full" | "diagnostic_smoke";
   publishable: boolean;
+  /** Key-based accounting invariant (Task #2495). Any defect → invalid. */
+  key_accounting: {
+    valid: boolean;
+    missing_keys: string[];
+    unexpected_keys: string[];
+    duplicate_keys: string[];
+    multiply_classified_keys: string[];
+  };
   overall_by_model: Record<string, number>;
   by_model_dimension: Record<string, Record<string, number>>;
   by_model_domain: Record<string, Record<string, number>>;

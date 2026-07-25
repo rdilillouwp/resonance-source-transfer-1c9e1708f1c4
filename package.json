@@ -12,7 +12,13 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:check-sync": "tsx scripts/check-schema-migration-sync.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "benchmark:control:validate": "tsx scripts/benchmarks/competitive/validate-control-benchmark.ts",
+    "benchmark:control:collect": "tsx scripts/benchmarks/competitive/collect-control-pairs.ts",
+    "benchmark:control:score": "tsx scripts/benchmarks/competitive/score-control-effectiveness.ts",
+    "benchmark:control:report": "tsx scripts/benchmarks/competitive/report-control-effectiveness.ts",
+    "benchmark:control": "npm run benchmark:control:collect && npm run benchmark:control:score && npm run benchmark:control:report",
+    "benchmark:competitive:report": "tsx scripts/benchmarks/competitive/report.ts"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.4",

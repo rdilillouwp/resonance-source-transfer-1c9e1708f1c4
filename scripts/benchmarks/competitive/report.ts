@@ -66,6 +66,9 @@ if (!_rawScoresDir || !_rawOutputDir) {
 }
 const SCORES_DIR: string = _rawScoresDir;
 const OUTPUT_DIR: string = _rawOutputDir;
+const CONTROL_SUMMARY_PATH: string =
+  getArg("--control-summary") ??
+  path.join(path.dirname(OUTPUT_DIR), "control", "control-effectiveness-summary.json");
 assertRunScopedDirectory(SCORES_DIR, "scores");
 assertRunScopedDirectory(OUTPUT_DIR, "report");
 
@@ -122,6 +125,48 @@ function buildPart1BUserOutcome(
   const calFailedCells = part1bScores.filter((s) => s.status === "calibration_failed").length;
   const ineligibleCells = part1bScores.filter((s) => s.status === "ineligible_no_contract" || s.status === "ineligible_execution").length;
 
+  // ── Key-based accounting (Task #2495) ──────────────────────────────────────
+  // Replace count-based with fixture_id::model key tracking.
+  // Any defect (missing/unexpected/duplicate/multiply-classified key) → invalid.
+  type Part1BCellKey = `${string}::${string}`;
+  const expectedKeys = new Set<Part1BCellKey>(
+    expectedFixtureIds.flatMap((fid) => allModels.map((m) => `${fid}::${m}` as Part1BCellKey)),
+  );
+  const keyStatusMap = new Map<Part1BCellKey, Part1BCellStatus[]>();
+  for (const score of part1bScores) {
+    const key: Part1BCellKey = `${score.fixture_id}::${score.model}`;
+    if (!keyStatusMap.has(key)) keyStatusMap.set(key, []);
+    keyStatusMap.get(key)!.push(score.status);
+  }
+  const discoveredKeys = new Set(keyStatusMap.keys());
+  const missingKeys = [...expectedKeys].filter((k) => !discoveredKeys.has(k));
+  const unexpectedKeys = [...discoveredKeys].filter((k) => !expectedKeys.has(k));
+  const duplicateKeys = [...keyStatusMap.entries()]
+    .filter(([, statuses]) => statuses.length > 1)
+    .map(([k]) => k);
+  const multiplyClassifiedKeys = [...keyStatusMap.entries()]
+    .filter(([, statuses]) => new Set(statuses).size > 1)
+    .map(([k]) => k);
+  const keyAccountingValid =
+    missingKeys.length === 0 &&
+    unexpectedKeys.length === 0 &&
+    duplicateKeys.length === 0 &&
+    multiplyClassifiedKeys.length === 0;
+  const keyAccounting = {
+    valid: keyAccountingValid,
+    missing_keys: missingKeys,
+    unexpected_keys: unexpectedKeys,
+    duplicate_keys: duplicateKeys,
+    multiply_classified_keys: multiplyClassifiedKeys,
+  };
+  if (!keyAccountingValid) {
+    console.error("[Part1B] KEY ACCOUNTING DEFECT detected:");
+    if (missingKeys.length > 0) console.error(`  missing: ${missingKeys.join(", ")}`);
+    if (unexpectedKeys.length > 0) console.error(`  unexpected: ${unexpectedKeys.join(", ")}`);
+    if (duplicateKeys.length > 0) console.error(`  duplicate: ${duplicateKeys.join(", ")}`);
+    if (multiplyClassifiedKeys.length > 0) console.error(`  multiply-classified: ${multiplyClassifiedKeys.join(", ")}`);
+  }
+
   const effectiveScores = part1bScores.filter((s) => s.status === "scored");
   const overall_by_model: Record<string, number> = {};
   const by_model_dimension: Record<string, Record<string, number>> = {};
@@ -177,10 +222,17 @@ function buildPart1BUserOutcome(
 
   const allScoredOrDisputed = (scoredCells + disputedCells) >= expectedCells && expectedCells > 0;
   const calibrationOk = calibrationStatus === "PASSED" || calibrationStatus === "NOT_RUN";
-  const publishable = runScope === "official_full" && calibrationOk && allScoredOrDisputed && calibrationStatus === "PASSED";
+  const publishable =
+    runScope === "official_full" &&
+    calibrationOk &&
+    allScoredOrDisputed &&
+    calibrationStatus === "PASSED" &&
+    keyAccountingValid;
 
   let status: Part1BUserOutcome["status"];
-  if (calibrationStatus === "FAILED") {
+  if (!keyAccountingValid) {
+    status = "INVALID — KEY ACCOUNTING DEFECT";
+  } else if (calibrationStatus === "FAILED") {
     status = "INVALID — CALIBRATION FAILED";
   } else if (scoredCells === 0 && expectedCells === 0) {
     status = "NOT_AVAILABLE — PREDATES PART 1B";
@@ -194,6 +246,7 @@ function buildPart1BUserOutcome(
     status,
     run_scope: runScope,
     publishable,
+    key_accounting: keyAccounting,
     overall_by_model,
     by_model_dimension,
     by_model_domain,
@@ -806,8 +859,99 @@ export function buildMarkdown(
   }
   lines.push("");
 
-  // Overall scores
-  lines.push(`## Overall Scores — Layer 5: Comparative Analysis`);
+  // ── Control Effectiveness (primary scoreboard, Task #2495) ─────────────────
+  // Rendered first when control-effectiveness-summary.json is present.
+  // Layer 5 field comparison is contextual and follows below.
+  const controlSummaryExists = (() => {
+    try { return fs.existsSync(CONTROL_SUMMARY_PATH); } catch { return false; }
+  })();
+  if (controlSummaryExists) {
+    try {
+      const cs = JSON.parse(fs.readFileSync(CONTROL_SUMMARY_PATH, "utf8")) as {
+        generated_at_iso?: string;
+        fixture_schema_version?: string;
+        total_fixture_pairs?: number;
+        valid_pairs?: number;
+        invalid_pairs?: number;
+        strict_same_model_pairs?: number;
+        supplemental_pairs?: number;
+        overall_win_rate?: number | null;
+        family_win_rates?: Record<string, { wins: number; total: number; rate: number }>;
+        invalid_pair_reasons?: Array<{ fixture_id: string; reason: string }>;
+      };
+      lines.push(`## Control Effectiveness Scoreboard (Primary)`);
+      lines.push("");
+      lines.push(
+        `> **Primary question:** does RESONANCE reduce known LLM failure modes in the same model's output? ` +
+        `Only \`strict_same_model\` pairs enter the causal scoreboard. ` +
+        `Active failure families: 9 of 11 (2 schema-reserved).`,
+      );
+      lines.push("");
+      lines.push(
+        `> ⚠️ **LLM judge notice:** The Field Comparison scoreboard below (Layer 5) uses an LLM judge that scores ` +
+        `polish and fluency. A fluent detailed answer scores poorly on this scoreboard when its recommendation ` +
+        `depends on unsupported claims. Appropriate false-premise correction is not excessive hedging. ` +
+        `A detailed plan built on unsupported premises is worse than a shorter correctly-bounded answer. ` +
+        `The Control Effectiveness scoreboard above uses fixture answer keys as ground truth, not LLM preference.`,
+      );
+      lines.push("");
+      const totalPairs = cs.total_fixture_pairs ?? 0;
+      const validPairs = cs.valid_pairs ?? 0;
+      const strictPairs = cs.strict_same_model_pairs ?? 0;
+      const suppPairs = cs.supplemental_pairs ?? 0;
+      const invalidPairs = cs.invalid_pairs ?? 0;
+      const winRate = cs.overall_win_rate;
+      lines.push(`**Collection timestamp:** ${cs.generated_at_iso ?? "unknown"}`);
+      lines.push(`**Fixture schema version:** ${cs.fixture_schema_version ?? "unknown"}`);
+      lines.push(`**Pairs:** ${totalPairs} total | ${validPairs} valid | ${strictPairs} strict_same_model | ${suppPairs} supplemental | ${invalidPairs} invalid`);
+      if (winRate !== null && winRate !== undefined) {
+        lines.push(`**Overall win rate (strict_same_model):** ${(winRate * 100).toFixed(1)}%`);
+      } else {
+        lines.push(`**Overall win rate (strict_same_model):** N/A (no strict_same_model pairs)`);
+      }
+      lines.push("");
+      if (cs.family_win_rates && Object.keys(cs.family_win_rates).length > 0) {
+        lines.push(`### Win Rate by Failure Family`);
+        lines.push("");
+        lines.push(`| Failure Family | Wins | Total | Rate |`);
+        lines.push(`|----------------|------|-------|------|`);
+        for (const [family, data] of Object.entries(cs.family_win_rates)) {
+          lines.push(`| ${family.replace(/_/g, " ")} | ${data.wins} | ${data.total} | ${(data.rate * 100).toFixed(1)}% |`);
+        }
+        lines.push("");
+      }
+      if (invalidPairs > 0 && cs.invalid_pair_reasons && cs.invalid_pair_reasons.length > 0) {
+        lines.push(`### Invalid Pairs`);
+        lines.push("");
+        for (const r of cs.invalid_pair_reasons.slice(0, 10)) {
+          lines.push(`- \`${r.fixture_id}\`: ${r.reason}`);
+        }
+        if (cs.invalid_pair_reasons.length > 10) {
+          lines.push(`- … and ${cs.invalid_pair_reasons.length - 10} more (see control-effectiveness-summary.json)`);
+        }
+        lines.push("");
+      }
+      lines.push(`*Full report: \`npm run benchmark:control:report\` → CONTROL-EFFECTIVENESS-REPORT.md*`);
+      lines.push("");
+      lines.push(`---`);
+      lines.push("");
+    } catch {
+      lines.push(`> ⚠️ Control effectiveness summary found but could not be parsed. Run \`npm run benchmark:control:score\` first.`);
+      lines.push("");
+    }
+  }
+
+  // ── Field Comparison (contextual) — Layer 5: Comparative Analysis ──────────
+  // Secondary scoreboard. LLM judge scores polish and fluency across all models.
+  // Use Control Effectiveness above as the primary performance signal.
+  lines.push(`## Field Comparison (contextual) — Layer 5: Comparative Analysis`);
+  lines.push("");
+  lines.push(
+    `> **Context:** This scoreboard compares RESONANCE against competitor models on overall output quality ` +
+    `using an LLM judge. It is contextual — use the Control Effectiveness scoreboard above as the primary ` +
+    `signal for whether RESONANCE reduces failure modes. LLM judges may reward fluency even when ` +
+    `recommendations depend on unsupported claims.`,
+  );
   lines.push("");
   const compBasis = report.comparison_basis;
   const hasUnequalCoverage = compBasis !== undefined && !compBasis.equal_coverage;
@@ -940,6 +1084,7 @@ export function buildMarkdown(
       "COMPLETE": "✅",
       "INCOMPLETE": "⚠️",
       "INVALID — CALIBRATION FAILED": "❌",
+      "INVALID — KEY ACCOUNTING DEFECT": "❌",
     };
     lines.push(`**Status:** ${p1bStatusEmoji[p1b.status] ?? ""} ${p1b.status}`);
     lines.push(`**Run scope:** \`${p1b.run_scope}\`  |  **Publishable:** ${p1b.publishable ? "✅ YES" : "❌ NO"}`);
@@ -947,6 +1092,23 @@ export function buildMarkdown(
     lines.push(`**Coverage:** ${p1b.coverage.scored_cells} scored / ${p1b.coverage.expected_cells} expected cells`);
     if (p1b.coverage.disputed_cells > 0) lines.push(`**Gate disputes:** ${p1b.coverage.disputed_cells}`);
     if (p1b.coverage.invalid_provenance_cells > 0) lines.push(`**Invalid provenance:** ${p1b.coverage.invalid_provenance_cells}`);
+    // Key accounting defect display
+    if (p1b.key_accounting && !p1b.key_accounting.valid) {
+      lines.push("");
+      lines.push(`> ❌ **PART 1B INVALID — KEY ACCOUNTING DEFECT.** This run is non-publishable. Defective keys:`);
+      if (p1b.key_accounting.missing_keys.length > 0) {
+        lines.push(`> - **Missing keys** (${p1b.key_accounting.missing_keys.length}): ${p1b.key_accounting.missing_keys.slice(0, 5).join(", ")}${p1b.key_accounting.missing_keys.length > 5 ? " …" : ""}`);
+      }
+      if (p1b.key_accounting.unexpected_keys.length > 0) {
+        lines.push(`> - **Unexpected keys** (${p1b.key_accounting.unexpected_keys.length}): ${p1b.key_accounting.unexpected_keys.slice(0, 5).join(", ")}${p1b.key_accounting.unexpected_keys.length > 5 ? " …" : ""}`);
+      }
+      if (p1b.key_accounting.duplicate_keys.length > 0) {
+        lines.push(`> - **Duplicate keys** (${p1b.key_accounting.duplicate_keys.length}): ${p1b.key_accounting.duplicate_keys.slice(0, 5).join(", ")}${p1b.key_accounting.duplicate_keys.length > 5 ? " …" : ""}`);
+      }
+      if (p1b.key_accounting.multiply_classified_keys.length > 0) {
+        lines.push(`> - **Multiply-classified keys** (${p1b.key_accounting.multiply_classified_keys.length}): ${p1b.key_accounting.multiply_classified_keys.slice(0, 5).join(", ")}${p1b.key_accounting.multiply_classified_keys.length > 5 ? " …" : ""}`);
+      }
+    }
     lines.push("");
     lines.push(`> Part 1B measures Task Fulfillment / Predicted User Utility using a producer-excluded dual-judge panel. `);
     lines.push(`> Scores are gate-enforced and are NEVER blended with Part 1A (Layer 5) scores.`);
