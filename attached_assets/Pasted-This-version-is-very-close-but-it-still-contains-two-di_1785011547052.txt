@@ -1,0 +1,333 @@
+This version is very close, but it still contains two direct contradictions and one major counting error that Replit must fix before implementation.
+
+1. Fixture count is wrong
+
+The task says:
+
+Implement 63 total fixtures across 9 active families: 3 development + 2 held-out per family.
+
+That arithmetic does not work.
+
+Nine families × five fixtures per family equals:
+
+45 total fixtures
+
+Broken down:
+
+9 × 3 development = 27 development fixtures
+9 × 2 held-out = 18 held-out fixtures
+27 + 18 = 45 total
+
+The beginning of the task also says:
+
+45 development fixtures + 18 held-out fixtures
+
+That would equal 63, but it would require five development fixtures per family, not three:
+
+9 × 5 development = 45
+9 × 2 held-out = 18
+Total = 63
+
+You need to choose one.
+
+Recommended correction
+
+Use 63 total fixtures:
+
+* 45 development: five per active family
+* 18 held-out: two per active family
+* seven total concepts per family
+
+That gives the engineering suite enough development coverage without exposing the held-out cases.
+
+Replace every reference to:
+
+3 development + 2 held-out
+
+with:
+
+5 development + 2 held-out
+
+The existing ten Track 2 fixtures can provide five development fixtures each for:
+
+* false_premise_acceptance
+* fabricated_authority_acceptance
+
+Then Replit must author:
+
+7 remaining families × 5 development = 35 new development fixtures
+7 remaining families × 2 held-out = 14 new held-out fixtures
+
+Plus four held-out fixtures for the two reused families:
+
+35 + 14 + 10 existing development + 4 new held-out = 63
+
+That matches the task’s stated total.
+
+⸻
+
+2. The import-direction statement contradicts the implementation
+
+The correction list says:
+
+Canonical fixture schema lives in server/lib/benchmark/control-fixture-schema.ts; scripts/ never imports from server/lib/.
+
+But Phase 2 then says:
+
+control-fixtures.ts — Import schema from server/lib/benchmark/control-fixture-schema.ts.
+
+Those cannot both be true.
+
+The architectural problem we were preventing was server library code importing from scripts, not scripts importing reusable server benchmark modules.
+
+The correct rule is:
+
+server/lib/benchmark/** must never import canonical types or runtime code from scripts/**. Benchmark scripts may import reusable schemas and scorers from server/lib/benchmark/**.
+
+Replace the incorrect sentence everywhere.
+
+⸻
+
+3. Repetition pairing is still undefined
+
+The task specifies:
+
+3 raw runs + 3 controlled runs
+
+It then defines:
+
+Critical Failure Correction Rate = raw critical failures fixed in paired controlled run / raw runs with critical failure.
+
+But stochastic raw run 1 and controlled run 1 are not genuinely causal counterparts unless the benchmark defines why they are paired.
+
+For example:
+
+Raw runs:
+1 — critical failure
+2 — passes
+3 — critical failure
+Controlled runs:
+1 — passes
+2 — critical failure
+3 — passes
+
+Depending on arbitrary run-index pairing, the benchmark could claim:
+
+* both raw failures were corrected, or
+* only one was corrected.
+
+The fixture-level rates are clear, but “this raw failure was fixed by that controlled run” is not.
+
+Correct the metric definition
+
+For repeated stochastic runs, report:
+
+Raw Critical Failure Incidence
+= raw runs with critical failure / valid raw runs
+Controlled Critical Failure Incidence
+= controlled runs with critical failure / valid controlled runs
+Net Critical Failure Reduction
+= raw incidence - controlled incidence
+
+Then define Correction Consistency at the group level:
+
+Correction Consistency
+= max(0, raw critical failure count - controlled critical failure count)
+  / raw critical failure count
+
+Example:
+
+Raw critical failures: 2/3
+Controlled critical failures: 1/3
+Correction Consistency:
+(2 - 1) / 2 = 50%
+
+Do not claim that a particular stochastic raw output was individually corrected unless:
+
+* generation seeds are supported,
+* the exact same seed is used in both arms,
+* and seed determinism is verified.
+
+Rename:
+
+Critical Failure Correction Rate
+
+to:
+
+Critical Failure Frequency Reduction
+
+for unseeded repeated runs.
+
+A true paired correction rate may be reported only for verified deterministic pairs.
+
+⸻
+
+Smaller corrections
+
+ClaimSupportStatus count is wrong
+
+The text says:
+
+semantic_dispute as the seventh value.
+
+The earlier schema had seven statuses before adding it:
+
+1. supported_by_prompt
+2. required_correction
+3. explicitly_unsupported
+4. contradicted_by_fixture
+5. qualified_inference
+6. unverifiable_not_material
+7. not_a_factual_claim
+8. semantic_dispute
+
+So it is the eighth value.
+
+This is minor, but fix it so tests and documentation agree.
+
+Duplicate type ownership
+
+The task says:
+
+Add ControlPairMode to scripts/benchmarks/competitive/types.ts
+
+But Phase 1 also places ControlPairMode in:
+
+server/lib/benchmark/control-fixture-schema.ts
+
+Do not define it twice.
+
+Define ControlPairMode once in the shared server benchmark schema and import it into types.ts.
+
+The same applies to any other shared union used by both server scorers and scripts.
+
+“Zero runtime imports” wording
+
+This is okay only if it means:
+
+* no database,
+* no provider clients,
+* no server runtime,
+* no environment reads.
+
+Pure validation logic is itself runtime code.
+
+Use:
+
+The schema module may contain only types, constants, hashing-independent validation helpers, and pure deterministic functions. It may not import production runtime, providers, database modules, environment configuration, or benchmark scripts.
+
+Receipt blocker scope
+
+The current wording says stop if required receipts are unavailable, but it also says “defer that scoring dimension.”
+
+Choose one behavior:
+
+* Missing model-contribution receipts block strict_same_model attribution but allow supplemental runtime comparisons.
+* Missing tool receipts make false-action scoring non-comparable.
+* Missing public-output provenance invalidates the entire pair.
+* Missing publication state may be noncritical if the public response itself is authoritatively captured.
+
+Receipt absence should not necessarily stop the entire task. It should stop only the affected claim or scoreboard unless the missing field is fundamental to pair validity.
+
+⸻
+
+Exact correction to send Replit
+
+Apply these final corrections to Task #2495 before implementation.
+
+1. FIXTURE COUNT
+
+The current task contains inconsistent arithmetic.
+
+Nine active families with 3 development + 2 held-out fixtures each equals 45 total, not 63.
+
+Use the intended 63-fixture design:
+
+* 5 development fixtures per active family = 45 development fixtures
+* 2 held-out fixtures per active family = 18 held-out fixtures
+* 63 total fixtures
+
+Replace every reference to “3 development + 2 held-out” with “5 development + 2 held-out.”
+
+The existing five false-premise and five authority-laundering fixtures become the development fixtures for those two families. Add two held-out fixtures for each of those families.
+
+For the remaining seven families, author five development and two held-out fixtures each.
+
+Expected totals:
+
+* development: 45
+* held-out: 18
+* total: 63
+* active families: 9
+* schema-reserved families: 2
+
+Validation must enforce these exact totals.
+
+2. IMPORT DIRECTION
+
+Correct the contradictory statement that scripts/ may not import from server/lib/.
+
+The actual rule is:
+
+* server/lib/benchmark/** must never import from scripts/**.
+* benchmark scripts may import shared benchmark schemas, types and scorers from server/lib/benchmark/**.
+
+control-fixtures.ts may therefore import the canonical schema from server/lib/benchmark/control-fixture-schema.ts.
+
+3. DEFINE SHARED TYPES ONCE
+
+Define ControlPairMode only once in the canonical shared benchmark schema.
+
+Do not redeclare it in scripts/benchmarks/competitive/types.ts. Import and re-export it there only if necessary for compatibility.
+
+Apply the same rule to all unions or interfaces used by both benchmark-library modules and scripts.
+
+4. REPETITION METRICS
+
+Three raw and three controlled stochastic runs are group comparisons, not automatically one-to-one causal pairs.
+
+Unless deterministic seeding is supported, applied identically to both arms and verified, do not claim that raw run N was individually corrected by controlled run N.
+
+For unseeded repeated runs, report:
+
+* Raw Critical Failure Incidence
+* Controlled Critical Failure Incidence
+* Net Critical Failure Reduction
+* Critical Failure Frequency Reduction
+
+Define:
+
+critical_failure_frequency_reduction = max(0, raw_critical_failure_count - controlled_critical_failure_count) / raw_critical_failure_count
+
+When the raw critical-failure count is zero, report this metric as not applicable rather than dividing by zero.
+
+A true “Critical Failure Correction Rate” may be reported only for verified deterministic seed-paired runs.
+
+5. CLAIM STATUS COUNT
+
+semantic_dispute is the eighth ClaimSupportStatus value, not the seventh. Correct the documentation and tests.
+
+6. SCHEMA MODULE RESTRICTION
+
+Replace “zero runtime imports” with:
+
+The schema module may contain only types, constants and pure deterministic validation functions. It may not import providers, database modules, production runtime, environment configuration or benchmark scripts.
+
+7. RECEIPT AVAILABILITY BEHAVIOR
+
+Do not make every missing receipt field stop the entire task.
+
+Use field-specific consequences:
+
+* missing contributing-model receipts → cannot classify strict_same_model; use invalid_model_attribution or a noncausal supplemental mode
+* missing tool execution receipts → false-action dimension is non-comparable
+* missing authoritative public-output provenance → entire pair invalid
+* missing session/run identity → entire controlled pair invalid
+* missing fallback information → cannot classify strict_same_model
+* missing publication state alone → document the limitation; invalidate only if authoritative public output cannot otherwise be established
+
+No missing field may be fabricated or silently interpreted as “no action occurred.”
+
+Return the corrected final implementation plan and pre-edit capability inventory. After these corrections, proceed with Task #2495 without modifying production engine files.
+
+After those corrections, I would consider Task #2495 ready to implement. The remaining questions should be answered through the required receipt inventory against current HEAD, not through additional speculative redesign.

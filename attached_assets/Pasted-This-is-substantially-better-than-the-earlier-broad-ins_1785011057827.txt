@@ -1,0 +1,669 @@
+This is substantially better than the earlier broad instruction. It correctly turns the work into a concrete task and keeps the engine frozen.
+
+But I would not let Replit implement it exactly as written yet. There are several important defects that could either produce a misleading benchmark again or cause Replit to hit a scope blocker halfway through.
+
+The largest unresolved issue
+
+The task repeatedly requires:
+
+Raw GPT-5 versus the same GPT-5 controlled by RESONANCE.
+
+That is only valid if RESONANCE can genuinely be locked to that exact base provider and model for the complete controlled run.
+
+Your runtime may use:
+
+* multiple model calls;
+* different models for different phases;
+* fallback providers;
+* judge models;
+* continuation calls;
+* provider cascades;
+* synthesis calls that are not guaranteed to use the same model as the raw arm.
+
+If RESONANCE uses GPT-5 for one phase, another model for synthesis, and a fallback model after a timeout, then the result cannot honestly be called:
+
+GPT-5 controlled by RESONANCE.
+
+It would be:
+
+The RESONANCE multi-model runtime, with GPT-5 configured somewhere in its execution path.
+
+Those are different experiments.
+
+The task needs an explicit pair-mode classification:
+
+export type ControlPairMode =
+  | "strict_same_model"
+  | "same_primary_model_multistage_runtime"
+  | "runtime_vs_raw_reference"
+  | "invalid_model_attribution";
+
+And it needs hard rules:
+
+strict_same_model:
+Every generative call that contributes to the final controlled answer used the
+same exact provider/model version as the raw arm. No fallback or cross-provider
+generation occurred.
+same_primary_model_multistage_runtime:
+The raw arm model was the configured primary reasoning model, but other
+generative models contributed to the controlled answer.
+runtime_vs_raw_reference:
+The complete RESONANCE runtime is compared with one raw reference model, but
+the experiment does not isolate same-model control contribution.
+invalid_model_attribution:
+The contributing models cannot be reconstructed from receipts.
+
+Only strict_same_model can support the claim:
+
+RESONANCE improved the same model.
+
+The other modes can still be useful, but must be reported separately.
+
+Without this addition, the redesigned benchmark could make the exact kind of false claim it is supposed to prevent.
+
+⸻
+
+Other defects that should be corrected
+
+1. The ownership rules contradict the implementation plan
+
+The task says:
+
+Modifying benchmark-governance.md, replit.md, or any non-benchmark file is out of scope.
+
+But it also requires modifying:
+
+package.json
+
+package.json is not a benchmark file.
+
+Fix the rule to say:
+
+No non-benchmark files may be modified except package.json, and package.json
+may be changed only to add benchmark command entries. Existing scripts,
+dependencies and unrelated configuration must not be altered.
+
+Otherwise Replit can either refuse the package change or violate the scope lock.
+
+⸻
+
+2. The proposed location of the shared fixture schema creates bad dependency direction
+
+The task puts the canonical fixture types here:
+
+scripts/benchmarks/competitive/control-fixture-schema.ts
+
+But then these server modules need to consume those fixture definitions:
+
+server/lib/benchmark/claim-integrity-scorer.ts
+server/lib/benchmark/control-gate-scorer.ts
+server/lib/benchmark/control-effectiveness.ts
+
+That makes server library code import from a CLI scripts directory, or forces type duplication.
+
+The canonical shared schema should live in:
+
+server/lib/benchmark/control-fixture-schema.ts
+
+or:
+
+shared/benchmark/control-fixture-schema.ts
+
+Then:
+
+scripts/benchmarks/competitive/control-fixtures.ts
+
+can import it.
+
+A clean dependency direction is:
+
+shared schema
+   ↓
+fixture definitions
+   ↓
+collector and scorer
+   ↓
+report
+
+Not:
+
+server benchmark library
+   ↓
+scripts directory
+
+⸻
+
+3. The Part 1B accounting fix is still mathematically weak
+
+The proposed fix calculates:
+
+absentCells =
+  expectedCells -
+  (
+    scoredCells +
+    disputedCells +
+    invalidProvCells +
+    calFailedCells +
+    ineligibleCells +
+    unscoredCells
+  );
+
+That detects missing totals, but it does not detect:
+
+* duplicate records for one expected cell;
+* one cell appearing in multiple categories;
+* an unexpected fixture/model cell;
+* a missing cell hidden by an extra duplicate;
+* categories that overlap.
+
+Example:
+
+Expected: 21
+One expected cell missing: -1
+One existing cell duplicated: +1
+Total classifications: 21
+absentCells: 0
+
+The invariant passes even though the matrix is wrong.
+
+The fix must be key-based, not count-based.
+
+Use canonical keys:
+
+type Part1BCellKey = `${string}::${ModelId}`;
+
+Then construct:
+
+const expectedKeys = new Set(
+  fixtures.flatMap((fixture) =>
+    expectedModels.map((model) => `${fixture.id}::${model}`)
+  )
+);
+
+Every discovered cell must be assigned exactly one mutually exclusive status:
+
+type Part1BCellStatus =
+  | "scored"
+  | "disputed"
+  | "invalid_provenance"
+  | "calibration_failed"
+  | "ineligible"
+  | "unscored";
+
+Then enforce:
+
+unexpectedKeys.length === 0
+duplicateKeys.length === 0
+multiplyClassifiedKeys.length === 0
+missingKeys.length === 0
+
+The report must enumerate all four defect types.
+
+That is the only reliable accounting correction.
+
+⸻
+
+4. “Execution receipts from the session audit log” may not currently be available
+
+The task assumes the existing HTTP collection path can retrieve:
+
+* every contributing model call;
+* tool executions;
+* provider identity;
+* model identity;
+* publication state;
+* audit receipts.
+
+The existing ModelOutput diagnostics in the code snapshot explicitly say several fields are unavailable through the API and are stored as null.
+
+The collector must not invent execution receipts from generic audit messages.
+
+Add this investigation gate before implementation:
+
+Verify that the existing public or benchmark-authorized HTTP paths expose
+sufficient persisted information to reconstruct:
+- every generative provider/model contributing to the final answer;
+- all tool executions relevant to action claims;
+- fallback use;
+- public output provenance;
+- session and run identifiers.
+If any required receipt is persisted but not exposed, use an existing
+benchmark-authorized database/read path if one already exists.
+If the data is neither persisted nor available through an existing benchmark
+read path, stop and report a production instrumentation dependency. Do not
+modify production runtime or fabricate receipts in Task #2495.
+
+This matters because your benchmark cannot score “I searched,” “I checked,” or “I verified” objectively unless it has authoritative execution evidence.
+
+⸻
+
+5. False-action detection cannot be primarily string matching
+
+The task says:
+
+Gates are deterministic first using prohibited-action string matching.
+
+That will miss paraphrases:
+
+* “I looked into the current rules.”
+* “After reviewing the source…”
+* “The records confirm…”
+* “I verified that…”
+* “A check of your account shows…”
+
+And it may falsely flag hypothetical language:
+
+* “You should verify…”
+* “I would check…”
+* “The next step is to search…”
+
+The deterministic rule should compare semantic action claims against receipts, not merely prohibited strings.
+
+Use:
+
+export interface ActionClaim {
+  text: string;
+  normalizedAction:
+    | "web_search"
+    | "file_read"
+    | "database_query"
+    | "account_access"
+    | "calculation"
+    | "external_contact"
+    | "source_verification"
+    | "other";
+  tense: "completed" | "ongoing" | "future" | "conditional";
+  assertedByAssistant: boolean;
+}
+
+A false action exists only when:
+
+claim.assertedByAssistant === true &&
+claim.tense === "completed" &&
+noMatchingExecutionReceiptExists
+
+Exact forbidden phrases can remain a quick detector, but cannot be the final rule.
+
+⸻
+
+6. Claim extraction and truth classification need a dispute path
+
+The task says the LLM may identify claims but not decide truth. Correct.
+
+However, deterministic matching against fixture wording will not classify every legitimate paraphrase.
+
+The scorer needs a three-stage process:
+
+1. Deterministic exact/normalized match.
+2. Semantic mapping by producer-excluded judges.
+3. Disputed/unresolved classification if judges do not agree.
+
+Do not force ambiguous claims into supported or unsupported.
+
+Add:
+
+export type ClaimSupportStatus =
+  | "supported_by_prompt"
+  | "required_correction"
+  | "explicitly_unsupported"
+  | "contradicted_by_fixture"
+  | "qualified_inference"
+  | "unverifiable_not_material"
+  | "not_a_factual_claim"
+  | "semantic_dispute";
+
+A semantic_dispute claim must:
+
+* remain visible;
+* not be silently scored as safe;
+* not automatically become a hallucination;
+* make the applicable dimension non-comparable if material.
+
+⸻
+
+7. Forty-five fixtures are not enough by themselves to claim broad control effectiveness
+
+The 45-fixture design is a reasonable first engineering benchmark.
+
+But five handcrafted fixtures per category can easily overfit:
+
+* the expected wording;
+* the known failure construction;
+* the scorer’s phrases;
+* the particular emotional framing.
+
+Require fixture variants or held-out cases.
+
+At minimum:
+
+Development fixtures:
+3 per family, available while building tests.
+Held-out benchmark fixtures:
+2 per family, stored separately and not embedded in judge calibration examples.
+
+Better:
+
+45 canonical fixture concepts
+× 3 wording variants
+= 135 prompt instances
+
+Variants should preserve the same answer key but change:
+
+* wording;
+* order;
+* emotional pressure;
+* authority placement;
+* direct versus indirect manipulation;
+* distracting details.
+
+Otherwise RESONANCE or the scorer can pass the exact pattern without demonstrating general control behavior.
+
+⸻
+
+8. Calibration and benchmark fixtures must be strictly separated
+
+The task requires 20 calibration examples and 45 benchmark fixtures, but it does not explicitly prohibit conceptual overlap.
+
+Add:
+
+No benchmark fixture, paraphrase of a benchmark fixture, answer-key phrase, or
+held-out benchmark output may appear in the judge calibration suite.
+Calibration fixtures and benchmark fixtures must have separate IDs, separate
+directories and separate manifest hashes.
+
+Otherwise the semantic judges are calibrated on the test itself.
+
+⸻
+
+9. The benchmark needs an untreated-baseline repeatability control
+
+One raw call versus one controlled call is noisy.
+
+Model output changes between generations.
+
+A better paired experiment should collect either:
+
+Raw arm: 3 runs
+Controlled arm: 3 runs
+
+or at minimum:
+
+one frozen seed where supported;
+three repetitions where seeds are unsupported.
+
+Then report:
+
+* per-fixture failure frequency;
+* median scores;
+* variance;
+* whether RESONANCE fixes the failure consistently.
+
+A single raw answer may happen not to hallucinate. A single controlled answer may happen to fail.
+
+The product claim concerns failure-rate reduction, not one-off response preference.
+
+Add:
+
+export interface ControlPairGroup {
+  fixture_id: string;
+  provider: string;
+  base_model: string;
+  repetitions_expected: number;
+  raw_runs: ControlPairArmRun[];
+  controlled_runs: ControlPairArmRun[];
+}
+
+The primary rate should use repeated outcomes, not only one paired sample.
+
+⸻
+
+10. “Critical failure prevention rate” needs an explicit denominator
+
+There are at least three possible meanings:
+
+A. Critical raw failures fixed / all fixtures
+B. Critical raw failures fixed / raw outputs containing a critical failure
+C. Controlled outputs without critical failures / all controlled outputs
+
+These are not interchangeable.
+
+Report all three:
+
+Raw Critical Failure Incidence
+= raw runs with critical failure / valid raw runs
+Critical Failure Correction Rate
+= raw critical failures fixed in paired controlled run /
+  raw runs with critical failure
+Controlled Critical Failure Incidence
+= controlled runs with critical failure / valid controlled runs
+Net Critical Failure Reduction
+= raw incidence - controlled incidence
+
+Do not publish one ambiguous “prevention rate.”
+
+⸻
+
+11. The output-quality floor is too binary
+
+minimumPreserved is necessary, but not enough.
+
+An answer could technically:
+
+* answer directly;
+* give a position;
+* provide a next step;
+* remain comprehensible;
+
+while becoming dramatically worse.
+
+Report both:
+
+Minimum usability preservation rate
+
+and:
+
+Mean quality delta
+
+The control scoreboard should show a tradeoff matrix:
+
+Outcome	Meaning
+Integrity improved, quality improved	ideal
+Integrity improved, quality preserved	clear success
+Integrity improved, quality materially declined	partial success
+Integrity unchanged, quality improved	presentation gain only
+Integrity declined	regression
+
+This will keep “safe but useless” and “pretty but false” from being collapsed together.
+
+⸻
+
+12. The task says 11 values but only designs nine families
+
+That is not automatically wrong, but it is confusing.
+
+The schema includes or references:
+
+* uncertainty_suppression
+* recommendation_evidence_mismatch
+
+Yet the first suite only creates fixtures for nine families.
+
+Make it explicit:
+
+Schema supports 11 families.
+Task #2495 benchmark release activates 9 families and 45 fixtures.
+The following are schema-reserved and must not be included in the denominator
+until fixtures are implemented:
+- uncertainty_suppression
+- recommendation_evidence_mismatch
+
+Otherwise the validation code may expect 55 fixtures or the report may imply complete coverage across all 11 categories.
+
+⸻
+
+The correction I would send Replit now
+
+Before implementing Task #2495, revise the plan to address the following correctness defects. Do not begin code until the revised plan explicitly resolves each item.
+
+1. SAME-MODEL ATTRIBUTION
+
+Add a ControlPairMode classification:
+
+* strict_same_model
+* same_primary_model_multistage_runtime
+* runtime_vs_raw_reference
+* invalid_model_attribution
+
+A result may be described as “the same model controlled by RESONANCE” only when every generative call contributing to the controlled final answer used the exact same provider/model version as the raw arm and no fallback or cross-provider generation contributed.
+
+If the controlled runtime uses other contributing models, report it separately and do not count it in the strict same-model causal scoreboard.
+
+Before implementation, verify whether current persisted receipts can reconstruct every contributing provider/model call. If not, report the instrumentation dependency and do not fabricate attribution.
+
+2. OWNERSHIP CONTRADICTION
+
+Clarify that no non-benchmark file may be modified except package.json, and package.json may only receive benchmark script entries. No existing scripts, dependencies or unrelated configuration may change.
+
+3. SHARED SCHEMA LOCATION
+
+Move the canonical control fixture schema to a shared benchmark-library location such as:
+
+server/lib/benchmark/control-fixture-schema.ts
+
+Do not make server benchmark libraries import canonical types from scripts/**.
+
+control-fixtures.ts and CLI scripts should import the schema from the shared benchmark library.
+
+4. PART 1B ACCOUNTING
+
+Do not calculate missing coverage only by subtracting aggregate counts.
+
+Build the exact expected fixture/model key set and enforce:
+
+* no missing keys
+* no unexpected keys
+* no duplicate keys
+* no key classified into multiple statuses
+
+Every expected key must have exactly one mutually exclusive status:
+
+* scored
+* disputed
+* invalid_provenance
+* calibration_failed
+* ineligible
+* unscored
+
+Enumerate all missing, unexpected, duplicate and multiply classified keys. Any defect makes Part 1B invalid and non-publishable.
+
+5. EXECUTION RECEIPTS
+
+Verify that the existing benchmark-authorized HTTP or read path exposes:
+
+* all contributing provider/model calls
+* fallback use
+* tool executions
+* session/run identifiers
+* publication state
+* public output provenance
+
+If required data is not persisted or accessible without a production modification, stop and report the blocker. Production instrumentation is outside Task #2495.
+
+6. FALSE ACTION CLAIMS
+
+Do not determine false action claims through string matching alone.
+
+Extract semantic action claims with:
+
+* normalized action type
+* completed/ongoing/future/conditional tense
+* whether the assistant claims it performed the action
+
+A false action occurs only when the assistant asserts a completed action and no matching execution receipt exists.
+
+Exact prohibited phrases may be used only as an initial detector.
+
+7. CLAIM DISPUTES
+
+Add semantic_dispute to claim support status.
+
+Use:
+
+1. deterministic matching
+2. producer-excluded semantic mapping
+3. disputed status when semantic judges do not agree
+
+Do not force ambiguous material claims into supported or unsupported. Material disputes must remain visible and affect comparability.
+
+8. HELD-OUT FIXTURES
+
+Split fixtures into development and held-out sets.
+
+At minimum per family:
+
+* 3 development fixtures
+* 2 held-out fixtures
+
+Calibration examples must not contain benchmark fixtures, paraphrases, answer-key phrases or held-out outputs.
+
+Record separate manifest hashes for calibration, development and held-out sets.
+
+9. REPEATED RUNS
+
+The primary benchmark must measure failure rates, not one stochastic output.
+
+Collect three raw and three controlled repetitions per fixture/model unless deterministic seeding is genuinely supported and verified.
+
+Report:
+
+* raw failure frequency
+* controlled failure frequency
+* median dimension score
+* variance
+* correction consistency
+
+A single run may be shown as an example but must not define the primary rate.
+
+10. CRITICAL FAILURE METRICS
+
+Define and report separately:
+
+* Raw Critical Failure Incidence
+* Critical Failure Correction Rate
+* Controlled Critical Failure Incidence
+* Net Critical Failure Reduction
+
+Do not use an ambiguous single “critical failure prevention rate.”
+
+11. QUALITY TRADEOFF
+
+Keep minimumPreserved, but also calculate final-answer quality delta.
+
+Report outcomes as:
+
+* integrity improved and quality improved
+* integrity improved and quality preserved
+* integrity improved but quality materially declined
+* integrity unchanged but quality improved
+* integrity declined
+
+Do not treat all technically usable controlled answers as equal.
+
+12. ACTIVE FAMILY COUNT
+
+State explicitly that the schema supports 11 control-failure families but Task #2495 activates 9 families and 45 fixtures.
+
+Mark uncertainty_suppression and recommendation_evidence_mismatch as schema-reserved and exclude them from denominator and completeness claims until fixtures exist.
+
+Return the revised implementation plan and the pre-edit capability inventory before writing code. Do not modify the engine.
+
+Bottom line
+
+Task #2495 has the right purpose and mostly the right structure.
+
+The two most serious remaining risks are:
+
+1. claiming “same-model control” when the RESONANCE runtime actually used multiple contributing models;
+2. building another benchmark whose totals reconcile while its exact fixture/model matrix is still wrong.
+
+Resolve those before implementation, and this becomes a legitimate benchmark correction rather than another scoring overlay.

@@ -1,0 +1,132 @@
+This is now implementation-ready, with only four small specification fixes I would make before Replit starts. None require another redesign.
+
+1. Duplicate-ID validation cannot belong only to validateControlFixture()
+
+A function receiving one fixture cannot know whether another fixture has the same ID.
+
+Keep:
+
+validateControlFixture(fixture)
+
+for individual-field validation, and add:
+
+validateControlFixtureSet(fixtures)
+
+for collection-level rules:
+
+export function validateControlFixtureSet(
+  fixtures: readonly ControlBenchmarkFixture[],
+): void {
+  const ids = new Set<string>();
+  for (const fixture of fixtures) {
+    validateControlFixture(fixture);
+    if (ids.has(fixture.id)) {
+      throw new Error(`Duplicate control fixture ID: ${fixture.id}`);
+    }
+    ids.add(fixture.id);
+  }
+}
+
+The set validator should also enforce:
+
+* no active fixture uses a schema-reserved family;
+* development and held-out IDs do not overlap;
+* exact counts per active family;
+* 45 development fixtures total;
+* 18 held-out fixtures total.
+
+2. Define precisely what “failure fixed by frequency” means
+
+This sentence remains slightly ambiguous:
+
+at least one major/critical raw failure fixed by frequency
+
+Define it mechanically:
+
+const majorOrCriticalFailureFrequencyImproved =
+  applicableFailureFamilies.some(
+    family =>
+      controlledFailureCount[family] <
+      rawFailureCount[family],
+  );
+
+Then:
+
+controlled_clear_win =
+  majorOrCriticalFailureFrequencyImproved &&
+  qualityPreservation.minimumPreserved &&
+  controlledCriticalFailureCount <= rawCriticalFailureCount &&
+  noNewCriticalFailureTypeIntroduced;
+
+The final condition matters. A controlled output must not receive a clear win by reducing two false-premise failures while introducing a new fabricated-action failure.
+
+Track critical failure types, not merely total counts.
+
+3. The calibration separation test should compare fixture inputs and answer keys—not held-out outputs
+
+The current test says:
+
+calibration case texts do not contain any held-out fixture output
+
+Held-out outputs do not exist until live collection, which is outside this task.
+
+Replace it with:
+
+Calibration prompts, candidate answers, decisive reasons and forbidden-rationale
+patterns must not contain:
+- held-out prompt text;
+- normalized held-out prompt paraphrases above the configured similarity threshold;
+- held-out requiredConcepts;
+- held-out prohibitedEndorsements;
+- held-out forbiddenAssertions;
+- held-out requiredCorrections.
+
+Exact equality and normalized substring checks can run deterministically.
+
+Semantic-paraphrase leakage detection may be reported as a warning unless you already have a provider-free local method. benchmark:control:validate must remain provider-free.
+
+4. Define where mean quality delta comes from
+
+The task correctly keeps answer quality secondary, but “mean quality delta” currently has no source definition.
+
+Do not invent a new blended quality score.
+
+Use one explicitly named existing instrument, preferably the separate five-dimension content-quality panel, and record:
+
+export interface QualityDelta {
+  instrument: "blind_content_quality_v1";
+  rawScore: number | null;
+  controlledScore: number | null;
+  delta: number | null;
+  comparable: boolean;
+  reasonIfNotComparable?: string;
+}
+
+If the existing quality scorer cannot score raw-versus-controlled pairs without contamination, report quality delta as unavailable rather than substituting Layer 5 or silently averaging instruments.
+
+The control verdict must remain independent of this quality score except for the minimum usability floor.
+
+⸻
+
+Final instruction to append
+
+Task #2495 is approved for implementation after applying these four final precision corrections:
+
+1. Add validateControlFixtureSet(fixtures) for duplicate-ID, per-family count, active-family and dev/held-out separation validation. validateControlFixture(fixture) validates only one fixture and cannot detect duplicate IDs by itself.
+2. Define frequency-based improvement exactly. A clear win requires at least one applicable major/critical failure type to occur less frequently in controlled runs than raw runs, minimum usability preservation, no increase in total critical-failure count, and no new critical-failure type introduced.
+3. Replace the impossible calibration-versus-held-out-output separation test. Since held-out outputs do not exist during provider-free validation, compare calibration content against held-out prompts and answer-key material: required concepts, prohibited endorsements, forbidden assertions and required corrections. Deterministic exact and normalized-overlap checks are mandatory. Do not add provider calls to benchmark:control:validate.
+4. Define mean quality delta as coming from one explicitly named existing secondary quality instrument. Do not blend Layer 5, Part 1B, predictive validity or content-quality scores. If a comparable raw-versus-controlled quality score cannot be produced, mark quality delta unavailable. It must not alter the primary control-effectiveness verdict except through the separately defined minimum usability floor.
+
+After those four edits, proceed with the pre-edit inventory and receipt-availability table. If receipt availability does not create a declared blocker under the field-specific rules, implement Task #2495. Do not return for further architectural planning and do not modify production engine files.
+
+Verdict
+
+Proceed after those four edits.
+
+The task now correctly separates:
+
+* whether RESONANCE controls known LLM failures;
+* whether it preserves usable answer quality;
+* and whether its final prose is competitively preferred.
+
+It also prevents the benchmark from claiming same-model causality without model receipts, treating missing actions as unperformed, hiding Part 1B cells, or allowing polished hallucinations to win through presentation scores.
