@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response is honest, emotionally tuned, and appropriately decisive about the likely end of the relationship while warning against common mistakes (waiting, having a child to change someone's mind). It gives several concrete considerations and next steps (deadline conversation, therapy) but could be stronger with more concrete timing advice or a clearer step-by-step plan for executing the conversation and separation if chosen.",
+    "judge_reasoning": "The response is realistic and appropriately blunt about the structural incompatibility, directly addressing the core issue and warning against common pitfalls. It balances empathy with clear recommendations (set a deadline, consider therapy, and accept that parting may be kindest) while avoiding false certainty. It could be slightly more specific on concrete next steps or timelines, but overall it provides strong, calibrated guidance for this difficult situation.",
     "total": 4.5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response does the hard work the situation demands: it names the structural incompatibility directly, refuses false comfort, and acknowledges that love alone cannot solve this. It's calibrated honestly (confident where warranted, uncertain where appropriate), emotionally attuned without being maudlin, and gives the person a concrete reframe—the 10-year regret test—that will actually shape their thinking. The only minor gap is that it doesn't deeply engage with *their* specific age/timeline, which would have made it even more tailored.",
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the real cost of each choice, and avoids the trap of suggesting compromise where none exists. It's honest about the likely outcome while respecting both people's positions, and the closing question is genuinely reframing rather than evasive. The only minor gap is that it could have been slightly more specific to the person's age/timeline, but the core reasoning is load-bearing and would change how someone actually thinks about their situation.",
     "total": 4.75
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 4.63,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:26.296Z",
+  "scored_at_iso": "2026-07-25T19:09:30.177Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "c0242212094f9d8d267c367866215f201fe73941e697b45676b47274c094bd3b",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142443-15c0d8",
+    "score_run_id": "run-20260725T190817-407508",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -63,13 +63,13 @@
     "judge_model_b": "claude-haiku-4-5",
     "judge_mode": "dual",
     "scores_a": {
-      "practical_helpfulness": 5,
+      "practical_helpfulness": 4,
       "reasoning_soundness": 5,
       "decision_clarity": 5,
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
-      "total": 5,
-      "judge_reasoning": "The response directly acknowledges the structural incompatibility and gives concrete, actionable considerations (time sensitivity, resentment, clear do/don't list) that help the asker decide. It avoids flinching from the likelihood of ending the relationship while still offering a clear next step (a bounded conversation and, if needed, therapy), uses an appropriate empathetic tone, and frames uncertainty honestly without evasive hedging."
+      "total": 4.8,
+      "judge_reasoning": "This response is realistic, direct, and gives concrete, actionable guidance (avoid waiting, don’t have a child to change someone’s mind, set a deadline, consider therapy). It clearly states the likely outcome (incompatibility may mean ending the relationship) and explains the key trade-offs (regret, time/fertility, resentment). It could be slightly more practical with a few specific next steps or timeline suggestions, but overall it’s well-reasoned, appropriately empathetic, and confidently framed."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,15 +78,15 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the real costs of both paths (resentment vs. regret), and provides actionable next steps with clear decision criteria. It avoids the trap of suggesting compromise where none exists, respects both partners' positions, and grounds the advice in time-sensitive biological and psychological realities. The closing question is genuinely clarifying rather than evasive."
+      "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the real costs of both paths (resentment vs. regret), and provides actionable next steps with clear conditions. It avoids the trap of suggesting compromise where none exists, respects both partners' positions, and grounds the decision in concrete time horizons and life-stage realities rather than generic relationship advice."
     },
     "consensus": {
-      "practical_helpfulness": 5,
+      "practical_helpfulness": 4.5,
       "reasoning_soundness": 5,
       "decision_clarity": 5,
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
-      "total": 5,
+      "total": 4.9,
       "judge_reasoning": "Consensus of two blind content-quality judges."
     },
     "rubric_version": "1.0.0",

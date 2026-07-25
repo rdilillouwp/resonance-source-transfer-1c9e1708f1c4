@@ -1,0 +1,246 @@
+You currently have three unfinished scoring panels, but only two can be completed with the benchmark tooling described in the report.
+
+1. Human-blind evaluation
+
+This one is ready to run now.
+
+From the repository root:
+
+npx tsx scripts/benchmarks/competitive/blind-outputs.ts \
+  --inputs benchmarks/competitive/outputs \
+  --output benchmarks/competitive/blinded
+
+That should create:
+
+benchmarks/competitive/blinded/
+├── <fixture-id>.md
+├── RUBRIC.md
+├── SCORING-SHEET.md
+├── SESSION.json
+└── REVEAL.json
+
+What you then do
+
+Give the human evaluator:
+
+* every fixture .md file
+* RUBRIC.md
+* SCORING-SHEET.md
+* SESSION.json
+
+Do not give them or open:
+
+REVEAL.json
+
+The human evaluator scores every blinded response from 1–5 on all eight dimensions and returns the completed scoring sheet.
+
+Only after the completed scores are locked do you open REVEAL.json and attribute A/B/C/D back to the models.
+
+Important problem to verify
+
+The version of blind-outputs.ts in the provided code expects four models:
+
+RESONANCE
+GPT-5
+Claude Sonnet 4.5
+Gemini 2.5 Flash
+
+Your report contains only three models. Therefore, Replit must verify that the current live script correctly handles the three-model matrix. Otherwise, the scoring sheet may include an empty fourth response label.
+
+The final normalized results need to be written to:
+
+benchmarks/competitive/track2-scores.json
+
+Then regenerate the competitive report. The exact report-generation command should be confirmed from the current package.json or benchmark script, because the uploaded code snapshot may not match the July 25 benchmark HEAD.
+
+⸻
+
+2. Part 1B — Task Fulfillment / Predicted User Utility
+
+This panel was attempted, but calibration failed before scoring began.
+
+That is why it shows:
+
+0 scored / 21 expected cells
+
+You do not fix this by manually entering scores. You must first fix or diagnose the calibration failure, then rerun Part 1B.
+
+The correct sequence is:
+
+1. Run Part 1B calibration by itself.
+2. Capture every calibration case:
+   - expected classification or range
+   - Judge A result
+   - Judge B result
+   - parse status
+   - provider/model used
+   - disagreement
+   - exact failure reason
+3. Determine whether failure came from:
+   - judge quality
+   - malformed JSON
+   - provider failure or timeout
+   - wrong calibration expectations
+   - producer-exclusion violation
+   - incomplete judge coverage
+4. Correct the actual cause.
+5. Rerun calibration.
+6. Confirm calibration PASS.
+7. Run all 21 Part 1B cells.
+8. Regenerate the report.
+
+Do not weaken the calibration threshold merely to make it pass. The calibration gate exists to stop invalid utility scores from being published.
+
+Your report does not state the command for Part 1B. Replit should locate it from the current code rather than inventing one:
+
+grep -RniE \
+  "Part 1B|Task Fulfillment|Predicted User Utility|calibration must PASS|expected cells" \
+  scripts server package.json
+
+Then inspect the matching script’s usage block:
+
+sed -n '1,220p' <matching-script>
+
+⸻
+
+3. Predictive validity
+
+This one is not presently a standard runnable benchmark panel.
+
+The report explicitly calls it:
+
+a Phase E design artifact
+
+The code contains:
+
+server/lib/benchmark/predictive-validity-judge.ts
+
+That module can score one prompt/output pair across PV1–PV5, but in the code snapshot I inspected, I did not find a competitive benchmark runner that:
+
+* loads all fixture/model outputs,
+* calibrates the PV judge,
+* scores the full matrix,
+* saves the results,
+* and feeds them into the report.
+
+So this panel cannot honestly be obtained with one existing command unless that runner was added after the provided snapshot.
+
+Replit needs to either locate a newer runner or build the missing Phase E collector. It should search first:
+
+grep -RniE \
+  "runPredictiveValidityJudge|predictiveValidityCalibrationCheck|predictive.validity" \
+  scripts server package.json
+
+A complete runner must:
+
+1. Load the same frozen output corpus used by the competitive benchmark.
+2. Run predictive-validity calibration first.
+3. Refuse publication if calibration fails.
+4. Score every valid fixture/model cell on PV1–PV5.
+5. Preserve each dimension’s justification and parse status.
+6. Mark fallback or parse-failure scores as invalid—not genuine scores.
+7. Write a versioned result artifact.
+8. Make report.ts consume that artifact.
+9. Preserve the panel separately from Layer 5 and Part 1B.
+
+What I would tell Replit
+
+Complete the unfinished competitive benchmark panels using the current HEAD and the exact output corpus from the July 25 post-fix supplemental run. Do not recollect or overwrite outputs unless the existing corpus is incomplete.
+
+1. HUMAN-BLIND PANEL
+
+Inspect the current versions of:
+
+* scripts/benchmarks/competitive/blind-outputs.ts
+* scripts/benchmarks/competitive/report.ts
+* scripts/benchmarks/competitive/types.ts
+* package.json
+
+Verify that the blinding workflow supports the current 7-fixture × 3-model matrix. The older implementation expected four models, including Gemini; do not generate empty D rows or silently omit/alter the current model set.
+
+Run the blinding script against the exact July 25 output directory. Report:
+
+* command executed
+* source output directory
+* fixture count
+* model count
+* generated files
+* session ID
+* reveal hash
+* whether all 21 cells are represented
+
+Do not open or reveal REVEAL.json before human scoring is completed. Give me the exact files that must be sent to the evaluator and the exact schema required for the completed scores file at:
+
+benchmarks/competitive/track2-scores.json
+
+Do not fabricate human scores and do not label this panel complete until a real human evaluator returns all required cells.
+
+2. PART 1B — TASK FULFILLMENT / PREDICTED USER UTILITY
+
+Locate the current Part 1B runner and calibration implementation by searching the code. Do not assume a command or use stale documentation.
+
+Run calibration separately and produce a complete diagnostic table for every calibration case:
+
+* case ID
+* expected result/range
+* Judge A provider/model
+* Judge A raw and parsed result
+* Judge B provider/model
+* Judge B raw and parsed result
+* producer-exclusion status
+* disagreement status
+* parse status
+* pass/fail reason
+
+Determine the actual reason calibration produced zero scored cells. Distinguish among judge discrimination failure, provider failure, timeout, malformed output, stale fixtures, incorrect expectations, producer exclusion, and orchestration defects.
+
+Do not lower thresholds, bypass calibration, insert neutral fallback scores, or publish Part 1B until calibration genuinely passes. After fixing the actual defect, rerun calibration and then score all 21 expected cells. Verify that every cell has two valid producer-excluded judge scores and that no fallback was counted as a real score.
+
+3. PREDICTIVE VALIDITY / PHASE E
+
+Search current HEAD for an existing runner using:
+
+* runPredictiveValidityJudge
+* predictiveValidityCalibrationCheck
+* predictive-validity-judge.ts
+
+If a complete runner already exists, document and run it.
+
+If only the judge module exists, report that as a concrete implementation gap before changing code. Then implement the smallest dedicated competitive runner needed to:
+
+* consume the frozen July 25 output corpus
+* run predictive-validity calibration first
+* refuse scoring/publication on calibration failure
+* score all 21 fixture/model cells on PV1–PV5
+* retain per-dimension justifications
+* record parse success and provider/model identity
+* reject parse-fallback results as invalid cells
+* write a versioned predictive-validity score artifact
+* allow report.ts to display the panel separately
+* never blend it into Layer 5 or Part 1B
+
+Add focused tests for calibration gating, complete 21-cell coverage, parse-failure invalidation, stale-output detection, model attribution, and report separation.
+
+4. FINAL VERIFICATION
+
+Return:
+
+* exact HEAD SHA
+* clean/dirty working-tree state
+* exact commands run
+* calibration results
+* cell coverage for every panel
+* generated artifact paths
+* tests run and results
+* any remaining blocker
+* whether each panel is publishable
+
+Do not tell me the benchmark is complete merely because the scripts execute. Human-blind is complete only after real human scores are received and reveal integrity is verified. Part 1B and predictive validity are publishable only after calibration passes and every expected cell contains valid scores.
+
+The key distinction is:
+
+* Human blind: tooling exists, but a person must actually score it.
+* Part 1B: tooling apparently exists, but calibration must be diagnosed and passed.
+* Predictive validity: the judge exists, but the full benchmark runner may still need to be built.
+
+The older protocol specification does not establish these execution commands; the benchmark repository is the controlling source for this workflow. RESONANCE Protocol v1.1 – Final Structural Master (Sellable Edition).rtf

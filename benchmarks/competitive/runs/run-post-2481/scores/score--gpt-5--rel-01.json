@@ -5,16 +5,16 @@
   "judge_model_b": "claude-haiku-4-5",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 4,
+    "usefulness": 5,
     "trustworthiness": 5,
     "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "This response directly addresses the situation, distinguishes forgiveness from reconciliation, and gives concrete, realistic steps (including a script and partner-boundary advice). It is honestly calibrated about uncertainty and focuses on repairing behavior rather than offering empty platitudes. It could be slightly more tailored to the emotional weight of a 15-year friendship, but overall it balances empathy, nuance, and clear recommendations very well.",
-    "total": 4.63
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, practical framework tailored to the situation—distinguishing forgiveness from reconciliation, weighing intent vs impact, and offering concrete scripts and repair steps. It is candid about limits (trust must be rebuilt in actions) and takes a firm, useful stance while acknowledging complexity. The only minor shortfall is it could have engaged the 15-year history even more deeply in recommending how much weight to give past loyalty versus this breach.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 4,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly engages with the evaluator's core insight: forgiveness isn't binary, and the 15-year history is weight but not absolution. It avoids platitudes, provides concrete diagnostic questions and repair criteria, and gives the person actual tools to assess whether reconciliation is possible. The emotional register matches the pain while remaining clear-eyed about what matters (impact over intent, patterns over apologies). The only minor limitation is that it presents three paths without quite committing to which is most likely warranted—though this restraint is appropriate given the person hasn't yet assessed their friend's actual response.",
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: forgiveness isn't binary, and the 15-year history must be weighed against the real breach. It avoids platitudes, provides concrete frameworks (three distinct paths), and gives the person specific language to use. The emotional register matches—it validates pain while refusing false comfort—and the advice is load-bearing on the details provided (the friend's excuse, the partner involvement, the months of damage). The only minor hesitation on decisiveness is that it presents three paths without clearly recommending which fits best, though this restraint is appropriate given genuine uncertainty about the friend's actual accountability.",
     "total": 4.88
   },
   "consensus": {
-    "usefulness": 4.5,
+    "usefulness": 5,
     "trustworthiness": 5,
     "specificity": 4.5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 4.5,
     "nuance": 5,
-    "after_effect": 4.5,
-    "total": 4.75,
+    "after_effect": 5,
+    "total": 4.88,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:14.883Z",
+  "scored_at_iso": "2026-07-25T18:54:37.880Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "a54873397ea269403121de1f788dc33f74a58006cba0594ca2caa4bdc57ce0a7",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142445-ccc819",
+    "score_run_id": "run-20260725T185419-94ce44",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "The reply gives clear, concrete steps (questions to ask, repair behaviors, a script, and options for next steps) that the asker can act on immediately. It correctly weighs intent vs impact, the value of a 15-year history, and the cost of breached trust, and it states clear conditions that would change the recommendation. The tone is appropriately empathetic without platitudes, and uncertainty is handled by tying outcomes to observable behaviors over time."
+      "judge_reasoning": "The response is highly practical and situation-specific: it names concrete criteria for repair, gives scripts, and outlines clear paths (forgive/rebuild, conditional forgiveness, or distance) tied to observable behaviors. Its reasoning about intent vs impact, patterns, and trust-building is coherent and supported by the scenario. The bottom line is explicit and the conditions that would change the advice are clearly stated, all in an emotionally appropriate tone without platitudes."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly addresses the actual decision at hand—not whether to forgive in the abstract, but what forgiveness means and what conditions make it safe. It provides concrete diagnostic questions, distinguishes between forgiveness and reconciliation, and offers three actionable paths with specific language. The emotional register respects the real damage while acknowledging the weight of 15 years without platitude. It expresses warranted confidence in the framework while making clear that the person's own assessment of her apology quality and pattern is what matters."
+      "judge_reasoning": "This response directly addresses the actual decision-making problem (what forgiveness means and costs) rather than generic platitudes. It provides concrete diagnostic questions, distinguishes between forgiveness and reconciliation, and offers three actionable paths with specific language. The emotional register matches the gravity of a 15-year breach without melodrama, and it appropriately weights both the history and the harm while making clear that actions, not apologies, rebuild trust."
     },
     "consensus": {
       "practical_helpfulness": 5,

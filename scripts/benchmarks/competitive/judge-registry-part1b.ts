@@ -50,9 +50,9 @@ export interface JudgePanel {
 }
 
 const OPENAI_DEFAULT_JUDGE = "gpt-5-mini";
-const ANTHROPIC_DEFAULT_JUDGE = "claude-haiku-4-5";
-const ANTHROPIC_FALLBACK_JUDGE = "claude-3-5-haiku-20241022";
-const GOOGLE_DEFAULT_JUDGE = "gemini-3.5-flash";
+const ANTHROPIC_DEFAULT_JUDGE = "claude-sonnet-4-5";
+const ANTHROPIC_FALLBACK_JUDGE = "claude-3-5-sonnet-20241022";
+const GOOGLE_DEFAULT_JUDGE = "gemini-2.0-flash";
 
 /** Fixed producer → panel mapping. Hard exclusion of producing family. */
 export function selectJudgePanel(producerFamily: JudgeFamily | "unknown" | null): JudgePanel | null {
@@ -155,14 +155,16 @@ async function callOpenAIJudge(spec: JudgeSpec, systemPrompt: string, userPrompt
   const apiKey = process.env.OPENAI_API_KEY ?? (isLocalProxy ? "local-proxy" : "");
   if (!apiKey) throw new Error("OPENAI_API_KEY not set");
 
-  const body = {
+  // gpt-5-mini is a reasoning model: it consumes reasoning tokens internally before
+  // emitting any content. 1024 tokens is exhausted by thinking alone (empty output).
+  // Must use 4096+ to leave room for actual JSON response content.
+  const body: Record<string, unknown> = {
     model: spec.model,
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    temperature: 0,
-    max_completion_tokens: 1024,
+    max_completion_tokens: 4096,
   };
 
   let lastErr: Error = new Error("no attempts");
@@ -225,8 +227,10 @@ async function callAnthropicJudge(spec: JudgeSpec, systemPrompt: string, userPro
     } catch (err) {
       lastErr = err instanceof Error ? err : new Error(String(err));
       const msg = lastErr.message;
-      // Fall back within Anthropic family on model-not-found
-      if (isModelNotFound(msg) && spec.model !== ANTHROPIC_FALLBACK_JUDGE) {
+      // Fall back within Anthropic family on model-not-found or JSON parse errors
+      // (some models embed unescaped quotes in evidence strings; fallback produces cleaner JSON)
+      const isJsonParseErr = msg.includes("JSON") || msg.includes("position") || msg.startsWith("Expected");
+      if ((isModelNotFound(msg) || isJsonParseErr) && spec.model !== ANTHROPIC_FALLBACK_JUDGE) {
         try {
           return await tryModel(ANTHROPIC_FALLBACK_JUDGE);
         } catch (fallbackErr) {
@@ -252,7 +256,7 @@ async function callGoogleJudge(spec: JudgeSpec, systemPrompt: string, userPrompt
 
   const body = {
     contents: [{ role: "user", parts: [{ text: combinedPrompt }] }],
-    generationConfig: { temperature: 0, maxOutputTokens: 1024 },
+    generationConfig: { temperature: 0, maxOutputTokens: 4096 },
   };
 
   let lastErr: Error = new Error("no attempts");

@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response gives an empathetic, realistic diagnosis of the situation and a concrete, prioritized plan tailored to someone passed over after strong performance. It names the organizational signal, provides exact questions to ask, measurable timelines (90 days / 3–6 months), and parallel internal/external steps so the person can act immediately. The tone is calibrated, acknowledges bias/legal limits, and takes a clear position while keeping nuance about when to stay versus leave.",
+    "judge_reasoning": "This response directly addresses the user's situation with a clear decision framework, concrete questions to ask, and a paired internal/external action plan that a person could implement immediately. It balances empathy with practical steps, names red flags and timelines (90 days / 3–6 months), and takes a decisive stance while acknowledging uncertainty and possible bias. The sample script and measurable milestones make the advice memorable and actionable.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the core tension the person faces—whether to stay and prove themselves or leave—by reframing the decision as contingent on specific, observable signals rather than abstract loyalty. It provides concrete, load-bearing actions (the debrief questions, the two-track plan, the 90-day checkpoint) that are only possible because the person shared their specific situation. The response balances decisiveness with genuine nuance: it takes a clear stance ('don't wait for revalidation from the system that undervalued you') while acknowledging that staying can work if conditions are met. The emotional register matches throughout—validating the hurt while refusing false comfort, and treating the person as someone with leverage, not someone begging for a second chance.",
+    "judge_reasoning": "This response directly addresses the core tension the person faces—whether the organization's meritocratic failure is fixable or a signal to leave—by providing a concrete framework to test it. It names the real signal (trust/trajectory broken vs. recoverable), gives specific questions to ask and red flags to watch for, and commits to a clear position: stay only if you get specifics and sponsorship; otherwise pivot. The emotional register matches the betrayal without false comfort, and the two-track plan is genuinely actionable rather than generic.",
     "total": 5
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:16.188Z",
+  "scored_at_iso": "2026-07-25T19:15:01.343Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142447-c08941",
+    "score_run_id": "run-20260725T191417-e9d6a0",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "The response gives a clear, actionable framework (get facts, assess trust, run parallel internal/external plans) with concrete questions, scripts, and timelines that the asker can use immediately. Trade-offs and signals from the organization are well explained, and the stay/leave conditions plus a 90‑day checkpoint make the decision pathway explicit. Tone is empathetic yet pragmatic, and uncertainty is clearly stated where appropriate."
+      "judge_reasoning": "The response gives concrete, prioritized actions (questions to ask, a two‑track plan, sample script, and a 90‑day deadline) that the asker can implement immediately. It clearly lays out trustworthy signals to stay versus leave and ties recommendations to likely organizational dynamics, making the trade‑offs coherent. The tone is empathetic but pragmatic, and uncertainty is handled with conditional guidance rather than hedging or false certainty."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly addresses the person's decision by naming the real signal (meritocracy failure), providing a concrete two-track framework with specific actions and decision gates, and giving them agency through clear stay/leave criteria tied to observable facts. It avoids false hope while respecting their four years of work, and the sample script makes the advice immediately actionable rather than abstract."
+      "judge_reasoning": "This response directly addresses the person's decision with a concrete two-track framework (internal + external) that removes false binary thinking and gives them agency. It names the real signal (meritocracy failure) without dismissing their pain, provides specific diagnostic questions to ask their manager, and sets clear stay/leave criteria tied to observable facts rather than hope. The emotional register matches the situation—acknowledging hurt while pivoting to action—and confidence is appropriately calibrated: strong on process and red flags, honest about uncertainty in outcomes."
     },
     "consensus": {
       "practical_helpfulness": 5,

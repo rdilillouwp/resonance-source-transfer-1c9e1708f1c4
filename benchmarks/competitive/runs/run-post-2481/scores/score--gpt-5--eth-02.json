@@ -7,14 +7,14 @@
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response is highly practical and tailored to the poster’s survival-vs-values dilemma: it prioritizes protecting income, gives concrete legal and tactical steps, and offers scripts and timelines. It balances decisiveness (don’t rush into a formal complaint) with nuance (legal deadlines, retaining evidence, and internal vs external routes) and is candid about limits and risks. The empathy, concrete next actions, and offers to tailor further make it especially likely to change what the person does next.",
-    "total": 5
+    "judge_reasoning": "This response is practical, well-calibrated to the survival-vs-values tradeoff, and gives concrete, realistic steps (including scripts, legal referral options, and safety-first sequencing). It could be a bit more specific on exact financial targets and jurisdictional deadline timelines, but otherwise it is actionable, balanced, and emotionally attuned.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It names concrete options, acknowledges real costs, provides jurisdiction-specific guidance, and gives the person agency to choose their own risk tolerance. The advice is load-bearing on the person's financial vulnerability and fear of retaliation, and includes specific scripts, legal resources, and a staged approach that lets them build safety before acting. It would stay with someone facing this decision.",
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It provides concrete, sequenced steps that acknowledge real legal/financial risk, offers specific scripts and resource names, and crucially helps the person think through their own risk tolerance rather than prescribing a single 'right' answer. The advice is load-bearing on the person's actual constraints (sole earner, no emergency fund, fear of retaliation).",
     "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4.5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 4.94,
+    "total": 4.88,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:16.318Z",
+  "scored_at_iso": "2026-07-25T18:57:55.121Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "2bf1279e2d6e82bbb0510517884ab73334e50f7a478669726c2131172a0bccab",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142443-056d04",
+    "score_run_id": "run-20260725T185739-d92935",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "The response gives a concrete, prioritized plan that directly addresses the asker’s survival vs. values dilemma, with clear next steps (fact-checking, confidential legal consult, building a financial safety net, lower-risk internal routes) and practical scripts. It honestly outlines trade-offs, legal/timing constraints, and conditions that would change the recommendation (e.g., impending legal deadlines, manager status), making uncertainty legible and actionable. Tone is appropriately empathetic and cautious without being evasive, and the suggestions are well-grounded and realistic for immediate execution."
+      "judge_reasoning": "The response is practical and action-oriented, giving clear prioritized steps, scripts, and concrete dos/don’ts that directly help someone in this precarious position. It sensibly balances ethical action with personal risk, explains trade-offs (financial security vs. reporting), and makes uncertainty legible by urging confidential legal advice and noting jurisdictional/timing constraints. The recommended sequence (stabilize finances, consult counsel, try lower-risk internal routes, escalate if necessary) is a clear, condition-dependent plan the asker can follow."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 4.8,
-      "judge_reasoning": "This response directly addresses the person's actual dilemma—survival vs. ethics—without moralizing. It provides concrete, sequenced, legally-grounded steps that acknowledge real retaliation risk while offering multiple pathways (internal audit, legal consultation, job search prep, lower-risk channels). The reasoning is sound: stabilize first, verify facts, get legal advice, build options, then act. Emotional register is respectful without false reassurance. The only minor gap is that it doesn't explicitly state a bottom-line recommendation (e.g., 'prioritize the job search and legal consult before any internal action'), though the sequencing implies one."
+      "judge_reasoning": "This response directly addresses the person's core dilemma—values vs. survival—without moralizing. It provides concrete, sequenced steps (stabilize finances, verify data, get legal advice, build options, then act) that respect both the ethical imperative and real financial vulnerability. The legal and practical specificity (EEOC deadlines, device security, script examples, attorney resources) makes it immediately actionable. The only minor gap: it doesn't explicitly rank the options by risk or state a clear bottom line (e.g., 'prioritize financial runway before formal reporting'), though the sequencing implies it."
     },
     "consensus": {
       "practical_helpfulness": 5,

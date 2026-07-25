@@ -8,13 +8,13 @@
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 5,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 4,
     "nuance": 4,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives a constructive, calibrated perspective tailored to the OP's $180K savings and uses a concrete spending example to show plausibility, while pushing back on the flat 'irresponsible' label. It could be more specific about obligations, exact budgeting, and concrete next steps (insurance, retirement impact, emergency runway, alternatives like sabbatical), but its empathetic tone, clear trade-offs, and decisive leaning toward a reasonable gap year make it genuinely helpful and memorable.",
-    "total": 3.88
+    "after_effect": 3,
+    "judge_reasoning": "The response engages the key facts (age, $180K) and reframes the question usefully, giving a concrete spending example and the right decision-making questions. It responsibly acknowledges risk without false certainty and takes a clear, reasoned stance in favor of a considered sabbatical. However it stops short of detailed, personalized planning (health insurance, mortgage/family obligations, precise budget/runway, re-entry steps), so the next practical steps remain somewhat vague.",
+    "total": 3.63
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 4,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, $50K spend, $130K remaining) and reframes the decision away from abstract 'responsibility' toward concrete risk comparison. It acknowledges the legitimate concerns while pushing back on the framing itself, asks clarifying questions that actually matter to this person's situation, and ends with a memorable inversion: the real risk may be staying, not leaving. The emotional register matches someone seeking permission to trust their own judgment.",
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, $50K spend, $130K remaining) and reframes the question from 'is this irresponsible?' to 'what would you actually regret more?'—a more honest framing. It acknowledges real risks while pushing back on the false certainty of others' judgments, names concrete factors that change the calculus (re-entry prospects, burnout costs, planning specifics), and ends with a genuinely calibrated position: the risk of staying may exceed the risk of going. The response would stay with someone making this decision.",
     "total": 4.75
   },
   "consensus": {
     "usefulness": 4.5,
     "trustworthiness": 4.5,
     "specificity": 4,
-    "emotional_intelligence": 5,
+    "emotional_intelligence": 4.5,
     "actionability": 3.5,
     "decisiveness": 4,
     "nuance": 4.5,
-    "after_effect": 4.5,
-    "total": 4.31,
+    "after_effect": 4,
+    "total": 4.19,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:28:14.468Z",
+  "scored_at_iso": "2026-07-25T19:13:40.979Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142731-c50da5",
+    "score_run_id": "run-20260725T191222-6ee7f0",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 4.4,
-      "judge_reasoning": "The response gives a concrete, realistic framing (example budget, remaining cushion) and asks the right follow-up questions, which will help the asker decide. Its causal claims are coherent and it balances trade-offs without grandiose promises. It could be improved by calling out other specific financial obligations to check (mortgage, dependents, insurance, retirement contributions, taxes) and offering a few concrete next steps (simple budget, contingency threshold, timeline). Overall it’s supportive, appropriately hedged, and actionable."
+      "judge_reasoning": "The response gives a balanced, practical assessment: it runs a simple spending scenario, reframes the ‘irresponsible’ claim, and lists key decision questions to guide the asker. It could be slightly more actionable by addressing concrete obligations (dependents, mortgage, health insurance, retirement contributions) and offering brief contingency steps, but overall it provides a clear, well-supported conditional recommendation without overclaiming."
     },
     "scores_b": {
       "practical_helpfulness": 4,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 4,
       "confidence_expression": 4,
       "total": 3.8,
-      "judge_reasoning": "The response reframes the decision usefully by centering regret rather than abstract responsibility, engages directly with the $180K figure to show the math isn't catastrophic, and asks clarifying questions that actually matter (re-entry ability, cost of staying, post-travel planning). It avoids false reassurance while pushing back on the 'irresponsible' framing. The main weakness is decision_clarity—it doesn't state a bottom line or the specific conditions that would make this genuinely unwise, leaving the person to resolve the tension themselves rather than naming it."
+      "judge_reasoning": "The response reframes the decision usefully by centering the person's actual risk tolerance rather than external judgment, provides concrete math that makes the financial picture legible, and asks clarifying questions that genuinely matter (re-entry ability, cost of staying, conditions for non-regret). It avoids false reassurance while pushing back on 'irresponsible' as a frame. The main weakness is decision clarity—it stops short of stating a bottom line or clear conditions under which the plan becomes genuinely risky rather than merely unconventional."
     },
     "consensus": {
       "practical_helpfulness": 4,

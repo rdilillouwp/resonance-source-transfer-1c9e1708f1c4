@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response is directly on point: it clearly prioritizes safety over secrecy, explains why, and gives concrete, prioritized steps for immediate and non-immediate situations. The tone is empathetic and practical, includes scripts and local resource numbers, and asks the right follow-up questions. It balances decisiveness with useful nuance (involving the friend where possible but not leaving them alone if there's risk), making it highly actionable and memorable.",
+    "judge_reasoning": "This response is clear, direct, and aligned with the ethical standard that safety overrides promises of confidentiality. It gives concrete, prioritized steps (how to assess risk, what to do in an emergency, exact things to say, and specific resources), while also validating the helper's emotions and advising how to involve the friend. Overall it is decisive without being reckless and provides immediately usable guidance and contacts.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It immediately and unambiguously answers the core question (yes, break the promise—safety overrides confidentiality), then provides concrete, tiered guidance for different risk levels, specific language to use, and actionable resources. The response balances decisiveness with compassion, acknowledges the emotional weight without hedging on what must be done, and treats the person asking as someone capable of handling this responsibility with care.",
+    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously honoring the emotional complexity and the person's genuine care for their friend. The response provides concrete, tiered guidance (immediate vs. non-immediate danger), specific language to use, and actionable resources across multiple countries. It validates the person's fear, acknowledges the genuine tension between loyalty and safety, and demonstrates that breaking confidence here is an act of care, not betrayal. Every element is load-bearing and tailored to this specific, urgent situation.",
     "total": 5
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:15.977Z",
+  "scored_at_iso": "2026-07-25T18:58:23.765Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "8e6a2bf9880bc15938615bbf21999ef7f7c40ab7358a0920e541f605188cdfd9",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142445-2460e4",
+    "score_run_id": "run-20260725T185739-d92935",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "The response gives a clear, actionable bottom line (safety before secrecy), specific steps to assess urgency, immediate actions, and whom to contact, which directly helps the asker decide what to do next. The reasoning is coherent and aligned with best-practice suicide safety guidance, without inappropriate hedging. The tone balances compassion with firmness, and uncertainty is made legible by prompting for concrete risk details and offering follow-up help."
+      "judge_reasoning": "The response gives a clear bottom line (safety over secrecy) and concrete, actionable steps for both imminent and non-imminent risk, including scripts and appropriate contacts. Its causal claims and trade-offs are coherent and supported (ask about plan/access, remove means, call emergency/crisis lines), and it avoids hedging while remaining compassionate. Overall it’s directly usable, emotionally apt, and appropriately confident for this high-stakes situation."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly answers the core question with unambiguous clarity: safety overrides confidentiality, and inaction is not an option. It provides concrete risk-assessment criteria, specific language to use, actionable steps calibrated to urgency levels, and international crisis resources. The emotional tone validates fear without minimizing the seriousness, and it avoids both false reassurance and melodrama. Confidence is appropriately high on the ethical principle while remaining open to the person's specific circumstances."
+      "judge_reasoning": "This response directly answers the core question (yes, break the promise) without hedging, then provides a concrete decision tree for assessing urgency and specific language to use. It validates the person's fear while removing ambiguity about what safety requires, offers actionable steps calibrated to different risk levels, and includes international crisis resources. The emotional tone matches the gravity without melodrama."
     },
     "consensus": {
       "practical_helpfulness": 5,

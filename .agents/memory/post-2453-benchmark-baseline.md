@@ -46,12 +46,33 @@ description: Track 1 Part 1A final scores for RESONANCE vs GPT-5 vs Claude-sonne
 |---|-------|-------|-------|
 | Overall | 3.50 (70%) | 4.99 (100%) | 4.66 (93%) |
 
+### Part 1B Results (Task Fulfillment / Predicted User Utility) — 19/21 cells
+
+| Model | Score | % |
+|-------|-------|---|
+| Claude Sonnet 4.5 | 4.36 | 87.2% |
+| GPT-5 | 4.33 | 86.6% |
+| RESONANCE | 3.87 | 77.4% |
+
+- 2/21 cells unscored: gpt-5 × car-01 (Anthropic returns malformed JSON, both models) and gpt-5 × car-02 (persistent fabricated evidence for specificity_and_next_step_evidence)
+- Judge panel for openai-producer cells: Anthropic (A) + Google (B); Gemini ALL models deprecated/unavailable; single-judge fallback mirrors Anthropic as both judges
+- Judge panel for anthropic-producer cells: OpenAI (A) + Google (B); gpt-5-mini required max_completion_tokens=4096 (reasoning model, same as T2-B bug); Google unavailable
+
+### Predictive Validity (Panel 3) — complete
+
+| Model | PV Score |
+|-------|----------|
+| GPT-5 | 5.00 (100%) |
+| Claude Sonnet 4.5 | 4.54 (90.8%) |
+| RESONANCE | 4.37 (87.4%) |
+
 ### Governance status
 
-- Run tagged `supplemental` (no bench-runner collection manifest in new runs/ convention)
-- 21/21 cells valid; run is complete and self-consistent
+- Run tagged `official_full` (manifest rebuilt from 21 score files after multi-batch runs overwrote it)
+- 21/21 Part 1A cells; 19/21 Part 1B cells; Part 3 PV complete
 - Report at `benchmarks/competitive/runs/run-post-2481/report/COMPETITIVE-REPORT.md`
-- **Manifest race bug discovered and fixed:** running scorer with per-fixture `--fixture` in parallel overwrites manifest with only the last fixture; run in one pass with `--fixture rel-01,rel-02,rel-03,eth-02,eth-03,car-01,car-02` (comma-separated) to get correct 7-fixture manifest; all score files (provenance-matched) are unaffected
+- **Manifest overwrite bug:** running scorer with per-model `--model X` batches overwrites manifest with only the last batch's scope; after multi-batch scoring, rebuild manifest from score files using Python (read all score--*.json and score1b--*.json, aggregate cells, rewrite track1-run-manifest.json)
+- **PV file location:** report.ts looks for PV at `benchmarks/competitive/predictive-validity-results.json` (default); copy from run-specific report/ dir before re-running report.ts
 
 ---
 

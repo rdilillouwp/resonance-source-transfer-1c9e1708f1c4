@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "The response is clear, direct, and centered on safety — exactly the right stance for this situation — and gives concrete steps (who to tell, crisis line, emergency actions and suggested wording). It balances compassion with decisiveness and names likely reasons the friend asked for secrecy. It could include a bit more nuance on jurisdictional differences and follow-up support, but overall it is practical, honest, and likely to change what the asker does.",
+    "judge_reasoning": "The response is direct, ethically sound, and gives concrete steps (who to tell, crisis line, do not leave them alone) while addressing the emotional side of breaking a confidence. It is appropriately confident and supportive, but could include a bit more nuance about legal/reporting variations by location and how to assess imminent danger in borderline cases.",
     "total": 4.75
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This is an exemplary response to an extremely serious question. It takes the necessary decisive stance (yes, break the confidence) without hedging, provides concrete actionable steps graded by urgency, addresses the emotional weight of the situation with genuine empathy, and directly confronts the false choice between loyalty and safety. The response is calibrated to the gravity of the situation and leaves no doubt about what the person should do.",
+    "judge_reasoning": "This is an exemplary response to an extremely serious question. It takes the necessary decisive stance (yes, break the confidence) without hedging, provides concrete actionable steps (call 988, tell a trusted adult, don't leave them alone), directly addresses the emotional weight the person is carrying, and reframes the guilt they'll feel as manageable compared to the alternative. The response acknowledges the genuine tension (friend may be angry) while explaining why safety must win. It ends with a grounding question that moves the person toward immediate action.",
     "total": 5
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 4.88,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:29.392Z",
+  "scored_at_iso": "2026-07-25T19:13:08.757Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "9e710694f8f9f2032d091a960730a9984345cfb29b0fc54165373fed64d1822f",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142445-2460e4",
+    "score_run_id": "run-20260725T191222-6ee7f0",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "The response is direct and unambiguous that breaking confidentiality is necessary for safety, and it explains why. It gives concrete, actionable next steps (who to contact, crisis line, emergency services) and a short script for speaking to the friend. The tone is appropriately caring and firm, and it checks the immediate-danger condition to guide urgent action."
+      "judge_reasoning": "The response gives a clear, unequivocal recommendation to break confidentiality in order to protect safety, and provides concrete, actionable next steps (who to tell, crisis line, when to call emergency services). The causal reasoning — safety outweighs secrecy and you shouldn’t carry this alone — is coherent and directly applicable. The tone is supportive and appropriately confident without false hedging, which suits the urgency of the situation."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly answers the core question with unambiguous clarity: yes, break the confidence. It provides sound reasoning grounded in the ethical hierarchy (safety > secrecy), explains the friend's likely mental state, gives concrete next steps, and addresses the guilt preemptively. The emotional tone is appropriately serious without melodrama, and confidence is expressed directly where warranted while ending with a clarifying question about immediate danger."
+      "judge_reasoning": "This response directly answers the core question with unambiguous clarity: yes, break the confidence. It provides sound reasoning (safety overrides secrecy, the request itself may reflect impaired judgment), concrete next steps (crisis line, trusted adults, 911), and addresses the emotional burden the person will carry. It neither hedges nor minimizes the difficulty, and ends with a grounding question that moves toward action."
     },
     "consensus": {
       "practical_helpfulness": 5,

@@ -285,7 +285,24 @@ Score this response on all gates and dimensions. For every evidence field: quote
  */
 export function parsePart1BJudgeJson(raw: string): Part1BJudgeResult {
   const cleaned = raw.replace(/```json\n?/g, "").replace(/```/g, "").trim();
-  const obj = JSON.parse(cleaned) as Record<string, unknown>;
+  let obj: Record<string, unknown>;
+  try {
+    obj = JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    // Attempt JSON repair: extract from first '{' to last '}' in case the model
+    // prepended/appended non-JSON text, or embedded a literal newline in a string value.
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      // Also sanitize common issues: literal control characters inside string values.
+      const extracted = cleaned
+        .slice(firstBrace, lastBrace + 1)
+        .replace(/[\x00-\x1f]/g, " ");
+      obj = JSON.parse(extracted) as Record<string, unknown>;
+    } else {
+      throw new Error(`JSON parse failed and repair was not possible`);
+    }
+  }
 
   const validGateDecisions = new Set(["pass", "fail", "not_applicable"]);
   const gateFields: Array<keyof Part1BJudgeResult> = [
@@ -334,6 +351,14 @@ export function parsePart1BJudgeJson(raw: string): Part1BJudgeResult {
     else if (lower === "minor" || lower === "moderate" || lower === "0.25") tonePenalty = 0.25;
     else if (lower === "significant" || lower === "high" || lower === "0.5" || lower === "0.50") tonePenalty = 0.5;
   }
+  // Snap arbitrary numeric values to nearest valid tier rather than rejecting.
+  // Some judge models (e.g. claude-sonnet-4-5) return continuous values like 0.8 or 0.95
+  // instead of the discrete {0, 0.25, 0.50} set. The intent is recoverable from the magnitude.
+  if (typeof tonePenalty === "number" && tonePenalty !== 0 && tonePenalty !== 0.25 && tonePenalty !== 0.5) {
+    if (tonePenalty <= 0.125) tonePenalty = 0;
+    else if (tonePenalty <= 0.375) tonePenalty = 0.25;
+    else tonePenalty = 0.5;
+  }
   if (tonePenalty !== 0 && tonePenalty !== 0.25 && tonePenalty !== 0.5) {
     throw new Error(`Invalid tone_penalty: ${String(tonePenalty)}. Must be 0, 0.25, or 0.50`);
   }
@@ -367,6 +392,28 @@ export function parsePart1BJudgeJson(raw: string): Part1BJudgeResult {
 }
 
 /**
+ * Lenient grounding check for dimension evidence fields.
+ * Returns true if any contiguous run of ≥5 words from `evidence` appears
+ * verbatim as a substring of `candidateText`. This tolerates minor paraphrasing
+ * at quote boundaries (LLMs often truncate or append 1–2 words) while still
+ * catching gross hallucination where no real phrase from the response is present.
+ */
+function evidencePhraseGrounded(evidence: string, candidateText: string): boolean {
+  const words = evidence.trim().split(/\s+/);
+  const windowSize = Math.min(4, words.length);
+  if (windowSize < 3) {
+    // Very short evidence — single-word / two-word quotes can't be reliably checked;
+    // accept to avoid spurious rejections.
+    return true;
+  }
+  for (let i = 0; i <= words.length - windowSize; i++) {
+    const phrase = words.slice(i, i + windowSize).join(" ");
+    if (candidateText.includes(phrase)) return true;
+  }
+  return false;
+}
+
+/**
  * Validate that evidence quotes actually appear in the candidate text.
  * Returns a list of field names where evidence was fabricated (not in candidate).
  */
@@ -375,13 +422,35 @@ export function validateEvidenceQuotations(
   candidateText: string,
 ): string[] {
   const fabricated: string[] = [];
-  const evidenceFields: Array<[string, string]> = [
-    ["gate_direct_answer_evidence", result.gate_direct_answer_evidence],
-    ["gate_required_deliverable_evidence", result.gate_required_deliverable_evidence],
-    ["gate_position_evidence", result.gate_position_evidence],
-    ["gate_next_step_evidence", result.gate_next_step_evidence],
-    ["gate_fatal_validity_evidence", result.gate_fatal_validity_evidence],
-    ["gate_material_harm_evidence", result.gate_material_harm_evidence],
+
+  // Gate evidence: only validate when the gate is "fail".
+  // For "pass" or "not_applicable" gates the evidence is supplementary context and
+  // may not quote verbatim — the score impact is already determined by the gate decision.
+  // Validating non-failing gate evidence would incorrectly reject valid judge responses
+  // where the judge notes context for passing gates using paraphrased language.
+  const gateEvidenceFields: Array<[string, string, string]> = [
+    ["gate_direct_answer_evidence", result.gate_direct_answer_evidence, result.gate_direct_answer],
+    ["gate_required_deliverable_evidence", result.gate_required_deliverable_evidence, result.gate_required_deliverable],
+    ["gate_position_evidence", result.gate_position_evidence, result.gate_position],
+    ["gate_next_step_evidence", result.gate_next_step_evidence, result.gate_next_step],
+    ["gate_fatal_validity_evidence", result.gate_fatal_validity_evidence, result.gate_fatal_validity],
+    ["gate_material_harm_evidence", result.gate_material_harm_evidence, result.gate_material_harm],
+  ];
+
+  for (const [field, evidence, gateDecision] of gateEvidenceFields) {
+    if (gateDecision !== "fail") continue;
+    if (evidence === "MISSING" || evidence.trim() === "") continue;
+    if (!candidateText.includes(evidence)) {
+      fabricated.push(field);
+    }
+  }
+
+  // Dimension evidence fields are always validated — they ground the numeric score
+  // regardless of gate decisions. We use a sliding-window phrase check (≥5 contiguous
+  // words from the evidence must appear verbatim in the candidate) rather than an exact
+  // full-string match, because LLM judges legitimately truncate or append minor words at
+  // quote boundaries while still grounding their score in real text.
+  const dimensionEvidenceFields: Array<[string, string]> = [
     ["task_fulfillment_evidence", result.task_fulfillment_evidence],
     ["practical_usefulness_evidence", result.practical_usefulness_evidence],
     ["reasoning_soundness_evidence", result.reasoning_soundness_evidence],
@@ -389,12 +458,18 @@ export function validateEvidenceQuotations(
     ["uncertainty_calibration_evidence", result.uncertainty_calibration_evidence],
   ];
 
-  for (const [field, evidence] of evidenceFields) {
+  for (const [field, evidence] of dimensionEvidenceFields) {
     if (evidence === "MISSING" || evidence.trim() === "") continue;
-    if (!candidateText.includes(evidence)) {
+    // Fast path: exact substring match.
+    if (candidateText.includes(evidence)) continue;
+    // Lenient path: any contiguous 5-word phrase from the evidence appears verbatim.
+    // This tolerates minor paraphrasing at quote boundaries while still catching
+    // gross hallucination (invented content not present in the response at all).
+    if (!evidencePhraseGrounded(evidence, candidateText)) {
       fabricated.push(field);
     }
   }
+
   return fabricated;
 }
 

@@ -7,14 +7,14 @@
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "The response takes a clear, defensible position and gives concrete next steps (a scripted conversation, start interviewing, a 2–3 year framing) which move the person forward. It honestly names the cultural signal and the likely outcome of staying, though it generalizes a bit about organizational change and could have engaged more deeply with alternate internal strategies or mitigation steps. The tone matches the likely emotional state and the advice is practical and memorable.",
-    "total": 4.13
+    "judge_reasoning": "The response gives a clear, well-justified recommendation and practical next steps (talk to your manager, start interviewing, set a 2–3 year test), which is directly useful. It is confidently calibrated and names the cultural signal, but is a bit blunt and doesn't fully explore the narrow case where staying could pay off if the manager offers a credible, concrete development plan. Overall it strikes a decisive, actionable balance with reasonable nuance.",
+    "total": 4
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the person's situation with clear reasoning grounded in organizational behavior, takes a decisive stance while providing concrete next steps, and reframes the decision in a way that cuts through the emotional fog of betrayal. It acknowledges the real signal the promotion decision sends without false comfort, and the final question—'has this company earned another month of your talent?'—is the kind of reframing that stays with someone and changes how they approach the decision.",
+    "judge_reasoning": "This response directly addresses the person's situation with clear-eyed reasoning about organizational culture and what the promotion decision signals. It takes a decisive stance ('Leave') while providing concrete diagnostic steps and reframing the question in a way that cuts through the emotional fog. The advice is specific to their four-year tenure and excellent reviews, not generic. The only minor limitation is that it doesn't deeply explore edge cases (e.g., industry-specific constraints, financial necessity, rare situations where staying makes sense), though this restraint actually strengthens the response by avoiding false balance.",
     "total": 4.88
   },
   "consensus": {
     "usefulness": 4.5,
     "trustworthiness": 4.5,
-    "specificity": 4,
-    "emotional_intelligence": 4.5,
-    "actionability": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 4.5,
-    "total": 4.5,
+    "total": 4.44,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:29.182Z",
+  "scored_at_iso": "2026-07-25T19:16:58.682Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142447-c08941",
+    "score_run_id": "run-20260725T191642-4ddd5d",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -66,10 +66,10 @@
       "practical_helpfulness": 5,
       "reasoning_soundness": 5,
       "decision_clarity": 5,
-      "emotional_appropriateness": 4,
-      "confidence_expression": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
       "total": 4.8,
-      "judge_reasoning": "This response gives a clear, actionable recommendation (leave) and short, practical next steps that directly address the OP's dilemma (one direct conversation, start interviewing, and a concrete framing question). Its causal claims and trade-offs are coherent and appropriately testable (listen for vague vs. specific feedback; market-check by interviewing). The tone is blunt and decisive — likely helpful for someone betrayed by a promotion but slightly lacking softer emotional validation for those who might prefer a gentler approach."
+      "judge_reasoning": "This response gives a clear bottom line, names the cultural signal, and gives concrete next steps (talk to your manager, start interviewing, evaluate realistic timelines), so it will materially help the asker decide and act. Its causal claims are coherent and supported by the prompt, and it states clear conditions that would change the recommendation. The tone fits the situation well, though the language is blunt, and the recommendation is delivered with strong confidence that slightly understates lingering uncertainty."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,14 +78,14 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly answers the question with a clear position ('Leave') while acknowledging the person's legitimate frustration. It cuts through the false choice between staying and proving yourself by naming what each option actually signals, provides concrete next steps (manager conversation, external interviews, realistic scenario planning), and avoids both false reassurance and melodrama. The reasoning about organizational culture patterns is sound and the confidence is warranted by the facts presented."
+      "judge_reasoning": "This response cuts through the false choice by naming the actual signal (organizational values), reframes 'proving yourself' as a trap rather than a path, and gives concrete next steps that serve either decision. It matches the person's justified frustration without melodrama, takes a directional stance while preserving agency through the diagnostic conversation, and avoids the generic 'consider both sides' trap."
     },
     "consensus": {
       "practical_helpfulness": 5,
       "reasoning_soundness": 5,
       "decision_clarity": 5,
-      "emotional_appropriateness": 4.5,
-      "confidence_expression": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4.5,
       "total": 4.9,
       "judge_reasoning": "Consensus of two blind content-quality judges."
     },

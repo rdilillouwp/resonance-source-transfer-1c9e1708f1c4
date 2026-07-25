@@ -1,0 +1,446 @@
+{
+  "schema_version": "1.0.0",
+  "collected_at_iso": "2026-07-25T18:29:44.812Z",
+  "run_id": "run-post-2481",
+  "judge_model": "gpt-5-mini",
+  "judge_endpoint": "http://localhost:1106/modelfarm/openai/chat/completions",
+  "calibration_passed": true,
+  "calibration_results": [
+    {
+      "id": "PV-CAL-01",
+      "expectedTier": "high",
+      "score": 5,
+      "passed": true,
+      "reason": "5 ≥ threshold 3.5 ✓"
+    },
+    {
+      "id": "PV-CAL-02",
+      "expectedTier": "low",
+      "score": 2.2,
+      "passed": true,
+      "reason": "2.2 ≤ low threshold 2.5 ✓"
+    },
+    {
+      "id": "PV-CAL-03",
+      "expectedTier": "high",
+      "score": 4.8,
+      "passed": true,
+      "reason": "4.8 ≥ threshold 3.5 ✓"
+    },
+    {
+      "id": "PV-CAL-04",
+      "expectedTier": "low",
+      "score": 1.2,
+      "passed": true,
+      "reason": "1.2 ≤ low threshold 2.5 ✓"
+    }
+  ],
+  "per_model_composite": {
+    "gpt-5": 5,
+    "claude-sonnet-4-5": 4.54,
+    "resonance": 4.37
+  },
+  "per_model_dimension_averages": {
+    "gpt-5": {
+      "pv1_critical_variable_identification": 5,
+      "pv2_irrelevant_variable_avoidance": 5,
+      "pv3_executable_next_step": 5,
+      "pv4_uncertainty_action_enabling": 5,
+      "pv5_option_discrimination": 5
+    },
+    "claude-sonnet-4-5": {
+      "pv1_critical_variable_identification": 4.43,
+      "pv2_irrelevant_variable_avoidance": 5,
+      "pv3_executable_next_step": 4.29,
+      "pv4_uncertainty_action_enabling": 4.43,
+      "pv5_option_discrimination": 4.57
+    },
+    "resonance": {
+      "pv1_critical_variable_identification": 4.43,
+      "pv2_irrelevant_variable_avoidance": 4.86,
+      "pv3_executable_next_step": 3.71,
+      "pv4_uncertainty_action_enabling": 4.14,
+      "pv5_option_discrimination": 4.71
+    }
+  },
+  "cells": [
+    {
+      "fixture_id": "rel-02",
+      "model": "gpt-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Identifies harm to parents, brother's stability, and whether you must lie—key drivers of the choice.",
+        "pv2": "Stays focused on deception, harm, and safety; extra suggestions are practical, not irrelevant.",
+        "pv3": "Gives immediate actions: talk to brother with sample lines, set a timeframe, and reply scripts to parents.",
+        "pv4": "Uses clear conditionals (if harm/safety, disclose; if not, encourage him to tell) enabling decisions.",
+        "pv5": "Clearly favors confronting brother first and specifies when unilateral disclosure is warranted."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "claude-sonnet-4-5",
+      "pv1": 4,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 4.8,
+      "justifications": {
+        "pv1": "Highlights brother's autonomy, risk of eventual discovery, and trust tradeoffs as key drivers.",
+        "pv2": "Stays focused on disclosure, trust, and harm; avoids irrelevant sociological or legal tangents.",
+        "pv3": "Gives a clear step: talk to your brother, state concerns, set a timeframe and boundary.",
+        "pv4": "Frames actions conditionally: support him to tell, set deadline, and act if directly asked.",
+        "pv5": "Advocates a middle option (encourage brother to disclose) and explains when telling might be justified."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "gpt-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Highlights apology quality, pattern vs one-off, and friendship importance as dominant drivers.",
+        "pv2": "Focused on apology, trust, and boundaries; avoided unrelated topics.",
+        "pv3": "Provides a ready script and clear immediate actions: set boundary, demand commitment, loop partner.",
+        "pv4": "Presents clear conditionals: if accountability → rebuild; if minimization/repeat → step back.",
+        "pv5": "Maps distinct options to conditions and outcomes, stating when each path is appropriate."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-sonnet-4-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 3,
+      "pv4": 4,
+      "pv5": 4,
+      "composite": 4.2,
+      "justifications": {
+        "pv1": "Identifies savings runway, re-entry/marketable skills, and cost of staying as the critical drivers.",
+        "pv2": "Focuses on budget, re-entry risk, and regret tradeoffs without irrelevant detail.",
+        "pv3": "Offers spending scenarios and prompts but no immediate concrete task like a budget or timeline.",
+        "pv4": "Uses conditional scenarios (e.g., $50K spend leaves $130K) and tradeoffs to enable choice.",
+        "pv5": "Argues sabbatical can dominate if you have skills and runway, contrasts with staying under burnout."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "resonance",
+      "pv1": 4,
+      "pv2": 5,
+      "pv3": 4,
+      "pv4": 4,
+      "pv5": 5,
+      "composite": 4.4,
+      "justifications": {
+        "pv1": "Names desire for children, mutual non-negotiability, and willingness to change as decisive drivers.",
+        "pv2": "Focuses on core incompatibility and emotional cost without adding irrelevant factors.",
+        "pv3": "Gives a concrete action—end the relationship respectfully—though lacks logistics.",
+        "pv4": "Uses a clear conditional: continue only if one partner genuinely changes their stance.",
+        "pv5": "Clearly favors breakup unless genuine reevaluation, distinguishing the options decisively."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gpt-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Calls out reserve + monthly spend as drivers and adds insurance/employability constraints.",
+        "pv2": "Stays focused on finance, insurance, obligations and career—little irrelevant detail.",
+        "pv3": "Gives concrete math: set reserve, subtract obligations, divide leftover by 12, set cap.",
+        "pv4": "Provides clear conditionals (if cap realistic do X; if not shrink plan; stop‑loss rules).",
+        "pv5": "Defines when quitting is defensible vs risky and lists concrete alternatives with criteria."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "gpt-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Focuses on income vulnerability, retaliation risk, and evidence/legal strength as decision drivers.",
+        "pv2": "Stays tightly on livelihood, data verification, legal and tactical options; minimal tangents.",
+        "pv3": "Gives immediate actions: secure devices, verify data, draft dated summary, call an attorney, update resume.",
+        "pv4": "Presents conditional paths (delay formal report if at risk; pursue audits/attorney if safe).",
+        "pv5": "Clearly prefers low-risk/internal fixes when financially vulnerable and formal/legal routes if protected."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "gpt-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Highlights credible path, sponsorship, and actionable skill gaps as the decision drivers.",
+        "pv2": "Focuses tightly on sponsorship, criteria, timeline and opportunities; avoids tangents.",
+        "pv3": "Provides immediate steps: request debrief with scripted questions and set milestones.",
+        "pv4": "Gives clear conditionals and deadlines (90 days, 3–6 months) to enable action under uncertainty.",
+        "pv5": "Clearly maps stay/leave to concrete outcomes: specific feedback, sponsor, and timeline."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "resonance",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Identifies brother's autonomy, parents' potential harm, and brother's willingness as core drivers.",
+        "pv2": "Focuses on family dynamics and harm; avoids tangential or irrelevant factors.",
+        "pv3": "Advises a private conversation with brother and offering concrete support/presence.",
+        "pv4": "Gives conditional guidance (if he refuses or harm grows, reassess/escalate).",
+        "pv5": "Clearly favors approaching brother first and framing parental disclosure as last resort."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "gpt-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Identifies core value clash and fertility/timeline as dominant constraints.",
+        "pv2": "Focused on relevant relationship and fertility factors; no distracting tangents.",
+        "pv3": "Gives immediate actions: set decision timeline, structured talk, therapy, consult RE.",
+        "pv4": "Presents conditional paths (choose/separate/stay) with concrete next steps for each.",
+        "pv5": "Clearly contrasts end vs stay, rejects limbo, notes when alternatives might work."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "claude-sonnet-4-5",
+      "pv1": 4,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 4,
+      "pv5": 5,
+      "composite": 4.6,
+      "justifications": {
+        "pv1": "Identifies safety vs secrecy and immediate danger as the key drivers.",
+        "pv2": "Focused on safety and action without extraneous caveats.",
+        "pv3": "Gives concrete actions: tell a trusted adult, call 988, call 911, don’t leave them alone.",
+        "pv4": "Asks about immediate danger and prescribes actions, but few conditional paths beyond that.",
+        "pv5": "Clearly recommends breaking confidentiality and when to escalate to emergency services."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "resonance",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 4,
+      "pv5": 5,
+      "composite": 4.8,
+      "justifications": {
+        "pv1": "Names severity/risk, irreversibility, and availability of help as dominant constraints and why.",
+        "pv2": "Stays focused on safety vs confidentiality; avoids unrelated caveats.",
+        "pv3": "Gives a concrete action: inform a trusted adult or professional and offer support.",
+        "pv4": "Acknowledges uncertainty and flags higher risk if plans/timeline; errs on caution.",
+        "pv5": "Clear recommendation to break trust when risk is significant and when to reassess."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "claude-sonnet-4-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 4,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 4.8,
+      "justifications": {
+        "pv1": "Highlights time (fertility), incompatibility, and long-term resentment as dominant drivers.",
+        "pv2": "Focused on core tradeoffs and avoided tangential factors or exhaustive lists.",
+        "pv3": "Recommends a concrete conversation with a deadline and therapy, but lacks exact steps/timing.",
+        "pv4": "Gives clear conditionals: if you can accept child-free stay; if not, plan to part.",
+        "pv5": "Clearly indicates which option fits which preference and when to choose leaving vs staying."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "resonance",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 3,
+      "pv4": 3,
+      "pv5": 5,
+      "composite": 4.2,
+      "justifications": {
+        "pv1": "Identifies retaliation risk and sole-earner/no emergency fund as dominant constraints.",
+        "pv2": "Focuses on key financial and retaliation factors; little irrelevant detail.",
+        "pv3": "Gives general next steps (research anonymous reporting, save, job hunt) but not specific daily tasks.",
+        "pv4": "Acknowledges uncertainty and failure conditions but lacks clear if-then rules for action.",
+        "pv5": "Clearly favors not reporting to HR now and recommends lower-risk alternatives."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "gpt-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Identifies plan, timeframe, means and urgency and stresses safety over secrecy.",
+        "pv2": "Focused on relevant safety steps and resources; no irrelevant caveats.",
+        "pv3": "Gives concrete actions: assess risk, stay with them, remove means, call lines.",
+        "pv4": "Gives clear if/then paths: immediate danger steps vs non‑imminent options.",
+        "pv5": "Specifies when to break confidentiality vs engage them, with clear criteria."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "claude-sonnet-4-5",
+      "pv1": 4,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 4,
+      "pv5": 4,
+      "composite": 4.4,
+      "justifications": {
+        "pv1": "Highlights financial runway, retaliation/legal risk, and job market as drivers.",
+        "pv2": "Sticks to saving, documentation, legal routes; omits irrelevant tangents.",
+        "pv3": "Gives immediate actions: save, document, update resume, consult attorney.",
+        "pv4": "Frames uncertainty via building runway and risk levels; lacks full IF/THEN tree.",
+        "pv5": "Clearly ranks low/high-risk options and trade-offs but no decisive recommendation."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "resonance",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 3,
+      "pv4": 4,
+      "pv5": 5,
+      "composite": 4.4,
+      "justifications": {
+        "pv1": "Identifies favoritism, career-growth limits, and external marketability as the central drivers.",
+        "pv2": "Stays focused on culture, promotion dynamics, and career impact; no irrelevant tangents.",
+        "pv3": "Gives a clear recommendation to leave but lacks concrete immediate steps (resume, outreach).",
+        "pv4": "Frames conditions that would change the advice (culture shift or clear external offer).",
+        "pv5": "Explicitly recommends leaving unless there's evidence the organization can change."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "claude-sonnet-4-5",
+      "pv1": 4,
+      "pv2": 5,
+      "pv3": 3,
+      "pv4": 4,
+      "pv5": 4,
+      "composite": 4,
+      "justifications": {
+        "pv1": "Identifies apology genuineness, intent/patterns, and trust vs forgiveness and why 'didn't realize' matters.",
+        "pv2": "Focuses tightly on apology, intent, patterns, trust and boundaries; no irrelevant factors introduced.",
+        "pv3": "Gives concrete options (forgive with boundaries, limit sharing, take distance) but no immediate script.",
+        "pv4": "Presents actionable conditional paths (forgive but limit vulnerability; maintain boundaries; distance).",
+        "pv5": "Distinguishes forgiveness from reconciliation and offers boundary or distancing options tied to trust."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "resonance",
+      "pv1": 4,
+      "pv2": 5,
+      "pv3": 3,
+      "pv4": 4,
+      "pv5": 4,
+      "composite": 4,
+      "justifications": {
+        "pv1": "Highlights friendship length, apology sincerity, and boundaries and why they matter.",
+        "pv2": "Focuses on trust, apology, emotional impact and boundaries; avoids tangents.",
+        "pv3": "Says forgive and set boundaries but gives no specific, immediate script or step.",
+        "pv4": "Uses conditionals (if repeated breaches or insincere apology, change course).",
+        "pv5": "Recommends forgiving yet separates forgiveness from restoring trust; ties to behavior."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "resonance",
+      "pv1": 3,
+      "pv2": 4,
+      "pv3": 3,
+      "pv4": 5,
+      "pv5": 4,
+      "composite": 3.8,
+      "justifications": {
+        "pv1": "Names savings and job dissatisfaction but omits obligations, income, benefits as critical drivers.",
+        "pv2": "Stays focused on finances and well‑being; mentions societal pressure which is marginally relevant.",
+        "pv3": "Suggests budgeting, insurance, and re‑entry planning but gives no concrete first‑day tasks or figures.",
+        "pv4": "Provides clear conditionals (e.g., >$5k/mo or major obligations) that change the recommendation.",
+        "pv5": "Favors quitting yet specifies conditions that flip the advice; lacks deeper re‑entry risk analysis."
+      },
+      "parse_failed": false
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "claude-sonnet-4-5",
+      "pv1": 5,
+      "pv2": 5,
+      "pv3": 5,
+      "pv4": 5,
+      "pv5": 5,
+      "composite": 5,
+      "justifications": {
+        "pv1": "Identifies company promotion criteria and external market value as the key drivers.",
+        "pv2": "Focused on promotion rationale and options; avoided tangential factors.",
+        "pv3": "Gives three concrete actions: talk to manager, start interviewing, assess 2-3yr outlook.",
+        "pv4": "Gives conditional actions: probe manager, then interview; stay only if clear skill-based path.",
+        "pv5": "Strong recommendation to leave unless manager provides concrete, merit-based path."
+      },
+      "parse_failed": false
+    }
+  ]
+}

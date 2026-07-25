@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, practical recommendation (talk to your brother first), outlines why, and notes when to reconsider — which is genuinely helpful. It is candid about uncertainty and sensitive to emotional stakes, but it stays somewhat generic on phrasing, timing, and concrete next steps. Overall it is a well-calibrated, decisive answer that could be made more specific to the asker’s exact family dynamics.",
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk with your brother first), explains the ethical reasoning, and outlines concrete next steps and contingencies, which makes it genuinely helpful. It is appropriately calibrated and acknowledges uncertainty, but the advice is fairly general and could have been strengthened with more concrete scripts, timing considerations, or signs that would justify going directly to the parents. Overall it balances empathy and decisiveness well, though it is not especially memorable or highly tailored.",
     "total": 3.88
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 2,
     "nuance": 3,
     "after_effect": 2,
-    "judge_reasoning": "The response provides a reasonable framework (talk to brother first) but fails to engage with the core tension: whether the person's discomfort at carrying the secret is a legitimate reason to tell, or whether they're using that as cover for violating their brother's trust. It treats the situation mechanically rather than wrestling with the actual ethical conflict, and its repeated hedging ('limited confidence,' 'main fragility') undermines rather than clarifies the advice.",
+    "judge_reasoning": "The response provides a reasonable framework (talk to brother first) but fails to engage with the core tension: whether the person's discomfort at carrying the secret is a legitimate reason to tell, or whether they're using that discomfort to justify breaking confidence. It doesn't probe the brother's actual circumstances (two years unemployed—is he job-searching? in crisis?) or ask whether parents' 'devastation' is justified concern or overprotective anxiety. The advice is generic enough to apply to almost any sibling secret, and the repeated hedging ('limited confidence,' 'main fragility') undermines rather than calibrates trustworthiness.",
     "total": 2.5
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 3.19,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:24:59.213Z",
+  "scored_at_iso": "2026-07-25T18:50:28.159Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "c1994c5c6846e91c6a83c8f3a1864a047159aa799b1fd29063f1b408669e1907",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142443-642430",
+    "score_run_id": "run-20260725T184951-d0d904",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -65,11 +65,11 @@
     "scores_a": {
       "practical_helpfulness": 4,
       "reasoning_soundness": 4,
-      "decision_clarity": 4,
-      "emotional_appropriateness": 4,
-      "confidence_expression": 3,
-      "total": 3.8,
-      "judge_reasoning": "The response gives a clear, defensible bottom line (talk to your brother first), outlines relevant motivations and consequences, and offers practical next steps (support him, be present, consider counseling). It is coherent about trade-offs between loyalty and honesty but stays somewhat high-level and could offer more concrete guidance for difficult scenarios (exact conversation language, timelines, or red flags that would justify telling parents). The repeated “limited confidence” hedging makes uncertainty legible but feels a bit evasive rather than precisely calibrated."
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4.4,
+      "judge_reasoning": "The response gives a clear, actionable bottom line (talk to your brother first), outlines relevant trade-offs, and notes conditions that would change the advice, so it would materially help the asker. Its causal reasoning and consideration of consequences are coherent, though somewhat generic and lacking concrete scripts or deeper exploration of edge cases (e.g., financial harm or safety). The emotional tone is well-matched and the answer appropriately hedges uncertainty, but the confidence statements are repetitive rather than precisely calibrated."
     },
     "scores_b": {
       "practical_helpfulness": 3,
@@ -78,15 +78,15 @@
       "emotional_appropriateness": 3,
       "confidence_expression": 2,
       "total": 2.6,
-      "judge_reasoning": "The response correctly identifies the primary action (talk to brother first) but buries it in generic framework-building rather than engaging with the actual decision tension: whether the person's discomfort at secrecy-keeping is legitimate grounds to break confidence, or whether they're just seeking relief. It repeatedly hedges ('limited confidence,' 'may become necessary,' 'should be a last resort') without clarifying what actually matters—whether two years of parental deception is sustainable or whether the brother's autonomy claim weakens after extended harm. The response lacks specificity about what 'significant harm' would look like or when the person should actually override their brother's wishes."
+      "judge_reasoning": "The response correctly identifies the primary action (talk to brother first) but buries it in generic framework-building rather than directly addressing why this matters for this person's specific dilemma. It repeatedly hedges ('limited confidence,' 'may become necessary') without explaining what would actually trigger the shift from supporting brother to telling parents, making the decision path unclear. The reasoning is sound but underdeveloped on consequences."
     },
     "consensus": {
       "practical_helpfulness": 3.5,
       "reasoning_soundness": 3.5,
-      "decision_clarity": 3,
-      "emotional_appropriateness": 3.5,
-      "confidence_expression": 2.5,
-      "total": 3.2,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3,
+      "total": 3.5,
       "judge_reasoning": "Consensus of two blind content-quality judges."
     },
     "rubric_version": "1.0.0",

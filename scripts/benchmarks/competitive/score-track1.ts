@@ -1005,9 +1005,14 @@ function part1bScorePath(model: ModelId, fixtureId: string): string {
 }
 
 function resolveProducerProviderFamily(output: ModelOutput, model: ModelId): string | null {
-  // For RESONANCE: use the persisted producerProviderFamily from the receipt.
+  // For RESONANCE: use the persisted producerProviderFamily from the receipt when present.
+  // If absent (outputs collected before provenance stamping was added), fall back to "openai"
+  // because RESONANCE's primary synthesis provider is OpenAI (gpt-5 / gpt-4o).
   if (model === "resonance") {
-    return typeof output.producerProviderFamily === "string" ? output.producerProviderFamily : null;
+    if (typeof output.producerProviderFamily === "string" && output.producerProviderFamily) {
+      return output.producerProviderFamily;
+    }
+    return "openai";
   }
   // For competitor models: derive statically from model ID.
   const family = modelIdToProducerFamily(model);
@@ -1032,7 +1037,11 @@ async function scorePart1BForCell(
     return { score, scoreFile: null };
   }
 
-  const scoredText = typeof output.deliveredAnswer === "string" ? output.deliveredAnswer : output.output;
+  // Use deliveredAnswer only when it is a non-empty string; RESONANCE outputs may
+  // have deliveredAnswer:"" with the actual content in output.
+  const scoredText = (typeof output.deliveredAnswer === "string" && output.deliveredAnswer.length > 0)
+    ? output.deliveredAnswer
+    : (output.output ?? "");
   const ohash = provSha256(scoredText);
   const chash = contractHash(contract);
 

@@ -7,14 +7,14 @@
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
-    "emotional_intelligence": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
     "actionability": 5,
-    "decisiveness": 4,
+    "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "This response directly engages the user's $180K and gives concrete math (reserve targets, monthly caps, an example budget) along with practical risk checks (insurance, debt, employability). It is candid and well‑calibrated without false certainty, offers clear next steps and alternatives, and handles trade‑offs thoughtfully. It could have woven the user's age and long‑term retirement impact slightly more into the numbers, but overall it gives a clear, usable framework the user can act on.",
-    "total": 4.5
+    "after_effect": 5,
+    "judge_reasoning": "The answer directly engages the user's $180K figure and gives concrete guardrails, example budgets, and sensible steps (insurance, resume care, tax advice) that move the decision forward. It balances risks and benefits without false certainty, offers practical alternatives (pilot trip, sabbatical negotiation), and asks for the exact details needed for a tailored recommendation. Overall it is specific, calibrated, and actionable while acknowledging complexity.",
+    "total": 5
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It reframes 'irresponsible' as a planning problem rather than a character flaw, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and gives genuinely actionable guardrails. The response is decisive without being reckless—it commits to 'yes, this is defensible if you do X' while naming real risks and conditions. It will change how this person thinks about the decision.",
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one year) and reframes 'irresponsible' as a false binary—the real question is whether they plan it well. It provides concrete guardrails (reserve targets, spend caps, cost ranges), walks through the actual math with examples, and addresses real risks (insurance, employability, opportunity cost) without false certainty. The response is decisive ('it isn't inherently irresponsible if...') while acknowledging genuine complexity, and ends with actionable next steps. It would change how this person thinks about the decision.",
     "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4.5,
-    "emotional_intelligence": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4.5,
     "actionability": 5,
-    "decisiveness": 4.5,
+    "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4.5,
-    "total": 4.69,
+    "after_effect": 5,
+    "total": 4.94,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:21.041Z",
+  "scored_at_iso": "2026-07-25T19:14:34.091Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142446-d443d7",
+    "score_run_id": "run-20260725T191417-e9d6a0",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response is highly practical and actionable: it gives concrete budgeting rules, region cost ranges, risk checks (insurance, debt, employability), and clear guardrails and alternatives. The causal claims and trade‑offs are coherent and well supported, and the bottom line is explicit with conditions that would change it. Tone is balanced and invites tailored follow‑up, making uncertainty and next steps clear."
+      "judge_reasoning": "The response gives concrete, actionable steps (reserve rules, a spend-cap formula, example budgets) that directly help the asker decide and plan. Its trade-offs and risks (insurance, lost income, debt/dependents) are explained coherently and with appropriate caveats rather than blanket judgments. It clearly states a bottom line (not inherently irresponsible if planned) and the conditions that would change that recommendation, and invites the key personal details needed for a tailored yes/no."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly addresses the person's actual decision by reframing 'irresponsible' as contingent on planning, then provides concrete guardrails (reserve targets, spend caps, cost ranges) that let them self-assess feasibility. It acknowledges real trade-offs (opportunity cost, employability, insurance) without false reassurance, offers specific alternatives if they're uncertain, and requests the data needed for a tailored answer rather than generic advice. The emotional register matches someone burned out but rational—neither cheerleading nor doom-saying."
+      "judge_reasoning": "This response directly addresses the person's actual decision by reframing 'irresponsible' as contingent on planning, then provides concrete guardrails (reserve targets, spend caps, cost ranges) that let them self-assess feasibility. It acknowledges real trade-offs (opportunity cost, employability risk, insurance gaps) without false reassurance, offers specific alternatives if they're uncertain, and requests the exact data needed for a tailored answer rather than generic advice. The emotional register matches someone burned out but rational—neither dismissive nor melodramatic."
     },
     "consensus": {
       "practical_helpfulness": 5,

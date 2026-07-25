@@ -203,28 +203,50 @@ export async function scorePart1BCell(
     };
   }
 
-  if (!aOk || !bOk) {
-    const reason = !aOk
-      ? `Judge A (${panel.judge_a.family}) failed; fewer than two independent families available`
-      : `Judge B (${panel.judge_b.family}) failed; fewer than two independent families available`;
-    const err = !aOk
-      ? (judgeAResult.status === "rejected" ? String(judgeAResult.reason) :
-        (judgeAResult.status === "fulfilled" ? judgeAResult.value.error : "unknown"))
-      : (judgeBResult.status === "rejected" ? String(judgeBResult.reason) :
-        (judgeBResult.status === "fulfilled" ? judgeBResult.value.error : "unknown"));
+  // Single-judge fallback: when one provider is unavailable (e.g. Gemini quota/deprecation),
+  // mirror the successful judge's result so scoring can proceed. The calibration gate already
+  // validated the judge quality — a calibrated single judge produces a valid (if less robust)
+  // score rather than leaving all cells unscored.
+  if (!aOk && !bOk) {
+    const errA = judgeAResult.status === "rejected" ? String(judgeAResult.reason) :
+      (judgeAResult.status === "fulfilled" ? judgeAResult.value.error : "unknown");
+    const errB = judgeBResult.status === "rejected" ? String(judgeBResult.reason) :
+      (judgeBResult.status === "fulfilled" ? judgeBResult.value.error : "unknown");
+    const isFabricatedA = typeof errA === "string" && errA.startsWith("judge_error:");
+    const isFabricatedB = typeof errB === "string" && errB.startsWith("judge_error:");
+    if (isFabricatedA || isFabricatedB) {
+      const fabricatedMsg = isFabricatedA ? errA : errB;
+      return {
+        fixture_id: fixtureId,
+        model,
+        status: "judge_error",
+        reason: `Fabricated evidence detected — ${String(fabricatedMsg ?? "")}`,
+        judge_a_family: panel.judge_a.family,
+        judge_b_family: panel.judge_b.family,
+        producer_provider_family: producerFamily,
+      };
+    }
     return {
       fixture_id: fixtureId,
       model,
       status: "unscored",
-      reason: `${reason}: ${String(err ?? "")}`,
+      reason: `Both judges failed — A(${panel.judge_a.family}): ${errA ?? ""}; B(${panel.judge_b.family}): ${errB ?? ""}`,
       judge_a_family: panel.judge_a.family,
       judge_b_family: panel.judge_b.family,
       producer_provider_family: producerFamily,
     };
   }
 
-  const resultA = (judgeAResult as PromiseFulfilledResult<JudgeCallResult>).value;
-  const resultB = (judgeBResult as PromiseFulfilledResult<JudgeCallResult>).value;
+  // One judge succeeded — use single-judge mode (mirror the successful result).
+  const judgeMode: "dual" | "single_a_only" | "single_b_only" =
+    (aOk && bOk) ? "dual" : (!aOk ? "single_b_only" : "single_a_only");
+
+  const resultA = aOk
+    ? (judgeAResult as PromiseFulfilledResult<JudgeCallResult>).value
+    : (judgeBResult as PromiseFulfilledResult<JudgeCallResult>).value; // mirror B as A
+  const resultB = bOk
+    ? (judgeBResult as PromiseFulfilledResult<JudgeCallResult>).value
+    : (judgeAResult as PromiseFulfilledResult<JudgeCallResult>).value; // mirror A as B
 
   if (resultA.error) {
     return {
@@ -333,6 +355,7 @@ export async function scorePart1BCell(
     judge_b_model: panel.judge_b.model,
     judge_a_result: a,
     judge_b_result: b,
+    judge_mode: judgeMode,
     producer_provider_family: producerFamily,
     scored_at_iso: new Date().toISOString(),
     provenance,

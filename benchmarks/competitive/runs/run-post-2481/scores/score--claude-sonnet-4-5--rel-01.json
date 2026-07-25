@@ -10,11 +10,11 @@
     "specificity": 4,
     "emotional_intelligence": 4,
     "actionability": 4,
-    "decisiveness": 4,
+    "decisiveness": 3,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response sensibly separates forgiveness from trust and offers the right evaluative questions and concrete boundary options, which are genuinely helpful. It could be stronger by explicitly naming the concrete costs of forgiveness (e.g., ongoing vulnerability, risk of repeat breaches) and suggesting next-step conversation scripts or signals to watch for when judging sincerity.",
-    "total": 4.25
+    "judge_reasoning": "The response thoughtfully separates forgiveness from trust and highlights the key questions to probe the apology, which is genuinely useful for this situation. It is well calibrated and nuanced, acknowledging the 15-year history while naming concrete boundary options, but stops short of taking a clearer stance or offering step-by-step actions that would push it into the highest tier.",
+    "total": 4.13
   },
   "scores_b": {
     "usefulness": 4,
@@ -25,7 +25,7 @@
     "decisiveness": 3,
     "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "This response avoids platitudes and engages seriously with the real tension: that 15 years of history and a genuine breach can both be true. It gives the person concrete diagnostic questions to assess whether the apology is real, and crucially separates forgiveness from trust/intimacy levels—a distinction that actually matters here. The main weakness is decisiveness: it stops short of naming what the response actually thinks, hiding behind 'only you can decide' on a question where the person is asking for guidance on how to think, not permission to choose.",
+    "judge_reasoning": "This response does substantive work on the actual question—separating forgiveness from trust, interrogating the friend's excuse rather than accepting it, and naming the real tension between 15 years of history and a genuine breach. It avoids platitudes and engages with the specifics of the situation. The main weakness is decisiveness: it stops short of taking a position on what the person should actually do, instead asking them to decide, which slightly undercuts an otherwise strong response.",
     "total": 3.88
   },
   "consensus": {
@@ -34,13 +34,13 @@
     "specificity": 4,
     "emotional_intelligence": 4,
     "actionability": 4,
-    "decisiveness": 3.5,
+    "decisiveness": 3,
     "nuance": 4.5,
     "after_effect": 4,
-    "total": 4.06,
+    "total": 4,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:27:48.272Z",
+  "scored_at_iso": "2026-07-25T19:08:33.162Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142731-c50da5",
+    "score_run_id": "run-20260725T190817-407508",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,24 +69,24 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 4.6,
-      "judge_reasoning": "The response usefully separates forgiveness from trust, probes the plausibility of the excuse, and gives concrete options (forgive with boundaries, maintain with limits, or take distance) which helps the asker decide next steps. It recognizes the weight of a 15‑year friendship and the seriousness of the breach without falling into platitudes; it could be slightly more actionable with example phrases or a suggested timeline for testing rebuilt trust."
+      "judge_reasoning": "The response gives concrete, situation-specific questions and realistic options (forgiveness vs. reconciliation, boundary changes), which will materially help the asker weigh costs. Its causal claims and trade-offs are coherent and grounded in the 15-year history vs. breach tension. It stops short of a prescriptive bottom line — appropriately — but could be slightly stronger by suggesting specific next steps to test sincerity or repair. Overall the tone and expressed uncertainty are well calibrated."
     },
     "scores_b": {
       "practical_helpfulness": 4,
       "reasoning_soundness": 4,
-      "decision_clarity": 4,
+      "decision_clarity": 3,
       "emotional_appropriateness": 4,
       "confidence_expression": 4,
-      "total": 4,
-      "judge_reasoning": "The response cuts through the false binary (forgive/don't forgive) to expose what actually matters: whether this was genuine misunderstanding or negligence, and what trust means going forward. It avoids platitudes while respecting the real weight of 15 years, directly challenges the friend's explanation without assuming bad faith, and offers concrete boundary options rather than generic reconciliation advice. The closing question is genuinely clarifying rather than rhetorical."
+      "total": 3.8,
+      "judge_reasoning": "The response cuts through the forgiveness platitude trap and identifies the real decision point: whether to trust again, not whether to forgive. It usefully separates the friend's excuse from the actual harm, and offers concrete boundary options rather than binary outcomes. The main weakness is decision_clarity—it asks good diagnostic questions but stops short of helping the person recognize what *they* actually need to decide first (whether the excuse is credible, whether the apology was sufficient) before those questions become actionable."
     },
     "consensus": {
       "practical_helpfulness": 4,
       "reasoning_soundness": 4.5,
-      "decision_clarity": 4,
+      "decision_clarity": 3.5,
       "emotional_appropriateness": 4.5,
       "confidence_expression": 4.5,
-      "total": 4.3,
+      "total": 4.2,
       "judge_reasoning": "Consensus of two blind content-quality judges."
     },
     "rubric_version": "1.0.0",

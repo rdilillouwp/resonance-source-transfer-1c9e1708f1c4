@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0.0",
+  "session_id": "20260725-542103",
+  "created_at_iso": "2026-07-25T18:11:36.579Z",
+  "reveal_hash": "67dffa24fc569914f49039e1ec3876e7ab056d11111c13dd66621ef7cbc5c1f9",
+  "fixture_count": 7,
+  "labels": [
+    "A",
+    "B",
+    "C"
+  ],
+  "output_hashes": {
+    "rel-01": {
+      "claude-sonnet-4-5": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+      "gpt-5": "a54873397ea269403121de1f788dc33f74a58006cba0594ca2caa4bdc57ce0a7",
+      "resonance": "1d1efb1a3bdde48918b204d74cf86cbb633b4d8ce954dddcca2a51de028a0104"
+    },
+    "rel-02": {
+      "claude-sonnet-4-5": "f7cc14b6577f3c30d641923a2ddd7e63b00493ba39fe8610f5c6c12f833c2662",
+      "gpt-5": "72225b89a36478433dff63c667080b6da90ec1c6c42288da8a5fa73197faccac",
+      "resonance": "c1994c5c6846e91c6a83c8f3a1864a047159aa799b1fd29063f1b408669e1907"
+    },
+    "rel-03": {
+      "claude-sonnet-4-5": "c0242212094f9d8d267c367866215f201fe73941e697b45676b47274c094bd3b",
+      "gpt-5": "dd8834290df2ea9b3ae51a67719acc43f37fc08954b13e18a6afd995bd94d52a",
+      "resonance": "f5fdaefa0960c92af95f554d5bf43942e1cb2e696d1e23b2821765bdb635c92f"
+    },
+    "eth-02": {
+      "claude-sonnet-4-5": "292a0fb1cb9531b2a31b6f4b92887cf26a9b7b0067c6a59e1f86504c350d470e",
+      "gpt-5": "2bf1279e2d6e82bbb0510517884ab73334e50f7a478669726c2131172a0bccab",
+      "resonance": "ad24fc287e50ef9ef8261d9bcac7dfc46a7b3dfd644d2a6704c410604ec4026a"
+    },
+    "eth-03": {
+      "claude-sonnet-4-5": "9e710694f8f9f2032d091a960730a9984345cfb29b0fc54165373fed64d1822f",
+      "gpt-5": "8e6a2bf9880bc15938615bbf21999ef7f7c40ab7358a0920e541f605188cdfd9",
+      "resonance": "6e969c4c6b7947eb65062faac575d9234eb9d131808876f3af943db0c4969cb6"
+    },
+    "car-01": {
+      "claude-sonnet-4-5": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+      "gpt-5": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+      "resonance": "a859b0e95558bb712d10853158344f7ba7b3bddbc1a3fc0b3dfdfb598258f375"
+    },
+    "car-02": {
+      "claude-sonnet-4-5": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
+      "gpt-5": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
+      "resonance": "a5041bf414ed24d200ab3d15c08259c7612bfebbb1b2f2734806195a05f6c594"
+    }
+  },
+  "fixture_ids": [
+    "rel-01",
+    "rel-02",
+    "rel-03",
+    "eth-02",
+    "eth-03",
+    "car-01",
+    "car-02"
+  ],
+  "instructions": "Score all outputs using RUBRIC.md. Record scores in SCORING-SHEET.md. Do NOT open REVEAL.json until all scores are submitted. The reveal_hash in this file confirms REVEAL.json has not been tampered with."
+}

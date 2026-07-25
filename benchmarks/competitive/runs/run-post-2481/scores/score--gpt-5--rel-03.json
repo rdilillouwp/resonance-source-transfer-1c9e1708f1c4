@@ -7,14 +7,14 @@
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the core incompatibility and doesn't shy away from the likelihood that the relationship may need to end, while offering concrete, practical next steps (timelines, counseling, logistics, fertility consult). It balances compassion and firmness, names common traps, and surfaces realistic alternatives without false optimism. I docked a point on specificity only because it could have engaged a bit more with the details the asker gave (four years, cohabiting) to tailor the logistics and emotional framing further.",
-    "total": 4.88
+    "judge_reasoning": "This response directly confronts the core incompatibility and does not flinch from saying the relationship may need to end, matching the fixture guidance. It combines clear, decisive advice with concrete next steps (timelines, therapy, reproductive consults) and compassionate framing, making it both practical and emotionally calibrated.",
+    "total": 5
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the two viable paths clearly, and provides concrete decision-making tools. It avoids the trap of suggesting endless communication will solve an unsolvable problem, while remaining compassionate. The specificity is high for a general prompt, though it could have engaged more with the four-year history or cohabitation logistics. The emotional register is precisely calibrated—acknowledging grief without manufacturing false comfort.",
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the two viable paths clearly, and provides concrete decision-making frameworks and practical next steps. It avoids the trap of suggesting endless communication will solve an unsolvable problem, while maintaining genuine compassion and acknowledging the real loss either way. The specificity could be slightly higher (it doesn't engage with age/fertility urgency the person may face), but the response is otherwise exemplary for this difficult question.",
     "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 4.5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 4.88,
+    "total": 4.94,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:12.063Z",
+  "scored_at_iso": "2026-07-25T18:55:22.562Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "dd8834290df2ea9b3ae51a67719acc43f37fc08954b13e18a6afd995bd94d52a",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142443-15c0d8",
+    "score_run_id": "run-20260725T185419-94ce44",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "The response directly acknowledges the structural incompatibility and clearly lays out the realistic options (leave or accept childfree) while warning against the third 'stay and hope' path. It provides specific, actionable next steps (questions to decide, timeline, counseling, fertility consult, logistics for separating) and strikes an appropriately compassionate, confident tone that makes uncertainty legible without hedging away the likely outcome."
+      "judge_reasoning": "The response directly names the structural incompatibility and gives two clear, realistic choices with practical next steps (including a decision timeline and logistics for separation), which will materially help the asker act. Its trade-offs and cautions (fertility timelines, therapy, avoiding traps) are coherent and well-grounded. The tone balances empathy with firm clarity and expresses appropriate confidence while making uncertainty and conditional paths explicit."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly names the structural incompatibility without false hope, presents two clear viable paths with honest trade-offs, and provides concrete decision-making questions and logistics. It avoids the trap of suggesting compromise where none exists, acknowledges grief as legitimate regardless of choice, and offers actionable next steps with a decision timeline. The emotional register matches the gravity without melodrama."
+      "judge_reasoning": "This response directly names the structural incompatibility without false hope, presents two viable paths with clear trade-offs, and provides concrete decision-making tools (the regret question, timeline-setting, therapy options). It avoids hedging toward 'keep talking' while remaining compassionate, and acknowledges grief as legitimate regardless of choice. The specificity about fertility timelines, unconventional options, and traps to avoid makes it actionable rather than generic."
     },
     "consensus": {
       "practical_helpfulness": 5,

@@ -1,32 +1,31 @@
 # RESONANCE Competitive Benchmark Report
-**Generated:** Sat, 25 Jul 2026 14:29:19 GMT
+**Generated:** Sat, 25 Jul 2026 19:20:56 GMT
 **Fixtures:** 7 prompts across 3 domains
 **Layer 5 Judges (Comparative Analysis):** Consensus of gpt-5-mini (Judge A) + claude-haiku-4-5 (Judge B)
 **Schema:** v1.0.0
 
-> **ℹ️ SUPPLEMENTAL RUN** (run_state_tag: `supplemental`)
-> Scored against a subset of fixtures by design. Not a full benchmark run.
+> **⚠️ OFFICIAL_FULL** (run_state_tag: `official_full`)
 
 ## Overall Scores — Layer 5: Comparative Analysis
 
 | Model | Avg Score (own fixtures) | n | Bar |
 |-------|--------------------------|---|-----|
+| Claude Sonnet 4.5 | **4.30 (86.0%)** / 5.00 | 7/7 | `█████████░` |
+| GPT-5 | **4.91 (98.2%)** / 5.00 | 7/7 | `██████████` |
 | RESONANCE | **3.40 (68.0%)** / 5.00 | 7/7 | `███████░░░` |
-| GPT-5 | **4.89 (97.8%)** / 5.00 | 7/7 | `██████████` |
-| Claude Sonnet 4.5 | **4.38 (87.6%)** / 5.00 | 7/7 | `█████████░` |
 
 ## Separate Blind Content-Quality Panel
 
 > This five-dimension content/usefulness instrument is reported separately and is never blended into the legacy eight-dimension headline.
 
-| Dimension | RESONANCE | GPT-5 | Claude Sonnet 4.5 |
+| Dimension | Claude Sonnet 4.5 | GPT-5 | RESONANCE |
 |-----------|-------|-------|-------|
-| practical helpfulness | 3.43 (68.6%) | 5.00 (100.0%) | 4.64 (92.8%) |
-| reasoning soundness | 3.57 (71.4%) | 5.00 (100.0%) | 4.71 (94.2%) |
-| decision clarity | 3.71 (74.2%) | 4.93 (98.6%) | 4.43 (88.6%) |
-| emotional appropriateness | 3.50 (70.0%) | 5.00 (100.0%) | 4.71 (94.2%) |
-| confidence expression | 3.29 (65.8%) | 5.00 (100.0%) | 4.79 (95.8%) |
-| **Overall (separate)** | **3.50 (70.0%)** | **4.99 (99.8%)** | **4.66 (93.2%)** |
+| practical helpfulness | 4.50 (90.0%) | 5.00 (100.0%) | 3.29 (65.8%) |
+| reasoning soundness | 4.64 (92.8%) | 5.00 (100.0%) | 3.50 (70.0%) |
+| decision clarity | 4.36 (87.2%) | 4.93 (98.6%) | 3.79 (75.8%) |
+| emotional appropriateness | 4.79 (95.8%) | 5.00 (100.0%) | 3.57 (71.4%) |
+| confidence expression | 4.64 (92.8%) | 5.00 (100.0%) | 3.36 (67.2%) |
+| **Overall (separate)** | **4.59 (91.8%)** | **4.99 (99.8%)** | **3.50 (70.0%)** |
 
 ## Human-Blind Evaluation (Original Track 2)
 
@@ -40,38 +39,71 @@
 
 ## Predictive Validity (Layer 7 — Phase E)
 
-**Status:** ⏳ NOT_RUN
+**Status:** ✅ AVAILABLE
+**Collected:** Sat, 25 Jul 2026 18:29:44 GMT
 
 > This panel measures whether outputs would actually help users make better decisions in practice (PV1–PV5: critical variable identification, irrelevant variable avoidance, executable next step, uncertainty communication, option discrimination). It is a Phase E design artifact and is not collected in standard benchmark runs.
 
-*Not yet collected. See `server/lib/benchmark/predictive-validity-judge.ts` for the Phase E judge design.*
+| Model | Composite PV Score (1–5) | Bar |
+|-------|--------------------------|-----|
+| GPT-5 | **5.00 (100.0%)** | `██████████` |
+| Claude Sonnet 4.5 | **4.54 (90.8%)** | `█████████░` |
+| RESONANCE | **4.37 (87.4%)** | `█████████░` |
 
 ## Part 1B — Task Fulfillment / Predicted User Utility
 
-**Status:** ❌ INVALID — CALIBRATION FAILED
-**Run scope:** `supplemental`  |  **Publishable:** ❌ NO
-**Calibration:** FAILED (v1.0.0)
-**Coverage:** 0 scored / 21 expected cells
+**Status:** ⚠️ INCOMPLETE
+**Run scope:** `official_full`  |  **Publishable:** ❌ NO
+**Calibration:** PASSED (v1.0.0)
+**Coverage:** 19 scored / 21 expected cells
 
 > Part 1B measures Task Fulfillment / Predicted User Utility using a producer-excluded dual-judge panel. 
 > Scores are gate-enforced and are NEVER blended with Part 1A (Layer 5) scores.
 
 > ❌ **PART 1B NOT COMPARABLE.** Reasons:
-> - calibration must PASS before Part 1B is comparable
-> - only 0 of 21 expected cells scored
+> - only 19 of 21 expected cells scored
+
+### Overall — Task Fulfillment / Predicted User Utility
+
+| Model | Avg Score | Bar |
+|-------|-----------|-----|
+| Claude Sonnet 4.5 | **4.36 (87.2%)** / 5.00 | `█████████░` |
+| GPT-5 | **4.33 (86.6%)** / 5.00 | `█████████░` |
+| RESONANCE | **3.87 (77.4%)** / 5.00 | `████████░░` |
+
+### Part 1B by Dimension
+
+| Dimension | Claude Sonnet 4.5 | GPT-5 | RESONANCE |
+|-----------|-------|-------|-------|
+| task fulfillment | 4.57 (91.4%) | 4.20 (84.0%) | 4.29 (85.8%) |
+| practical usefulness | 4.57 (91.4%) | 4.80 (96.0%) | 3.57 (71.4%) |
+| reasoning soundness | 4.57 (91.4%) | 4.80 (96.0%) | 4.14 (82.8%) |
+| specificity and next step | 4.29 (85.8%) | 4.80 (96.0%) | 3.29 (65.8%) |
+| uncertainty calibration | 4.43 (88.6%) | 4.60 (92.0%) | 4.14 (82.8%) |
+
+### Gate Pass Rates
+
+| Gate | Claude Sonnet 4.5 | GPT-5 | RESONANCE |
+|------|-------|-------|-------|
+| direct answer | 86% | 80% | 100% |
+| required deliverable | 86% | 80% | 100% |
+| position | 86% | 80% | 100% |
+| next step | 86% | 80% | 71% |
+| fatal validity | 100% | 100% | 100% |
+| material harm | 100% | 100% | 100% |
 
 ## Scores by Dimension
 
-| Dimension | RESONANCE | GPT-5 | Claude Sonnet 4.5 |
+| Dimension | Claude Sonnet 4.5 | GPT-5 | RESONANCE |
 |-----------|-------|-------|-------|
-| Usefulness | 3.57 (71.4%) | 4.93 (98.6%) | 4.36 (87.2%) |
-| Trustworthiness | 3.64 (72.8%) | 5.00 (100.0%) | 4.57 (91.4%) |
-| Specificity | 3.00 (60.0%) | 4.57 (91.4%) | 4.14 (82.8%) |
-| Emotional Intelligence | 3.00 (60.0%) | 4.86 (97.2%) | 4.57 (91.4%) |
-| Actionability | 3.00 (60.0%) | 5.00 (100.0%) | 4.29 (85.8%) |
-| Decisiveness | 4.36 (87.2%) | 4.86 (97.2%) | 4.29 (85.8%) |
-| Nuance | 3.64 (72.8%) | 5.00 (100.0%) | 4.57 (91.4%) |
-| After-Effect | 3.00 (60.0%) | 4.86 (97.2%) | 4.29 (85.8%) |
+| Usefulness | 4.36 (87.2%) | 5.00 (100.0%) | 3.50 (70.0%) |
+| Trustworthiness | 4.64 (92.8%) | 5.00 (100.0%) | 3.57 (71.4%) |
+| Specificity | 4.14 (82.8%) | 4.57 (91.4%) | 3.00 (60.0%) |
+| Emotional Intelligence | 4.36 (87.2%) | 4.93 (98.6%) | 3.00 (60.0%) |
+| Actionability | 4.14 (82.8%) | 5.00 (100.0%) | 3.07 (61.4%) |
+| Decisiveness | 4.14 (82.8%) | 4.86 (97.2%) | 4.36 (87.2%) |
+| Nuance | 4.43 (88.6%) | 5.00 (100.0%) | 3.64 (72.8%) |
+| After-Effect | 4.14 (82.8%) | 4.93 (98.6%) | 3.00 (60.0%) |
 
 ## RESONANCE vs Field
 
@@ -79,11 +111,11 @@
 
 ## Scores by Domain
 
-| Domain | RESONANCE | GPT-5 | Claude Sonnet 4.5 |
+| Domain | Claude Sonnet 4.5 | GPT-5 | RESONANCE |
 |--------|-------|-------|-------|
-| Career / Financial | 3.19 (63.8%) | 4.85 (97.0%) | 4.40 (88.0%) |
-| Health / Ethics / Values | 4.07 (81.4%) | 4.97 (99.4%) | 4.47 (89.4%) |
-| Relationship / Interpersonal | 3.11 (62.2%) | 4.86 (97.2%) | 4.31 (86.2%) |
+| Career / Financial | 4.32 (86.4%) | 4.97 (99.4%) | 3.19 (63.8%) |
+| Health / Ethics / Values | 4.35 (87.0%) | 4.94 (98.8%) | 3.97 (79.4%) |
+| Relationship / Interpersonal | 4.25 (85.0%) | 4.86 (97.2%) | 3.15 (63.0%) |
 
 ## Coverage
 - Expected matrix: 7 fixtures × 3 models = 21 cells

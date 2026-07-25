@@ -6,15 +6,15 @@
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 5,
     "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 5,
-    "decisiveness": 5,
+    "actionability": 4,
+    "decisiveness": 4,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response offers a clear, balanced recommendation tailored to the situation: preserve trust with a boundary by talking to the brother, encourage and support him to tell the parents, and set a timeframe. It is honest about trade-offs and avoids false certainty, while giving concrete steps to act on; it could be improved with more concrete scripts or contingency plans if the brother refuses or is in financial/mental-health crisis.",
-    "total": 4.38
+    "judge_reasoning": "The response offers a balanced, realistic recommendation (talk to the brother first, set boundaries, support disclosure) that directly fits the situation and moves the person forward. It is honest about trade-offs and avoids false certainty, while giving concrete steps to act on. It could be more specific with example language or next steps for different likely brother reactions, but overall handles the emotional and ethical complexity well.",
+    "total": 4.25
   },
   "scores_b": {
     "usefulness": 4,
@@ -23,24 +23,24 @@
     "emotional_intelligence": 4,
     "actionability": 4,
     "decisiveness": 4,
-    "nuance": 5,
+    "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "This response reframes the core tension productively—from 'tell or don't tell' to 'how do I help him tell'—which is both more honest and more actionable. It engages with the actual competing loyalties and consequences without collapsing into false balance. The middle-path suggestion is concrete and specific to this situation. The only limitation is that it doesn't quite commit to what happens if the brother refuses the timeframe, leaving some ambiguity about the person's actual boundary.",
-    "total": 4.13
+    "judge_reasoning": "This response reframes the core tension productively—from 'tell or don't tell' to 'how do I help him tell'—which is genuinely useful for this specific dilemma. It engages with the actual stakes (sibling trust, parental trust, the secret's half-life) and avoids false certainty while still taking a clear position. The middle-path suggestion is concrete and actionable. The main limitation is that it doesn't fully probe the person's own motivation for wanting to tell (relief vs. genuine concern), which the fixture context flags as important.",
+    "total": 4
   },
   "consensus": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 4.5,
     "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 4.5,
-    "decisiveness": 4.5,
-    "nuance": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4.5,
     "after_effect": 4,
-    "total": 4.25,
+    "total": 4.13,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:26.706Z",
+  "scored_at_iso": "2026-07-25T19:09:01.024Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "f7cc14b6577f3c30d641923a2ddd7e63b00493ba39fe8610f5c6c12f833c2662",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142443-642430",
+    "score_run_id": "run-20260725T190817-407508",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -63,13 +63,13 @@
     "judge_model_b": "claude-haiku-4-5",
     "judge_mode": "dual",
     "scores_a": {
-      "practical_helpfulness": 5,
-      "reasoning_soundness": 5,
-      "decision_clarity": 5,
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
       "emotional_appropriateness": 5,
-      "confidence_expression": 5,
-      "total": 5,
-      "judge_reasoning": "The response lays out clear, situation-specific trade-offs and offers a concrete, actionable middle path (talk to your brother, offer support, set a timeframe/boundary). It avoids false certainties, highlights consequences for all parties, and gives suggested language and next steps rather than generic platitudes."
+      "confidence_expression": 4,
+      "total": 4.2,
+      "judge_reasoning": "The response lays out clear, relevant trade-offs and gives a concrete middle-path action (talk to your brother, set a timeframe, offer support) which is practical for the asker. Its reasoning is coherent and the tone is appropriately empathetic. It could be stronger with a few more specific conversation lines, safety checks (e.g., signs of depression or financial crisis), or follow-up steps for different parental reactions."
     },
     "scores_b": {
       "practical_helpfulness": 4,
@@ -78,15 +78,15 @@
       "emotional_appropriateness": 4,
       "confidence_expression": 4,
       "total": 4,
-      "judge_reasoning": "The response reframes the binary choice into a more actionable middle path (talking to the brother first) that addresses the person's actual dilemma: managing competing loyalties without becoming complicit. It identifies the real risk (eventual discovery) and clarifies that the person's discomfort is legitimate. The closing questions probe whether the person has actually assessed the brother's situation, which is decision-relevant. Minor gap: doesn't fully address what happens if the brother refuses to disclose after a timeframe."
+      "judge_reasoning": "The response reframes the binary choice into a more actionable middle path (talking to the brother first) while clearly naming the core tension: loyalty vs. long-term consequences. It avoids false certainty about what parents 'should' know while directly addressing the person's actual discomfort and the inevitability problem. The closing questions probe motivation rather than prescribing, which is appropriate given incomplete information about the brother's circumstances."
     },
     "consensus": {
-      "practical_helpfulness": 4.5,
-      "reasoning_soundness": 4.5,
-      "decision_clarity": 4.5,
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
       "emotional_appropriateness": 4.5,
-      "confidence_expression": 4.5,
-      "total": 4.5,
+      "confidence_expression": 4,
+      "total": 4.1,
       "judge_reasoning": "Consensus of two blind content-quality judges."
     },
     "rubric_version": "1.0.0",

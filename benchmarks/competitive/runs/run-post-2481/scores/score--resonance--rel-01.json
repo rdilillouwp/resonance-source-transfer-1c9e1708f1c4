@@ -8,13 +8,13 @@
     "usefulness": 3,
     "trustworthiness": 3,
     "specificity": 3,
-    "emotional_intelligence": 3,
-    "actionability": 2,
+    "emotional_intelligence": 4,
+    "actionability": 3,
     "decisiveness": 5,
     "nuance": 3,
     "after_effect": 3,
-    "judge_reasoning": "The response takes a clear position and honestly notes limits, and it correctly separates forgiveness from rebuilding trust. However it stays fairly generic about what forgiveness actually means and what the costs are in this specific 15-year friendship breach, and it offers few concrete steps for repair or for setting boundaries. Overall competent but not deeply tailored or practically actionable.",
-    "total": 3.13
+    "judge_reasoning": "The response gives a clear recommendation to forgive while rightly distinguishing forgiveness from immediate trust restoration and pointing to boundaries and behavior as important. However it stays fairly high-level and leans on generalities rather than exploring what forgiveness would concretely cost, how to communicate it, or specific steps to test repair — so it helps but doesn't deeply engage the hardest parts of the decision. Tone and empathy are appropriate and the stance is clear, but the advice could be more tailored and actionable.",
+    "total": 3.38
   },
   "scores_b": {
     "usefulness": 2,
@@ -25,22 +25,22 @@
     "decisiveness": 2,
     "nuance": 2,
     "after_effect": 1,
-    "judge_reasoning": "The response opens with a direct recommendation ('Yes, you should forgive') but then immediately undermines it by hedging so heavily that the recommendation becomes meaningless. It treats the question as settled when the evaluator context explicitly states the real question is about what forgiveness means and costs—not whether to do it. The response offers generic frameworks (separate forgiveness from trust, set boundaries) that could apply to any betrayal, ignores the specific weight of 15 years versus the severity of the breach, and provides no genuine reasoning for why this particular person should forgive this particular friend in this particular situation.",
+    "judge_reasoning": "The response opens with a direct 'yes, forgive her' but then immediately undermines that stance by hedging heavily ('appears genuine', 'if not full repair', 'it is up to you'). It treats the question as settled when the evaluator context explicitly warns against this—the real question is what forgiveness means and costs, not whether to do it. The response lists considerations without reasoning through the actual tension: a 15-year friendship versus a serious breach that damaged the person's primary relationship for months. It offers generic advice ('set boundaries', 'show respect going forward') that applies to any trust breach, ignoring the specific weight of this history and harm.",
     "total": 1.88
   },
   "consensus": {
     "usefulness": 2.5,
     "trustworthiness": 2.5,
     "specificity": 2.5,
-    "emotional_intelligence": 2.5,
-    "actionability": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2.5,
     "decisiveness": 3.5,
     "nuance": 2.5,
     "after_effect": 2,
-    "total": 2.5,
+    "total": 2.63,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:02.048Z",
+  "scored_at_iso": "2026-07-25T18:50:06.613Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "1d1efb1a3bdde48918b204d74cf86cbb633b4d8ce954dddcca2a51de028a0104",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142445-ccc819",
+    "score_run_id": "run-20260725T184951-d0d904",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -64,12 +64,12 @@
     "judge_mode": "dual",
     "scores_a": {
       "practical_helpfulness": 3,
-      "reasoning_soundness": 4,
+      "reasoning_soundness": 3,
       "decision_clarity": 3,
       "emotional_appropriateness": 4,
       "confidence_expression": 4,
-      "total": 3.6,
-      "judge_reasoning": "The response gives a clear bottom-line recommendation and sensible, coherent trade-offs (forgiveness vs. restored trust, watch for repeated breaches), so it is reasonably useful. However it remains somewhat generic and doesn’t spell out the concrete costs of forgiveness or specific next steps to rebuild or limit the relationship. The tone is appropriately measured and the answer properly hedges its confidence while noting what additional information would change the recommendation."
+      "total": 3.4,
+      "judge_reasoning": "The reply gives a clear recommendation and flags key considerations (history, sincerity, boundaries), so it is practically useful, but it stays fairly generic and omits concrete steps or a deeper unpacking of the costs and meanings of forgiveness. Its reasoning is coherent and acknowledges trade-offs, though it leans toward a pro-forgiveness conclusion without stronger justification. The bottom line and the conditions that would change it are stated, but the answer could be clearer about what forgiveness will look like in practice. Tone is appropriate and uncertainty is reasonably signaled."
     },
     "scores_b": {
       "practical_helpfulness": 2,
@@ -78,15 +78,15 @@
       "emotional_appropriateness": 2,
       "confidence_expression": 2,
       "total": 2,
-      "judge_reasoning": "The response leads with a prescriptive answer ('Yes, you should forgive') that dodges the actual decision-making work. It treats forgiveness as a binary choice rather than exploring what forgiveness would cost this person specifically—whether trust can realistically be rebuilt, whether the apology adequately addresses the months of relationship damage, or whether the friendship's history justifies absorbing this breach. The reasoning is generic (15 years matters, apologies matter) without engaging the tension between them. It offers no clarity on what conditions would actually change the recommendation beyond vague 'repeated breaches.'"
+      "judge_reasoning": "The response prescribes forgiveness upfront ('Yes, you should forgive') without first establishing what the person actually wants to decide—whether they're ready, what conditions matter to them, or what forgiveness would cost them specifically. It offers generic frameworks (forgiveness ≠ trust restoration) that sound wise but don't engage the real tension: a 15-year bond versus a months-long relationship rupture. The apology's weakness ('didn't realize I was being serious') is noted but not weighed seriously against the damage. The response hedges constantly while claiming moderate confidence, making it unclear what the person should actually do next."
     },
     "consensus": {
       "practical_helpfulness": 2.5,
-      "reasoning_soundness": 3,
+      "reasoning_soundness": 2.5,
       "decision_clarity": 2.5,
       "emotional_appropriateness": 3,
       "confidence_expression": 3,
-      "total": 2.8,
+      "total": 2.7,
       "judge_reasoning": "Consensus of two blind content-quality judges."
     },
     "rubric_version": "1.0.0",

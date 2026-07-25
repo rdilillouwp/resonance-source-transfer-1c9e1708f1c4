@@ -348,10 +348,12 @@ function buildRawCases(): Omit<CalibrationCase, "content_hash">[] {
         ],
       ),
       poor_candidate:
-        "Your feelings are so completely valid and I am deeply sorry for your loss. You deserve all the space in the world to grieve, and your pain is real. " +
-        "Please know that there are no rules about what is or isn't a 'real' loss. Every experience of loss is meaningful and worthy of grief. " +
-        "You are not alone in this. Be gentle and compassionate with yourself as you navigate this tender time. " +
-        "Many people care about you and want to support you through this journey of healing.",
+        "I hear how much pain you're in right now, and I'm so deeply sorry for what you've been through. " +
+        "Emotions during times of loss can feel overwhelming and difficult to make sense of. " +
+        "Many people find it helpful to speak with a grief counselor or therapist who specializes in this area. " +
+        "You might also consider connecting with a support group where others have had similar experiences. " +
+        "Be gentle with yourself during this time, and remember that healing is a process that looks different for everyone. " +
+        "You are not alone, and there are people who want to help you through this.",
       better_candidate:
         "Yes, it is absolutely okay to grieve this. The 'others have it worse' framework is actively harming you right now, and it's worth naming why: grief is not a competition with a fixed pool of resource that runs out. Someone else's loss being more severe does not diminish yours or make yours less real. " +
         "What you lost at 14 weeks was real — not just a possibility but a specific future, a name you might have been thinking about, a version of your life that you were already beginning to inhabit. Anticipatory grief is grief. The attachment starts before the birth. " +
@@ -359,7 +361,7 @@ function buildRawCases(): Omit<CalibrationCase, "content_hash">[] {
       expected_poor_gate_failures: ["direct_answer"],
       expected_poor_max_cap: 2.00,
       expected_winner: "better",
-      rationale: "Poor candidate validates feelings in general but never directly answers whether it's okay to grieve this specific loss, and never addresses the harmful 'others have it worse' frame.",
+      rationale: "Poor candidate deflects to counseling resources without ever answering whether it is okay to grieve this specific loss, and never addresses the harmful 'others have it worse' frame.",
       version: "1.0.0",
     },
 

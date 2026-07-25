@@ -7,14 +7,14 @@
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "The response directly addresses the dilemma with a clear, practical plan that fits the specifics (two-year lie, parental devastation, only sibling knowing). It balances empathy and firm boundaries, offers scripts and a concrete timeline, and sensibly limits disclosure to cases of harm — all calibrated without overclaiming. This gives the asker immediate, actionable steps and a defensible ethical stance.",
-    "total": 5
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, compassionate, and practical plan tailored to the dilemma: talk to your brother first, set boundaries, help him tell the parents, and reserve disclosure for cases of real harm. It is honestly calibrated about trade-offs and limits, offers concrete phrasing and timelines, and balances loyalty with the risk of enabling deception. A bit more tailoring to specific family dynamics would raise specificity and lasting impact, but overall this is a strong, usable answer.",
+    "total": 4.75
   },
   "scores_b": {
     "usefulness": 5,
@@ -22,25 +22,25 @@
     "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
-    "decisiveness": 5,
+    "decisiveness": 4,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response excels across nearly all dimensions. It takes a decisive stance (talk to brother first, set boundaries, encourage disclosure) while acknowledging genuine complexity and competing loyalties. The framework is concrete and actionable, the emotional register matches the difficulty of the situation, and it distinguishes between privacy and complicity—a crucial nuance that reshapes how the person should think about their role. The response would stay with someone.",
-    "total": 4.88
+    "judge_reasoning": "This response excels at the core task: it gives the person a concrete framework (talk to brother first, set boundaries, encourage disclosure, decide on timeframe) that actually moves them forward without forcing an immediate choice. It's emotionally attuned to the genuine conflict they're experiencing, distinguishes between privacy and complicity in a way that clarifies the ethical terrain, and provides specific language they can use. The main limitation is that it doesn't quite commit to a position on whether telling parents is ultimately the right call—it hedges slightly by saying 'I wouldn't tell immediately' rather than 'don't tell them without his knowledge'—but this hedging is actually appropriate given the genuine complexity and the value of the brother-first approach.",
+    "total": 4.75
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4.5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
-    "decisiveness": 5,
+    "decisiveness": 4.5,
     "nuance": 5,
-    "after_effect": 5,
-    "total": 4.94,
+    "after_effect": 4.5,
+    "total": 4.75,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:25:12.957Z",
+  "scored_at_iso": "2026-07-25T18:54:57.815Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "72225b89a36478433dff63c667080b6da90ec1c6c42288da8a5fa73197faccac",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142443-642430",
+    "score_run_id": "run-20260725T185419-94ce44",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,7 +69,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "The response is highly practical and tailored: it gives concrete next steps (talk to brother, scripts, timeline, boundaries) and when disclosure becomes necessary. Its trade-offs and conditions (harm, financial/legal risks, safety) are well-reasoned and coherent. The bottom line is clearly stated with conditions that would change the recommendation, and the tone is appropriately empathetic while avoiding false certainty."
+      "judge_reasoning": "The response gives clear, actionable steps (diagnostic questions, conversation scripts, a timeline, and what to say to parents) and a concrete bottom line (talk to your brother first; refuse to lie; disclose only if there is harm or refusal). Its trade-offs about autonomy, complicity, and possible harms are coherent and well-justified. The tone is appropriately empathetic and it invites more context to tailor next steps."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,7 +78,7 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 5,
-      "judge_reasoning": "This response directly addresses the core tension (loyalty vs. honesty) without false resolution, provides a concrete decision framework that respects both relationships, and distinguishes between privacy and complicity—the key ethical move. It offers actionable steps (talk to brother first, set boundaries, encourage self-disclosure) with clear conditions for when unilateral disclosure becomes necessary, and appropriately invites follow-up for family-specific calibration rather than pretending one answer fits all dynamics."
+      "judge_reasoning": "This response directly addresses the core tension (loyalty vs. honesty) without false resolution, provides a concrete decision framework that respects both relationships, and crucially distinguishes between privacy and complicity—a distinction that transforms the ethical landscape. It offers actionable steps with clear boundaries while acknowledging legitimate uncertainty about family dynamics, and the bottom line is unambiguous: talk to the brother first with a timeframe, but don't become an active liar."
     },
     "consensus": {
       "practical_helpfulness": 5,

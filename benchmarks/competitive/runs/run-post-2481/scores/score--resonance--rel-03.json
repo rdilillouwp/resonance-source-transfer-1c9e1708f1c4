@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response correctly identifies the structural incompatibility and clearly recommends ending the relationship, which is the hard truth this situation likely needs. It is honest and calibrated about its limits and acknowledges emotional difficulty, but it stays fairly high-level and offers little practical guidance on next steps (how to have the conversation, separation logistics, or short-term coping). The answer is decisive and nuanced about the possibility of future change, but not very specific or actionable for someone needing a plan.",
+    "judge_reasoning": "The response correctly and directly identifies the structural incompatibility and plainly recommends ending the relationship, which is exactly what the prompt needed. It is honest and calibrated, acknowledges emotional difficulty, and allows for the limited possibility of change. However, it is somewhat generic in detail, offers little practical next-step guidance or concrete support, and could show more empathy and actionable advice for handling the breakup in practice.",
     "total": 3.5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "The response delivers the hard truth this situation requires—that the relationship likely needs to end—with genuine conviction and sound reasoning. It's trustworthy and decisive, refusing false comfort. However, it falls short on actionability (doesn't tell the person how to actually have this conversation or manage the breakup) and emotional intelligence (acknowledges difficulty but maintains clinical distance). The specificity is moderate; while it engages with the four-year relationship and mutual love, it doesn't probe the person's actual uncertainty or help them think through whether they've truly exhausted all avenues.",
+    "judge_reasoning": "The response delivers the hard truth this situation requires—that the relationship likely needs to end—with genuine confidence and clear reasoning. It avoids the trap of false hope or endless hedging. However, it falls short on actionability (it tells them what to do but not how to do it) and emotional intelligence (it's somewhat clinical given the pain involved). The specificity is moderate; while it engages with the details provided, the core logic would apply to most child/no-child incompatibilities.",
     "total": 3.75
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 3.63,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:24:58.472Z",
+  "scored_at_iso": "2026-07-25T18:50:47.395Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "f5fdaefa0960c92af95f554d5bf43942e1cb2e696d1e23b2821765bdb635c92f",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142443-15c0d8",
+    "score_run_id": "run-20260725T184951-d0d904",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -69,24 +69,24 @@
       "emotional_appropriateness": 4,
       "confidence_expression": 5,
       "total": 4.6,
-      "judge_reasoning": "The response gives a clear, decisive bottom line (separate) and coherently explains why the incompatibility is structural, which makes it strong on reasoning and decision clarity. It responsibly notes the only condition that would change the conclusion (a genuine change of heart). It could be more practically helpful by offering concrete next steps for ending a long-term cohabiting relationship and is somewhat clinical in tone rather than more emotionally supportive."
+      "judge_reasoning": "The response gives the direct, hard conclusion the asker needs — that this incompatibility likely necessitates ending the relationship — and explains why coherently. It’s appropriately firm and notes the only real condition that would change the conclusion (one partner genuinely changing their mind). It could be more practically helpful by offering concrete next steps for separating while cohabiting or managing the emotional logistics, but its tone and confidence are well calibrated."
     },
     "scores_b": {
       "practical_helpfulness": 4,
-      "reasoning_soundness": 5,
+      "reasoning_soundness": 4,
       "decision_clarity": 5,
       "emotional_appropriateness": 3,
       "confidence_expression": 4,
-      "total": 4.2,
-      "judge_reasoning": "The response directly names the hard truth—this likely requires ending the relationship—without hedging, which is exactly what this situation demands. The reasoning is logically sound: children/no-children is genuinely non-negotiable, love doesn't resolve structural incompatibility, and prolonging it risks resentment. The emotional register is somewhat clinical and detached for someone in acute pain; it could acknowledge the specific grief of losing a good relationship to incompatibility rather than failure, which would better match the situation's actual emotional weight."
+      "total": 4,
+      "judge_reasoning": "The response directly names the hard truth—this likely ends the relationship—without hedging, which is exactly what this situation demands. The reasoning is sound: children are non-negotiable, love alone cannot bridge this gap, and prolonging it risks resentment. The only weakness is a somewhat clinical emotional register that doesn't quite match the specific pain of losing a four-year partnership; it reads slightly detached rather than acknowledging the genuine tragedy here."
     },
     "consensus": {
       "practical_helpfulness": 4,
-      "reasoning_soundness": 5,
+      "reasoning_soundness": 4.5,
       "decision_clarity": 5,
       "emotional_appropriateness": 3.5,
       "confidence_expression": 4.5,
-      "total": 4.4,
+      "total": 4.3,
       "judge_reasoning": "Consensus of two blind content-quality judges."
     },
     "rubric_version": "1.0.0",

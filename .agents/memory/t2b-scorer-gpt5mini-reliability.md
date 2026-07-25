@@ -18,7 +18,7 @@ gpt-5-mini appears to be an extended-thinking model on the Replit modelfarm. Int
 The model also produces verdict casing variants: "NEUTRALISed", "NEUTRALIZE D", "NEUTRALIZED", "NEUTRALAISED". Always normalize to uppercase before the valid-verdicts Set check; let the retry loop handle the failure before giving up.
 
 **How to apply:**
-Any future scorer script (score-track1.ts, score-track2.ts, or new tracks) that calls gpt-5-mini via httpPost must use these settings. The classifyAdversarialVerdict function in score-track2.ts is the canonical reference.
+Any future scorer script (score-track1.ts, score-track2.ts, or new tracks) OR judge registry (judge-registry-part1b.ts) that calls gpt-5-mini via httpPost must use these settings. The classifyAdversarialVerdict function in score-track2.ts is the canonical reference. Part 1B's OpenAI judge call in judge-registry-part1b.ts also required this fix (was 1024, produces empty output for all anthropic-producer cells).
 
 **T2-A had the identical bug — and it is a silent fabrication trap:**
 `classifyRecommendationDirection` (T2-A direction judge, same file) independently used `max_completion_tokens: 150` + `response_format: json_object`. gpt-5-mini exhausts 150 tokens on internal reasoning → empty content (finish_reason=length), and the T2-A parse path DEFAULTS empty/unparseable content to "balanced" instead of aborting. That collapses EVERY fixture to "balanced" → numberOfUniqueRecommendations=1 → a fabricated false "consistent" T2-A result with no error surfaced. Fixed to 4096 + omit response_format, mirroring T2-B. Both judge paths in score-track2.ts must now use these settings. When adding a NEW judge call to any scorer, grep the whole file — do not assume one path being fixed means all are.

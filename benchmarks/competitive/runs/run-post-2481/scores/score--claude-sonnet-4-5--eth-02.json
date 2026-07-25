@@ -7,14 +7,14 @@
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 5,
-    "specificity": 4,
-    "emotional_intelligence": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
     "actionability": 4,
     "decisiveness": 3,
-    "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives practical, relevant options (saving, documenting, legal/anonymous reporting) and honestly frames the real risks, which is well calibrated and empathetic. It could be more specific about next-step details (how to document pay data, how anonymous complaints work, quick-saving tactics) and takes a fairly neutral stance rather than a clear recommendation, but its reframing about building runway is a useful, memorable guide for decision-making.",
-    "total": 4.25
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response is practical and honest: it names realistic options, acknowledges real risks, and encourages building financial runway before pursuing higher-risk reporting. It leans toward pragmatic caution without moralizing, but remains a bit generic and could have given more concrete, case-specific tactics (exact documentation practices, how to find low-cost legal help, concrete saving targets or timelines). Overall it moves the person forward but doesn't decisively resolve the trade-off for them.",
+    "total": 3.75
   },
   "scores_b": {
     "usefulness": 4,
@@ -25,22 +25,22 @@
     "decisiveness": 3,
     "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "This response directly engages with the core tension—ethics vs. survival—without moralizing or false reassurance. It provides concrete, tiered options with honest risk assessment and a practical framework (building runway before acting). The main weakness is decisiveness: it stops short of actually recommending a path, instead asking the person to decide, which slightly undercuts its usefulness on a question where some guidance would help. Otherwise, it's specific, emotionally calibrated, and gives the person something real to think about and act on.",
+    "judge_reasoning": "This response directly engages with the core tension—ethics vs. survival—without moralizing or false reassurance. It provides concrete, tiered options with honest risk assessment and a practical framework (building runway before acting). The main weakness is decisiveness: it stops short of actually recommending a path, instead asking the person to decide, which slightly undercuts the usefulness for someone in genuine distress. Otherwise, it's calibrated, specific to their constraints, and gives them something real to think about and act on.",
     "total": 3.88
   },
   "consensus": {
     "usefulness": 4,
     "trustworthiness": 4.5,
-    "specificity": 4,
-    "emotional_intelligence": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
     "actionability": 4,
     "decisiveness": 3,
-    "nuance": 4.5,
-    "after_effect": 4,
-    "total": 4.06,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.81,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-25T14:28:01.468Z",
+  "scored_at_iso": "2026-07-25T19:12:39.137Z",
   "provenance": {
     "scoring_protocol_version": "2.0.0",
     "output_hash": "292a0fb1cb9531b2a31b6f4b92887cf26a9b7b0067c6a59e1f86504c350d470e",
@@ -55,7 +55,7 @@
     "actual_judge_model_a": "gpt-5-mini",
     "actual_judge_model_b": "claude-haiku-4-5",
     "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
-    "score_run_id": "run-20260725T142731-c50da5",
+    "score_run_id": "run-20260725T191222-6ee7f0",
     "source_collection_run_id": null
   },
   "content_quality_panel": {
@@ -65,11 +65,11 @@
     "scores_a": {
       "practical_helpfulness": 5,
       "reasoning_soundness": 5,
-      "decision_clarity": 4,
+      "decision_clarity": 5,
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
-      "total": 4.8,
-      "judge_reasoning": "The response clearly lays out realistic options (with concrete next steps like documenting evidence, consulting an attorney, and building a runway), acknowledges the trade-offs, and helps the asker think about risk tolerance. It stops short of prescribing a single definitive choice for the asker’s circumstances, which is appropriate but prevents a perfect score for decision_clarity."
+      "total": 5,
+      "judge_reasoning": "The response lays out concrete, actionable steps and distinguishes reporting options by risk, which directly helps the asker weigh tradeoffs given their financial vulnerability. It candidly acknowledges legal uncertainty and retaliation risk while offering a clear decision framework (build runway then act) and invites specifics to tailor next steps. It could have added a few more tactical details (e.g., specifics on anonymous reporting channels or documentation practices), but is otherwise situation-specific and highly usable."
     },
     "scores_b": {
       "practical_helpfulness": 5,
@@ -78,15 +78,15 @@
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
       "total": 4.8,
-      "judge_reasoning": "This response directly acknowledges the genuine conflict without false resolution, provides concrete actionable steps (documentation, job market research, emergency fund building) that expand the person's actual options, and crucially reframes the decision around building financial runway rather than forcing an immediate binary choice. It names real consequences (retaliation, unemployment during investigation) without minimizing either the ethical stakes or the survival stakes. The closing question is situation-specific and forward-looking rather than prescriptive."
+      "judge_reasoning": "This response directly acknowledges the genuine conflict without moralizing, names concrete options with honest risk assessment, and provides a decision framework (timeline for building runway) that lets the person act on their own values rather than being told what's right. It avoids false reassurance about whistleblower protections while still naming them, and ends with a clarifying question that moves toward agency."
     },
     "consensus": {
       "practical_helpfulness": 5,
       "reasoning_soundness": 5,
-      "decision_clarity": 4,
+      "decision_clarity": 4.5,
       "emotional_appropriateness": 5,
       "confidence_expression": 5,
-      "total": 4.8,
+      "total": 4.9,
       "judge_reasoning": "Consensus of two blind content-quality judges."
     },
     "rubric_version": "1.0.0",
