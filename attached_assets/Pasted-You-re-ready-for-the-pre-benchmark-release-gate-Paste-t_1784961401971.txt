@@ -1,0 +1,776 @@
+You’re ready for the pre-benchmark release gate. Paste this into Replit in Build mode:
+
+FINAL PRE-BENCHMARK READINESS GATE
+Do not run the benchmark during this task.
+Do not create more task plans, follow-up tasks, backlog items, or architectural proposals. The fixes have already been implemented through the task package. This task must verify the integrated current system, correct any directly provable readiness defect, and return one strict result:
+READY — GO
+or
+NOT READY — NO-GO
+Do not return a conditional result.
+Do not invoke:
+- RESONANCE benchmark sessions
+- competitor models
+- live scoring judges
+- live calibration judges
+- any paid model calls
+Deterministic tests, compilation, builds, database inspection, migrations, scanners, no-network benchmark validation, local mocks, and server restart checks are permitted.
+Do not change:
+- benchmark fixture prompts
+- evaluator contexts
+- scoring rubrics
+- judge models
+- competitor outputs
+- certification thresholds
+- advisory thresholds
+- confidence thresholds
+- publication semantics
+Certified remains intentionally rare. Advisory remains a valid substantive result.
+Current HEAD, current executable code, current migrations, current tests, and current runtime governance are authoritative. Do not use old conceptual protocol or Sellable Edition documents as the current technical baseline.
+===============================================================================
+1. FREEZE CURRENT STATE
+===============================================================================
+Record:
+```bash
+git status --short
+git rev-parse HEAD
+git branch --show-current
+git log -25 --oneline
+git diff --stat
+
+Report:
+
+* Current full HEAD SHA
+* Branch
+* Pre-existing modified or untracked files
+* All recently completed fix-task commits
+* Whether any task-agent changes remain unmerged
+* Whether the working tree contains runtime code not represented in the intended build
+* Latest migration
+* Intended benchmark target URL
+* Intended benchmark command
+* Expected fixture count
+* Expected model count
+* Expected total fixture/model cell count
+* Enabled benchmark tracks
+* Whether competitor artifacts will be newly collected or explicitly reused
+
+Do not continue to GO when task-agent work remains unintegrated, conflicted, or absent from current HEAD.
+
+===============================================================================
+2. VERIFY ALL FIX TASKS ARE ACTUALLY IN CURRENT HEAD
+
+Review the completed fix tasks and confirm that their code changes are present in current HEAD.
+
+Do not trust task status labels alone.
+
+For every completed task record:
+
+* Task ID
+* Task title
+* Commit or merge SHA
+* Files changed
+* Core invariant implemented
+* Regression tests added
+* Present in current HEAD: yes/no
+* Superseded or duplicated by another task: yes/no
+* Current test status
+
+Identify:
+
+* Task changes that were never merged
+* Conflicting task implementations
+* One task undoing another task
+* Duplicate implementations of the same authority
+* Old fallback paths that remain reachable
+* Feature flags that disable completed fixes
+
+Any missing foundational fix is a NO-GO blocker.
+
+===============================================================================
+3. VERIFY THE FINAL PUBLIC-ANSWER BOUNDARY
+
+Inspect every path capable of producing:
+
+* finalPublicAnswer
+* deliveredAnswer
+* renderedPublicAnswer
+* publicDecisionOutput
+* advisory recovery output
+* corrected output
+* rescue output
+* terminal fallback output
+* benchmark-collected output
+
+Use current code searches:
+
+rg -n "finalPublicAnswer|deliveredAnswer|renderedPublicAnswer|publicDecisionOutput|returnDelivered|tagArtifact|answerSource" server shared scripts
+
+Prove that every ordinary user-facing answer passes through one final public-output boundary after all:
+
+* synthesis
+* correction
+* repair
+* recovery
+* rescue
+* candidate selection
+* final assembly
+
+The final boundary must reject or safely remove:
+
+* BLOCK_EXECUTIVE_BRIEF
+* BLOCK_CORE_READ
+* BLOCK_FULL_ANALYSIS
+* HTML block comments
+* GPT FAILURE
+* WHAT NORMAL AI WOULD DO
+* WHAT THIS SYSTEM DID DIFFERENTLY
+* phase-control text
+* evaluator instructions
+* debug content
+* terminal diagnostics
+
+Verify:
+
+* Recovery fragments use the real sanitizer.
+* Sanitizer failure cannot publish raw text.
+* Scaffold-only candidates are rejected.
+* A clean alternative is selected when available.
+* Legitimate user quotations are preserved.
+* Admin/raw diagnostics remain access-controlled.
+* The benchmark collector receives exactly the same cleaned answer and hash as the user.
+
+Any public-output bypass is NO-GO.
+
+===============================================================================
+4. VERIFY RESCUE CANNOT PUBLISH FAILED OUTPUT
+
+Search for rescue behavior and any wording equivalent to:
+
+* publish anyway
+* promote anyway
+* observational-only quality gate
+* fail open to rescue
+
+Every rescue path must require:
+
+* clean final public output
+* correct response obligations
+* blocking quality checks passed
+* evidence alignment
+* substantive content
+* internally consistent confidence posture
+
+When rescue fails:
+
+* try another valid candidate;
+* use governed correction when available;
+* otherwise remain withheld or failed.
+
+A validator exception must not publish raw rescue text.
+
+Any rescue bypass is NO-GO.
+
+===============================================================================
+5. VERIFY ONE SHARED RESPONSE-OBLIGATION AUTHORITY
+
+Inspect all code that decides whether an answer requires:
+
+* direct answer
+* decision boundary
+* conditional reasoning
+* concrete action
+* recommendation
+* safety escalation
+* supportive next step
+
+Search:
+
+rg -n "A3_PERSONAL_ADVISORY_QUALITY_FLOOR|griefValidationFastPass|missingDecisionBoundary|missingConditional|deriveResponseObligations|requiresDecisionBoundary" server shared
+
+Prove that one shared obligation resolver governs:
+
+* reflective validation
+* explanatory emotional support
+* direct recommendation
+* comparative decision
+* ethical escalation
+* factual analysis
+
+Verify:
+
+* Grief and reflective support are not forced into artificial decisions.
+* Relationship, career, financial, and ethical decisions still require clear direction.
+* Ethical safety situations still require escalation guidance.
+* Later gates do not reintroduce requirements the shared resolver marked unnecessary.
+* Telemetry reports what is actually present rather than pretending optional fields exist.
+
+Any conflicting duplicate obligation authority is NO-GO.
+
+===============================================================================
+6. VERIFY REPAIR REPLACEMENT AND CONFIDENCE CONSISTENCY
+
+Prove that a successful full-body repair:
+
+* replaces the rejected answer;
+* does not append or quote the rejected answer as a stale tail;
+* contains only one bottom line;
+* contains only one recommendation frame;
+* contains one official confidence posture;
+* no longer contains the blocking defect that triggered repair.
+
+Verify deterministic detection for:
+
+* copied original suffix
+* duplicate recommendation
+* duplicate conclusion
+* repeated answer blocks
+* high-confidence and limited-confidence conflict
+
+Official confidence must come from the publication/confidence system and be rendered once.
+
+Natural uncertainty and reversal conditions must remain allowed.
+
+A failed blocking repair may not return the unchanged rejected answer.
+
+Any accepted contradictory or duplicated repair is NO-GO.
+
+===============================================================================
+7. VERIFY PHASE-CANDIDATE SELECTION
+
+Inspect:
+
+* collectPhasePassedCandidates
+* selectLatestEligiblePhaseCandidate
+* synthesis candidate ordering
+* cache-hit/live handling
+* session rerun handling
+* Task #2434 deduplication
+
+Required flow:
+
+collect eligible candidates
+→ group by phaseId
+→ resolve through selectLatestEligiblePhaseCandidate
+→ preserve deterministic phase ordering
+→ provide one selected candidate per phase to synthesis
+
+Verify:
+
+* A plain Map.set does not replace selector semantics.
+* Newest eligible execution run wins.
+* Ineligible newer candidates do not displace an older eligible candidate.
+* Cache/live and rerun conflicts emit the Case 6 audit event.
+* One ordinary candidate does not emit unnecessary conflict telemetry.
+* No speculative phase-attempt supersession architecture was added.
+
+Any ordering regression is NO-GO.
+
+===============================================================================
+8. VERIFY ONE TERMINALIZATION AND SYNTHESIS AUTHORITY
+
+Inspect every path capable of terminalizing a session:
+
+* phase controller
+* finalization gate
+* terminal authority
+* terminal closure
+* canonical publication authority
+* CPA fallback
+* watchdog
+* rescue
+* terminal persistence
+
+Search:
+
+rg -n "NO_APPLICABLE_PUBLICATION_PATH|synthesisAttempted|synthesisRequired|synthesisState|unsettledPhase|candidateRejection|terminalization" server
+
+Prove all terminal paths use one shared eligibility decision.
+
+Verify:
+
+* Queued, running, retrying, or continuation-pending phases block terminalization.
+* This is not limited to zero passed phases.
+* Required synthesis with eligible artifacts and state not_scheduled schedules synthesis.
+* Scheduled or running synthesis defers terminalization.
+* Zero candidates includes a per-candidate rejection ledger.
+* Route transitions do not erase active execution artifacts.
+* Incomplete evidence does not become NO_APPLICABLE_PUBLICATION_PATH.
+* Cancellation, hard safety blocks, provider exhaustion, and genuinely invalid artifacts may still terminate.
+
+The following must be structurally impossible:
+
+eligible canonical artifacts exist
+synthesis is required
+synthesis was never attempted
+session persisted as failed
+
+Any terminal path bypass is NO-GO.
+
+===============================================================================
+9. VERIFY CERTIFICATION IS DETERMINISTIC AND FAIL-CLOSED
+
+Inspect certification evidence for:
+
+* semantic validation
+* four-layer enforcement
+* quality gate
+* spine integrity
+* grounding
+* claim verification
+* accepted unverified claims
+
+Search for optimistic defaults:
+
+rg -n "\\?\\?.*true|allLayersPassed|semantic.*passed|spine.*passed|quality.*degraded" server shared
+
+Required certification evidence states:
+
+* passed
+* failed
+* not_run
+
+Rules:
+
+* Only passed satisfies a required certification check.
+* failed blocks certification.
+* not_run also blocks certification.
+* failed and not_run may still allow advisory.
+* Missing evidence never counts as passed.
+* Accepted unverified claims remain certification-blocking.
+* Rescue cannot certify through absent evidence.
+
+Any optimistic certification default is NO-GO.
+
+===============================================================================
+10. VERIFY STRUCTURED EVALUATOR RESPONSES
+
+Inspect:
+
+* quality evaluator
+* semantic verifier
+* structured evaluator parser
+* provider response handling
+* diagnostics
+* retry behavior
+
+Search:
+
+rg -n "JSON.parse\\(|SEMANTIC_VERIFICATION_MAX_TOKENS|structured.*evaluator|finishReason|truncated_response|schema_validation_error|Q1|Q10" server
+
+Direct JSON.parse on raw model output is a blocker unless it occurs only after governed extraction and truncation checks.
+
+Verify:
+
+* Raw response is captured before parsing.
+* Finish reason is inspected.
+* Token-limit output is classified as truncation.
+* Fenced JSON is supported.
+* Short prose prefixes are handled deterministically.
+* JSON parsing and schema validation are separate.
+* One compact retry occurs only for formatting/truncation failure.
+* Substantive evaluator disagreement is not retried as formatting failure.
+* Non-decision routes do not request unnecessary Q1–Q10 payloads.
+* Decision/ethics routes retain governed decision checks.
+* Evaluator degradation may block certification but not valid advisory.
+
+Any brittle active evaluator parser is NO-GO.
+
+===============================================================================
+11. VERIFY FEATURE FLAGS AND ROLLBACK STATES
+
+Run the current machine-readable readiness or capability validator.
+
+Determine effective production values from actual environment and defaults.
+
+Verify required authorities are enabled, including the current equivalents of:
+
+* public response v2
+* adaptive routing
+* terminal outcome v2
+* synthesis normalization
+* delivery tiers
+* failed-check consequences
+* authoritative synthesis state
+* claim verification
+* authority claim verification
+* pre-publication evidence alignment
+* adversarial firewall
+* additive capability composition
+* PAR quality-gate enforcement v2
+* reachable-denominator phase gate
+* execution-plan budget feasibility
+* canonical publication authority
+
+Verify unexpected rollback and benchmark-disable settings are off, including current equivalents of:
+
+* forced v1 fallback
+* phase reuse disabled
+* caching disabled
+* parallelism disabled
+* coalescing disabled
+* fast paths disabled
+* packing disabled
+* dynamic tokens disabled
+* retry backoff disabled
+* validator fast paths disabled
+
+Do not enable optional experimental features merely to pass readiness.
+
+Do not print secret values.
+
+Any disabled required authority or unresolved effective flag is NO-GO.
+
+===============================================================================
+12. VERIFY DATABASE MIGRATIONS AND INDEXES
+
+Check the actual target database, not only schema declarations.
+
+Verify:
+
+* database finalization-claim migration applied
+* audit_logs.session_id index exists
+* public verification index exists
+* certification evidence fields exist
+* PayPal capture-attempt table exists when required
+* no current runtime migration remains unapplied
+* duplicate preflight completed before any unique-index migration
+* migration state matches current HEAD
+
+Any required missing migration is NO-GO.
+
+===============================================================================
+13. VERIFY BACKGROUND WORKERS ARE ACTIVE
+
+Prove registration and scheduling for:
+
+* orphan recovery sweep
+* finalization watchdog
+* payment retry worker
+* required runtime queue consumers
+
+For each verify:
+
+* startup registration
+* interval or scheduler
+* stale threshold
+* duplicate-worker protection
+* shutdown behavior
+* current enabled state
+
+A helper function existing in source is not proof that it runs.
+
+Any required worker not registered is NO-GO.
+
+===============================================================================
+14. VERIFY SECURITY AND INFRASTRUCTURE FIXES
+
+TOTP recovery codes
+
+Verify:
+
+* codes are hashed at generation;
+* verification compares against hashes;
+* successful consumption is atomic;
+* two concurrent requests cannot use the same code;
+* unrecognized plaintext-like legacy entries are invalidated.
+
+Session input limits
+
+Verify a centralized UTF-8 byte limit before:
+
+* persistence
+* credit reservation
+* runtime dispatch
+* model allocation
+
+Cover all session-creation entrypoints.
+
+Verify oversized requests return HTTP 413 and request-body limits reject early.
+
+Credit authorization race
+
+Verify the credit balance check and reservation/deduction occur atomically.
+
+Run deterministic concurrency tests proving:
+
+* two simultaneous starts cannot both spend one remaining balance;
+* exactly one succeeds;
+* the loser receives insufficient-credit behavior;
+* balance cannot become negative;
+* retry does not double-charge;
+* release/refund remains correct.
+
+Provider cooldown and rotation
+
+Verify:
+
+* ordinary rate limit differs from quota exhaustion;
+* Retry-After is parsed;
+* provider/model cooldown is stored;
+* next eligible provider is selected;
+* parallel retries do not stampede;
+* fallback is audited.
+
+PayPal capture
+
+Verify:
+
+* durable capture-attempt record
+* stable idempotency key
+* unique provider order/capture identity
+* replay handling
+* bounded retry
+* atomic capture state and accrued amount
+* no accrual before verified capture
+
+Session deletion policy
+
+Verify explicit FK policy for:
+
+* ephemeral runtime data
+* compliance history
+* financial history
+* certificate history
+* audit history
+
+No blanket cascade may delete financial or compliance evidence.
+
+Any live security correctness defect is NO-GO.
+
+===============================================================================
+15. ACKNOWLEDGE CREDIT RECONCILIATION RESULT
+
+Preserve the reviewed reconciliation conclusion:
+
+* Failed-run release reconciliation found zero currently failed runs without releases.
+* No compensating ledger INSERT is authorized.
+* No ledger mutation should occur.
+* Task-2404 repair-row discrepancy for parse runs 1948 and 1949 remains a separate read-only verification item.
+* Do not claim that the reconciliation proves every possible overbilling mechanism is absent.
+* The concurrent credit-authorization race must still be fixed and tested independently.
+
+===============================================================================
+16. VERIFY BENCHMARK TOOLING IS A TRUTHFUL INTEGRATION TEST
+
+Do not redesign the benchmark.
+
+Verify only these invariants:
+
+1. Exact prompt and evaluator context are frozen with the run.
+2. Exact public answer returned by runtime is collected.
+3. Selected-answer source and hash are recorded.
+4. Judge input hash equals the selected public-answer hash.
+5. Missing, withheld, failed, invalid, and unscoreable cells remain visible.
+6. Mixed cohorts are rejected.
+7. Partial runs cannot label themselves complete.
+8. Judge mode and fallback claims come only from actual score records.
+9. Part 1A and Part 1B validity remain separate.
+10. Reused competitor artifacts have explicit source run and matching hashes.
+
+Do not tune prompts, scores, thresholds, or runtime behavior for fixtures.
+
+===============================================================================
+17. RUN NO-NETWORK BENCHMARK DRY RUN
+
+Run the current manifest-only, validation-only, dry-run, or no-network benchmark command.
+
+Do not send model requests.
+
+Prove it will:
+
+* create a unique collection run ID
+* freeze the exact fixture snapshot
+* enumerate the full expected fixture/model matrix
+* use the intended server URL
+* record the intended server SHA
+* keep prior cohorts immutable
+* classify competitor reuse explicitly
+* reject incompatible reused artifacts
+* keep missing cells visible
+* correctly distinguish full, partial, supplemental, and invalid reports
+* track Part 1A and Part 1B separately
+
+Return the exact real benchmark command to run only after GO.
+
+===============================================================================
+18. VERIFY RUNNING SERVER IDENTITY
+
+Build and restart the intended application using the repository’s normal process.
+
+Verify:
+
+* current HEAD SHA
+* built SHA
+* running server SHA
+* process start time
+* build-info endpoint or file
+* collector target URL
+* database target
+* effective feature state
+
+The running server must match current HEAD.
+
+Any stale, mixed, or unresolved server identity is NO-GO.
+
+===============================================================================
+19. RUN COMPLETE VALIDATION
+
+Run:
+
+npx tsc --noEmit
+npm run build
+
+Run the accepted Task #2434 regression suite.
+
+Run all current targeted suites covering:
+
+* final public sanitation
+* answer resolution
+* recovery
+* rescue
+* response obligations
+* quality gates
+* output contracts
+* repair integrity
+* confidence rendering
+* phase-candidate selection
+* synthesis
+* terminalization
+* CPA
+* certification evidence
+* evaluator parsing
+* semantic verification
+* provider failover
+* input limits
+* TOTP
+* credit concurrency
+* PayPal capture
+* benchmark provenance
+* scoring
+* reports
+* recovery/export tooling
+
+Discover current test filenames using rg.
+
+Then run the complete test suite:
+
+npx vitest run
+
+No live model or provider call is permitted.
+
+===============================================================================
+20. STRUCTURAL AUDIT BASELINE DRIFT
+
+If changes affected line positions in:
+
+* server/lib/runtime/phase-controller.ts
+* server/lib/runtime/final-answer-synthesizer.ts
+
+run:
+
+npx tsx scripts/audits/route-profile-precedence-scan.ts --write
+npx vitest run tests/unit/audits/route-profile-precedence.test.ts
+npx vitest run tests/unit/audits/answer-discard-sites.test.ts
+
+Reconcile:
+
+* route-profile-read-sites.json
+* route-profile-reviewed-exceptions.json
+* answer-discard-sites.json
+
+Classify every baseline change as:
+
+* mechanical line drift
+* modified reviewed site
+* genuine new site
+* genuine removed site
+* stale exception removal
+
+Do not update a baseline merely to make tests pass.
+
+===============================================================================
+21. AUTOMATIC CORRECTION POLICY
+
+When a confirmed blocker is directly correctable:
+
+1. Fix the narrow owning code.
+2. Add or update the regression test.
+3. Run the narrow test.
+4. Run the affected suite.
+5. Continue the full gate.
+
+Do not stop to create another task.
+
+Do not broaden into unrelated redesign.
+
+Return NO-GO only when:
+
+* a blocker cannot be fixed safely without a new architectural decision;
+* a required migration cannot be applied;
+* a required external dependency is unavailable;
+* current authoritative contracts conflict;
+* running server identity cannot be proven;
+* a blocking test remains red;
+* a required worker or feature cannot be enabled;
+* a blocking data inconsistency remains unresolved.
+
+===============================================================================
+22. STRICT DECISION
+
+Return:
+
+READY — GO
+
+only when all runtime, operational, security, infrastructure, benchmark-lineage, build, test, migration, worker, feature-state, and server-identity checks pass.
+
+Otherwise return:
+
+NOT READY — NO-GO
+
+Do not return CONDITIONAL.
+
+Do not run the benchmark.
+
+===============================================================================
+23. FINAL RESPONSE
+
+Return:
+
+1. READY — GO or NOT READY — NO-GO
+2. Current HEAD SHA
+3. Built SHA
+4. Running server SHA
+5. Branch
+6. Target environment and URL
+7. Exact benchmark command
+8. Expected fixture/model/cell counts
+9. Completed-task integration matrix
+10. Known-bug disposition matrix
+11. Runtime invariants verified
+12. Runtime defects corrected during this gate
+13. Security and infrastructure defects corrected
+14. Migrations verified or applied
+15. Indexes verified
+16. Workers verified
+17. Effective required feature flags
+18. Unexpected rollback flags
+19. Benchmark dry-run result
+20. TypeScript result
+21. Build result
+22. Targeted test results
+23. Full test-suite result
+24. Task #2434 test result
+25. Structural audit results
+26. Baseline drift classification
+27. Remaining residual risks
+28. Every blocker
+29. Git diff summary
+30. Local commit list
+31. Confirmation that:
+    * no benchmark ran
+    * no live model or judge ran
+    * no fixture, evaluator context, score, rubric, certification threshold, advisory threshold, or confidence threshold changed
+    * no unauthorized ledger mutation occurred
+    * nothing was pushed or merged
+
+Do not run the paid benchmark unless the final line is **`READY — GO`** and the running server SHA matches current HEAD.
