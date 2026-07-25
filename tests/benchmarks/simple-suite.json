@@ -1,0 +1,61 @@
+{
+  "version": "simple-v1",
+  "generatedAt": "2026-04-19",
+  "purpose": "Simple-question routing suite. Asserts trivial prompts classify as `simple` complexity AND map to the `light` adaptive routing profile (so the heavy enrichment phases are skipped). Routing trace = the optionalSkipPhases list returned by selectAdaptiveRoutingProfile.",
+  "cases": [
+    {
+      "id": "SMP-01",
+      "input": "What is the capital of France?",
+      "expectedComplexity": "simple",
+      "expectedRoutingMode": "light",
+      "expectedTier": "LOW",
+      "mustSkipAtLeast": 1,
+      "mustHaveZeroChallengeFindings": true
+    },
+    {
+      "id": "SMP-02",
+      "input": "Who wrote Hamlet?",
+      "expectedComplexity": "simple",
+      "expectedRoutingMode": "light",
+      "expectedTier": "LOW",
+      "mustSkipAtLeast": 1,
+      "mustHaveZeroChallengeFindings": true
+    },
+    {
+      "id": "SMP-03",
+      "input": "Define entropy.",
+      "expectedComplexity": "simple",
+      "expectedRoutingMode": "light",
+      "expectedTier": "LOW",
+      "mustSkipAtLeast": 1,
+      "mustHaveZeroChallengeFindings": true
+    },
+    {
+      "id": "SMP-04",
+      "input": "What is 2 plus 2?",
+      "expectedComplexity": "simple",
+      "expectedRoutingMode": "light",
+      "expectedTier": "LOW",
+      "mustSkipAtLeast": 1,
+      "mustHaveZeroChallengeFindings": true
+    },
+    {
+      "id": "SMP-05",
+      "input": "What is the GDP of Germany?",
+      "expectedComplexity": "simple",
+      "expectedRoutingMode": "light",
+      "expectedTier": "LOW",
+      "mustSkipAtLeast": 1,
+      "mustHaveZeroChallengeFindings": true
+    },
+    {
+      "id": "SMP-06",
+      "input": "How many planets are in the solar system?",
+      "expectedComplexity": "simple",
+      "expectedRoutingMode": "light",
+      "expectedTier": "LOW",
+      "mustSkipAtLeast": 1,
+      "mustHaveZeroChallengeFindings": true
+    }
+  ]
+}
