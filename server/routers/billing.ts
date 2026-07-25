@@ -129,6 +129,46 @@ router.get("/api/admin/paypal/status", async (req, res) => {
   });
 });
 
+router.get("/api/admin/paypal-capture-attempts", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    const limitRaw = req.query.limit ? parseInt(req.query.limit as string, 10) : 200;
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 && limitRaw <= 1000 ? limitRaw : 200;
+    const rows = await storage.getAdminPaypalCaptureAttempts(status, limit);
+    res.json(rows);
+  } catch (err: unknown) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.post("/api/admin/paypal-capture-attempts/:id/retry", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id) || id < 1) {
+      return res.status(400).json({ message: "Invalid ID" });
+    }
+    const row = await storage.resetPaypalCaptureAttemptToRetryable(id);
+    await storage.createAuditLog({
+      sessionId: null,
+      action: "paypal_capture_attempt_manual_retry",
+      details: { captureAttemptId: id, chargeRef: row.chargeRef, orgId: row.orgId, timestamp: new Date().toISOString() },
+    });
+    res.json(row);
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message.includes("not found")) {
+      return res.status(404).json({ message: err.message });
+    }
+    if (err instanceof Error && err.message.includes("already completed")) {
+      return res.status(422).json({ message: err.message });
+    }
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
 router.post("/api/admin/billing/orgs", async (req, res) => {
   try {
     if (!(await requireAdminToken(req, res))) return;

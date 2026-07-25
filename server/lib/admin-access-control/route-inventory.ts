@@ -275,6 +275,8 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "GET", path: "/api/admin/sessions/:id/synthesized-report", policy: "admin-only", returnsSessionData: true, description: "Synthesized report" },
   { method: "GET", path: "/api/system/status", policy: "public-open", returnsSessionData: false, description: "System status" },
   { method: "POST", path: "/v1/webhooks/paypal", policy: "public-open", returnsSessionData: false, description: "PayPal webhook" },
+  { method: "GET", path: "/api/admin/paypal-capture-attempts", policy: "admin-only", returnsSessionData: false, description: "List PayPal capture attempts (admin)" },
+  { method: "POST", path: "/api/admin/paypal-capture-attempts/:id/retry", policy: "admin-only", returnsSessionData: false, description: "Manual retry PayPal capture attempt" },
   { method: "GET", path: "/api/admin/paypal/customers", policy: "admin-only", returnsSessionData: false, description: "PayPal customers" },
   { method: "GET", path: "/api/admin/billing/orgs", policy: "admin-only", returnsSessionData: false, description: "List billing orgs" },
   { method: "POST", path: "/api/admin/paypal/customers", policy: "admin-only", returnsSessionData: false, description: "Create PayPal customer" },

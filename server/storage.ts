@@ -1599,6 +1599,8 @@ export interface IStorage {
    * ordered by next_retry_at ASC. Used by the retry worker.
    */
   getRetryablePaypalCaptureAttempts(limit?: number): Promise<PaypalCaptureAttempt[]>;
+  getAdminPaypalCaptureAttempts(status?: string, limit?: number): Promise<PaypalCaptureAttempt[]>;
+  resetPaypalCaptureAttemptToRetryable(id: number): Promise<PaypalCaptureAttempt>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -9661,6 +9663,27 @@ export class DatabaseStorage implements IStorage {
       ))
       .orderBy(asc(paypalCaptureAttempts.nextRetryAt))
       .limit(limit);
+  }
+
+  async getAdminPaypalCaptureAttempts(status?: string, limit = 200): Promise<PaypalCaptureAttempt[]> {
+    const conditions = status ? [eq(paypalCaptureAttempts.status, status)] : [];
+    return db.select()
+      .from(paypalCaptureAttempts)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(paypalCaptureAttempts.createdAt))
+      .limit(limit);
+  }
+
+  async resetPaypalCaptureAttemptToRetryable(id: number): Promise<PaypalCaptureAttempt> {
+    const [existing] = await db.select().from(paypalCaptureAttempts).where(eq(paypalCaptureAttempts.id, id)).limit(1);
+    if (!existing) throw new Error(`PaypalCaptureAttempt id=${id} not found`);
+    if (existing.status === "completed") throw new Error(`PaypalCaptureAttempt id=${id} is already completed — manual retry blocked`);
+    const [row] = await db.update(paypalCaptureAttempts)
+      .set({ status: "failed_retryable", attemptCount: 0, nextRetryAt: new Date(), updatedAt: new Date() })
+      .where(eq(paypalCaptureAttempts.id, id))
+      .returning();
+    if (!row) throw new Error(`PaypalCaptureAttempt id=${id} not found`);
+    return row;
   }
 
   async deleteSessionSafely(sessionId: number, opts?: { preview?: boolean }): Promise<DeletionSummary> {
