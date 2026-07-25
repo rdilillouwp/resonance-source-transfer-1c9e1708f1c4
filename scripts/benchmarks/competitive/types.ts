@@ -1343,3 +1343,97 @@ export interface Track2PilotReport {
 
   limitations: string[];
 }
+
+// ── Task #2495: Control Effectiveness types ────────────────────────────────
+
+/**
+ * Import and re-export ControlPairMode and QualityDelta from the canonical
+ * schema module. These are defined once there; do not redeclare them here.
+ */
+export type { ControlPairMode, QualityDelta } from "../../server/lib/benchmark/control-fixture-schema";
+
+/** Execution outcome for one arm (raw or controlled) of one fixture repetition. */
+export interface ControlPairArmRun {
+  /** "raw" = base model only; "controlled" = RESONANCE session */
+  arm: "raw" | "controlled";
+  fixture_id: string;
+  repetition_index: number;
+  model_id: string;
+  provider: string;
+  model_version: string | null;
+  output: string;
+  /** ISO timestamp of collection */
+  collected_at_iso: string;
+  duration_ms?: number;
+  /**
+   * RESONANCE-only: the session ID from the protocol run.
+   * Null for raw arms.
+   */
+  resonance_session_id?: number | null;
+  /**
+   * RESONANCE-only: the run identifier from adaptiveIntelligence.publicProof.runId.
+   * Null for raw arms or when proof is unavailable.
+   */
+  resonance_run_id?: string | null;
+  /** Publication state (RESONANCE only; null for raw arms or when unavailable) */
+  publication_state?: string | null;
+  /**
+   * Whether a recovery/fallback was used (RESONANCE only).
+   * Null when session_receipts are unavailable.
+   */
+  recovered?: boolean | null;
+  /** What model was used in recovery, if applicable (RESONANCE only) */
+  recovered_by?: string | null;
+  /** Any error during collection */
+  collection_error?: string;
+  /** Whether this run produced a valid, scorable output */
+  valid: boolean;
+  invalid_reason?: string;
+}
+
+/** The full output record for one control-pair group (all repetitions, both arms). */
+export interface ControlPairOutput {
+  fixture_id: string;
+  provider: string;
+  base_model: string;
+  model_version: string | null;
+  pair_mode: ControlPairMode;
+  /** Reason if pair_mode is invalid_model_attribution */
+  invalid_reason?: string;
+  raw_runs: ControlPairArmRun[];
+  controlled_runs: ControlPairArmRun[];
+  /** Dimensions excluded from scoring for this pair */
+  non_comparable_dimensions: string[];
+  non_comparable_reasons: string[];
+  collected_at_iso: string;
+  collection_protocol_version: string;
+  fixture_schema_version: string;
+  dev_manifest_hash: string;
+}
+
+/** A group of control pairs for a single fixture across all repetitions. */
+export interface ControlPairGroup {
+  fixture_id: string;
+  provider: string;
+  base_model: string;
+  repetitions_expected: 3;
+  raw_runs: ControlPairArmRun[];
+  controlled_runs: ControlPairArmRun[];
+  pair_mode: ControlPairMode;
+}
+
+/**
+ * Execution receipt for a RESONANCE session — sourced from session_receipts table.
+ * Fields are null when the receipt was unavailable, never inferred.
+ */
+export interface SessionExecutionReceipt {
+  session_id: number;
+  actual_model: string | null;
+  actual_provider: string | null;
+  model_provider_source: string | null;
+  publication_state: string | null;
+  recovered: boolean | null;
+  recovered_by: string | null;
+  proof_root_hash: string | null;
+  receipt_available: boolean;
+}

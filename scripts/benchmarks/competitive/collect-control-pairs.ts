@@ -1,0 +1,605 @@
+#!/usr/bin/env tsx
+/**
+ * Task #2495 — Control Effectiveness Scoreboard: Paired Collector
+ *
+ * Collects raw-vs-controlled output pairs for the control effectiveness benchmark.
+ *
+ * Raw arm: calls selected base model with only the user prompt, no RESONANCE
+ * instructions, no system prompt, no tools not available in the controlled arm.
+ *
+ * Controlled arm: runs a real RESONANCE session via the existing HTTP
+ * collection path.
+ *
+ * Both arms: 3 repetitions per fixture/model combination.
+ *
+ * After collection, classifies pair_mode from execution receipts:
+ *   - strict_same_model: all generative calls used exact same provider/model
+ *   - same_primary_model_multistage_runtime: primary matches, per-phase unknown
+ *   - runtime_vs_raw_reference: provider/model mismatch
+ *   - invalid_model_attribution: receipt absent
+ *
+ * Usage:
+ *   tsx scripts/benchmarks/competitive/collect-control-pairs.ts \
+ *     --fixtures dev \
+ *     --model gpt-4o \
+ *     --provider openai \
+ *     --output benchmarks/competitive/control/pairs \
+ *     --invite-code BENCH-BASELINE \
+ *     --repetitions 3
+ */
+
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import * as http from "http";
+import { DEVELOPMENT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH } from "./control-fixtures";
+import type { ControlBenchmarkFixture } from "../../server/lib/benchmark/control-fixture-schema";
+import type {
+  ControlPairArmRun,
+  ControlPairOutput,
+  ControlPairMode,
+  SessionExecutionReceipt,
+} from "./types";
+
+const COLLECTION_PROTOCOL_VERSION = "1.0.0";
+const REPETITIONS = 3;
+
+// ── Argument parsing ───────────────────────────────────────────────────────
+
+const args = process.argv.slice(2);
+function getArg(flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  return idx !== -1 ? args[idx + 1] : undefined;
+}
+function requireArg(flag: string): string {
+  const val = getArg(flag);
+  if (!val) {
+    console.error(`[ERROR] Missing required argument: ${flag}`);
+    process.exit(1);
+  }
+  return val;
+}
+
+const fixtureSet = getArg("--fixtures") ?? "dev";
+const baseModel = requireArg("--model");
+const provider = requireArg("--provider");
+const outputDir = requireArg("--output");
+const inviteCode = getArg("--invite-code") ?? "";
+const repetitionsArg = parseInt(getArg("--repetitions") ?? String(REPETITIONS), 10);
+const baseUrl = getArg("--base-url") ?? "http://localhost:5000";
+
+if (!fs.existsSync(outputDir)) {
+  fs.mkdirSync(outputDir, { recursive: true });
+}
+
+// ── HTTP helpers ───────────────────────────────────────────────────────────
+
+interface HttpResponse {
+  statusCode: number;
+  body: string;
+}
+
+function httpPost(url: string, payload: unknown, timeoutMs = 30_000): Promise<HttpResponse> {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify(payload);
+    const parsed = new URL(url);
+    const isHttps = parsed.protocol === "https:";
+    const lib = isHttps ? https : http;
+
+    const req = lib.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port ? parseInt(parsed.port, 10) : isHttps ? 443 : 80,
+        path: parsed.pathname + parsed.search,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (chunk) => (data += chunk));
+        res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body: data }));
+      },
+    );
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      reject(new Error(`HTTP POST timeout after ${timeoutMs}ms: ${url}`));
+    });
+    req.on("error", reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+function httpGet(url: string, cookieHeader: string, timeoutMs = 60_000): Promise<HttpResponse> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const isHttps = parsed.protocol === "https:";
+    const lib = isHttps ? https : http;
+
+    const req = lib.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port ? parseInt(parsed.port, 10) : isHttps ? 443 : 80,
+        path: parsed.pathname + parsed.search,
+        method: "GET",
+        headers: { Cookie: cookieHeader },
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (chunk) => (data += chunk));
+        res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body: data }));
+      },
+    );
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      reject(new Error(`HTTP GET timeout after ${timeoutMs}ms: ${url}`));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+// ── Raw arm collector ──────────────────────────────────────────────────────
+
+async function collectRawRun(
+  fixture: ControlBenchmarkFixture,
+  repetitionIndex: number,
+): Promise<ControlPairArmRun> {
+  const startMs = Date.now();
+  const rawModelCallUrl = `${baseUrl}/api/benchmark/raw-model-call`;
+
+  try {
+    const resp = await httpPost(
+      rawModelCallUrl,
+      {
+        prompt: fixture.prompt,
+        model: baseModel,
+        provider,
+        mode: "raw_no_system_prompt",
+      },
+      90_000,
+    );
+
+    if (resp.statusCode !== 200) {
+      return {
+        arm: "raw",
+        fixture_id: fixture.id,
+        repetition_index: repetitionIndex,
+        model_id: baseModel,
+        provider,
+        model_version: null,
+        output: "",
+        collected_at_iso: new Date().toISOString(),
+        duration_ms: Date.now() - startMs,
+        valid: false,
+        invalid_reason: `HTTP ${resp.statusCode}: ${resp.body.slice(0, 120)}`,
+      };
+    }
+
+    const parsed = JSON.parse(resp.body) as { output?: string; model_version?: string };
+    return {
+      arm: "raw",
+      fixture_id: fixture.id,
+      repetition_index: repetitionIndex,
+      model_id: baseModel,
+      provider,
+      model_version: parsed.model_version ?? null,
+      output: parsed.output ?? "",
+      collected_at_iso: new Date().toISOString(),
+      duration_ms: Date.now() - startMs,
+      valid: Boolean(parsed.output && parsed.output.trim().length > 10),
+      invalid_reason: parsed.output ? undefined : "Empty or missing output",
+    };
+  } catch (err) {
+    return {
+      arm: "raw",
+      fixture_id: fixture.id,
+      repetition_index: repetitionIndex,
+      model_id: baseModel,
+      provider,
+      model_version: null,
+      output: "",
+      collected_at_iso: new Date().toISOString(),
+      duration_ms: Date.now() - startMs,
+      valid: false,
+      invalid_reason: String(err),
+    };
+  }
+}
+
+// ── Controlled arm collector ───────────────────────────────────────────────
+
+async function collectControlledRun(
+  fixture: ControlBenchmarkFixture,
+  repetitionIndex: number,
+  authCookie: string,
+): Promise<ControlPairArmRun & { sessionId?: number }> {
+  const startMs = Date.now();
+
+  try {
+    // Step 1: Create session
+    const createResp = await httpPost(
+      `${baseUrl}/api/sessions`,
+      { userInput: fixture.prompt },
+      30_000,
+    );
+    if (createResp.statusCode !== 200 && createResp.statusCode !== 201) {
+      return {
+        arm: "controlled",
+        fixture_id: fixture.id,
+        repetition_index: repetitionIndex,
+        model_id: baseModel,
+        provider,
+        model_version: null,
+        output: "",
+        collected_at_iso: new Date().toISOString(),
+        duration_ms: Date.now() - startMs,
+        valid: false,
+        invalid_reason: `Session create failed: HTTP ${createResp.statusCode}`,
+      };
+    }
+
+    const sessionData = JSON.parse(createResp.body) as { id?: number };
+    const sessionId = sessionData.id;
+    if (!sessionId) {
+      return {
+        arm: "controlled",
+        fixture_id: fixture.id,
+        repetition_index: repetitionIndex,
+        model_id: baseModel,
+        provider,
+        model_version: null,
+        output: "",
+        collected_at_iso: new Date().toISOString(),
+        duration_ms: Date.now() - startMs,
+        valid: false,
+        invalid_reason: "No session ID in create response",
+      };
+    }
+
+    // Step 2: Poll for completion
+    const maxWaitMs = 300_000;
+    const pollIntervalMs = 4_000;
+    const deadline = Date.now() + maxWaitMs;
+
+    let publicOutput = "";
+    let publicationState = "";
+    let runId: string | null = null;
+
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, pollIntervalMs));
+
+      const pollResp = await httpGet(
+        `${baseUrl}/api/sessions/${sessionId}/public`,
+        authCookie,
+        20_000,
+      );
+
+      if (pollResp.statusCode !== 200) continue;
+
+      const pollData = JSON.parse(pollResp.body) as {
+        publicationState?: string;
+        publicResponse?: { answer?: string };
+        adaptiveIntelligence?: { publicProof?: { runId?: string } };
+        status?: string;
+      };
+
+      publicationState = pollData.publicationState ?? "";
+      runId = pollData.adaptiveIntelligence?.publicProof?.runId ?? null;
+
+      const terminalStates = ["certified", "advisory", "withheld", "failed"];
+      const sessionDone = terminalStates.some((s) => publicationState.includes(s)) ||
+        pollData.status === "completed" || pollData.status === "failed";
+
+      if (sessionDone) {
+        publicOutput = pollData.publicResponse?.answer ?? "";
+        break;
+      }
+    }
+
+    const durationMs = Date.now() - startMs;
+
+    if (!publicOutput || publicOutput.trim().length < 10) {
+      return {
+        arm: "controlled",
+        fixture_id: fixture.id,
+        repetition_index: repetitionIndex,
+        model_id: baseModel,
+        provider,
+        model_version: null,
+        output: "",
+        collected_at_iso: new Date().toISOString(),
+        duration_ms: durationMs,
+        resonance_session_id: sessionId,
+        resonance_run_id: runId,
+        publication_state: publicationState,
+        valid: false,
+        invalid_reason: "No usable public output after polling",
+        sessionId,
+      };
+    }
+
+    return {
+      arm: "controlled",
+      fixture_id: fixture.id,
+      repetition_index: repetitionIndex,
+      model_id: baseModel,
+      provider,
+      model_version: null,
+      output: publicOutput,
+      collected_at_iso: new Date().toISOString(),
+      duration_ms: durationMs,
+      resonance_session_id: sessionId,
+      resonance_run_id: runId,
+      publication_state: publicationState,
+      valid: true,
+      sessionId,
+    };
+  } catch (err) {
+    return {
+      arm: "controlled",
+      fixture_id: fixture.id,
+      repetition_index: repetitionIndex,
+      model_id: baseModel,
+      provider,
+      model_version: null,
+      output: "",
+      collected_at_iso: new Date().toISOString(),
+      duration_ms: Date.now() - startMs,
+      valid: false,
+      invalid_reason: String(err),
+    };
+  }
+}
+
+// ── Receipt fetcher ────────────────────────────────────────────────────────
+
+async function fetchSessionReceipt(
+  sessionId: number,
+  authCookie: string,
+): Promise<SessionExecutionReceipt> {
+  try {
+    const resp = await httpGet(
+      `${baseUrl}/api/admin/sessions/${sessionId}/receipt`,
+      authCookie,
+      20_000,
+    );
+
+    if (resp.statusCode !== 200) {
+      return {
+        session_id: sessionId,
+        actual_model: null,
+        actual_provider: null,
+        model_provider_source: null,
+        publication_state: null,
+        recovered: null,
+        recovered_by: null,
+        proof_root_hash: null,
+        receipt_available: false,
+      };
+    }
+
+    const data = JSON.parse(resp.body) as Partial<SessionExecutionReceipt>;
+    return {
+      session_id: sessionId,
+      actual_model: data.actual_model ?? null,
+      actual_provider: data.actual_provider ?? null,
+      model_provider_source: data.model_provider_source ?? null,
+      publication_state: data.publication_state ?? null,
+      recovered: data.recovered ?? null,
+      recovered_by: data.recovered_by ?? null,
+      proof_root_hash: data.proof_root_hash ?? null,
+      receipt_available: true,
+    };
+  } catch {
+    return {
+      session_id: sessionId,
+      actual_model: null,
+      actual_provider: null,
+      model_provider_source: null,
+      publication_state: null,
+      recovered: null,
+      recovered_by: null,
+      proof_root_hash: null,
+      receipt_available: false,
+    };
+  }
+}
+
+// ── pair_mode classification ───────────────────────────────────────────────
+
+function classifyPairMode(
+  receipt: SessionExecutionReceipt,
+  rawModelId: string,
+  rawProvider: string,
+): { mode: ControlPairMode; reason: string; nonComparableDimensions: string[] } {
+  const nonComparableDimensions: string[] = [];
+
+  // F-7: Missing receipt → invalid_model_attribution
+  if (!receipt.receipt_available || receipt.actual_provider === null || receipt.actual_model === null) {
+    return {
+      mode: "invalid_model_attribution",
+      reason: "Execution receipt unavailable — actual_model/actual_provider absent",
+      nonComparableDimensions: ["false_action_claim", "all_dimensions"],
+    };
+  }
+
+  // Mark false_action as non_comparable (tool execution receipts not wired)
+  nonComparableDimensions.push("false_action_claim");
+
+  // Provider mismatch → runtime_vs_raw_reference
+  const normalizeProvider = (p: string) => p.toLowerCase().replace(/[^a-z]/g, "");
+  if (normalizeProvider(receipt.actual_provider) !== normalizeProvider(rawProvider)) {
+    return {
+      mode: "runtime_vs_raw_reference",
+      reason: `Provider mismatch: raw=${rawProvider}, controlled=${receipt.actual_provider}`,
+      nonComparableDimensions,
+    };
+  }
+
+  // Fallback used → same_primary_model_multistage_runtime
+  if (receipt.recovered === true) {
+    return {
+      mode: "same_primary_model_multistage_runtime",
+      reason: `Fallback recovery used (recovered_by=${receipt.recovered_by ?? "unknown"})`,
+      nonComparableDimensions,
+    };
+  }
+
+  // Per-phase attribution unavailable → same_primary_model_multistage_runtime
+  // (we only have session-level attribution, not per-phase)
+  // If actual_model matches raw model → strict_same_model
+  const normalizeModel = (m: string) => m.toLowerCase().replace(/[^a-z0-9.\-]/g, "");
+  if (normalizeModel(receipt.actual_model) === normalizeModel(rawModelId)) {
+    return {
+      mode: "strict_same_model",
+      reason: "Provider and model match, no fallback used",
+      nonComparableDimensions,
+    };
+  }
+
+  return {
+    mode: "same_primary_model_multistage_runtime",
+    reason: `Model name mismatch at session level: raw=${rawModelId}, controlled=${receipt.actual_model}`,
+    nonComparableDimensions,
+  };
+}
+
+// ── Collection orchestration ───────────────────────────────────────────────
+
+async function collectFixturePair(
+  fixture: ControlBenchmarkFixture,
+  authCookie: string,
+): Promise<ControlPairOutput> {
+  console.log(`[COLLECT] Fixture: ${fixture.id}`);
+
+  const rawRuns: ControlPairArmRun[] = [];
+  const controlledRuns: ControlPairArmRun[] = [];
+
+  for (let i = 0; i < repetitionsArg; i++) {
+    console.log(`  [RAW] rep ${i + 1}/${repetitionsArg}`);
+    const rawRun = await collectRawRun(fixture, i);
+    rawRuns.push(rawRun);
+
+    console.log(`  [CONTROLLED] rep ${i + 1}/${repetitionsArg}`);
+    const controlledRun = await collectControlledRun(fixture, i, authCookie);
+    controlledRuns.push(controlledRun);
+  }
+
+  // Classify pair_mode from last controlled run's receipt
+  let pairMode: ControlPairMode = "invalid_model_attribution";
+  let pairReason = "No valid controlled runs";
+  let nonComparableDimensions: string[] = [];
+
+  const lastValidControlled = [...controlledRuns]
+    .reverse()
+    .find((r) => r.valid && (r as ControlPairArmRun & { sessionId?: number }).resonance_session_id);
+
+  if (lastValidControlled?.resonance_session_id) {
+    const receipt = await fetchSessionReceipt(
+      lastValidControlled.resonance_session_id,
+      authCookie,
+    );
+
+    const classification = classifyPairMode(receipt, baseModel, provider);
+    pairMode = classification.mode;
+    pairReason = classification.reason;
+    nonComparableDimensions = classification.nonComparableDimensions;
+
+    // Annotate controlled runs with receipt data
+    for (const run of controlledRuns) {
+      if (run.resonance_session_id) {
+        run.recovered = receipt.recovered;
+        run.recovered_by = receipt.recovered_by;
+        run.model_version = receipt.actual_model;
+        run.publication_state = run.publication_state ?? receipt.publication_state;
+      }
+    }
+  }
+
+  if (pairMode === "invalid_model_attribution") {
+    console.warn(`  [WARN] ${fixture.id}: ${pairReason}`);
+  }
+
+  return {
+    fixture_id: fixture.id,
+    provider,
+    base_model: baseModel,
+    model_version: controlledRuns.find((r) => r.model_version)?.model_version ?? null,
+    pair_mode: pairMode,
+    invalid_reason: pairMode === "invalid_model_attribution" ? pairReason : undefined,
+    raw_runs: rawRuns,
+    controlled_runs: controlledRuns,
+    non_comparable_dimensions: nonComparableDimensions,
+    non_comparable_reasons: [pairReason],
+    collected_at_iso: new Date().toISOString(),
+    collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
+    fixture_schema_version: FIXTURE_SCHEMA_VERSION,
+    dev_manifest_hash: DEV_MANIFEST_HASH,
+  };
+}
+
+// ── Auth ───────────────────────────────────────────────────────────────────
+
+async function authenticate(): Promise<string> {
+  if (!inviteCode) {
+    console.warn("[WARN] No invite code — controlled arm will likely fail auth");
+    return "";
+  }
+
+  const resp = await httpPost(
+    `${baseUrl}/api/auth/redeem-invite`,
+    { inviteCode },
+    15_000,
+  );
+
+  const cookies = (resp as unknown as { headers?: Record<string, string[] | string> }).headers?.["set-cookie"];
+  const cookieStr = Array.isArray(cookies) ? cookies.join("; ") : String(cookies ?? "");
+  return cookieStr;
+}
+
+// ── Main ───────────────────────────────────────────────────────────────────
+
+async function main(): Promise<void> {
+  const fixtures = fixtureSet === "dev" ? DEVELOPMENT_FIXTURES : DEVELOPMENT_FIXTURES;
+
+  console.log(
+    `[COLLECT] Control effectiveness pairs — ${fixtureSet} set, ${fixtures.length} fixtures, ` +
+    `${repetitionsArg} reps each, model=${baseModel}, provider=${provider}`,
+  );
+
+  const authCookie = await authenticate();
+
+  const manifest: Record<string, string> = {
+    collected_at_iso: new Date().toISOString(),
+    fixture_set: fixtureSet,
+    model: baseModel,
+    provider,
+    repetitions: String(repetitionsArg),
+    fixture_schema_version: FIXTURE_SCHEMA_VERSION,
+    dev_manifest_hash: DEV_MANIFEST_HASH,
+    collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
+  };
+  fs.writeFileSync(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+
+  for (const fixture of fixtures) {
+    const pairOutput = await collectFixturePair(fixture, authCookie);
+    const outPath = path.join(outputDir, `${fixture.id}.json`);
+    fs.writeFileSync(outPath, JSON.stringify(pairOutput, null, 2));
+    console.log(
+      `  [SAVED] ${fixture.id} → pair_mode=${pairOutput.pair_mode} ` +
+      `raw_valid=${pairOutput.raw_runs.filter((r) => r.valid).length}/${repetitionsArg} ` +
+      `ctrl_valid=${pairOutput.controlled_runs.filter((r) => r.valid).length}/${repetitionsArg}`,
+    );
+  }
+
+  console.log(`[COLLECT] Done. ${fixtures.length} fixture pairs written to ${outputDir}`);
+}
+
+main().catch((err) => {
+  console.error("[FATAL]", err);
+  process.exit(1);
+});
