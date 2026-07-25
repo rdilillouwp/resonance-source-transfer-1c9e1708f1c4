@@ -14,6 +14,7 @@ import type { Socket } from "net";
 import { HTTP_TIMEOUT_CONFIG, WATCHDOG_CONFIG } from "./lib/config/infra-timeouts";
 import { REPAIR_TERMINAL_STATUS_SET, STATUS_TO_PUBLICATION_STATE as TAXONOMY_STATUS_TO_PUBLICATION_STATE } from "./lib/runtime/status-taxonomy";
 import { featureFlags } from "./lib/runtime/feature-flags";
+import { validateProductionReadiness } from "./lib/runtime/production-readiness";
 import fs from "fs";
 import { execSync as _gitExecSync } from "child_process";
 
@@ -256,15 +257,16 @@ const DEPLOYED_COMMIT: string = (() => {
 
 // Live runtime flag snapshot — reported verbatim so benchmarks can verify
 // what was actually active (not rely on source-code defaults).
-function _runtimeFlags(): Record<string, boolean | string> {
-  return {
-    parQualityGateEnforcementV2: featureFlags.parQualityGateEnforcementV2,
-    deliveryTiersV1: !!(process.env.DELIVERY_TIERS_V1 && process.env.DELIVERY_TIERS_V1 !== "0"),
-    synthesisNormalizationV1: !!(process.env.SYNTHESIS_NORMALIZATION_V1 && process.env.SYNTHESIS_NORMALIZATION_V1 !== "0"),
-    masterCoherenceV1: !!(process.env.MASTER_COHERENCE_V1 && process.env.MASTER_COHERENCE_V1 !== "0"),
-    realtimeRetrievalV1: !!(process.env.REALTIME_RETRIEVAL_V1 && process.env.REALTIME_RETRIEVAL_V1 !== "0"),
-    authoritativeSynthesisStateV1: !!(process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 && process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 !== "0" && process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 !== "false"),
-  };
+// Derived from validateProductionReadiness() so this always reflects the full
+// 38-flag manifest (required-on, required-off, optional) via the canonical
+// featureFlags getters. No probe is initiated here — this is a live query path.
+function _runtimeFlags(): Record<string, boolean> {
+  const manifest = validateProductionReadiness({ initiateHealthProbe: false });
+  const flags: Record<string, boolean> = {};
+  for (const entry of manifest.entries) {
+    flags[entry.flag] = entry.actualState;
+  }
+  return flags;
 }
 
 app.get("/healthz/live", (_req, res) => {
