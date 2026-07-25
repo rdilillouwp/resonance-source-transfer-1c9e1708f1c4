@@ -71,6 +71,12 @@ const baseUrl = getArg("--base-url") ?? "http://localhost:5000";
 const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(getArg("--concurrency") ?? "5");
 const CONSECUTIVE_FAIL_ABORT = 6;
 
+/** Shared mutable health state passed by reference to concurrent task closures. */
+interface ProviderHealthState {
+  consecutiveFailures: number;
+  providerAborted: boolean;
+}
+
 if (!fs.existsSync(outputDir)) {
   fs.mkdirSync(outputDir, { recursive: true });
 }
@@ -228,7 +234,20 @@ async function preflightCheck(): Promise<void> {
   try {
     const resp = await httpGetNoCookie(`${baseUrl}/api/health`, 10_000);
     if (resp.statusCode === 0) throw new Error("No response from server");
-    console.log(`[PREFLIGHT] ✓ Server is up (HTTP ${resp.statusCode}).`);
+    // Mirror Track 2: CSRF cookie presence confirms app is fully initialized,
+    // not just that a port is open. /api/health returns the Vite SPA shell which
+    // sets the resonance_csrf cookie on the first load.
+    const setCookieHeader = resp.headers["set-cookie"];
+    const setCookies = Array.isArray(setCookieHeader)
+      ? setCookieHeader
+      : [String(setCookieHeader ?? "")];
+    const hasCsrf = setCookies.some((c) => c.startsWith("resonance_csrf="));
+    if (!hasCsrf) {
+      throw new Error(
+        `Server responded (HTTP ${resp.statusCode}) but no CSRF cookie in Set-Cookie — app may not be fully initialized.`,
+      );
+    }
+    console.log(`[PREFLIGHT] ✓ Server is up and initialized.`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`\n[PREFLIGHT] ✗ Server health check failed: ${msg}`);
@@ -721,6 +740,7 @@ function classifyPairMode(
 async function collectFixturePair(
   fixture: ControlBenchmarkFixture,
   authCookie: string,
+  healthState: ProviderHealthState,
 ): Promise<ControlPairOutput> {
   console.log(`[COLLECT] Fixture: ${fixture.id}`);
 
@@ -728,6 +748,13 @@ async function collectFixturePair(
   const controlledRuns: ControlPairArmRun[] = [];
 
   for (let i = 0; i < repetitionsArg; i++) {
+    // Check abort before starting each rep — stops remaining reps promptly
+    // when a concurrent task detected provider failure.
+    if (healthState.providerAborted) {
+      console.warn(`  [REP-ABORTED] ${fixture.id} rep ${i + 1} — provider health abort active`);
+      break;
+    }
+
     console.log(`  [RAW] rep ${i + 1}/${repetitionsArg}`);
     const rawRun = await collectRawRun(fixture, i);
     rawRuns.push(rawRun);
@@ -735,6 +762,23 @@ async function collectFixturePair(
     console.log(`  [CONTROLLED] rep ${i + 1}/${repetitionsArg}`);
     const controlledRun = await collectControlledRun(fixture, i, authCookie);
     controlledRuns.push(controlledRun);
+
+    // Per-rep health accounting — mirrors Track 2 semantics:
+    // valid output or non-failed pub state resets the counter;
+    // publication_state=failed increments it. Non-fatal outcomes
+    // (withheld, timeout) are neutral and leave the counter unchanged.
+    if (controlledRun.valid) {
+      healthState.consecutiveFailures = 0;
+    } else if (controlledRun.publication_state?.includes("failed")) {
+      healthState.consecutiveFailures++;
+      if (healthState.consecutiveFailures >= CONSECUTIVE_FAIL_ABORT && !healthState.providerAborted) {
+        healthState.providerAborted = true;
+        console.error(
+          `\n[COLLECT ABORT] ${healthState.consecutiveFailures} consecutive pub=failed controlled runs — providers are down.`,
+        );
+        console.error(`[COLLECT ABORT] Fix provider connectivity and rerun. Remaining reps/fixtures will be skipped.\n`);
+      }
+    }
   }
 
   // Classify pair_mode across ALL controlled runs — use the most conservative
@@ -861,11 +905,9 @@ async function main(): Promise<void> {
   };
   fs.writeFileSync(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2));
 
-  // Provider health abort: shared mutable state across concurrent tasks.
-  // Increments on each pub=failed controlled run; resets on any valid output.
-  // Node.js single-threaded event loop makes this safe without locks.
-  let consecutiveFailures = 0;
-  let providerAborted = false;
+  // Shared health state — passed by reference into every concurrent task closure.
+  // Node.js single-threaded event loop makes concurrent mutation safe here.
+  const healthState: ProviderHealthState = { consecutiveFailures: 0, providerAborted: false };
 
   let taskIdx = 0;
   const tasks: Array<() => Promise<void>> = [];
@@ -877,7 +919,7 @@ async function main(): Promise<void> {
     taskIdx++;
 
     tasks.push(async () => {
-      if (providerAborted) {
+      if (healthState.providerAborted) {
         console.warn(`  [SKIP-ABORTED] ${fixture.id} — provider health abort active`);
         return;
       }
@@ -888,7 +930,8 @@ async function main(): Promise<void> {
       }
 
       const authCookie = await authenticate(taskCode);
-      const pairOutput = await collectFixturePair(fixture, authCookie);
+      // Health tracking is per-controlled-run inside collectFixturePair via healthState ref.
+      const pairOutput = await collectFixturePair(fixture, authCookie, healthState);
 
       const outPath = path.join(outputDir, `${fixture.id}.json`);
       fs.writeFileSync(outPath, JSON.stringify(pairOutput, null, 2));
@@ -897,25 +940,20 @@ async function main(): Promise<void> {
         `raw_valid=${pairOutput.raw_runs.filter((r) => r.valid).length}/${repetitionsArg} ` +
         `ctrl_valid=${pairOutput.controlled_runs.filter((r) => r.valid).length}/${repetitionsArg}`,
       );
-
-      // Provider health tracking: count consecutive pub=failed controlled runs.
-      // Each rep within the fixture contributes; a single valid run resets the counter.
-      for (const run of pairOutput.controlled_runs) {
-        if (run.valid) {
-          consecutiveFailures = 0;
-        } else if (run.publication_state?.includes("failed")) {
-          consecutiveFailures++;
-          if (consecutiveFailures >= CONSECUTIVE_FAIL_ABORT && !providerAborted) {
-            providerAborted = true;
-            console.error(`\n[COLLECT ABORT] ${consecutiveFailures} consecutive pub=failed controlled runs — providers are down.`);
-            console.error(`[COLLECT ABORT] Fix provider connectivity and rerun. Remaining fixtures will be skipped.\n`);
-          }
-        }
-      }
     });
   }
 
-  await withConcurrency(tasks, CONCURRENCY);
+  const results = await withConcurrency(tasks, CONCURRENCY);
+
+  // Surface any task-level failures explicitly so exit code is non-zero
+  // and missing outputs are not silently masked by the "Done" summary.
+  const taskErrors = results.filter((r): r is Error => r instanceof Error);
+  if (taskErrors.length > 0) {
+    for (const err of taskErrors) {
+      console.error("[TASK ERROR]", err.message);
+    }
+    throw new Error(`${taskErrors.length} task(s) failed — see errors above`);
+  }
 
   const completed = fixtures.filter((f) => shouldSkipFixture(f.id)).length;
   console.log(`[COLLECT] Done. ${completed}/${fixtures.length} fixture pairs written to ${outputDir}`);
