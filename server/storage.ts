@@ -609,6 +609,7 @@ export interface IStorage {
   tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
   hasActiveSessionForToken(token: string): Promise<boolean>;
   prepareNewRun(token: string, requiredUses?: number, runMode?: string, extraCreditCost?: number): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number; reasoningEscalationCost?: number }>;
+  atomicReserveAccountRun(accountId: number, token: string, amount: number): Promise<{ ok: boolean; reason?: string; newBalance?: number }>;
 
   listCreditPacks(): Promise<import("@shared/schema").CreditPack[]>;
   getCreditPack(id: number): Promise<import("@shared/schema").CreditPack | undefined>;
@@ -3930,6 +3931,42 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(accounts.id, accountId), gte(accounts.runBalance, amount)))
       .returning({ id: accounts.id });
     return result.length > 0;
+  }
+
+  async atomicReserveAccountRun(accountId: number, token: string, amount: number): Promise<{ ok: boolean; reason?: string; newBalance?: number }> {
+    // Atomic check-and-deduct: the `gte` WHERE clause makes the balance check
+    // and deduction a single SQL operation, closing the race window that exists
+    // when a separate SELECT (balance check) and UPDATE (deduction) are issued
+    // in distinct operations. Two concurrent callers on the same account can
+    // never both commit: PostgreSQL serializes row-level updates, so the second
+    // UPDATE returns 0 rows once the first has reduced the balance below the
+    // threshold. The token claim is included in the same transaction so the
+    // deduction is rolled back if the token was already claimed.
+    return db.transaction(async (tx) => {
+      const [deducted] = await tx.update(accounts)
+        .set({ runBalance: sql`${accounts.runBalance} - ${amount}`, updatedAt: sql`CURRENT_TIMESTAMP` })
+        .where(and(eq(accounts.id, accountId), gte(accounts.runBalance, amount)))
+        .returning({ newBalance: accounts.runBalance });
+      if (!deducted) {
+        return { ok: false, reason: "Insufficient run balance." };
+      }
+      // Claim the token within the same transaction. If a concurrent request
+      // already set hasRun=true for this token, the UPDATE returns 0 rows and
+      // we throw to trigger a ROLLBACK, which restores the deducted balance.
+      const [claimed] = await tx.update(userSessions)
+        .set({ hasRun: true })
+        .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, false)))
+        .returning({ id: userSessions.id });
+      if (!claimed) {
+        throw Object.assign(new Error("TOKEN_ALREADY_CLAIMED"), { _resonanceCode: "TOKEN_ALREADY_CLAIMED" });
+      }
+      return { ok: true, newBalance: deducted.newBalance };
+    }).catch((err: unknown) => {
+      if (err instanceof Error && (err as { _resonanceCode?: string })._resonanceCode === "TOKEN_ALREADY_CLAIMED") {
+        return { ok: false, reason: "This access code has already been used for a run." };
+      }
+      throw err;
+    });
   }
 
   async validateSessionToken(token: string): Promise<boolean> {

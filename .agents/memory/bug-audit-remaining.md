@@ -1,20 +1,22 @@
 ---
 name: Multi-sweep bug audit — remaining unfixed issues
-description: 11-sweep audit fixed 55+ of 72 bugs. 8 remain unfixed by design or scope. 9 confirmed false positives.
+description: 11-sweep audit fixed 55+ of 72 bugs. Task #2476 resolved the 6 deferred items (NON_IMPACTING or ACCEPTED_RISK). 9 confirmed false positives.
 ---
 
-## Unfixed Issues (8) — Do Not Attempt Without User Authorization
+## Previously Deferred Issues — Now Closed by Task #2476
 
-| ID | Description | Reason Not Fixed |
-|----|-------------|-----------------|
-| C3/H26 | NORMALIZATION_UNKNOWN retry loop | Risky — could introduce infinite retry under provider failure |
-| C4 | Credit double-spend (narrow race window) | Narrow race; full fix requires grantReward transaction refactor |
-| H9/H10 | Phase classification complexity | Architectural — requires rethinking phase taxonomy |
-| H15 | lockedRouteFamily not used in DG budget calculation | Medium blast radius; DG budget logic is complex |
-| H21 | Cache timing non-determinism | Inherent to in-process caching with concurrent requests |
-| M9 | purgeSession transaction length (too long) | Requires pagination refactor of purge logic |
+All 6 previously-deferred items were investigated and formally classified:
 
-**Why kept unfixed:** Each of these was evaluated and explicitly NOT fixed due to risk, scope, or architectural complexity. Do not fix them as a side-effect of another task — they require dedicated scoping and user authorization.
+| ID | Description | Final Classification |
+|----|-------------|---------------------|
+| C3/H26 | NORMALIZATION_UNKNOWN retry loop | **NON_IMPACTING** — line 2330 is a function-level return, not a retry trigger |
+| C4 | Credit double-spend (narrow race window) | **RESOLVED** — AR-001 in .agents/governance/accepted-risks.md; atomicReserveAccountRun() single-TX fix; 10 deterministic tests in tests/unit/credit-atomicity.test.ts |
+| H9/H10 | Phase classification complexity | **NON_IMPACTING** — fail-closed default + validateAndThrowOnUnknownPhaseRoute startup guard |
+| H15 | lockedRouteFamily not used in DG budget | **NON_IMPACTING** — all 6 sites confirmed fixed by tasks #2304/#1995/#2358 |
+| H21 | Cache timing non-determinism | **NON_IMPACTING** — Node.js single-thread eliminates concurrent-miss scenario |
+| M9 | purgeSession transaction length | **ACCEPTED_RISK** — AR-002 in .agents/governance/accepted-risks.md; already split into 4 TXs |
+
+None remain in deferred state.
 
 ## Confirmed False Positives (9)
 

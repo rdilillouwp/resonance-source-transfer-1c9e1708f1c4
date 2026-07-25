@@ -15121,20 +15121,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (runToken && !isAdminSession) {
         if (runUserSession?.accountId) {
-          const claimed = await storage.tryMarkSessionTokenUsed(runToken);
-          if (!claimed) {
+          // Atomic reservation: balance check and deduction happen in one
+          // SQL UPDATE (WHERE runBalance >= amount RETURNING), and the token
+          // claim is wrapped in the same DB transaction. This eliminates the
+          // race window that existed when tryMarkSessionTokenUsed and
+          // deductAccountRun were issued as separate, independently-raceable
+          // operations. If the deduction fails (insufficient balance) or the
+          // token was already claimed, the whole transaction rolls back.
+          const reserved = await storage.atomicReserveAccountRun(
+            runUserSession.accountId,
+            runToken,
+            1 + escalationExtraCost,
+          );
+          if (!reserved.ok) {
             return res.status(403).json({
-              message: "This access code has already been used for a run. Your results are still viewable.",
-              viewOnly: true,
-            });
-          }
-          const deducted = await storage.deductAccountRun(runUserSession.accountId, 1 + escalationExtraCost);
-          if (!deducted) {
-            await storage.unmarkSessionTokenUsed(runToken);
-            return res.status(403).json({
-              message: escalationExtraCost > 0
-                ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
-                : "No runs remaining. Purchase a run pack to continue.",
+              message: reserved.reason === "This access code has already been used for a run."
+                ? "This access code has already been used for a run. Your results are still viewable."
+                : (escalationExtraCost > 0
+                  ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
+                  : "No runs remaining. Purchase a run pack to continue."),
               viewOnly: true,
             });
           }
@@ -17481,20 +17486,22 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (runToken && !isAdminSession) {
         if (runUserSession?.accountId) {
-          const claimed = await storage.tryMarkSessionTokenUsed(runToken);
-          if (!claimed) {
+          // Atomic reservation: balance check and deduction happen in one
+          // SQL UPDATE (WHERE runBalance >= amount RETURNING), and the token
+          // claim is wrapped in the same DB transaction. See the equivalent
+          // block in the single-session run handler for the full rationale.
+          const reserved = await storage.atomicReserveAccountRun(
+            runUserSession.accountId,
+            runToken,
+            1 + escalationExtraCost,
+          );
+          if (!reserved.ok) {
             return res.status(403).json({
-              message: "This access code has already been used for a run.",
-              viewOnly: true,
-            });
-          }
-          const deducted = await storage.deductAccountRun(runUserSession.accountId, 1 + escalationExtraCost);
-          if (!deducted) {
-            await storage.unmarkSessionTokenUsed(runToken);
-            return res.status(403).json({
-              message: escalationExtraCost > 0
-                ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
-                : "No runs remaining. Purchase a run pack to continue.",
+              message: reserved.reason === "This access code has already been used for a run."
+                ? "This access code has already been used for a run."
+                : (escalationExtraCost > 0
+                  ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
+                  : "No runs remaining. Purchase a run pack to continue."),
               viewOnly: true,
             });
           }
