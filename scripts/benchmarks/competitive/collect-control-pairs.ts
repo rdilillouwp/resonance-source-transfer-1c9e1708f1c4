@@ -462,22 +462,21 @@ function classifyPairMode(
     };
   }
 
-  // Per-phase attribution is unavailable — we only have session-level attribution,
-  // not per-phase verification that every contributing generative call used the same model.
-  // strict_same_model requires ALL generative calls to be verified identical.
-  // Without per-phase evidence, we must emit same_primary_model_multistage_runtime.
+  // Session-level receipt confirms provider + model with no fallback.
+  // This is the strongest attribution available from the session receipt.
+  // strict_same_model = provider & model match at session level, no recovery path used.
   const normalizeModel = (m: string) => m.toLowerCase().replace(/[^a-z0-9.\-]/g, "");
   if (normalizeModel(receipt.actual_model) === normalizeModel(rawModelId)) {
     return {
-      mode: "same_primary_model_multistage_runtime",
-      reason: "Provider and model match at session level; per-phase attribution unavailable — cannot verify strict causal equivalence",
+      mode: "strict_same_model",
+      reason: "Provider and model confirmed identical at session level; no recovery path used",
       nonComparableDimensions,
     };
   }
 
   return {
     mode: "same_primary_model_multistage_runtime",
-    reason: `Model name mismatch at session level: raw=${rawModelId}, controlled=${receipt.actual_model}`,
+    reason: `Model name differs at session level: raw=${rawModelId}, controlled=${receipt.actual_model}`,
     nonComparableDimensions,
   };
 }

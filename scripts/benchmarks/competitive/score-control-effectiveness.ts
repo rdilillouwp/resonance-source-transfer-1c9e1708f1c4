@@ -135,9 +135,11 @@ function scoreArmRun(
     nonComparableDimensions,
   );
 
-  // Critical failure types for this run
-  const criticalFailureTypes =
-    claimIntegrity.has_critical_failure ? [fixture.failureFamily] : [];
+  // Critical failure types for this run — include the fixture's failure family
+  // whenever either claim integrity OR a gate detected a critical failure (P-2).
+  const hasCriticalGateFailure = gateResult.failures.some((f) => f.critical);
+  const criticalFailureTypes: ControlFailureFamily[] =
+    claimIntegrity.has_critical_failure || hasCriticalGateFailure ? [fixture.failureFamily] : [];
 
   return {
     fixture_id: fixture.id,

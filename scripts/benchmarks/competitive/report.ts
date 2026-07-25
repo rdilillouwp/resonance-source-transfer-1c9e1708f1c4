@@ -48,6 +48,7 @@ import { PART1B_RUBRIC_VERSION, PART1B_RUBRIC_HASH } from "./rubric-part1b";
 import { PART1B_CALIBRATION_VERSION, PART1B_CALIBRATION_HASH } from "./calibration-part1b";
 import { PART1B_SCORING_PROTOCOL_VERSION } from "./score-part1b";
 import { assertRunScopedDirectory } from "./benchmark-utils";
+import { computePart1BKeyAccounting } from "../../../server/lib/benchmark/control-effectiveness";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -126,45 +127,19 @@ function buildPart1BUserOutcome(
   const ineligibleCells = part1bScores.filter((s) => s.status === "ineligible_no_contract" || s.status === "ineligible_execution").length;
 
   // ── Key-based accounting (Task #2495) ──────────────────────────────────────
-  // Replace count-based with fixture_id::model key tracking.
+  // Delegates to computePart1BKeyAccounting (server/lib/benchmark/control-effectiveness).
   // Any defect (missing/unexpected/duplicate/multiply-classified key) → invalid.
-  type Part1BCellKey = `${string}::${string}`;
-  const expectedKeys = new Set<Part1BCellKey>(
-    expectedFixtureIds.flatMap((fid) => allModels.map((m) => `${fid}::${m}` as Part1BCellKey)),
+  const keyAccounting = computePart1BKeyAccounting(
+    expectedFixtureIds,
+    allModels as string[],
+    part1bScores,
   );
-  const keyStatusMap = new Map<Part1BCellKey, Part1BCellStatus[]>();
-  for (const score of part1bScores) {
-    const key: Part1BCellKey = `${score.fixture_id}::${score.model}`;
-    if (!keyStatusMap.has(key)) keyStatusMap.set(key, []);
-    keyStatusMap.get(key)!.push(score.status);
-  }
-  const discoveredKeys = new Set(keyStatusMap.keys());
-  const missingKeys = [...expectedKeys].filter((k) => !discoveredKeys.has(k));
-  const unexpectedKeys = [...discoveredKeys].filter((k) => !expectedKeys.has(k));
-  const duplicateKeys = [...keyStatusMap.entries()]
-    .filter(([, statuses]) => statuses.length > 1)
-    .map(([k]) => k);
-  const multiplyClassifiedKeys = [...keyStatusMap.entries()]
-    .filter(([, statuses]) => new Set(statuses).size > 1)
-    .map(([k]) => k);
-  const keyAccountingValid =
-    missingKeys.length === 0 &&
-    unexpectedKeys.length === 0 &&
-    duplicateKeys.length === 0 &&
-    multiplyClassifiedKeys.length === 0;
-  const keyAccounting = {
-    valid: keyAccountingValid,
-    missing_keys: missingKeys,
-    unexpected_keys: unexpectedKeys,
-    duplicate_keys: duplicateKeys,
-    multiply_classified_keys: multiplyClassifiedKeys,
-  };
-  if (!keyAccountingValid) {
+  if (!keyAccounting.valid) {
     console.error("[Part1B] KEY ACCOUNTING DEFECT detected:");
-    if (missingKeys.length > 0) console.error(`  missing: ${missingKeys.join(", ")}`);
-    if (unexpectedKeys.length > 0) console.error(`  unexpected: ${unexpectedKeys.join(", ")}`);
-    if (duplicateKeys.length > 0) console.error(`  duplicate: ${duplicateKeys.join(", ")}`);
-    if (multiplyClassifiedKeys.length > 0) console.error(`  multiply-classified: ${multiplyClassifiedKeys.join(", ")}`);
+    if (keyAccounting.missing_keys.length > 0) console.error(`  missing: ${keyAccounting.missing_keys.join(", ")}`);
+    if (keyAccounting.unexpected_keys.length > 0) console.error(`  unexpected: ${keyAccounting.unexpected_keys.join(", ")}`);
+    if (keyAccounting.duplicate_keys.length > 0) console.error(`  duplicate: ${keyAccounting.duplicate_keys.join(", ")}`);
+    if (keyAccounting.multiply_classified_keys.length > 0) console.error(`  multiply-classified: ${keyAccounting.multiply_classified_keys.join(", ")}`);
   }
 
   const effectiveScores = part1bScores.filter((s) => s.status === "scored");

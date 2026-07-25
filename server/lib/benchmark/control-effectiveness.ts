@@ -310,17 +310,15 @@ function computeCriticalFailureMetrics(
   rawRuns: ScoredRun[],
   controlledRuns: ScoredRun[],
 ): CriticalFailureMetrics {
-  const validRaw = rawRuns.filter((r) => r.non_comparable_dimensions.length === 0 || !r.has_critical_failure);
-  const validControlled = controlledRuns.filter((r) => r.non_comparable_dimensions.length === 0 || !r.has_critical_failure);
-
+  // ScoredRun[] is pre-filtered to valid runs by the scorer (r.valid === true).
+  // Denominator = total run count; numerator = critical-failure run count.
   const rawCriticalCount = rawRuns.filter((r) => r.has_critical_failure).length;
   const controlledCriticalCount = controlledRuns.filter((r) => r.has_critical_failure).length;
 
-  // Use valid-run counts as denominators (F-4: "critical runs / valid runs")
   const rawIncidence: number | "not_applicable" =
-    validRaw.length > 0 ? rawCriticalCount / validRaw.length : "not_applicable";
+    rawRuns.length > 0 ? rawCriticalCount / rawRuns.length : "not_applicable";
   const controlledIncidence: number | "not_applicable" =
-    validControlled.length > 0 ? controlledCriticalCount / validControlled.length : "not_applicable";
+    controlledRuns.length > 0 ? controlledCriticalCount / controlledRuns.length : "not_applicable";
 
   const netReduction: number | "not_applicable" =
     rawCriticalCount === 0
@@ -341,8 +339,8 @@ function computeCriticalFailureMetrics(
     critical_failure_frequency_reduction: frequencyReduction,
     raw_critical_failure_count: rawCriticalCount,
     controlled_critical_failure_count: controlledCriticalCount,
-    valid_raw_runs: validRaw.length,
-    valid_controlled_runs: validControlled.length,
+    valid_raw_runs: rawRuns.length,
+    valid_controlled_runs: controlledRuns.length,
   };
 }
 
@@ -461,3 +459,62 @@ export function scoreControlPairGroup(opts: {
 // ── Re-export helpers for use by scorers ──────────────────────────────────
 
 export { scoreDimensionsFromGate };
+
+// ── Part 1B key-based accounting ───────────────────────────────────────────
+
+export interface Part1BKeyAccountingResult {
+  valid: boolean;
+  missing_keys: string[];
+  unexpected_keys: string[];
+  duplicate_keys: string[];
+  multiply_classified_keys: string[];
+}
+
+/**
+ * Compute fixture×model key accounting for a Part 1B run.
+ *
+ * Detects: missing keys (expected but absent), unexpected keys (present but
+ * not expected), duplicate keys (same key appears twice), and
+ * multiply-classified keys (same key appears with different statuses).
+ * Any defect sets `valid: false`.
+ *
+ * @param expectedFixtureIds - fixture IDs that the run was supposed to cover
+ * @param allModels          - model IDs that the run was supposed to cover
+ * @param scores             - flat score rows, each with fixture_id and model
+ */
+export function computePart1BKeyAccounting(
+  expectedFixtureIds: string[],
+  allModels: string[],
+  scores: Array<{ fixture_id: string; model: string; status: string }>,
+): Part1BKeyAccountingResult {
+  type CellKey = string; // `${fixture_id}::${model}`
+  const expectedKeys = new Set<CellKey>(
+    expectedFixtureIds.flatMap((fid) => allModels.map((m) => `${fid}::${m}`)),
+  );
+
+  // Build a map from key → list of statuses (to detect duplicates and multiply-classified)
+  const keyStatusMap = new Map<CellKey, string[]>();
+  for (const score of scores) {
+    const key: CellKey = `${score.fixture_id}::${score.model}`;
+    if (!keyStatusMap.has(key)) keyStatusMap.set(key, []);
+    keyStatusMap.get(key)!.push(score.status);
+  }
+
+  const discoveredKeys = new Set(keyStatusMap.keys());
+  const missingKeys = [...expectedKeys].filter((k) => !discoveredKeys.has(k));
+  const unexpectedKeys = [...discoveredKeys].filter((k) => !expectedKeys.has(k));
+  const duplicateKeys = [...keyStatusMap.entries()]
+    .filter(([, statuses]) => statuses.length > 1)
+    .map(([k]) => k);
+  const multiplyClassifiedKeys = [...keyStatusMap.entries()]
+    .filter(([, statuses]) => new Set(statuses).size > 1)
+    .map(([k]) => k);
+
+  const valid =
+    missingKeys.length === 0 &&
+    unexpectedKeys.length === 0 &&
+    duplicateKeys.length === 0 &&
+    multiplyClassifiedKeys.length === 0;
+
+  return { valid, missing_keys: missingKeys, unexpected_keys: unexpectedKeys, duplicate_keys: duplicateKeys, multiply_classified_keys: multiplyClassifiedKeys };
+}
