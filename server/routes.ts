@@ -6760,6 +6760,67 @@ export async function registerRoutes(
     }
   });
 
+  // --- SAFE SESSION DELETE PREVIEW (admin-only) ---
+  app.get("/api/admin/sessions/:id/delete-preview", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      if (!Number.isInteger(sessionId) || sessionId <= 0) {
+        return res.status(400).json({ message: "Invalid session id." });
+      }
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found." });
+      }
+      const summary = await storage.deleteSessionSafely(sessionId, { preview: true });
+      res.json(summary);
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- SAFE SESSION DELETE (admin-only) ---
+  app.post("/api/admin/sessions/:id/delete", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      if (!Number.isInteger(sessionId) || sessionId <= 0) {
+        return res.status(400).json({ message: "Invalid session id." });
+      }
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found." });
+      }
+      const preview = await storage.deleteSessionSafely(sessionId, { preview: true });
+      if (preview.restrictedBy && preview.restrictedBy.length > 0) {
+        return res.status(409).json({
+          message: "Session cannot be deleted: RESTRICT constraint(s) block removal.",
+          restrictedBy: preview.restrictedBy,
+        });
+      }
+      const summary = await storage.deleteSessionSafely(sessionId);
+      res.json(summary);
+    } catch (err: any) {
+      if (err?.code === "23503") {
+        let restrictedBy: string[] | undefined;
+        try {
+          const sessionId = Number(req.params.id);
+          const racePreview = await storage.deleteSessionSafely(sessionId, { preview: true });
+          restrictedBy = racePreview.restrictedBy;
+        } catch (_) {
+          // best-effort; proceed with generic message if preview fails
+        }
+        return res.status(409).json({
+          message: "Session cannot be deleted: a RESTRICT foreign-key constraint blocked the operation.",
+          ...(restrictedBy && restrictedBy.length > 0 ? { restrictedBy } : {}),
+        });
+      }
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get(api.sessions.get.path, async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {

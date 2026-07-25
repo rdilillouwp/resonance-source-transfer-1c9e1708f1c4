@@ -215,9 +215,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17943,
-      17955,
-      17960
+      18004,
+      18016,
+      18021
     ],
     "authority": "GET session status-poll endpoint \u2014 live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -226,8 +226,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18378,
-      19550
+      18439,
+      19611
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard \u2014 console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -236,8 +236,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18466,
-      20557
+      18527,
+      20618
     ],
     "authority": "V2-authoritative withhold mirror \u2014 protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -246,9 +246,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18693,
-      18705,
-      19724
+      18754,
+      18766,
+      19785
     ],
     "authority": "quality-source ternary reads \u2014 `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -257,7 +257,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20574
+      20635
     ],
     "authority": "verify-share legacy resolver input \u2014 standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
@@ -554,16 +554,16 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17970,
-      17982,
-      17987,
-      17992,
-      18004,
-      18009,
-      18493,
-      18515,
-      20584,
-      20606
+      18031,
+      18043,
+      18048,
+      18053,
+      18065,
+      18070,
+      18554,
+      18576,
+      20645,
+      20667
     ],
     "authority": "route response protocolOutput reset before recomputation",
     "classification": "not-applicable (local variable reset/read-side assembly)",
@@ -572,10 +572,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18405,
-      18427,
-      19577,
-      19599
+      18466,
+      18488,
+      19638,
+      19660
     ],
     "authority": "baseline quarantine warning strings containing standardOutput=null",
     "classification": "not-applicable (log message only)",
@@ -584,12 +584,12 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18720,
-      18732,
-      18742,
-      18754,
-      19751,
-      19773
+      18781,
+      18793,
+      18803,
+      18815,
+      19812,
+      19834
     ],
     "authority": "route response typed protocolOutput fallback",
     "classification": "not-applicable (typed passthrough)",
@@ -598,8 +598,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20601,
-      20623
+      20662,
+      20684
     ],
     "authority": "legacy resolver fallback input \u2014 standardOutput:null",
     "classification": "not-applicable (input construction, honest absence)",
@@ -833,7 +833,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17965
+      18026
     ],
     "authority": "comparison-group scaffold gate \u2014 protocolOutput set to null when detectScaffoldLeak fires on synthesizedOutput",
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",

@@ -90,6 +90,62 @@ Production procedure:
 
 ---
 
+## Safe Session Deletion
+
+Two admin-only endpoints provide a guarded deletion path that detects RESTRICT constraints before committing.
+
+### Preview
+
+```
+GET /api/admin/sessions/:id/delete-preview
+```
+
+Returns a `DeletionSummary` without deleting anything. Includes row counts across all child tables and a `restrictedBy` list if any RESTRICT-guarded tables have rows (currently: `decision_proof_objects`, `enterprise_audit_entries`, `decision_certificates`, `falsifiability_records`).
+
+Response shape:
+
+```json
+{
+  "sessionId": 12345,
+  "preview": true,
+  "deleted": false,
+  "counts": { ... },
+  "restrictedBy": []
+}
+```
+
+### Delete
+
+```
+POST /api/admin/sessions/:id/delete
+```
+
+Runs a preview first. If `restrictedBy` is non-empty, returns **409 Conflict** with the `restrictedBy` list and does not delete. Otherwise deletes the session and all cascade-eligible child rows in a single transaction and emits a `session_deleted` audit log entry.
+
+Success response shape:
+
+```json
+{
+  "sessionId": 12345,
+  "preview": false,
+  "deleted": true,
+  "counts": { ... }
+}
+```
+
+Conflict response (409):
+
+```json
+{
+  "message": "Session cannot be deleted: RESTRICT constraint(s) block removal.",
+  "restrictedBy": ["decision_certificates"]
+}
+```
+
+Both endpoints require the admin token (`requireAdminToken`). Neither modifies IP-ban state.
+
+---
+
 ## C-3 Trust Extraction Backfill Requirement
 
 If sessions exist with:

@@ -15,6 +15,8 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "GET", path: "/api/sessions", policy: "admin-only", returnsSessionData: true, description: "List sessions" },
   { method: "GET", path: "/api/admin/sessions/failure-reasons", policy: "admin-only", returnsSessionData: true, description: "Session failure reasons" },
   { method: "DELETE", path: "/api/admin/sessions/:id", policy: "admin-only", returnsSessionData: false, description: "Delete session" },
+  { method: "GET", path: "/api/admin/sessions/:id/delete-preview", policy: "admin-only", returnsSessionData: false, description: "Safe-delete preview (counts, RESTRICT check)" },
+  { method: "POST", path: "/api/admin/sessions/:id/delete", policy: "admin-only", returnsSessionData: false, description: "Safe-delete session with RESTRICT guard" },
   { method: "POST", path: "/api/admin/sessions/bulk-purge", policy: "admin-only", returnsSessionData: false, description: "Bulk purge sessions" },
   { method: "GET", path: "/api/sessions/:id", policy: "admin-only", returnsSessionData: true, description: "Get session detail" },
   { method: "POST", path: "/api/sessions", policy: "admin-only", returnsSessionData: false, description: "Create session" },
