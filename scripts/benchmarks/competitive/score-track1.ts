@@ -99,17 +99,14 @@ function hasFlag(flag: string): boolean { return args.includes(flag); }
 
 const _rawInputsDir = getArg("--inputs");
 const _rawOutputDir = getArg("--output");
-if (!_rawInputsDir || !_rawOutputDir) {
-  console.error(
-    "[ERROR] --inputs and --output are required. " +
-      "Both must belong to the same benchmark run folder.",
-  );
-  process.exit(1);
-}
-const INPUTS_DIR: string = _rawInputsDir;
-const OUTPUT_DIR: string = _rawOutputDir;
-assertRunScopedDirectory(INPUTS_DIR, "outputs");
-assertRunScopedDirectory(OUTPUT_DIR, "scores");
+// Mutable: assigned inside main() after validation so that importing this module
+// for its exported functions (checkExistingScoreFile, assessTrack1JudgePanels, etc.)
+// does not trigger a process.exit when --inputs/--output are absent.
+// All helper functions that reference INPUTS_DIR/OUTPUT_DIR are only ever called
+// from main(), which always assigns them before use.
+let INPUTS_DIR = "";
+let OUTPUT_DIR = "";
+const VALIDATE_ONLY = hasFlag("--validate-only");
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
 const JUDGE_A_MODEL = getArg("--judge-a") ?? BENCHMARK_JUDGE_MODEL;
@@ -1063,6 +1060,54 @@ async function scorePart1BForCell(
 }
 
 async function main(): Promise<void> {
+  // --validate-only: print fixture/model manifest without making any network or
+  // provider calls. Useful for verifying fixture counts and expected cell counts
+  // before a real scoring run. Does not require --inputs or --output.
+  if (VALIDATE_ONLY) {
+    const fixtureSubset = ONLY_FIXTURES
+      ? COMPETITIVE_FIXTURES.filter((f) => ONLY_FIXTURES!.includes(f.id))
+      : COMPETITIVE_FIXTURES;
+    const fixtureIds = fixtureSubset.map((f) => f.id);
+    const modelIds: string[] = ONLY_MODELS ?? [];
+    const cellCountNote =
+      modelIds.length === 0
+        ? "unknown — no --model specified; model count discovered from --inputs at score time"
+        : `${fixtureIds.length} × ${modelIds.length} = ${fixtureIds.length * modelIds.length}`;
+    console.log(
+      JSON.stringify(
+        {
+          mode: "validate_only",
+          fixture_count: fixtureIds.length,
+          fixture_ids: fixtureIds,
+          model_ids: modelIds,
+          expected_cell_count: cellCountNote,
+          judge_a_model: JUDGE_A_MODEL,
+          judge_b_model: JUDGE_B_MODEL,
+          run_scope: RUN_SCOPE,
+          rubric_hash: RUBRIC_HASH,
+          content_rubric_hash: CONTENT_RUBRIC_HASH,
+          inputs_dir: _rawInputsDir ?? "(not specified)",
+          output_dir: _rawOutputDir ?? "(not specified)",
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (!_rawInputsDir || !_rawOutputDir) {
+    console.error(
+      "[ERROR] --inputs and --output are required. " +
+        "Both must belong to the same benchmark run folder.",
+    );
+    process.exit(1);
+  }
+  INPUTS_DIR = _rawInputsDir;
+  OUTPUT_DIR = _rawOutputDir;
+  assertRunScopedDirectory(INPUTS_DIR, "outputs");
+  assertRunScopedDirectory(OUTPUT_DIR, "scores");
+
   ensureDir(OUTPUT_DIR);
 
   const collectionManifest = loadCollectionManifest();

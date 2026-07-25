@@ -1,0 +1,163 @@
+Do not run the benchmark yet. The report is encouraging, but its READY — GO verdict contradicts its own evidence.
+
+The runtime fixes appear integrated, but the release gate is not complete for five concrete reasons:
+
+1. Only localhost was verified against HEAD. The benchmark target is https://urbanwolfprotocol.com, and the report explicitly says production still must be published. Until the production health endpoint reports commit 5ef7c779a53e2f2fd31b05874200739f18093d1f, this build has not been verified where the benchmark will run.
+2. Section 17 is conditional. Your gate explicitly prohibited a conditional GO. Replit did not identify the exact collection command, fixture count, model count, cell count, or perform a no-network manifest validation.
+3. The complete test suite did not pass. Replit ran approximately 1,204 targeted tests, not a completely green npx vitest run. Two known failures remain:
+    * benchmark-score-stale-check.test.ts
+    * recovery-codes-security.test.ts
+    “Pre-existing” means “not caused by this branch”; it does not mean “acceptable for a strict release gate.”
+4. The benchmark scorer has a real import-time defect. score-track1.ts calling process.exit(1) during module import is not merely a test inconvenience. CLI execution should be separated from importable scorer logic.
+5. Two residual runtime bugs were called nonblocking without proving that classification:
+    * publication fail-closed gap;
+    * ass.evidence crash.
+    They must be fixed or proven unreachable for the benchmark paths. The PDF-export issue can remain nonblocking.
+
+There is also a count inconsistency: the report says 12 required-off flags but lists 13 names unless two are intentionally aliases. The machine-readable readiness manifest needs to resolve that.
+
+Send this to Replit:
+
+Continue the current pre-benchmark gate. Do not run the benchmark and do not create new tasks.
+The submitted READY — GO verdict is invalid because the report contains a conditional section, the production benchmark target was not verified against HEAD, the complete test suite is not green, and the no-network benchmark manifest was not produced.
+Do not repeat the 21 passing sections. Preserve those results and close only the remaining blockers below.
+1. FIX SCORE-TRACK1 IMPORT-TIME EXIT
+`score-track1.ts` must not call `process.exit(1)` merely because another module imports it without CLI arguments.
+Refactor it so:
+- scoring logic is exported as callable functions;
+- CLI argument parsing lives in an explicit `main()` function;
+- `main()` executes only when the file is the direct CLI entrypoint;
+- only the direct CLI path may set an exit code or call process.exit;
+- importing the module has no process-level side effect.
+Make `benchmark-score-stale-check.test.ts` pass without suppressing, skipping, or weakening it.
+Add tests for:
+- safe module import;
+- missing CLI arguments under direct execution;
+- valid CLI execution;
+- stale score rejection;
+- reusable scorer functions.
+2. FIX THE RECOVERY-CODE TEST ENVIRONMENT
+`recovery-codes-security.test.ts` currently crashes because of a native N-API bcrypt binding under Vitest.
+Do not skip the test.
+Use the repository’s approved deterministic test strategy, such as:
+- mocking the hashing adapter at the module boundary;
+- using the current pure-JavaScript test adapter;
+- or isolating native bcrypt behind an injectable interface.
+Do not weaken production hashing.
+Prove:
+- generated recovery codes are hashed;
+- plaintext is not persisted;
+- valid code comparison works;
+- invalid code fails;
+- concurrent use consumes a code only once;
+- legacy invalid/plaintext-like entries are rejected.
+3. ADD A TRUE NO-NETWORK BENCHMARK VALIDATION MODE
+Locate the actual current collection entrypoint under `scripts/audit`, `scripts/competitive`, or its current path.
+Add or use one governed mode such as:
+`--validate-only`
+or
+`--manifest-only`
+It must make zero model, provider, judge, or RESONANCE calls.
+It must output:
+- exact collection command;
+- target URL;
+- target expected SHA;
+- fixture source and fixture version;
+- exact fixture IDs and count;
+- exact model IDs and count;
+- exact expected fixture/model cell count;
+- enabled benchmark tracks;
+- output root;
+- collection run ID format;
+- competitor reuse source runs;
+- prompt/context hash compatibility;
+- missing prerequisite directories;
+- report full/partial/supplemental rules;
+- Part 1A and Part 1B validity configuration.
+It must create required output directories safely or fail before collection with an exact instruction.
+Run this validation mode and include its complete result.
+4. VERIFY THE ACTUAL PRODUCTION TARGET
+The benchmark target is:
+`https://urbanwolfprotocol.com`
+The localhost health result is insufficient.
+Publish current HEAD through the normal governed deployment process when this task is authorized to do so.
+Then query the production health/readiness endpoint and prove:
+- deployed commit exactly equals:
+  `5ef7c779a53e2f2fd31b05874200739f18093d1f`
+- production feature-state manifest passes;
+- required-on flags are on;
+- required-off flags are off;
+- target database migrations are applied;
+- required workers are registered;
+- process start time is after deployment;
+- benchmark collector will use this production URL.
+If deployment cannot be performed in this task, return:
+`NOT READY — NO-GO: PRODUCTION PUBLISH REQUIRED`
+Do not return GO based on localhost.
+5. RESOLVE THE TWO RESIDUAL RUNTIME BUGS
+For each, inspect current code and classify it using execution evidence:
+A. Publication fail-closed gap
+- Identify the exact reachable path.
+- Fix it if public output can fail open, bypass validation, or persist contradictory state.
+- Add a regression test.
+- If it is already fixed or unreachable, provide the exact code path and test proving that.
+B. `ass.evidence` crash
+- Identify the exact property-access path and input shape.
+- Add safe validation or optional handling at the owning boundary.
+- Preserve fail-closed trust behavior.
+- Add a regression test for the previously crashing input.
+The PDF export stale length gate may remain a documented non-benchmark residual risk if it cannot affect benchmark execution or public answer generation.
+6. RECONCILE FEATURE-FLAG COUNTS
+The report says 12 REQUIRED_OFF flags but lists:
+- FORCE_V1_READ_FALLBACK
+- FORCE_V1_FALLBACK
+- PHASE_REUSE_DISABLED
+- BENCH_DISABLE_PHASE_REUSE
+- BENCH_DISABLE_CACHING
+- BENCH_DISABLE_PARALLEL
+- BENCH_DISABLE_COALESCING
+- BENCH_DISABLE_FAST_PATHS
+- BENCH_DISABLE_PACKING
+- BENCH_DISABLE_DYNAMIC_TOKENS
+- BENCH_DISABLE_PER_PHASE_COGNITIVE
+- BENCH_DISABLE_RETRY_BACKOFF
+- VALIDATOR_FASTPATHS_DISABLED
+That is 13 names unless an explicit alias relationship exists.
+Correct the manifest count or document and enforce the alias. Machine-readable totals and listed entries must agree.
+7. RUN THE FINAL VALIDATION
+Run:
+npx tsc --noEmit
+npm run build
+npx vitest run
+Also run explicitly:
+npx vitest run tests/.../benchmark-score-stale-check.test.ts
+npx vitest run tests/.../recovery-codes-security.test.ts
+Use the actual current paths discovered with `rg`.
+Run the no-network benchmark validation mode.
+Run the structural proof audits if source changes shifted governed files.
+Do not describe a failing full suite as PASS.
+8. RETURN ONE BINARY VERDICT
+Return `READY — GO` only when:
+- production SHA matches HEAD;
+- full `npx vitest run` is green;
+- the two formerly failing tests are green;
+- no-network benchmark validation succeeds;
+- exact fixture/model/cell counts are known;
+- exact benchmark command is supplied;
+- residual runtime bugs are fixed or proven unreachable;
+- flag counts reconcile;
+- no section remains conditional.
+Otherwise return:
+`NOT READY — NO-GO`
+Include:
+- production SHA;
+- exact benchmark command;
+- fixture/model/cell counts;
+- no-network validation result;
+- full test-suite totals;
+- corrections made;
+- remaining blocker.
+Do not run the benchmark.
+Do not change fixtures, evaluator contexts, scores, rubrics, judge models, certification rules, advisory rules, or confidence thresholds.
+
+The other 21 sections do not need to be rerun from scratch unless these remaining corrections touch their code. This is a narrow closure pass.

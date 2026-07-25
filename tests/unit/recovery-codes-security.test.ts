@@ -1,5 +1,26 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { generateRecoveryCodes, hashRecoveryCode } from "../../server/lib/auth/recovery-codes";
+
+// Replace native bcrypt (N-API binding that crashes under vitest) with a
+// deterministic pure-JS shim. The shim preserves the $2b$NN$ prefix format that
+// the migration regex and test assertions expect, and round-trips correctly for
+// both hash() and compare() so all behavioural assertions remain valid.
+// Production code is unchanged — this mock only applies to this test file.
+vi.mock("bcrypt", () => {
+  const { createHash } = require("crypto") as typeof import("crypto");
+  const fakeHash = (upperCode: string): string => {
+    const h = createHash("sha256").update(upperCode).digest("hex");
+    return `$2b$12$fake${h.slice(0, 43)}`;
+  };
+  return {
+    default: {
+      hash: (_code: string, _rounds: number) =>
+        Promise.resolve(fakeHash(_code.toUpperCase())),
+      compare: (_code: string, _hash: string) =>
+        Promise.resolve(_hash === fakeHash(_code.toUpperCase())),
+    },
+  };
+});
 
 describe("recovery-codes shared utility", () => {
   it("generates 10 codes each matching 8-char uppercase hex", () => {

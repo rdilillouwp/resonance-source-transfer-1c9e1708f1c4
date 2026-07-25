@@ -70,6 +70,15 @@ export interface CapabilityManifest {
   failures: FailureEntry[];
   entries: CapabilityManifestEntry[];
   providerHealth: ProviderHealthSummary;
+  /**
+   * Count of distinct environment variable names covered by REQUIRED_OFF_FLAGS.
+   * Equals REQUIRED_OFF_FLAGS.length + aliasedPairCount because the entry named
+   * "FORCE_V1_READ_FALLBACK / FORCE_V1_FALLBACK" covers two env var names via
+   * a single compound resolver (see comment block above REQUIRED_OFF_FLAGS).
+   * Machine-readable: allows monitoring tooling to verify all 13 env var names
+   * without special-casing the aliased entry by index.
+   */
+  requiredOffEnvVarCount: number;
 }
 
 export interface FailureEntry {
@@ -281,5 +290,9 @@ export function validateProductionReadiness(
     failures,
     entries,
     providerHealth,
+    requiredOffEnvVarCount: REQUIRED_OFF_FLAGS.reduce(
+      (sum, f) => sum + 1 + (f.name.match(/\//g)?.length ?? 0),
+      0,
+    ),
   };
 }
