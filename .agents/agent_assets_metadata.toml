@@ -4272,3 +4272,9 @@ id = "dfS0-BA4rkkoQ4H6fO2OW"
 uri = "file://.local/downloads/resonance-bugs-2026-07-24.zip"
 type = "unspecified"
 title = "RESONANCE Bug Bundle — 2026-07-24"
+
+[[outputs]]
+id = "A2WSl6rHoLYg1ySP_d0kH"
+uri = "file://.local/downloads/credit-reconciliation-review-2026-07-25.md"
+type = "text"
+title = "Credit-Overbilling Reconciliation Review — 2026-07-25"
