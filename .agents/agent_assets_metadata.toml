@@ -4284,3 +4284,9 @@ id = "82qogfml0upba_51qw3ua"
 uri = "file://benchmarks/competitive/runs/run-post-2481/report/COMPETITIVE-REPORT.md"
 type = "text"
 title = "post-2481 Track 1 Competitive Report"
+
+[[outputs]]
+id = "sdq99toIuqfxwaDYTn2fC"
+uri = "file://.local/downloads/post-2481-benchmark-report.zip"
+type = "unspecified"
+title = "Post-2481 Competitive Benchmark Report"
