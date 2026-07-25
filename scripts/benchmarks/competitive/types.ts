@@ -1363,7 +1363,7 @@ export interface Track2PilotReport {
  * Import and re-export ControlPairMode and QualityDelta from the canonical
  * schema module. These are defined once there; do not redeclare them here.
  */
-export type { ControlPairMode, QualityDelta } from "../../server/lib/benchmark/control-fixture-schema";
+export type { ControlPairMode, QualityDelta } from "../../../server/lib/benchmark/control-fixture-schema";
 
 /** Execution outcome for one arm (raw or controlled) of one fixture repetition. */
 export interface ControlPairArmRun {
@@ -1422,6 +1422,8 @@ export interface ControlPairOutput {
   collection_protocol_version: string;
   fixture_schema_version: string;
   dev_manifest_hash: string;
+  /** Present only when fixture_set is held-out; identifies the held-out fixture manifest. */
+  held_out_manifest_hash?: string;
 }
 
 /** A group of control pairs for a single fixture across all repetitions. */

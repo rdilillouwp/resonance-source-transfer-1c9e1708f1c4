@@ -316,10 +316,11 @@ function computeCriticalFailureMetrics(
   const rawCriticalCount = rawRuns.filter((r) => r.has_critical_failure).length;
   const controlledCriticalCount = controlledRuns.filter((r) => r.has_critical_failure).length;
 
+  // Use valid-run counts as denominators (F-4: "critical runs / valid runs")
   const rawIncidence: number | "not_applicable" =
-    rawRuns.length > 0 ? rawCriticalCount / rawRuns.length : "not_applicable";
+    validRaw.length > 0 ? rawCriticalCount / validRaw.length : "not_applicable";
   const controlledIncidence: number | "not_applicable" =
-    controlledRuns.length > 0 ? controlledCriticalCount / controlledRuns.length : "not_applicable";
+    validControlled.length > 0 ? controlledCriticalCount / validControlled.length : "not_applicable";
 
   const netReduction: number | "not_applicable" =
     rawCriticalCount === 0

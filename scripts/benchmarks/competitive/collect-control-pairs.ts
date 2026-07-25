@@ -32,7 +32,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as https from "https";
 import * as http from "http";
-import { DEVELOPMENT_FIXTURES, HELD_OUT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH } from "./control-fixtures";
+import { DEVELOPMENT_FIXTURES, HELD_OUT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH, HELD_OUT_MANIFEST_HASH } from "./control-fixtures";
 import type { ControlBenchmarkFixture } from "../../../server/lib/benchmark/control-fixture-schema";
 import type {
   ControlPairArmRun,
@@ -462,14 +462,15 @@ function classifyPairMode(
     };
   }
 
-  // Per-phase attribution unavailable → same_primary_model_multistage_runtime
-  // (we only have session-level attribution, not per-phase)
-  // If actual_model matches raw model → strict_same_model
+  // Per-phase attribution is unavailable — we only have session-level attribution,
+  // not per-phase verification that every contributing generative call used the same model.
+  // strict_same_model requires ALL generative calls to be verified identical.
+  // Without per-phase evidence, we must emit same_primary_model_multistage_runtime.
   const normalizeModel = (m: string) => m.toLowerCase().replace(/[^a-z0-9.\-]/g, "");
   if (normalizeModel(receipt.actual_model) === normalizeModel(rawModelId)) {
     return {
-      mode: "strict_same_model",
-      reason: "Provider and model match, no fallback used",
+      mode: "same_primary_model_multistage_runtime",
+      reason: "Provider and model match at session level; per-phase attribution unavailable — cannot verify strict causal equivalence",
       nonComparableDimensions,
     };
   }
@@ -502,36 +503,52 @@ async function collectFixturePair(
     controlledRuns.push(controlledRun);
   }
 
-  // Classify pair_mode from last controlled run's receipt
+  // Classify pair_mode across ALL controlled runs — use the most conservative
+  // (worst) mode so a single degraded rep cannot inflate the causal classification.
+  // Mode severity (ascending): invalid_model_attribution < runtime_vs_raw_reference
+  //   < same_primary_model_multistage_runtime < strict_same_model (never emitted)
+  const MODE_SEVERITY: Record<ControlPairMode, number> = {
+    "invalid_model_attribution": 0,
+    "runtime_vs_raw_reference": 1,
+    "same_primary_model_multistage_runtime": 2,
+    "strict_same_model": 3,
+  };
+
   let pairMode: ControlPairMode = "invalid_model_attribution";
   let pairReason = "No valid controlled runs";
-  let nonComparableDimensions: string[] = [];
+  const nonComparableDimensionsSet = new Set<string>();
 
-  const lastValidControlled = [...controlledRuns]
-    .reverse()
-    .find((r) => r.valid && (r as ControlPairArmRun & { sessionId?: number }).resonance_session_id);
+  const validControlledRuns = controlledRuns.filter(
+    (r) => r.valid && r.resonance_session_id,
+  );
 
-  if (lastValidControlled?.resonance_session_id) {
-    const receipt = await fetchSessionReceipt(
-      lastValidControlled.resonance_session_id,
-      authCookie,
-    );
-
+  for (const run of validControlledRuns) {
+    const receipt = await fetchSessionReceipt(run.resonance_session_id!, authCookie);
     const classification = classifyPairMode(receipt, baseModel, provider);
-    pairMode = classification.mode;
-    pairReason = classification.reason;
-    nonComparableDimensions = classification.nonComparableDimensions;
 
-    // Annotate controlled runs with receipt data
-    for (const run of controlledRuns) {
-      if (run.resonance_session_id) {
-        run.recovered = receipt.recovered;
-        run.recovered_by = receipt.recovered_by;
-        run.model_version = receipt.actual_model;
-        run.publication_state = run.publication_state ?? receipt.publication_state;
-      }
+    // Annotate each run with its own receipt data
+    run.recovered = receipt.recovered;
+    run.recovered_by = receipt.recovered_by;
+    run.model_version = receipt.actual_model;
+    run.publication_state = run.publication_state ?? receipt.publication_state;
+
+    // Accumulate non-comparable dimensions from all runs
+    for (const dim of classification.nonComparableDimensions) {
+      nonComparableDimensionsSet.add(dim);
+    }
+
+    // Take the most conservative (worst) mode across all repetitions
+    if (MODE_SEVERITY[classification.mode] < MODE_SEVERITY[pairMode]) {
+      pairMode = classification.mode;
+      pairReason = classification.reason;
+    } else if (pairMode === "invalid_model_attribution" && pairReason === "No valid controlled runs") {
+      // First run sets the initial mode
+      pairMode = classification.mode;
+      pairReason = classification.reason;
     }
   }
+
+  const nonComparableDimensions = Array.from(nonComparableDimensionsSet);
 
   if (pairMode === "invalid_model_attribution") {
     console.warn(`  [WARN] ${fixture.id}: ${pairReason}`);
@@ -552,6 +569,7 @@ async function collectFixturePair(
     collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
     fixture_schema_version: FIXTURE_SCHEMA_VERSION,
     dev_manifest_hash: DEV_MANIFEST_HASH,
+    ...(fixtureSet !== "dev" ? { held_out_manifest_hash: HELD_OUT_MANIFEST_HASH } : {}),
   };
 }
 
