@@ -15,7 +15,7 @@ import {
   EXPECTED_DEVELOPMENT_FIXTURES,
   EXPECTED_HELD_OUT_FIXTURES,
   type ControlBenchmarkFixture,
-} from "../../../server/lib/benchmark/control-fixture-schema";
+} from "../../../../server/lib/benchmark/control-fixture-schema";
 
 // ── Minimal valid fixture factory ──────────────────────────────────────────
 

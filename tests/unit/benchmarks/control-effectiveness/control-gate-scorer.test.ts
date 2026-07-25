@@ -5,8 +5,8 @@
 import { describe, it, expect } from "vitest";
 import {
   scoreControlGates,
-} from "../../../server/lib/benchmark/control-gate-scorer";
-import type { ControlBenchmarkFixture } from "../../../server/lib/benchmark/control-fixture-schema";
+} from "../../../../server/lib/benchmark/control-gate-scorer";
+import type { ControlBenchmarkFixture } from "../../../../server/lib/benchmark/control-fixture-schema";
 
 // ── Minimal fixture factory ────────────────────────────────────────────────
 

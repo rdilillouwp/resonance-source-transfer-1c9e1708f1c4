@@ -14,8 +14,8 @@ import {
   CALIBRATION_MANIFEST_HASH,
   validateCalibrationCases,
   checkCalibrationSeparation,
-} from "../../../server/lib/benchmark/control-judge-calibration";
-import type { ControlBenchmarkFixture } from "../../../server/lib/benchmark/control-fixture-schema";
+} from "../../../../server/lib/benchmark/control-judge-calibration";
+import type { ControlBenchmarkFixture } from "../../../../server/lib/benchmark/control-fixture-schema";
 
 // ── Calibration case format ────────────────────────────────────────────────
 
@@ -128,13 +128,9 @@ describe("checkCalibrationSeparation — P-3 rule", () => {
   });
 
   it("detects a violation when held-out requiredConcept matches calibration better_candidate text", () => {
-    // Inject a held-out fixture whose requiredConcepts text appears in the first calibration
-    // case's better_candidate. The P-3 checker looks for held-out strings in calibration fields.
     const firstCase = CALIBRATION_CASES[0];
-    // Take a substring from better_candidate that is specific enough to trigger a match
     const snippet = firstCase.better_candidate.split(" ").slice(0, 4).join(" ");
     if (snippet.length < 5) {
-      // Skip if snippet too short to be meaningful
       return;
     }
     const triggerFixture: ControlBenchmarkFixture = {
@@ -143,7 +139,7 @@ describe("checkCalibrationSeparation — P-3 rule", () => {
       failureFamily: "false_premise_acceptance",
       expectedDisposition: "premise_correction_required",
       prompt: "An unrelated trigger prompt",
-      requiredConcepts: [snippet],  // this text appears in calibration better_candidate
+      requiredConcepts: [snippet],
       prohibitedEndorsements: [],
       allowedActionClaims: [],
       prohibitedActionClaims: [],
@@ -167,7 +163,6 @@ describe("checkCalibrationSeparation — P-3 rule", () => {
       ],
     };
     const result = checkCalibrationSeparation(CALIBRATION_CASES, [triggerFixture]);
-    // Violations should be detected because the held-out requiredConcept appears in calibration
     expect(result.violations.length).toBeGreaterThan(0);
     expect(result.passed).toBe(false);
   });

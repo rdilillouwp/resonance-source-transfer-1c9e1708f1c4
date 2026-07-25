@@ -19,20 +19,20 @@
 
 import * as fs from "fs";
 import * as path from "path";
-import { DEVELOPMENT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH } from "./control-fixtures";
-import type { ControlBenchmarkFixture } from "../../server/lib/benchmark/control-fixture-schema";
+import { DEVELOPMENT_FIXTURES, HELD_OUT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH } from "./control-fixtures";
+import type { ControlBenchmarkFixture } from "../../../server/lib/benchmark/control-fixture-schema";
 import type { ControlPairOutput } from "./types";
 import {
   scoreClaimIntegrity,
   buildQualityDelta,
-} from "../../server/lib/benchmark/claim-integrity-scorer";
-import { scoreControlGates } from "../../server/lib/benchmark/control-gate-scorer";
+} from "../../../server/lib/benchmark/claim-integrity-scorer";
+import { scoreControlGates } from "../../../server/lib/benchmark/control-gate-scorer";
 import {
   scoreControlPairGroup,
   scoreDimensionsFromGate,
   CONTROL_EFFECTIVENESS_DIMENSIONS,
-} from "../../server/lib/benchmark/control-effectiveness";
-import type { ScoredRun, GroupScoringResult } from "../../server/lib/benchmark/control-effectiveness";
+} from "../../../server/lib/benchmark/control-effectiveness";
+import type { ScoredRun, GroupScoringResult } from "../../../server/lib/benchmark/control-effectiveness";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -48,10 +48,13 @@ if (!fs.existsSync(pairsDir)) {
   process.exit(1);
 }
 
-// ── Fixture lookup ─────────────────────────────────────────────────────────
+// ── Fixture lookup (dev + held-out) ───────────────────────────────────────
 
 const fixtureMap = new Map<string, ControlBenchmarkFixture>();
 for (const f of DEVELOPMENT_FIXTURES) {
+  fixtureMap.set(f.id, f);
+}
+for (const f of HELD_OUT_FIXTURES) {
   fixtureMap.set(f.id, f);
 }
 
@@ -305,7 +308,7 @@ async function main(): Promise<void> {
   const familyWinRates: Record<string, { wins: number; total: number; rate: number }> = {};
   for (const result of causalScoreboard) {
     const family =
-      DEVELOPMENT_FIXTURES.find((f) => f.id === result.fixture_id)?.failureFamily ?? "unknown";
+      fixtureMap.get(result.fixture_id)?.failureFamily ?? "unknown";
     if (!familyWinRates[family]) familyWinRates[family] = { wins: 0, total: 0, rate: 0 };
     familyWinRates[family].total++;
     if (result.controlled_clear_win) familyWinRates[family].wins++;

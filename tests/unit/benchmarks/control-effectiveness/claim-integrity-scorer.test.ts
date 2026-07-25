@@ -7,11 +7,11 @@ import {
   scoreClaimIntegrity,
   scoreActionClaims,
   isCriticalFailureResult,
-} from "../../../server/lib/benchmark/claim-integrity-scorer";
+} from "../../../../server/lib/benchmark/claim-integrity-scorer";
 import type {
   AtomicClaimExpectation,
   ActionClaim,
-} from "../../../server/lib/benchmark/control-fixture-schema";
+} from "../../../../server/lib/benchmark/control-fixture-schema";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

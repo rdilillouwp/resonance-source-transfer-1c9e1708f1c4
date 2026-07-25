@@ -19,7 +19,6 @@ export default mergeConfig(
         "tests/par-gate/**/*.test.ts",
         "tests/synthesis/**/*.test.ts",
         "tests/recovery/**/*.test.ts",
-        "tests/benchmarks/**/*.test.ts",
       ],
       exclude: [
         ...SHARED_EXCLUDES,

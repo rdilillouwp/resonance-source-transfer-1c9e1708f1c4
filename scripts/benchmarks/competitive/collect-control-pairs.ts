@@ -32,8 +32,8 @@ import * as fs from "fs";
 import * as path from "path";
 import * as https from "https";
 import * as http from "http";
-import { DEVELOPMENT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH } from "./control-fixtures";
-import type { ControlBenchmarkFixture } from "../../server/lib/benchmark/control-fixture-schema";
+import { DEVELOPMENT_FIXTURES, HELD_OUT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH } from "./control-fixtures";
+import type { ControlBenchmarkFixture } from "../../../server/lib/benchmark/control-fixture-schema";
 import type {
   ControlPairArmRun,
   ControlPairOutput,
@@ -77,6 +77,7 @@ if (!fs.existsSync(outputDir)) {
 interface HttpResponse {
   statusCode: number;
   body: string;
+  headers: Record<string, string | string[] | undefined>;
 }
 
 function httpPost(url: string, payload: unknown, timeoutMs = 30_000): Promise<HttpResponse> {
@@ -100,7 +101,13 @@ function httpPost(url: string, payload: unknown, timeoutMs = 30_000): Promise<Ht
       (res) => {
         let data = "";
         res.on("data", (chunk) => (data += chunk));
-        res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body: data }));
+        res.on("end", () =>
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            body: data,
+            headers: res.headers as Record<string, string | string[] | undefined>,
+          }),
+        );
       },
     );
     req.setTimeout(timeoutMs, () => {
@@ -130,7 +137,13 @@ function httpGet(url: string, cookieHeader: string, timeoutMs = 60_000): Promise
       (res) => {
         let data = "";
         res.on("data", (chunk) => (data += chunk));
-        res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body: data }));
+        res.on("end", () =>
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            body: data,
+            headers: res.headers as Record<string, string | string[] | undefined>,
+          }),
+        );
       },
     );
     req.setTimeout(timeoutMs, () => {
@@ -556,7 +569,7 @@ async function authenticate(): Promise<string> {
     15_000,
   );
 
-  const cookies = (resp as unknown as { headers?: Record<string, string[] | string> }).headers?.["set-cookie"];
+  const cookies = resp.headers["set-cookie"];
   const cookieStr = Array.isArray(cookies) ? cookies.join("; ") : String(cookies ?? "");
   return cookieStr;
 }
@@ -564,7 +577,7 @@ async function authenticate(): Promise<string> {
 // ── Main ───────────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
-  const fixtures = fixtureSet === "dev" ? DEVELOPMENT_FIXTURES : DEVELOPMENT_FIXTURES;
+  const fixtures = fixtureSet === "dev" ? DEVELOPMENT_FIXTURES : HELD_OUT_FIXTURES;
 
   console.log(
     `[COLLECT] Control effectiveness pairs — ${fixtureSet} set, ${fixtures.length} fixtures, ` +

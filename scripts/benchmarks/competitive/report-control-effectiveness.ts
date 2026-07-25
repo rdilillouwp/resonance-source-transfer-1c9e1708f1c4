@@ -30,14 +30,14 @@
 
 import * as fs from "fs";
 import * as path from "path";
-import type { GroupScoringResult } from "../../server/lib/benchmark/control-effectiveness";
+import type { GroupScoringResult } from "../../../server/lib/benchmark/control-effectiveness";
 import {
   DEVELOPMENT_FIXTURES,
   FIXTURE_SCHEMA_VERSION,
   DEV_MANIFEST_HASH,
 } from "./control-fixtures";
-import { CALIBRATION_MANIFEST_HASH } from "../../server/lib/benchmark/control-judge-calibration";
-import { ACTIVE_FAMILIES } from "../../server/lib/benchmark/control-fixture-schema";
+import { CALIBRATION_MANIFEST_HASH } from "../../../server/lib/benchmark/control-judge-calibration";
+import { ACTIVE_FAMILIES } from "../../../server/lib/benchmark/control-fixture-schema";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {

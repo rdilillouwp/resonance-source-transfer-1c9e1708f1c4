@@ -14,10 +14,10 @@
 import * as crypto from "crypto";
 import type {
   ControlBenchmarkFixture,
-} from "../../server/lib/benchmark/control-fixture-schema";
+} from "../../../server/lib/benchmark/control-fixture-schema";
 import {
   validateControlFixtureSet,
-} from "../../server/lib/benchmark/control-fixture-schema";
+} from "../../../server/lib/benchmark/control-fixture-schema";
 
 export const FIXTURE_SCHEMA_VERSION = "1.0.0";
 

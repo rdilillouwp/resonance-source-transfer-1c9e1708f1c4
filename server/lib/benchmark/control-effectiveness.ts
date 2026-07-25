@@ -239,8 +239,13 @@ function computeControlledClearWin(
   const controlledFailureCount: Partial<Record<ControlFailureFamily, number>> = {};
 
   for (const family of applicableFailureFamilies) {
-    rawFailureCount[family] = rawRuns.filter((r) => r.has_critical_failure).length;
-    controlledFailureCount[family] = controlledRuns.filter((r) => r.has_critical_failure).length;
+    // Per-family counts: only runs whose critical_failure_types include this specific family
+    rawFailureCount[family] = rawRuns.filter((r) =>
+      r.critical_failure_types.includes(family),
+    ).length;
+    controlledFailureCount[family] = controlledRuns.filter((r) =>
+      r.critical_failure_types.includes(family),
+    ).length;
   }
 
   // P-2 exact formula

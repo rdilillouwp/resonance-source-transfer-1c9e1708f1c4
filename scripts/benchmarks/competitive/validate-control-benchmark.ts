@@ -27,8 +27,8 @@ import {
   CALIBRATION_CASES,
   CALIBRATION_MANIFEST_HASH,
   checkCalibrationSeparation,
-} from "../../server/lib/benchmark/control-judge-calibration";
-import { validateControlFixtureSet, ACTIVE_FAMILIES } from "../../server/lib/benchmark/control-fixture-schema";
+} from "../../../server/lib/benchmark/control-judge-calibration";
+import { validateControlFixtureSet, ACTIVE_FAMILIES } from "../../../server/lib/benchmark/control-fixture-schema";
 
 let allPassed = true;
 const failures: string[] = [];
