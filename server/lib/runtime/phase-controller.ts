@@ -1027,7 +1027,7 @@ async function predictVerifiedPhaseRescue(args: {
     logs,
     args.phaseRoute,
     (action, details) => {
-      logSessionEvent(args.sessionId, action, details).catch(
+      logSessionEvent(args.sessionId, action, { sessionId: args.sessionId, ...details }).catch(
         logNonFatal(args.sessionId, action),
       );
     },
@@ -1654,7 +1654,7 @@ export async function finalizeSession(
         executedLogs,
         preFinalizeSession?.phaseRoute,
         (action, details) => {
-          logSessionEvent(sessionId, action, details).catch(
+          logSessionEvent(sessionId, action, { sessionId, ...details }).catch(
             logNonFatal(sessionId, action),
           );
         },

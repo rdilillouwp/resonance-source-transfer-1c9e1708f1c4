@@ -952,10 +952,10 @@ export function selectLatestEligiblePhaseCandidate(
   );
 
   // Task #2459 — Case 6 observability: collect all eligible candidates before
-  // returning the newest so we can detect multi-candidate resolution and emit
-  // a structured audit event. The selection result is identical to the original
-  // backward-walk: eligibleCandidates is sorted oldest-to-newest (inherited
-  // from extractPhasePassedCandidates), so the last element is the newest.
+  // returning the newest so we can detect same-phase duplicate resolution and
+  // emit a structured audit event. The selection result is identical to the
+  // original backward-walk: eligibleCandidates is sorted oldest-to-newest
+  // (inherited from extractPhasePassedCandidates), so the last element is newest.
   const eligibleCandidates = candidates.filter(
     c => isPhaseArtifactSynthesisEligible(c).eligible,
   );
@@ -963,17 +963,19 @@ export function selectLatestEligiblePhaseCandidate(
 
   const selected = eligibleCandidates[eligibleCandidates.length - 1];
 
-  // Emit Case 6 audit event when multiple eligible candidates existed and
-  // newest-run-wins was applied. Single-candidate phases never emit this.
-  if (eligibleCandidates.length > 1) {
+  // Case 6 audit event: emit only when the selected phaseId has multiple
+  // eligible candidates — i.e. a session rerun produced a second eligible
+  // artifact for the same phase and newest-run-wins was applied within that
+  // phase. Multi-phase eligible sets with no per-phase duplicates do not emit.
+  const samePhaseEligible = eligibleCandidates.filter(c => c.phaseId === selected.phaseId);
+  if (samePhaseEligible.length > 1) {
     emitAudit?.("phase_candidate_newest_run_selected", {
       phaseId: selected.phaseId,
-      candidateCount: eligibleCandidates.length,
-      selectedAuditLogId: selected.auditLogId,
-      selectedExecutionRunId: selected.executionRunId ?? null,
+      candidateCount: samePhaseEligible.length,
+      selectedCandidateId: selected.auditLogId,
+      selectedRunId: selected.executionRunId ?? null,
       selectedTimestamp: new Date(selected.createdAt).toISOString(),
-      allCandidateAuditLogIds: eligibleCandidates.map(c => c.auditLogId),
-      selectionRule: "newest_eligible_chronological",
+      allCandidateIds: samePhaseEligible.map(c => c.auditLogId),
       selectorVersion: PHASE_CANONICAL_SELECTOR_VERSION,
     });
   }
