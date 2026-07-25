@@ -1433,7 +1433,15 @@ export async function finalizeSession(
     // Task #2445 — terminalization eligibility: synthesis-in-progress check.
     // All planned phases are now settled (barrier above returned early if not).
     // phaseSettlementOnly=true: only checks synthesis state (steps 1–3);
-    // artifact steps are not applicable at this pre-CPA site.
+    // artifact steps are not applicable at this pre-CPA site — candidate
+    // selection has not yet run, so canonicalEligibleArtifactIds is empty.
+    //
+    // Task #2458 — populate real reachablePlannedPhaseIds from the sealed
+    // execution plan (already in scope as _planForGate from line ~1378) and
+    // real synthesisRequired from adaptiveIntelligence. terminalPhaseIds /
+    // unsettledPhaseIds are already validated by the settlement barrier above
+    // (findOrphanedPlannedPhaseIds at lines 1407–1431): any unsettled phase
+    // caused an early return, so passing empty arrays is correct.
     {
       const _pcSynthStatus = _finalizeAdaptive.synthesisStatus as string | undefined;
       const _pcSynthState: import("./terminalization-eligibility").SynthesisState =
@@ -1443,14 +1451,16 @@ export async function finalizeSession(
         : _pcSynthStatus === "running" ? "running"
         : _pcSynthStatus === "scheduled" ? "scheduled"
         : "not_scheduled";
+      const _pcReachableIds = _planForGate?.phaseEligibility?.map((pe: { phaseId: string }) => pe.phaseId) ?? [];
+      const _pcSynthRequired = _finalizeAdaptive.synthesisRequired === true;
       const _pcEligResult = evaluateTerminalizationEligibility({
         sessionId,
-        reachablePlannedPhaseIds: [],
-        terminalPhaseIds: [],
-        unsettledPhaseIds: [],
-        canonicalEligibleArtifactIds: [],
+        reachablePlannedPhaseIds: _pcReachableIds,
+        terminalPhaseIds: [],   // validated settled: barrier at lines 1407-1431 guarantees settlement
+        unsettledPhaseIds: [],  // validated settled: barrier at lines 1407-1431 guarantees settlement
+        canonicalEligibleArtifactIds: [], // not_available: candidate selection not yet run at this site
         rejectedArtifacts: [],
-        synthesisRequired: false,
+        synthesisRequired: _pcSynthRequired,
         synthesisState: _pcSynthState,
         providerExhausted: false,
         userCancelled: false,

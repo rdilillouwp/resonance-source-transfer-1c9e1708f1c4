@@ -3610,15 +3610,24 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
   // guard in applyFinalizationGate (Task #2445). If synthesis is in progress
   // (synthesisStatus === "scheduled" | "running"), throw so the stall sweeper
   // retries after synthesis completes instead of writing an incorrect `failed`.
+  //
+  // Task #2458 — populate reachablePlannedPhaseIds from the sealed execution plan
+  // when available. terminalPhaseIds / unsettledPhaseIds require phaseExecs (loaded
+  // further down at line ~3675) and canonicalEligibleArtifactIds require candidate
+  // selection — both unavailable at this early guard. The synthesisState="scheduled"
+  // or "running" path always returns defer at Step 3 regardless; the plan data
+  // improves audit completeness and prepares for future fuller checks at this site.
   {
     const _cgSynthStatus = _cgAi.synthesisStatus as string | undefined;
     if (_cgSynthStatus === "scheduled" || _cgSynthStatus === "running") {
+      const _cgPlanForElig = (_cgAi.executionPlan as { phaseEligibility?: Array<{ phaseId: string }> } | null) ?? null;
+      const _cgReachableIds = _cgPlanForElig?.phaseEligibility?.map((pe) => pe.phaseId) ?? [];
       const _cgEligResult = evaluateTerminalizationEligibility({
         sessionId,
-        reachablePlannedPhaseIds: [],
-        terminalPhaseIds: [],
-        unsettledPhaseIds: [],
-        canonicalEligibleArtifactIds: [],
+        reachablePlannedPhaseIds: _cgReachableIds,
+        terminalPhaseIds: [],  // not_available_at_early_guard: phaseExecs loaded at ~line 3675
+        unsettledPhaseIds: [], // not_available_at_early_guard: phaseExecs loaded at ~line 3675
+        canonicalEligibleArtifactIds: [], // not_available_at_early_guard: candidate selection not yet run
         rejectedArtifacts: [],
         synthesisRequired: true,
         synthesisState: _cgSynthStatus as SynthesisState,
