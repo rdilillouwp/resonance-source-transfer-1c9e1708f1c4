@@ -1,5 +1,5 @@
 {
-  "sessionId": 33223,
+  "sessionId": 33258,
   "receipt": {
     "publication_state": "advisory",
     "terminal_class": null,
@@ -17,11 +17,12 @@
     "chunking_failed": null,
     "recovered": false,
     "recovered_by": null,
-    "proof_root_hash": "997d5cb9a4d7775ec3dc793fbce037082b8b940a83c7e300d4d3a48dac027e3f",
+    "proof_root_hash": "583d708b155ba65f66931cd941c2f25e9d61fd59d61e80c6f918c5845cd667af",
     "proof_version": 5,
     "detail": {
       "notes": [
         "no truthIntegrityMetadata persisted for this session",
+        "confidence_tier_not_applicable_reason: no_truth_integrity_metadata",
         "no document ingestion events (no attachment processed)"
       ],
       "perPhase": [
@@ -68,7 +69,33 @@
           "model": "gpt-4o-2024-11-20",
           "reused": null,
           "status": "passed",
+          "phaseId": "phase_16",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
           "phaseId": "phase_15",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": null,
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_9b",
           "provider": "openai",
           "hasStepHash": true,
           "hasInputHash": true,

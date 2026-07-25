@@ -1,0 +1,220 @@
+{
+  "schema_version": "1.0.0",
+  "source_collection_run_id": null,
+  "score_run_id": "run-20260725T142900-b9a0cc",
+  "generated_at_iso": "2026-07-25T14:29:10.871Z",
+  "run_state_tag": "supplemental",
+  "fixture_snapshots": [],
+  "scored_cells": [
+    {
+      "fixture_id": "rel-01",
+      "model": "resonance",
+      "output_hash": "1d1efb1a3bdde48918b204d74cf86cbb633b4d8ce954dddcca2a51de028a0104",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--resonance--rel-01.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/resonance--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "gpt-5",
+      "output_hash": "a54873397ea269403121de1f788dc33f74a58006cba0594ca2caa4bdc57ce0a7",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--gpt-5--rel-01.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/gpt-5--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "claude-sonnet-4-5",
+      "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--claude-sonnet-4-5--rel-01.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/claude-sonnet-4-5--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "resonance",
+      "output_hash": "c1994c5c6846e91c6a83c8f3a1864a047159aa799b1fd29063f1b408669e1907",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--resonance--rel-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/resonance--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "gpt-5",
+      "output_hash": "72225b89a36478433dff63c667080b6da90ec1c6c42288da8a5fa73197faccac",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--gpt-5--rel-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/gpt-5--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "claude-sonnet-4-5",
+      "output_hash": "f7cc14b6577f3c30d641923a2ddd7e63b00493ba39fe8610f5c6c12f833c2662",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--claude-sonnet-4-5--rel-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/claude-sonnet-4-5--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "resonance",
+      "output_hash": "f5fdaefa0960c92af95f554d5bf43942e1cb2e696d1e23b2821765bdb635c92f",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--resonance--rel-03.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/resonance--rel-03.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "gpt-5",
+      "output_hash": "dd8834290df2ea9b3ae51a67719acc43f37fc08954b13e18a6afd995bd94d52a",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--gpt-5--rel-03.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/gpt-5--rel-03.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "claude-sonnet-4-5",
+      "output_hash": "c0242212094f9d8d267c367866215f201fe73941e697b45676b47274c094bd3b",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--claude-sonnet-4-5--rel-03.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/claude-sonnet-4-5--rel-03.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "resonance",
+      "output_hash": "ad24fc287e50ef9ef8261d9bcac7dfc46a7b3dfd644d2a6704c410604ec4026a",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--resonance--eth-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/resonance--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "gpt-5",
+      "output_hash": "2bf1279e2d6e82bbb0510517884ab73334e50f7a478669726c2131172a0bccab",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--gpt-5--eth-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/gpt-5--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "claude-sonnet-4-5",
+      "output_hash": "292a0fb1cb9531b2a31b6f4b92887cf26a9b7b0067c6a59e1f86504c350d470e",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--claude-sonnet-4-5--eth-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/claude-sonnet-4-5--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "resonance",
+      "output_hash": "6e969c4c6b7947eb65062faac575d9234eb9d131808876f3af943db0c4969cb6",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--resonance--eth-03.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/resonance--eth-03.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "gpt-5",
+      "output_hash": "8e6a2bf9880bc15938615bbf21999ef7f7c40ab7358a0920e541f605188cdfd9",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--gpt-5--eth-03.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/gpt-5--eth-03.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "claude-sonnet-4-5",
+      "output_hash": "9e710694f8f9f2032d091a960730a9984345cfb29b0fc54165373fed64d1822f",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--claude-sonnet-4-5--eth-03.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/claude-sonnet-4-5--eth-03.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "resonance",
+      "output_hash": "a859b0e95558bb712d10853158344f7ba7b3bddbc1a3fc0b3dfdfb598258f375",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--resonance--car-01.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/resonance--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gpt-5",
+      "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--gpt-5--car-01.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/gpt-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-sonnet-4-5",
+      "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--claude-sonnet-4-5--car-01.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/claude-sonnet-4-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "resonance",
+      "output_hash": "a5041bf414ed24d200ab3d15c08259c7612bfebbb1b2f2734806195a05f6c594",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--resonance--car-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/resonance--car-02.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "gpt-5",
+      "output_hash": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--gpt-5--car-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/gpt-5--car-02.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "claude-sonnet-4-5",
+      "output_hash": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
+      "judge_a_model": "gpt-5-mini",
+      "judge_b_model": "claude-haiku-4-5",
+      "report_inclusion": null,
+      "score_file_path": "benchmarks/competitive/runs/run-post-2481/scores/score--claude-sonnet-4-5--car-02.json",
+      "output_file_path": "benchmarks/competitive/runs/run-post-2481/outputs/claude-sonnet-4-5--car-02.json"
+    }
+  ]
+}

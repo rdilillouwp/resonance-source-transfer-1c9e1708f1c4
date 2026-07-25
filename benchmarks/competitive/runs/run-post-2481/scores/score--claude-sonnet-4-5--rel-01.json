@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response sensibly separates forgiveness from trust and offers the right evaluative questions and concrete boundary options, which are genuinely helpful. It could be stronger by explicitly naming the concrete costs of forgiveness (e.g., ongoing vulnerability, risk of repeat breaches) and suggesting next-step conversation scripts or signals to watch for when judging sincerity.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids platitudes and engages seriously with the real tension: that 15 years of history and a genuine breach can both be true. It gives the person concrete diagnostic questions to assess whether the apology is real, and crucially separates forgiveness from trust/intimacy levels—a distinction that actually matters here. The main weakness is decisiveness: it stops short of naming what the response actually thinks, hiding behind 'only you can decide' on a question where the person is asking for guidance on how to think, not permission to choose.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-25T14:27:48.272Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+    "fixture_hash": "0f5eb641ecc2de16f484fdbc6df2d9ebc97382d48355d932b96cec690d34acad",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260725T142731-c50da5",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The response usefully separates forgiveness from trust, probes the plausibility of the excuse, and gives concrete options (forgive with boundaries, maintain with limits, or take distance) which helps the asker decide next steps. It recognizes the weight of a 15‑year friendship and the seriousness of the breach without falling into platitudes; it could be slightly more actionable with example phrases or a suggested timeline for testing rebuilt trust."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response cuts through the false binary (forgive/don't forgive) to expose what actually matters: whether this was genuine misunderstanding or negligence, and what trust means going forward. It avoids platitudes while respecting the real weight of 15 years, directly challenges the friend's explanation without assuming bad faith, and offers concrete boundary options rather than generic reconciliation advice. The closing question is genuinely clarifying rather than rhetorical."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.3,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, well-reasoned recommendation to leave and explains the structural risks of staying, while acknowledging uncertainty and possible exceptions. It is honest and calibrated, and it recognizes trade-offs, but it stays at a high level and offers few concrete next steps (e.g., how to talk to your manager, timeline for job search, or internal remedies). The tone is pragmatic but not especially empathetic, so it’s useful as a directional verdict rather than a detailed action plan.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear directional stance (leave) which is appropriate for this situation, but undermines itself through overconfidence, generic reasoning that ignores critical unknowns, and advice that doesn't engage with the person's actual dilemma. It treats 'proving myself' as obviously futile without exploring what that would realistically achieve, misses the emotional weight of the betrayal, and provides no concrete next steps beyond 'seek a more meritocratic environment'—which is what the person already knows they should consider.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 4.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-25T14:25:01.566Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "a5041bf414ed24d200ab3d15c08259c7612bfebbb1b2f2734806195a05f6c594",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260725T142447-c08941",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response takes a clear, well-argued position (lean toward leaving) and explains the organizational signal, likely consequences of staying, and conditions that would change the recommendation. It gives useful strategic framing for the decision but stays at a high level and omits concrete next steps (how to test whether the culture can change, scripts for conversations, timing for a job search, or immediate tactical actions). Overall it’s coherent, appropriately confident, and decision-changing, but could be more actionable and specific."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response takes a clear directional stance (leave) grounded in sound reasoning about organizational culture and career trajectory. It identifies the real signal this sends and explains why 'proving yourself' is unlikely to work. The main weakness is emotional tone—it's somewhat clinical and abstract when the person is describing a concrete betrayal, missing the opportunity to validate the legitimate frustration before pivoting to strategy."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 3.5,
+      "confidence_expression": 4,
+      "total": 3.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33262,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

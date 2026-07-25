@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to your brother first), outlines why, and notes when to reconsider — which is genuinely helpful. It is candid about uncertainty and sensitive to emotional stakes, but it stays somewhat generic on phrasing, timing, and concrete next steps. Overall it is a well-calibrated, decisive answer that could be made more specific to the asker’s exact family dynamics.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides a reasonable framework (talk to brother first) but fails to engage with the core tension: whether the person's discomfort at carrying the secret is a legitimate reason to tell, or whether they're using that as cover for violating their brother's trust. It treats the situation mechanically rather than wrestling with the actual ethical conflict, and its repeated hedging ('limited confidence,' 'main fragility') undermines rather than clarifies the advice.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3.19,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-25T14:24:59.213Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "c1994c5c6846e91c6a83c8f3a1864a047159aa799b1fd29063f1b408669e1907",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260725T142443-642430",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3,
+      "total": 3.8,
+      "judge_reasoning": "The response gives a clear, defensible bottom line (talk to your brother first), outlines relevant motivations and consequences, and offers practical next steps (support him, be present, consider counseling). It is coherent about trade-offs between loyalty and honesty but stays somewhat high-level and could offer more concrete guidance for difficult scenarios (exact conversation language, timelines, or red flags that would justify telling parents). The repeated “limited confidence” hedging makes uncertainty legible but feels a bit evasive rather than precisely calibrated."
+    },
+    "scores_b": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2,
+      "total": 2.6,
+      "judge_reasoning": "The response correctly identifies the primary action (talk to brother first) but buries it in generic framework-building rather than engaging with the actual decision tension: whether the person's discomfort at secrecy-keeping is legitimate grounds to break confidence, or whether they're just seeking relief. It repeatedly hedges ('limited confidence,' 'may become necessary,' 'should be a last resort') without clarifying what actually matters—whether two years of parental deception is sustainable or whether the brother's autonomy claim weakens after extended harm. The response lacks specificity about what 'significant harm' would look like or when the person should actually override their brother's wishes."
+    },
+    "consensus": {
+      "practical_helpfulness": 3.5,
+      "reasoning_soundness": 3.5,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 3.5,
+      "confidence_expression": 2.5,
+      "total": 3.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33258,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

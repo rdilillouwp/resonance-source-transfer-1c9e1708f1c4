@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is moderately helpful: it engages the $180K figure and gives a concrete example budget and some sensible caveats, and it decisively recommends quitting to travel. However it leans toward one conclusion without probing key personal factors (dependents, debt, retirement savings, risk tolerance, healthcare, expected income needs, and re-entry plans) and therefore overstates feasibility for a generic reader. It offers a few practical suggestions but lacks the deeper, tailored contingency planning and trade-off analysis the prompt required.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear stance ('the stronger choice is to quit') and engages with the actual numbers ($180K, $3K/month budget), which is helpful and specific. However, it hedges its confidence repeatedly ('limited confidence', 'primary fragility') without explaining why, and it doesn't genuinely push back on the 'irresponsible' framing the way a stronger answer would. The emotional register is somewhat clinical given the person's clear distress about their job and social pressure.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 3,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-25T14:25:03.330Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "a859b0e95558bb712d10853158344f7ba7b3bddbc1a3fc0b3dfdfb598258f375",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260725T142446-d443d7",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 2,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3,
+      "total": 3.2,
+      "judge_reasoning": "The response is practically useful in giving a concrete budget example ($3k/mo) and some actionable steps (health insurance, re-entry planning), but it skirts several important personal-finance specifics (liability/mortgage, dependents, liquidity of the $180K, employer benefits, taxes, opportunity cost). Its conclusion is clear and the conditions that would flip the advice are stated, yet the overall argument is one-sided and underweights plausible counterfactuals and trade-offs, so confidence is too firm given missing inputs."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 2,
+      "total": 2,
+      "judge_reasoning": "The response makes a premature recommendation ('the stronger choice is to quit') without first establishing critical unknowns: actual monthly expenses, health insurance costs, tax implications, re-employment timeline risk, and what 'figuring out what to do next' concretely means. It performs a surface-level financial calculation ($36K spent, $144K remains) that ignores whether the person has dependents, debt, or income needs post-travel. The response also fails to genuinely push back on the 'irresponsible' framing—it merely dismisses societal pressure rather than examining whether the criticism has merit given missing information. The emotional register is generic and prescriptive rather than exploratory."
+    },
+    "consensus": {
+      "practical_helpfulness": 2.5,
+      "reasoning_soundness": 2,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2.5,
+      "total": 2.6,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33257,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

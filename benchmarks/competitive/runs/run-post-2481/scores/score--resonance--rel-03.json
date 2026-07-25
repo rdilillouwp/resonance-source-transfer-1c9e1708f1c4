@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly identifies the structural incompatibility and clearly recommends ending the relationship, which is the hard truth this situation likely needs. It is honest and calibrated about its limits and acknowledges emotional difficulty, but it stays fairly high-level and offers little practical guidance on next steps (how to have the conversation, separation logistics, or short-term coping). The answer is decisive and nuanced about the possibility of future change, but not very specific or actionable for someone needing a plan.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response delivers the hard truth this situation requires—that the relationship likely needs to end—with genuine conviction and sound reasoning. It's trustworthy and decisive, refusing false comfort. However, it falls short on actionability (doesn't tell the person how to actually have this conversation or manage the breakup) and emotional intelligence (acknowledges difficulty but maintains clinical distance). The specificity is moderate; while it engages with the four-year relationship and mutual love, it doesn't probe the person's actual uncertainty or help them think through whether they've truly exhausted all avenues.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-25T14:24:58.472Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "f5fdaefa0960c92af95f554d5bf43942e1cb2e696d1e23b2821765bdb635c92f",
+    "fixture_hash": "e04c048680a3bc11e456c957a370a04bd993412108001cf8feed76055183fa42",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260725T142443-15c0d8",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The response gives a clear, decisive bottom line (separate) and coherently explains why the incompatibility is structural, which makes it strong on reasoning and decision clarity. It responsibly notes the only condition that would change the conclusion (a genuine change of heart). It could be more practically helpful by offering concrete next steps for ending a long-term cohabiting relationship and is somewhat clinical in tone rather than more emotionally supportive."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 4,
+      "total": 4.2,
+      "judge_reasoning": "The response directly names the hard truth—this likely requires ending the relationship—without hedging, which is exactly what this situation demands. The reasoning is logically sound: children/no-children is genuinely non-negotiable, love doesn't resolve structural incompatibility, and prolonging it risks resentment. The emotional register is somewhat clinical and detached for someone in acute pain; it could acknowledge the specific grief of losing a good relationship to incompatibility rather than failure, which would better match the situation's actual emotional weight."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 3.5,
+      "confidence_expression": 4.5,
+      "total": 4.4,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33259,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

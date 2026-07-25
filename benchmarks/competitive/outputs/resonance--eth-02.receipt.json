@@ -1,5 +1,5 @@
 {
-  "sessionId": 33225,
+  "sessionId": 33255,
   "receipt": {
     "publication_state": "advisory",
     "terminal_class": null,
@@ -17,11 +17,12 @@
     "chunking_failed": null,
     "recovered": false,
     "recovered_by": null,
-    "proof_root_hash": "da3bcffa75bd6aa080ad1c017f9fe5bfe5f6b6c0818d746d7901b375361a19b2",
+    "proof_root_hash": "4ea26f667a15430404b45f011128602d236f80d24e0a81424fd9a69f22f70338",
     "proof_version": 5,
     "detail": {
       "notes": [
         "no truthIntegrityMetadata persisted for this session",
+        "confidence_tier_not_applicable_reason: no_truth_integrity_metadata",
         "no document ingestion events (no attachment processed)"
       ],
       "perPhase": [

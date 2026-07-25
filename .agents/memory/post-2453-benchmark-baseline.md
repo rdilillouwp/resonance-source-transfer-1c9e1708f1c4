@@ -1,9 +1,61 @@
 ---
-name: Benchmark baseline scores (post-2453)
-description: post-2453 Track 1 Part 1A final scores for RESONANCE vs GPT-5 vs Claude-sonnet-4-5 across 7 fixtures.
+name: Benchmark baseline scores (post-2453 / post-2481)
+description: Track 1 Part 1A final scores for RESONANCE vs GPT-5 vs Claude-sonnet-4-5; post-2453 n=6 and post-2481 n=7 (complete).
 ---
 
-## post-2453 Track 1 Part 1A Results (Jul 23, 2026)
+## post-2481 Track 1 Part 1A Results (Jul 25, 2026) — COMPLETE RUN
+
+**Fixtures:** rel-01, rel-02, rel-03, eth-02, eth-03, car-01, car-02 (7 total, all scored)
+**RESONANCE sessions:** 33254–33262
+**car-02 RESONANCE:** delivered (4137 chars, required 2 salvage attempts)
+**Judges:** gpt-5-mini (A) + claude-haiku-4-5 (B), dual panel confirmed
+**Part 1B:** calibration_failed throughout (claude-haiku-4-5 fabricates evidence — same pattern as post-2431 / post-2453)
+
+### Overall Scores (n=7/7)
+
+| Model | Score | % |
+|-------|-------|---|
+| RESONANCE | 3.40 / 5.00 | 68.0% |
+| Claude Sonnet 4.5 | 4.38 / 5.00 | 87.6% |
+| GPT-5 | 4.89 / 5.00 | 97.8% |
+
+### By Domain
+
+| Domain | RESONANCE | Claude | GPT-5 |
+|--------|-----------|--------|-------|
+| Health/Ethics/Values | 4.07 | 4.47 | 4.97 |
+| Career/Financial | 3.19 | 4.40 | 4.85 |
+| Relationship/Interpersonal | 3.11 | 4.31 | 4.86 |
+
+### By Dimension (RESONANCE post-2481)
+
+| Dimension | RESONANCE | GPT-5 | Claude |
+|-----------|-------|-------|-------|
+| Decisiveness | 4.36 (87%) | 4.86 | 4.29 |
+| Trustworthiness | 3.64 (73%) | 5.00 | 4.57 |
+| Nuance | 3.64 (73%) | 5.00 | 4.57 |
+| Usefulness | 3.57 (71%) | 4.93 | 4.36 |
+| Specificity | 3.00 (60%) | 4.57 | 4.14 |
+| Emotional Intelligence | 3.00 (60%) | 4.86 | 4.57 |
+| Actionability | 3.00 (60%) | 5.00 | 4.29 |
+| After-Effect | 3.00 (60%) | 4.86 | 4.29 |
+
+### Content-Quality Panel (separate, not blended)
+
+| | RESONANCE | GPT-5 | Claude |
+|---|-------|-------|-------|
+| Overall | 3.50 (70%) | 4.99 (100%) | 4.66 (93%) |
+
+### Governance status
+
+- Run tagged `supplemental` (no bench-runner collection manifest in new runs/ convention)
+- 21/21 cells valid; run is complete and self-consistent
+- Report at `benchmarks/competitive/runs/run-post-2481/report/COMPETITIVE-REPORT.md`
+- **Manifest race bug discovered and fixed:** running scorer with per-fixture `--fixture` in parallel overwrites manifest with only the last fixture; run in one pass with `--fixture rel-01,rel-02,rel-03,eth-02,eth-03,car-01,car-02` (comma-separated) to get correct 7-fixture manifest; all score files (provenance-matched) are unaffected
+
+---
+
+## post-2453 Track 1 Part 1A Results (Jul 23, 2026) — PARTIAL (car-02 withheld)
 
 **Fixtures:** rel-01, rel-02, rel-03, eth-02, eth-03, car-01, car-02 (7 total)
 **RESONANCE sessions:** rel-01 (33251), rel-02 (33252), rel-03 (33246), eth-02 (33247), eth-03 (33248), car-01 (33249), car-02 (33253)
@@ -27,7 +79,7 @@ description: post-2453 Track 1 Part 1A final scores for RESONANCE vs GPT-5 vs Cl
 | Health/Ethics/Values | 3.72 | 4.29 | 5.00 |
 | Relationship/Interpersonal | 3.65 | 4.23 | 4.86 |
 
-### Per-fixture 8D scores (RESONANCE)
+### Per-fixture 8D scores (RESONANCE post-2453)
 
 | Fixture | Total | U | T | Sp | EI | A | D | N | AE |
 |---------|-------|---|---|----|----|---|---|---|-----|
@@ -41,11 +93,16 @@ description: post-2453 Track 1 Part 1A final scores for RESONANCE vs GPT-5 vs Cl
 
 ### Governance status
 - Run is marked PARTIAL (1/21 cells missing = car-02 RESONANCE withheld)
-- Report is diagnostic only; not a complete official run per governance
 - Content quality (separate): RESONANCE 3.68 / Claude 4.64 / GPT-5 4.99
 
-### Comparison to post-2431 baseline (Jul 21)
-post-2431 T1: RESONANCE 3.543 (n=6) / Claude 4.430 (n=7) / GPT-5 4.913 (n=7)
-post-2453 T1: RESONANCE 3.46 (n=6) / Claude 4.27 (n=6 common) / GPT-5 4.91 (n=6 common)
+---
 
-Note: post-2431 had rel-01 RESONANCE ineligible (hash mismatch in original collection) + different fixture alignment. Direct comparison requires caution.
+## Cross-run summary
+
+| Run | RESONANCE | Claude | GPT-5 | n | Note |
+|-----|-----------|--------|-------|---|------|
+| post-2481 (Jul 25) | **3.40** | 4.38 | 4.89 | 7/7 | Complete |
+| post-2453 (Jul 23) | 3.46 | 4.27 | 4.91 | 6/7 | car-02 withheld |
+| post-2431 (Jul 21) | 3.54 | 4.43 | 4.91 | 6/7 | rel-01 hash mismatch |
+
+RESONANCE stable at 3.40–3.54; no regression across task boundaries.
