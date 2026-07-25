@@ -1,4 +1,5 @@
 import { db, retryQuery } from "./db";
+import { compareRecoveryCode } from "./lib/auth/recovery-codes";
 import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
 import { stripInternalCritique, containsInternalArtifacts, sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
@@ -1153,6 +1154,21 @@ export interface IStorage {
   getAccountByEmail(email: string): Promise<Account | undefined>;
   getAccountByOAuth(provider: string, providerId: string): Promise<Account | undefined>;
   updateAccount(id: number, data: Partial<InsertAccount & { emailVerificationToken: string | null; emailVerificationExpires: Date | null; totpSecret: string | null }>): Promise<Account | undefined>;
+  /**
+   * Atomically consume a TOTP recovery code for an account.
+   *
+   * Uses a pre-read (no lock) for the expensive bcrypt comparisons, then a
+   * FOR UPDATE transaction to serialize the final consume write. Returns:
+   *   - "consumed"    — code matched and was removed from the array
+   *   - "not_found"   — no matching code (wrong code, or codes exhausted)
+   *   - "already_used" — code matched in the pre-read snapshot but was gone
+   *                       by the time the row lock was acquired (concurrent use)
+   *
+   * Also handles legacy plaintext detection: if any stored string lacks a
+   * known hash prefix ($2b$, $2a$, $argon2), the entire codes array is nulled
+   * and a `legacy_recovery_codes_invalidated` audit event is emitted.
+   */
+  consumeRecoveryCode(accountId: number, submittedCode: string): Promise<"consumed" | "not_found" | "already_used">;
   createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken>;
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenUsed(id: number): Promise<void>;
@@ -7737,6 +7753,159 @@ export class DatabaseStorage implements IStorage {
     }
 
     return updated;
+  }
+
+  async consumeRecoveryCode(accountId: number, submittedCode: string): Promise<"consumed" | "not_found" | "already_used"> {
+    const KNOWN_HASH_PREFIXES = ["$2b$", "$2a$", "$argon2"];
+
+    // Step 1: Pre-read without a row lock. The expensive bcrypt comparisons run
+    // here so we don't hold a DB lock during crypto work.
+    const [preRow] = await db
+      .select({ recoveryCodes: accounts.recoveryCodes })
+      .from(accounts)
+      .where(eq(accounts.id, accountId));
+
+    if (!preRow) {
+      this.createAuditLog({
+        sessionId: null,
+        action: "totp_recovery_code_failed",
+        details: { accountId, reason: "account_not_found" },
+      }).catch(() => {});
+      return "not_found";
+    }
+
+    const preCodes: string[] = (preRow.recoveryCodes as string[]) || [];
+
+    // Legacy plaintext detection: null the entire array and require re-enrollment
+    // when any stored string lacks a known hash prefix.
+    if (preCodes.length > 0 && preCodes.some((c) => !KNOWN_HASH_PREFIXES.some((p) => c.startsWith(p)))) {
+      await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({ recoveryCodes: accounts.recoveryCodes })
+          .from(accounts)
+          .where(eq(accounts.id, accountId))
+          .for("update");
+        if (!locked) return;
+        const lockedCodes: string[] = (locked.recoveryCodes as string[]) || [];
+        if (lockedCodes.length > 0 && lockedCodes.some((c) => !KNOWN_HASH_PREFIXES.some((p) => c.startsWith(p)))) {
+          await tx
+            .update(accounts)
+            .set({ recoveryCodes: null as unknown as string[], updatedAt: new Date() })
+            .where(eq(accounts.id, accountId));
+        }
+      });
+      this.createAuditLog({
+        sessionId: null,
+        action: "legacy_recovery_codes_invalidated",
+        details: { accountId },
+      }).catch(() => {});
+      this.createAuditLog({
+        sessionId: null,
+        action: "totp_recovery_code_failed",
+        details: { accountId, reason: "legacy_codes_invalidated" },
+      }).catch(() => {});
+      return "not_found";
+    }
+
+    // Step 2: Check whether the submitted code matches any hash in the snapshot.
+    // If no match here, it's a genuinely wrong code — no need to acquire a lock.
+    let preMatchIndex = -1;
+    for (let i = 0; i < preCodes.length; i++) {
+      if (await compareRecoveryCode(submittedCode, preCodes[i])) {
+        preMatchIndex = i;
+        break;
+      }
+    }
+
+    if (preMatchIndex === -1) {
+      this.createAuditLog({
+        sessionId: null,
+        action: "totp_recovery_code_failed",
+        details: { accountId, reason: "code_not_found" },
+      }).catch(() => {});
+      return "not_found";
+    }
+
+    // Step 3: Code matched in the pre-read snapshot. Acquire a row lock and
+    // consume the code atomically.
+    //
+    // CAS fingerprint (attempt 0 only): before comparing hashes we verify that
+    // the locked row's array length and first hash match the pre-read snapshot.
+    // Any difference means another request modified the array between our
+    // unlocked read and the lock acquisition — treat that as a conflict and
+    // retry once with the fresh locked row (attempt 1, no CAS check).
+    //
+    // On attempt 1 the CAS is skipped; we work directly from the locked state.
+    // If the code is still absent at that point it was definitively consumed
+    // by a concurrent request → "already_used".
+    const casLength = preCodes.length;
+    const casFirstHash = preCodes[0] ?? null;
+    let codesRemaining = 0;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const consumed = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .select({ recoveryCodes: accounts.recoveryCodes })
+          .from(accounts)
+          .where(eq(accounts.id, accountId))
+          .for("update");
+
+        if (!row) return false;
+
+        const lockedCodes: string[] = (row.recoveryCodes as string[]) || [];
+
+        // Attempt 0: CAS conflict check — detect any modification since pre-read.
+        if (attempt === 0) {
+          const lockedFirstHash = lockedCodes[0] ?? null;
+          if (lockedCodes.length !== casLength || lockedFirstHash !== casFirstHash) {
+            // Array was modified between pre-read and lock.
+            // Return false so the loop retries with the fresh locked row.
+            return false;
+          }
+        }
+
+        let matchIndex = -1;
+        for (let i = 0; i < lockedCodes.length; i++) {
+          if (await compareRecoveryCode(submittedCode, lockedCodes[i])) {
+            matchIndex = i;
+            break;
+          }
+        }
+
+        if (matchIndex === -1) {
+          // Code not found under lock — concurrent consumption confirmed.
+          return false;
+        }
+
+        const updated = [...lockedCodes];
+        updated.splice(matchIndex, 1);
+        await tx
+          .update(accounts)
+          .set({ recoveryCodes: updated as unknown as string[], updatedAt: new Date() })
+          .where(eq(accounts.id, accountId));
+        codesRemaining = updated.length;
+        return true;
+      });
+
+      if (consumed) {
+        this.createAuditLog({
+          sessionId: null,
+          action: "totp_recovery_code_consumed",
+          details: { accountId, codesRemaining, timestamp: new Date().toISOString() },
+        }).catch(() => {});
+        return "consumed";
+      }
+    }
+
+    // Both the original attempt and the single retry failed to find the code
+    // under lock, despite the pre-read finding it. This is a confirmed case
+    // of concurrent consumption.
+    this.createAuditLog({
+      sessionId: null,
+      action: "totp_recovery_code_failed",
+      details: { accountId, reason: "already_used" },
+    }).catch(() => {});
+    return "already_used";
   }
 
   async invalidateSessionsByAccountId(accountId: number): Promise<void> {

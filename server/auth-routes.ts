@@ -525,22 +525,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
 
         const delta = totp.validate({ token: totpCode, window: 1 });
         if (delta === null) {
-          const recoveryCodes: string[] = (account.recoveryCodes as string[]) || [];
-          let codeIndex = -1;
-          for (let i = 0; i < recoveryCodes.length; i++) {
-            if (await compareRecoveryCode(totpCode, recoveryCodes[i])) {
-              codeIndex = i;
-              break;
-            }
-          }
-
-          if (codeIndex === -1) {
+          const recoveryResult = await storage.consumeRecoveryCode(account.id, totpCode);
+          if (recoveryResult !== "consumed") {
             storage.createAuditLog({ sessionId: null, action: "auth_fail", details: { reason: "invalid_2fa", ip, accountId: account.id } }).catch(() => {});
             return res.status(401).json({ message: "Invalid 2FA code." });
           }
-          const updatedCodes = [...recoveryCodes];
-          updatedCodes.splice(codeIndex, 1);
-          await storage.updateAccount(account.id, { recoveryCodes: updatedCodes });
         }
       }
 

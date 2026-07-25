@@ -969,7 +969,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 403,
+    "line": 404,
     "column": 41,
     "name": "routeProfile",
     "bucket": "construction",
@@ -977,7 +977,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 773,
+    "line": 774,
     "column": 24,
     "name": "routeProfile",
     "bucket": "construction",
@@ -985,7 +985,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 2429,
+    "line": 2445,
     "column": 47,
     "name": "routeProfile",
     "bucket": "construction",
@@ -993,7 +993,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 2431,
+    "line": 2447,
     "column": 14,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1001,7 +1001,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5244,
+    "line": 5260,
     "column": 30,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1009,7 +1009,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5246,
+    "line": 5262,
     "column": 26,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -1017,7 +1017,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5246,
+    "line": 5262,
     "column": 40,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -1025,7 +1025,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5253,
+    "line": 5269,
     "column": 21,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -1033,7 +1033,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5413,
+    "line": 5429,
     "column": 9,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1041,7 +1041,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5413,
+    "line": 5429,
     "column": 32,
     "name": "routeProfile",
     "bucket": "display",
@@ -1049,7 +1049,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5441,
+    "line": 5457,
     "column": 27,
     "name": "routeProfile",
     "bucket": "unguarded",
