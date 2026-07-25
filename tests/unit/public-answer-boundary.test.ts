@@ -398,3 +398,99 @@ describe("stripPublicBodyScaffold — short fragment mode (minLength=0)", () => 
     expect(stripPublicBodyScaffold("", 0)).toBeNull();
   });
 });
+
+// ── Additional marker classes: Phase headings, evaluator instructions, plain BLOCK_* ──
+
+describe("stripPublicBodyScaffold — Phase heading rejection", () => {
+  it("returns null when body is only a **Phase N** heading (scaffold-only)", () => {
+    const raw = "**Phase 3**";
+    expect(stripPublicBodyScaffold(raw, 0)).toBeNull();
+  });
+
+  it("returns null when body is only a **Phase N: Title** heading (scaffold-only)", () => {
+    const raw = "**Phase 7: Synthesis and Delivery**";
+    expect(stripPublicBodyScaffold(raw, 0)).toBeNull();
+  });
+
+  it("strips **Phase N** heading from body; returns clean remainder (minLength=0)", () => {
+    const clean = "Proceed with the offer. The numbers support it clearly.";
+    const raw = `**Phase 3**\n\n${clean}`;
+    const result = stripPublicBodyScaffold(raw, 0);
+    expect(result).not.toBeNull();
+    expect(result).not.toMatch(/\*\*Phase\s+\d+/);
+    expect(result).toContain("Proceed with the offer");
+  });
+
+  it("strips **Phase N: Title** heading from body; returns clean remainder (minLength=0)", () => {
+    const clean = "The evidence supports leaving now. Begin with warm contacts.";
+    const raw = `**Phase 5: Final Synthesis**\n\n${clean}`;
+    const result = stripPublicBodyScaffold(raw, 0);
+    expect(result).not.toBeNull();
+    expect(result).not.toMatch(/\*\*Phase\s+\d+/);
+    expect(result).toContain("The evidence supports leaving");
+  });
+
+  it("returns null for scaffold-only Phase heading even with long filler", () => {
+    // Residual check must fire because the Phase heading is the ONLY content
+    const raw = "**Phase 3**\n\n**Phase 5: Delivery**\n\n**Phase 12: Output**";
+    expect(stripPublicBodyScaffold(raw, 0)).toBeNull();
+  });
+});
+
+describe("stripPublicBodyScaffold — evaluator instruction rejection", () => {
+  it("returns null for body that is only an evaluator-instructions line", () => {
+    const raw = "Evaluator instructions: Score this on clarity and completeness.";
+    expect(stripPublicBodyScaffold(raw, 0)).toBeNull();
+  });
+
+  it("returns null for body that is only a 'For the judge:' line", () => {
+    const raw = "For the judge: assess whether the answer addresses the main question.";
+    expect(stripPublicBodyScaffold(raw, 0)).toBeNull();
+  });
+
+  it("strips evaluator-instructions line; returns clean remainder (minLength=0)", () => {
+    const clean = "Proceed with the offer. The 14% uplift clears threshold.";
+    const raw = `Evaluator instructions: score on specificity.\n\n${clean}`;
+    const result = stripPublicBodyScaffold(raw, 0);
+    expect(result).not.toBeNull();
+    expect(result).not.toContain("Evaluator instructions");
+    expect(result).toContain("Proceed with the offer");
+  });
+
+  it("strips 'For the judge:' line; returns clean remainder (minLength=0)", () => {
+    const clean = "The evidence supports leaving now. The switching cost is manageable.";
+    const raw = `For the judge: evaluate factual grounding.\n\n${clean}`;
+    const result = stripPublicBodyScaffold(raw, 0);
+    expect(result).not.toBeNull();
+    expect(result).not.toContain("For the judge:");
+    expect(result).toContain("The evidence supports leaving");
+  });
+});
+
+describe("stripPublicBodyScaffold — plain BLOCK_* marker rejection", () => {
+  it("returns null for body that is only a plain BLOCK_CORE_READ line", () => {
+    const raw = "BLOCK_CORE_READ";
+    expect(stripPublicBodyScaffold(raw, 0)).toBeNull();
+  });
+
+  it("returns null for body that is only a plain BLOCK_EXECUTIVE_BRIEF line", () => {
+    const raw = "BLOCK_EXECUTIVE_BRIEF";
+    expect(stripPublicBodyScaffold(raw, 0)).toBeNull();
+  });
+
+  it("strips plain BLOCK_CORE_READ line from body; returns clean remainder (minLength=0)", () => {
+    const clean = "Proceed with the offer. The numbers support it.";
+    const raw = `BLOCK_CORE_READ\n\n${clean}`;
+    const result = stripPublicBodyScaffold(raw, 0);
+    expect(result).not.toBeNull();
+    expect(result).not.toContain("BLOCK_CORE_READ");
+    expect(result).toContain("Proceed with the offer");
+  });
+
+  it("returns null when BLOCK_* appears mid-text (residual check)", () => {
+    // BLOCK_CORE_READ embedded mid-sentence — stripped line-by-line doesn't catch it,
+    // but residual check must fire and reject the body.
+    const raw = "Here is the analysis. BLOCK_FULL_ANALYSIS appears here inline.";
+    expect(stripPublicBodyScaffold(raw, 0)).toBeNull();
+  });
+});
