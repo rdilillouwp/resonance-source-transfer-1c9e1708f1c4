@@ -1,3 +1,4 @@
+- [Dynamic import to avoid audit baseline drift in finalization-gate.ts](dynamic-import-to-avoid-baseline-drift.md) — use `await import("./module")` inline at call sites; top-level imports shift all ~20 tracked line numbers in both baseline JSON files
 - [Scorer interface re-export and --fixture flag format](scorer-export-type-fixture-flag.md) — `export type {}` required for interface re-exports; --fixture must be comma-separated; manifest needs a final full-fixture run before report.ts
 - [Benchmark baseline scores (post-2453)](post-2453-benchmark-baseline.md) — post-2453 T1 Part 1A: RESONANCE 3.46 (n=6) / Claude 4.27 / GPT-5 4.91; car-02 RESONANCE withheld; Part 1B calibration_failed
 - [IIFE union resolves TypeScript let-narrowing](iife-union-ts-narrowing.md) — `let x = narrowLiteral; x = broaderType` fails; use `const x = (() => { return a ? broadFn() : narrowLiteral; })()` so TS infers the union

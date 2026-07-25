@@ -1,8 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// PUBLIC ANSWER BOUNDARY — Task #2442 regression tests
+// PUBLIC ANSWER BOUNDARY — Task #2442 + Task #2455 regression tests
 //
-// Covers finalizePublicAnswerCandidate() across three marker categories
-// and the sanitizeRecoveryFragment() helper.
+// Covers finalizePublicAnswerCandidate() across three marker categories,
+// the sanitizeRecoveryFragment() helper, and the Task #2455
+// stripPublicBodyScaffold() rescue-body scaffold stripper.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, expect, it } from "vitest";
@@ -10,6 +11,7 @@ import {
   finalizePublicAnswerCandidate,
   sanitizeRecoveryFragment,
 } from "../../server/lib/output-sanitizer";
+import { stripPublicBodyScaffold } from "../../server/lib/runtime/output-sanitizer";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -286,5 +288,113 @@ describe("sanitizeRecoveryFragment", () => {
     const result = sanitizeRecoveryFragment(input, 240);
     expect(result).toContain("substantive answer");
     expect(result).not.toContain("WHAT NORMAL AI WOULD DO");
+  });
+});
+
+// ── stripPublicBodyScaffold ───────────────────────────────────────────────────
+// Task #2455: rescue-body scaffold stripper used at the failed→advisory
+// promotion gate in finalization-gate.ts.
+
+describe("stripPublicBodyScaffold — rescue body floor (default minLength=200)", () => {
+  const LONG_CLEAN_BODY =
+    "Based on the information provided, the compensation offer represents a meaningful uplift " +
+    "relative to your current baseline. The 14% delta clears the threshold you identified as " +
+    "material. Given the vesting structure and the counter-offer probability on the table, " +
+    "proceeding with the offer as structured is the defensible path.";
+
+  it("returns cleaned text when input is clean and meets 200-char floor", () => {
+    const result = stripPublicBodyScaffold(LONG_CLEAN_BODY);
+    expect(result).not.toBeNull();
+    expect(result).toBe(LONG_CLEAN_BODY);
+    expect(result!.length).toBeGreaterThanOrEqual(200);
+  });
+
+  it("returns null when clean body is under 200 chars", () => {
+    const shortBody = "The offer is reasonable. Accept it.";
+    const result = stripPublicBodyScaffold(shortBody);
+    expect(result).toBeNull();
+  });
+
+  it("returns null for empty string", () => {
+    expect(stripPublicBodyScaffold("")).toBeNull();
+  });
+
+  it("strips BLOCK_EXECUTIVE_BRIEF wrappers and returns interior text when ≥200 chars", () => {
+    const raw = `<!-- BLOCK_EXECUTIVE_BRIEF -->\n${LONG_CLEAN_BODY}\n<!-- /BLOCK_EXECUTIVE_BRIEF -->`;
+    const result = stripPublicBodyScaffold(raw);
+    expect(result).not.toBeNull();
+    expect(result).not.toContain("BLOCK_EXECUTIVE_BRIEF");
+    expect(result).toContain("compensation offer represents");
+  });
+
+  it("returns null when BLOCK wrapper strips away all content (empty interior)", () => {
+    const raw =
+      "<!-- BLOCK_EXECUTIVE_BRIEF --><!-- /BLOCK_EXECUTIVE_BRIEF -->" +
+      "<!-- BLOCK_CORE_READ --><!-- /BLOCK_CORE_READ -->";
+    const result = stripPublicBodyScaffold(raw);
+    expect(result).toBeNull();
+  });
+
+  it("strips WHAT NORMAL AI WOULD DO section from body; returns null when result is scaffold-only", () => {
+    const scaffoldOnly =
+      "## WHAT NORMAL AI WOULD DO\n\nA generic AI would hedge and defer to a financial advisor.\n\n" +
+      "## WHAT THIS SYSTEM DID DIFFERENTLY\n\nThe system applied a multi-phase verification pass.";
+    const result = stripPublicBodyScaffold(scaffoldOnly);
+    expect(result).toBeNull();
+  });
+
+  it("strips WHAT NORMAL AI WOULD DO section from body; preserves preceding clean content if ≥200 chars", () => {
+    const raw =
+      LONG_CLEAN_BODY +
+      "\n\n## WHAT NORMAL AI WOULD DO\n\nA generic AI would hedge and defer to a financial advisor.\n";
+    const result = stripPublicBodyScaffold(raw);
+    expect(result).not.toBeNull();
+    expect(result).not.toContain("WHAT NORMAL AI WOULD DO");
+    expect(result).toContain("compensation offer represents");
+  });
+
+  it("returns null when SESSION ARCHIVE terminal section strips body below 200 chars", () => {
+    const raw =
+      "Short clean text.\n\n" +
+      "════════════════════════════════════════════════════════\n" +
+      "SESSION ARCHIVE\nsession_id: 12345\n";
+    const result = stripPublicBodyScaffold(raw);
+    expect(result).toBeNull();
+  });
+
+  it("truncates at RUNTIME TERMINATION LOG and returns null when remaining content is under 200 chars", () => {
+    const raw = "Brief answer.\n\nRUNTIME TERMINATION LOG\nsession closed at phase 24\n";
+    const result = stripPublicBodyScaffold(raw);
+    expect(result).toBeNull();
+  });
+});
+
+describe("stripPublicBodyScaffold — short fragment mode (minLength=0)", () => {
+  it("returns cleaned text even when under 200 chars when minLength=0", () => {
+    const shortClean = "Proceed with the offer. The 14% uplift clears threshold.";
+    const result = stripPublicBodyScaffold(shortClean, 0);
+    expect(result).not.toBeNull();
+    expect(result).toBe(shortClean);
+  });
+
+  it("strips scaffold markers from short fragment and returns remaining text when minLength=0", () => {
+    const raw =
+      "<!-- BLOCK_EXECUTIVE_BRIEF -->\nProceed with the compensation offer now. The numbers support it.\n<!-- /BLOCK_EXECUTIVE_BRIEF -->";
+    const result = stripPublicBodyScaffold(raw, 0);
+    expect(result).not.toBeNull();
+    expect(result).not.toContain("BLOCK_EXECUTIVE_BRIEF");
+    expect(result).toContain("Proceed with the compensation offer");
+  });
+
+  it("returns null for scaffold-only input even when minLength=0", () => {
+    const scaffoldOnly =
+      "## WHAT NORMAL AI WOULD DO\n\nThis is purely internal content.\n\n" +
+      "## WHAT THIS SYSTEM DID DIFFERENTLY\n\nAlso purely internal.";
+    const result = stripPublicBodyScaffold(scaffoldOnly, 0);
+    expect(result).toBeNull();
+  });
+
+  it("returns null for empty string even when minLength=0", () => {
+    expect(stripPublicBodyScaffold("", 0)).toBeNull();
   });
 });

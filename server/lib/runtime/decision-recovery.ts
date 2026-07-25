@@ -41,7 +41,7 @@ import {
   emptyDecisionRecoveryLog,
 } from "../../../shared/decision-recovery-contract";
 import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
-import { sanitizeRecoveryFragment } from "../output-sanitizer";
+import { stripPublicBodyScaffold } from "./output-sanitizer";
 
 // ─── H-2: Salvage scan function interface ────────────────────────────────────
 // Caller injects the two fast pattern-based adversarial checks. The deep
@@ -620,7 +620,7 @@ function pickRecoveryReason(ctx: RecoveryContext): RecoveryReason {
 }
 
 function sanitize(s: string): string {
-  return sanitizeRecoveryFragment(s, 240);
+  return stripPublicBodyScaffold(s, 0) ?? "";
 }
 
 function isForbiddenContent(s: string): boolean {

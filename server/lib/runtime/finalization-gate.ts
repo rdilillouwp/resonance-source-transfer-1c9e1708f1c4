@@ -1108,7 +1108,7 @@ export async function persistCanonicalTerminalState(
         // The rescue path bypasses synthesizeFinalAnswer so WHY-logic enforcement never ran.
         // Run checkUnverifiedAssertions on the actual rescue body (not the stale ai.whyLogicContradicted
         // flag, which only reflects synthesis-path enforcement). Non-blocking — rescue published regardless.
-        const _rescueBodyForFoqgFailed = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null;
+        const _rescueBodyForFoqgFailed = await (async () => { const _sps = (await import("./output-sanitizer")).stripPublicBodyScaffold; for (const _src of [_synthSanitized, fpa, _stdIsSubstantive ? _stdSanitized : null, _pdoOnlySubstantive ? _pdoSanitized : null, _auditLogRescueBody]) { if (!_src) continue; const _r = _sps(_src); if (_r !== null && _r.length >= 200) return _r; } return null; })();
         if (_rescueBodyForFoqgFailed) {
           try {
             const { checkUnverifiedAssertions: _checkWhyFailed } = await import("./synthesis-correction-layer");
@@ -1141,43 +1141,43 @@ export async function persistCanonicalTerminalState(
               sessionId,
             });
             if (_foqgFailedResult.action === "withhold") {
-              // OBSERVATIONAL: log breach but do NOT revert the promotion
+              // Blocking: revert the failed→advisory promotion when quality gate rejects the rescue body
+              v2Pub = "failed";
               console.warn(
-                `[RESCUE-QUALITY-GATE][BREACH] session=${sessionId}: failed→advisory rescue body did not ` +
-                `pass quality gate — publishing anyway (observational). ` +
+                `[RESCUE-QUALITY-GATE][BLOCKED] session=${sessionId}: failed→advisory rescue body did not ` +
+                `pass quality gate — reverting to failed. ` +
                 `reason=${_foqgFailedResult.reason} failedChecks=[${_foqgFailedResult.failedChecks.join(",")}]`,
               );
               storage.createAuditLog({
                 sessionId,
-                action: "rescue_quality_gate_breach",
+                action: "rescue_quality_gate_blocked",
                 details: {
                   rescuePath: "failed_to_advisory",
-                  breachReason: _foqgFailedResult.reason,
+                  blockReason: _foqgFailedResult.reason,
                   failedChecks: _foqgFailedResult.failedChecks,
-                  observationalOnly: true,
                 },
               }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
             }
           } catch (_foqgFailedErr) {
-            // Log but do not block: observational mode; rescue path must stay non-blocking
+            // Blocking: revert the failed→advisory promotion when quality gate throws
+            v2Pub = "failed";
             console.error(
-              `[RESCUE-QUALITY-GATE][BREACH] session=${sessionId}: quality gate threw during ` +
-              `failed→advisory rescue — publishing anyway (observational):`,
+              `[RESCUE-QUALITY-GATE][BLOCKED] session=${sessionId}: quality gate threw during ` +
+              `failed→advisory rescue — reverting to failed:`,
               _foqgFailedErr instanceof Error ? _foqgFailedErr.message : String(_foqgFailedErr),
             );
             storage.createAuditLog({
               sessionId,
-              action: "rescue_quality_gate_breach",
+              action: "rescue_quality_gate_blocked",
               details: {
                 rescuePath: "failed_to_advisory",
-                breachReason: "quality_gate_threw",
+                blockReason: "quality_gate_threw",
                 errorMessage: _foqgFailedErr instanceof Error ? _foqgFailedErr.message : String(_foqgFailedErr),
-                observationalOnly: true,
               },
             }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
           }
         }
-        {
+        if (v2Pub === "advisory") {
           const _rescueType = _pdoOnlySubstantive ? "PDO" : _stdIsSubstantive ? "Bug-C" : _auditLogRescueIsSubstantive ? "audit-log-rescue" : "Bug-B";
           emitRescuePathPromoted(storage, {
             rescueType: _rescueType,
