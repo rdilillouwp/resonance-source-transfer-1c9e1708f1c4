@@ -17,7 +17,7 @@ declare global {
   }
 }
 import { z } from "zod";
-import { createOrder, captureOrder, isPaypalConfigured } from "./lib/paypal-service";
+import { createOrder, captureOrder, isPaypalConfigured, computeCaptureIdempotencyKey, classifyCaptureError } from "./lib/paypal-service";
 
 const API_KEY_SECRET = (() => {
   const secret = process.env.API_KEY_HMAC_SECRET;
@@ -32,13 +32,61 @@ function hashApiKey(plaintext: string): string {
   return createHmac("sha256", API_KEY_SECRET).update(plaintext).digest("hex");
 }
 
-async function chargeOverageViaPaypal(orgId: number, orgName: string, chargeAmount: string, planSlug: string): Promise<void> {
+// Task #2468: Replay-safe PayPal capture.
+// chargeRef is the parse-run idempotency key so the same run never produces two PayPal charges.
+// The function creates a DB record *before* calling PayPal and updates it after.
+// If the idempotency_key row already exists (ON CONFLICT DO NOTHING → undefined returned)
+// the call is a no-op — the retry worker handles subsequent attempts for failed rows.
+async function chargeOverageViaPaypal(
+  orgId: number,
+  orgName: string,
+  chargeAmount: string,
+  planSlug: string,
+  chargeRef: string,
+): Promise<void> {
+  const amountCents = Math.round(parseFloat(chargeAmount) * 100);
+  const idempotencyKey = computeCaptureIdempotencyKey(orgId, chargeRef, amountCents);
+
+  // Guard: if a row already exists for this key the charge was already attempted.
+  // If it succeeded we must not retry. If it failed, the worker will handle it.
+  const existing = await storage.getPaypalCaptureAttemptByIdempotencyKey(idempotencyKey);
+  if (existing) {
+    console.log(`[BILLING] Skipping duplicate PayPal charge for org ${orgId} (key=${idempotencyKey.slice(0, 12)}…, status=${existing.status})`);
+    return;
+  }
+
+  // Create the durable attempt record before touching PayPal.
+  const attempt = await storage.createPaypalCaptureAttempt({
+    orgId,
+    chargeRef,
+    idempotencyKey,
+    amountCents,
+    currency: "USD",
+    status: "pending",
+    attemptCount: 0,
+  });
+  if (!attempt) {
+    // Race: another process inserted concurrently; let the retry worker handle it.
+    console.warn(`[BILLING] Concurrent PayPal attempt insert conflict for org ${orgId} (key=${idempotencyKey.slice(0, 12)}…); deferring to retry worker`);
+    return;
+  }
+
+  let paypalOrderId: string | undefined;
   try {
     const order = await createOrder(chargeAmount, `Resonance Protocol overage charge - ${orgName} (${planSlug})`);
     if (!order) {
+      const errorClass = classifyCaptureError("order_creation_failed");
+      await storage.updatePaypalCaptureAttempt(attempt.id, {
+        status: errorClass,
+        attemptCount: 1,
+        lastErrorClass: "order_creation_failed",
+        nextRetryAt: errorClass === "failed_retryable" ? new Date(Date.now() + 2 * 60_000) : null,
+      });
       console.error(`[BILLING] Failed to create PayPal overage order for org ${orgId}`);
       return;
     }
+    paypalOrderId = order.id;
+    await storage.updatePaypalCaptureAttempt(attempt.id, { paypalOrderId: order.id });
     await storage.createAuditLog({
       sessionId: null,
       action: "overage_paypal_order_created",
@@ -48,6 +96,7 @@ async function chargeOverageViaPaypal(orgId: number, orgName: string, chargeAmou
         planSlug,
         chargeAmount,
         paypalOrderId: order.id,
+        captureAttemptId: attempt.id,
         timestamp: new Date().toISOString(),
       },
     });
@@ -55,21 +104,48 @@ async function chargeOverageViaPaypal(orgId: number, orgName: string, chargeAmou
 
     const captured = await captureOrder(order.id);
     if (captured && captured.status === "COMPLETED") {
+      await storage.updatePaypalCaptureAttempt(attempt.id, {
+        status: "succeeded",
+        paypalCaptureId: captured.id ?? null,
+        providerResponseId: captured.id ?? null,
+        attemptCount: 1,
+      });
       await storage.createAuditLog({
         sessionId: null,
         action: "overage_paypal_captured",
-        details: { orgId, chargeAmount, paypalOrderId: order.id },
+        details: { orgId, chargeAmount, paypalOrderId: order.id, captureAttemptId: attempt.id },
       });
       console.log(`[BILLING] PayPal overage order ${order.id} captured for org ${orgId}: $${chargeAmount}`);
     } else {
+      const captureStatus = captured?.status || "unknown";
+      const errorClass = classifyCaptureError(captureStatus);
+      await storage.updatePaypalCaptureAttempt(attempt.id, {
+        status: errorClass,
+        paypalCaptureId: null,
+        attemptCount: 1,
+        lastErrorClass: captureStatus,
+        nextRetryAt: errorClass === "failed_retryable" ? new Date(Date.now() + 2 * 60_000) : null,
+      });
       await storage.createAuditLog({
         sessionId: null,
         action: "overage_paypal_capture_failed",
-        details: { orgId, chargeAmount, paypalOrderId: order.id, captureStatus: captured?.status || "unknown" },
+        details: { orgId, chargeAmount, paypalOrderId: order.id, captureStatus, captureAttemptId: attempt.id },
       });
-      console.warn(`[BILLING] PayPal overage capture failed for org ${orgId} order ${order.id}: status=${captured?.status || "unknown"}`);
+      console.warn(`[BILLING] PayPal overage capture failed for org ${orgId} order ${order.id}: status=${captureStatus}`);
     }
   } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    const errorClass = classifyCaptureError(errorMsg);
+    const attemptCount = 1;
+    await storage.updatePaypalCaptureAttempt(attempt.id, {
+      status: errorClass,
+      paypalOrderId: paypalOrderId ?? null,
+      attemptCount,
+      lastErrorClass: errorMsg.slice(0, 255),
+      nextRetryAt: errorClass === "failed_retryable" ? new Date(Date.now() + Math.pow(2, attemptCount) * 60_000) : null,
+    }).catch((updateErr) => {
+      console.error(`[BILLING] Failed to update capture attempt ${attempt.id} after error:`, updateErr);
+    });
     console.error(`[BILLING] PayPal overage charge error for org ${orgId}:`, err);
   }
 }
@@ -465,25 +541,8 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         await client.query("COMMIT");
 
         if (isOverageRun && isPaypalConfigured() && parseFloat(overageCharge) > 0) {
-          chargeOverageViaPaypal(org.id, org.name, overageCharge, org.subscriptionPlanSlug || "unknown").catch(async (err) => {
+          chargeOverageViaPaypal(org.id, org.name, overageCharge, org.subscriptionPlanSlug || "unknown", idempotencyKey).catch((err) => {
             console.error(`[BILLING] PayPal overage charge failed for org ${org.id}:`, err);
-            try {
-              const { storage } = await import("./storage");
-              await storage.createAuditLog({
-                sessionId: null,
-                action: "overage_charge_failed",
-                details: {
-                  orgId: org.id,
-                  orgName: org.name,
-                  overageCharge,
-                  plan: org.subscriptionPlanSlug || "unknown",
-                  error: err?.message || String(err),
-                  timestamp: new Date().toISOString(),
-                },
-              });
-            } catch (logErr) {
-              console.error(`[BILLING] Failed to log overage charge failure for org ${org.id}:`, logErr);
-            }
           });
         }
 

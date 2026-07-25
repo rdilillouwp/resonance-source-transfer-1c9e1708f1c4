@@ -85,6 +85,7 @@ const REQUIRED_TABLES = [
   // PayPal
   "paypal_customers",
   "paypal_webhook_events",
+  "paypal_capture_attempts",
   // Parse runs
   "parse_runs",
   "parse_phase_events",
@@ -210,6 +211,10 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "phase_executions", column: "attempt_ordinal" },
   { table: "phase_executions", column: "superseded_by_attempt_id" },
   { table: "phase_executions", column: "terminal_attempt_status" },
+  // Task #2468: Replay-safe PayPal capture (migration 0099)
+  { table: "paypal_capture_attempts", column: "idempotency_key" },
+  { table: "paypal_capture_attempts", column: "amount_cents" },
+  { table: "paypal_capture_attempts", column: "status" },
 ];
 
 // ─── Required indexes — absence degrades query performance or breaks uniqueness ─

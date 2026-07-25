@@ -1514,6 +1514,23 @@ app.use((req, res, next) => {
     startResolverCounterFlusher();
   });
 
+  // Task #2468: Replay-safe PayPal capture — bounded retry worker.
+  // Fires every 5 minutes (post-bind) to process failed_retryable rows whose
+  // next_retry_at is in the past, with exponential backoff capped at 5 attempts.
+  bindGate.then(async () => {
+    const { processPaypalRetries } = await import("./lib/paypal-retry-worker");
+    const PAYPAL_RETRY_INTERVAL_MS = 5 * 60_000;
+    console.log("[BOOT-BG] starting: PayPal capture retry worker (interval=5min)");
+    const timer = setInterval(async () => {
+      try {
+        await processPaypalRetries();
+      } catch (err) {
+        console.error("[PAYPAL-RETRY] Unhandled error in retry worker tick:", err);
+      }
+    }, PAYPAL_RETRY_INTERVAL_MS);
+    timer.unref();
+  });
+
   let isShuttingDown = false;
   const shutdown = async (signal: string) => {
     if (isShuttingDown) return;

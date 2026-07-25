@@ -915,6 +915,36 @@ export type InsertPaypalCustomer = z.infer<typeof insertPaypalCustomerSchema>;
 export type PaypalWebhookEvent = typeof paypalWebhookEvents.$inferSelect;
 export type InsertPaypalWebhookEvent = z.infer<typeof insertPaypalWebhookEventSchema>;
 
+// Task #2468: Replay-safe PayPal capture.
+// One row per logical charge attempt. The idempotency_key (sha256 of orgId:chargeRef:amountCents)
+// guarantees a given logical charge is never persisted or sent to PayPal more than once.
+// The retry worker polls for failed_retryable rows and retries with exponential backoff,
+// capping at 5 attempts and promoting to failed_terminal on exhaustion.
+export const paypalCaptureAttempts = pgTable("paypal_capture_attempts", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").notNull(),
+  chargeRef: text("charge_ref").notNull(),
+  paypalOrderId: text("paypal_order_id"),
+  paypalCaptureId: text("paypal_capture_id"),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency").notNull().default("USD"),
+  status: text("status").notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  nextRetryAt: timestamp("next_retry_at"),
+  lastErrorClass: text("last_error_class"),
+  providerResponseId: text("provider_response_id"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  orgIdIdx: index("idx_paypal_capture_attempts_org_id").on(table.orgId),
+  statusRetryIdx: index("idx_paypal_capture_attempts_status_retry").on(table.status, table.nextRetryAt),
+}));
+
+export const insertPaypalCaptureAttemptSchema = createInsertSchema(paypalCaptureAttempts).omit({ id: true, createdAt: true, updatedAt: true });
+export type PaypalCaptureAttempt = typeof paypalCaptureAttempts.$inferSelect;
+export type InsertPaypalCaptureAttempt = z.infer<typeof insertPaypalCaptureAttemptSchema>;
+
 export const subscriptionPlans = pgTable("subscription_plans", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),

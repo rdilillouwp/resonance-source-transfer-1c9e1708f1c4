@@ -1,6 +1,33 @@
 import crypto from "crypto";
 import { fetchWithTimeout } from "./runtime/fetch-with-timeout";
 
+// Task #2468: Deterministic idempotency key for a logical PayPal overage charge.
+// Same (orgId, chargeRef, amountCents) triple always produces the same sha256 hex string.
+// Pass this key as PayPal-Request-Id so PayPal deduplicates on their end as well.
+export function computeCaptureIdempotencyKey(orgId: number, chargeRef: string, amountCents: number): string {
+  return crypto.createHash("sha256").update(`${orgId}:${chargeRef}:${amountCents}`).digest("hex");
+}
+
+// Task #2468: Classify a PayPal failure into a retryable or terminal bucket.
+// Network errors and server-side 5xx responses may be transient (failed_retryable).
+// Insufficient funds, invalid accounts, and explicit hard-decline codes are terminal.
+export function classifyCaptureError(reason: string | null | undefined): "failed_retryable" | "failed_terminal" {
+  if (!reason) return "failed_retryable";
+  const r = reason.toLowerCase();
+  if (
+    r.includes("insufficient_funds") ||
+    r.includes("instrument_declined") ||
+    r.includes("invalid_account") ||
+    r.includes("compliance_violation") ||
+    r.includes("payer_cannot_pay") ||
+    r.includes("order_not_approved") ||
+    r.includes("unprocessable_entity")
+  ) {
+    return "failed_terminal";
+  }
+  return "failed_retryable";
+}
+
 let paypalConfigured: boolean | null = null;
 
 // Task #1104 — every PayPal API call now has a hard 15s wall-clock

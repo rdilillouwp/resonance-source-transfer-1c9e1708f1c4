@@ -5,12 +5,12 @@ import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
 import { featureFlags as __ff } from "./lib/runtime/feature-flags";
 import { 
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
-  organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
+  organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents, paypalCaptureAttempts,
   billingOrganizations, billingApiKeys, protocolTiers, billingEvents, creditsLedger,
   creditPacks,
   personalizedInvites,
   type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, 
-  type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent,
+  type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent, type PaypalCaptureAttempt, type InsertPaypalCaptureAttempt,
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
   type PersonalizedInvite, type InsertPersonalizedInvite,
   subscriptionPlans, type SubscriptionPlan, type InsertSubscriptionPlan,
@@ -1486,6 +1486,33 @@ export interface IStorage {
    * No-op when there is no active record.  Used when a corrected version is being issued.
    */
   deactivatePublicationRecord(sessionId: number): Promise<void>;
+
+  // Task #2468: Replay-safe PayPal capture persistence.
+
+  /**
+   * Insert a new capture-attempt row. The idempotency_key unique constraint enforces
+   * that the same logical charge (orgId + chargeRef + amountCents) is never double-inserted.
+   * Returns undefined when the row already exists (ON CONFLICT DO NOTHING).
+   */
+  createPaypalCaptureAttempt(data: InsertPaypalCaptureAttempt): Promise<PaypalCaptureAttempt | undefined>;
+
+  /**
+   * Partial update for a capture-attempt row (status, paypalOrderId, paypalCaptureId,
+   * attemptCount, nextRetryAt, lastErrorClass, providerResponseId). Always refreshes updatedAt.
+   */
+  updatePaypalCaptureAttempt(id: number, updates: Partial<PaypalCaptureAttempt>): Promise<PaypalCaptureAttempt>;
+
+  /**
+   * Look up a capture-attempt row by its idempotency key — used to detect an already-succeeded
+   * charge before retrying so we never send a duplicate PayPal request.
+   */
+  getPaypalCaptureAttemptByIdempotencyKey(key: string): Promise<PaypalCaptureAttempt | undefined>;
+
+  /**
+   * Query all rows where status = 'failed_retryable' AND next_retry_at <= NOW(),
+   * ordered by next_retry_at ASC. Used by the retry worker.
+   */
+  getRetryablePaypalCaptureAttempts(limit?: number): Promise<PaypalCaptureAttempt[]>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -9321,6 +9348,44 @@ export class DatabaseStorage implements IStorage {
         eq(publicationRecords.sessionId, sessionId),
         eq(publicationRecords.isActive, true),
       ));
+  }
+
+  // ── Task #2468: Replay-safe PayPal capture persistence ────────────────────
+
+  async createPaypalCaptureAttempt(data: InsertPaypalCaptureAttempt): Promise<PaypalCaptureAttempt | undefined> {
+    const result = await db.insert(paypalCaptureAttempts)
+      .values(data)
+      .onConflictDoNothing()
+      .returning();
+    return result[0];
+  }
+
+  async updatePaypalCaptureAttempt(id: number, updates: Partial<PaypalCaptureAttempt>): Promise<PaypalCaptureAttempt> {
+    const { id: _id, createdAt: _c, idempotencyKey: _ik, ...safe } = updates as Record<string, unknown>;
+    const [row] = await db.update(paypalCaptureAttempts)
+      .set({ ...(safe as Partial<PaypalCaptureAttempt>), updatedAt: new Date() })
+      .where(eq(paypalCaptureAttempts.id, id))
+      .returning();
+    return row;
+  }
+
+  async getPaypalCaptureAttemptByIdempotencyKey(key: string): Promise<PaypalCaptureAttempt | undefined> {
+    const [row] = await db.select()
+      .from(paypalCaptureAttempts)
+      .where(eq(paypalCaptureAttempts.idempotencyKey, key))
+      .limit(1);
+    return row;
+  }
+
+  async getRetryablePaypalCaptureAttempts(limit = 50): Promise<PaypalCaptureAttempt[]> {
+    return db.select()
+      .from(paypalCaptureAttempts)
+      .where(and(
+        eq(paypalCaptureAttempts.status, "failed_retryable"),
+        lte(paypalCaptureAttempts.nextRetryAt, new Date()),
+      ))
+      .orderBy(asc(paypalCaptureAttempts.nextRetryAt))
+      .limit(limit);
   }
 }
 
