@@ -838,5 +838,105 @@
     "authority": "comparison-group scaffold gate \u2014 protocolOutput set to null when detectScaffoldLeak fires on synthesizedOutput",
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
     "justification": "This protocolOutput = null assignment at routes.ts:17949 is inside the scaffold-detection guard added in Task #2431. It fires when detectScaffoldLeak(session.synthesizedOutput) returns non-null, meaning the synthesizedOutput contains internal scaffold markers (e.g. CAR-02 'Final Delivery: Structured Analytical Package') that the resolver already rejected on the primary delivery path. Suppressing protocolOutput here is the same decision the resolver makes; it is NOT an independent discard of a valid candidate answer. The authorizeAnswerDiscard contract is not applicable because no synthesized candidate is being discarded \u2014 the scaffold rejection gate is simply being applied to a secondary read path (comparison-group status endpoint) that previously lacked the check."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18093
+    ],
+    "authority": "comparison-group scaffold guard \u2014 protocolOutput set to null when detectScaffoldLeak fires on synthesizedOutput in status poll",
+    "classification": "not-applicable",
+    "justification": "protocolOutput = null at routes.ts:18093 fires inside the comparison-group status-poll endpoint when detectScaffoldLeak(session.synthesizedOutput) detects internal scaffold markers. This is the same scaffold-rejection gate that the delivery resolver applies on the primary path \u2014 it is not an independent discard of a valid candidate. The synthesizedOutput that gets suppressed here was never a clean protocol-eligible answer; the scaffold-detection guard makes that explicit. No independent authorizeAnswerDiscard call is warranted because no previously-eligible candidate is being overridden."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18098
+    ],
+    "authority": "comparison-group !isAdmin path \u2014 protocolOutput null when non-admin user has no V2 public decision or safe synthesized output",
+    "classification": "not-applicable",
+    "justification": "protocolOutput = null at routes.ts:18098 is the !isAdmin else-branch of the comparison-group status-poll endpoint, reached when the session has no compHasPublicDecision and isSynthesizedOutputSafeToDisplay is false. No synthesized candidate is discarded here \u2014 there is simply nothing eligible to serve to a non-admin caller. This is an honest-absence / no-output path, not a discard of a valid candidate. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18110
+    ],
+    "authority": "comparison-group admin scaffold guard \u2014 protocolOutput null when containsDecisionScaffold fires on phase_passed fallback candidate",
+    "classification": "not-applicable",
+    "justification": "protocolOutput = null at routes.ts:18110 is inside the admin-only phase_passed log fallback in the comparison-group status-poll. It fires when containsDecisionScaffold(candidateOutput) detects decision-scaffold markers in a phase_passed fallback candidate. This is defense-in-depth (per Task #1694 comment): the scaffold should not have entered synthesizedOutput but may appear in older phase_passed log entries. The scaffold-contaminated candidate is not a valid protocol answer; suppressing it is not an independent discard decision but a sanity/contamination guard. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18115
+    ],
+    "authority": "comparison-group refusal guard \u2014 protocolOutput null when detectRefusal fires on phase_passed fallback candidate during running status",
+    "classification": "not-applicable",
+    "justification": "protocolOutput = null at routes.ts:18115 fires when detectRefusal(candidateOutput).isRefusal is true for a phase_passed log fallback candidate during a running-status comparison-group poll. A refusal body is not a valid protocol answer \u2014 serving it to the user would be incorrect. This is a correctness guard on a secondary read path (live-progress preview), not an independent discard of a synthesized candidate. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18533
+    ],
+    "authority": "baseline-quarantine-status guard \u2014 console.warn log line referencing standardOutput=null in message string (not an assignment)",
+    "classification": "not-applicable",
+    "justification": "routes.ts:18533 is a console.warn() diagnostic log emitted when the baseline-quarantine-status gate triggers. The text 'standardOutput=null' appears as a literal substring inside the template string argument to console.warn, not as an assignment or mutation of the standardOutput field. The scanner matched this line because 'standardOutput=null' appears in the log message. No candidate answer is discarded at this line; the quarantine gate itself returns a 409 response. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18621
+    ],
+    "authority": "V2-authoritative withhold \u2014 protocolOutput null when V2 terminal outcome has null/empty finalAnswer",
+    "classification": "not-applicable",
+    "justification": "protocolOutput = null at routes.ts:18621 is inside the V2 envelope path (hasV2TerminalOutcome). Per Task #1257 \u00a77, a V2 envelope with null/empty finalAnswer is a V2-authoritative withhold: the V2 publication path already decided not to deliver an answer. Setting protocolOutput = null here enforces that decision on the response-assembly path. This is not an independent discard \u2014 it is propagation of an existing V2 publication verdict. Running the legacy resolver at this point would incorrectly resurrect content the V2 path declined to publish. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18848,
+      18860
+    ],
+    "authority": "read-side type-guard projection \u2014 typeof protocolOutput === 'string' ? protocolOutput : null passed to derivePublicAnswerQuality",
+    "classification": "not-applicable",
+    "justification": "routes.ts:18848 and :18860 are read-side type-guard projections: `typeof protocolOutput === 'string' ? protocolOutput : null` is passed as the first argument to derivePublicAnswerQuality(). This is not a mutation of protocolOutput \u2014 the variable itself is unchanged. The ternary is needed because derivePublicAnswerQuality expects string | null. No candidate body is discarded; the read-side null is used only for quality evaluation. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      19705
+    ],
+    "authority": "baseline-quarantine guard \u2014 console.warn log line referencing standardOutput=null in message string (not an assignment)",
+    "classification": "not-applicable",
+    "justification": "routes.ts:19705 is a console.warn() diagnostic log emitted when the baseline-quarantine gate triggers in the session-view endpoint. The text 'standardOutput=null' appears as a literal substring inside the template string argument to console.warn, not as an assignment or mutation of the standardOutput field. The scanner matched this line because 'standardOutput=null' appears in the log message. No candidate answer is discarded at this line; the quarantine gate itself returns a 409 response. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      19879
+    ],
+    "authority": "read-side type-guard projection \u2014 typeof protocolOutput === 'string' ? protocolOutput : null passed to derivePublicAnswerQuality in session-view",
+    "classification": "not-applicable",
+    "justification": "routes.ts:19879 is a read-side type-guard projection: `typeof protocolOutput === 'string' ? protocolOutput : null` is passed as the first argument to derivePublicAnswerQuality() inside the session-view trustSignals block. This is not a mutation of protocolOutput \u2014 the variable itself is unchanged. The ternary provides the correct type for the quality-evaluation helper. No candidate body is discarded. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      20712
+    ],
+    "authority": "verify/share V2-authoritative withhold \u2014 protocolOutput null when V2 envelope has null/empty finalAnswer",
+    "classification": "not-applicable",
+    "justification": "protocolOutput = null at routes.ts:20712 is the V2 withhold branch in the verify/share endpoint. When v2OnVerifyShare && hasV2TerminalOutcome(aiData) is true and finalPublicAnswerNative is absent, the V2 publication path already decided not to deliver an answer. Setting protocolOutput = null propagates that authoritative V2 withhold verdict to the response-assembly path. Per Task #1257 \u00a77 / Task #1193 contract, falling back to the legacy resolver or synth body would incorrectly resurrect content the V2 path declined to publish. authorizeAnswerDiscard is not applicable."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      20729
+    ],
+    "authority": "resolver construction \u2014 standardOutput: null passed to resolveFinalPublicAnswerV2 (per Task #1193 contract)",
+    "classification": "not-applicable",
+    "justification": "routes.ts:20729 is `standardOutput: null` inside the argument object literal for `resolveFinalPublicAnswerV2({...})` in the verify/share endpoint's legacy fallback path. This is not a mutation or discard of a candidate body \u2014 it is a deliberate construction of the resolver's input object, conforming to Task #1193's contract: the standardOutput/baseline must never be passed to the legacy resolver on this path, preventing raw baseline content from being promoted as a protocol answer on rows whose synth never persisted. The null value is an argument parameter, not a discard of an existing answer. authorizeAnswerDiscard is not applicable."
   }
 ]

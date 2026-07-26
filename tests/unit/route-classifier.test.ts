@@ -38,6 +38,9 @@ import {
 import {
   validateSynthesisCandidate,
 } from "@shared/synthesis-failure";
+import {
+  resolveCanonicalRouteAuthority,
+} from "../../server/lib/runtime/phase-classification";
 
 // ═════════════════════════════════════════════════════════════════════════════
 // SECTION A — Task #1223 — classifyDomainRoute false-withhold routing fixes
@@ -1718,5 +1721,96 @@ describe("classifyDomainRoute — Task #2357 career/ethics signal correction", (
     const universalPhaseIds = new Set(["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6"]);
     const ethicsOnlyPhases = ethicsGraph.filter(p => !universalPhaseIds.has(p));
     expect(ethicsOnlyPhases.length).toBeGreaterThan(0);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION G — Task #1975 — ctxDomainFamily ethics-classification authority
+//
+// Verifies that when `lockedRouteFamily` (post-governor authoritative value)
+// and `routeProfile` (stale pre-governor value) disagree specifically on the
+// ethics classification, `lockedRouteFamily` wins for `ctxDomainFamily`.
+//
+// Background: the original bug at phase-controller.ts:10249 evaluated
+// `sessionRouteProfileStr === "decision_ethics_tradeoff"` BEFORE
+// `lockedRouteFamilyFromAI === "decision_ethics_tradeoff"`, so a session the
+// governor reclassified AWAY from ethics still had the ethics domain framing
+// applied to every phase context assembly call.
+//
+// The fix landed in Task #2356: ctxDomainFamily is now derived via
+// `resolveCanonicalRouteAuthority()`, whose documented authority order is
+// lockedRouteFamily > domainFamily > routeProfile.
+//
+// These tests exercise `resolveCanonicalRouteAuthority` directly — the same
+// function phase-controller uses at line 12938 (post-#2356) — to prove that
+// the ethics-vs-non-ethics disagreement case is handled correctly.
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe("Task #1975 — ctxDomainFamily ethics authority: lockedRouteFamily wins over routeProfile", () => {
+  it("lockedRouteFamily=personal_advisory_reflection beats routeProfile=decision_ethics_tradeoff (over-classification corrected)", () => {
+    // Scenario: governor reclassified the session away from ethics, but the stale
+    // pre-governor routeProfile still says "decision_ethics_tradeoff".
+    // The canonical resolver must use the post-governor lockedRouteFamily.
+    const authority = resolveCanonicalRouteAuthority({
+      lockedRouteFamily: "personal_advisory_reflection",
+      isDecisionSession: false,
+      routeProfile: "decision_ethics_tradeoff",
+      sessionId: "test-1975-a",
+      consumerName: "task1975_test",
+    });
+    expect(authority.effectiveFamily).toBe("personal_advisory_reflection");
+    expect(authority.source).toBe("lockedRouteFamily");
+    expect(authority.isDecisionRoute).toBe(false);
+    expect(authority.isPersonalAdvisory).toBe(true);
+    // routeProfile must NOT have overridden lockedRouteFamily
+    expect(authority.effectiveFamily).not.toBe("decision_ethics_tradeoff");
+  });
+
+  it("lockedRouteFamily=decision_ethics_tradeoff wins when routeProfile is non-ethics (under-classification corrected)", () => {
+    // Inverse case: governor promoted the session TO ethics, but the stale
+    // routeProfile says something non-ethics. Lock must still win.
+    const authority = resolveCanonicalRouteAuthority({
+      lockedRouteFamily: "decision_ethics_tradeoff",
+      isDecisionSession: true,
+      routeProfile: "personal_advisory_reflection",
+      sessionId: "test-1975-b",
+      consumerName: "task1975_test",
+    });
+    expect(authority.effectiveFamily).toBe("decision_ethics_tradeoff");
+    expect(authority.source).toBe("lockedRouteFamily");
+    expect(authority.isDecisionRoute).toBe(true);
+    expect(authority.effectiveFamily).not.toBe("personal_advisory_reflection");
+  });
+
+  it("when lockedRouteFamily is absent, routeProfile=decision_ethics_tradeoff is used as tertiary fallback", () => {
+    // No lock present — routeProfile is the next authority.
+    // This is the legacy pre-governor path only; ensures fallback still works.
+    const authority = resolveCanonicalRouteAuthority({
+      lockedRouteFamily: null,
+      isDecisionSession: false,
+      routeProfile: "decision_ethics_tradeoff",
+      sessionId: "test-1975-c",
+      consumerName: "task1975_test",
+    });
+    expect(authority.effectiveFamily).toBe("decision_ethics_tradeoff");
+    expect(authority.source).toBe("routeProfile_derived");
+    // resolvedViaRouteProfile flag is set
+    expect(authority.resolvedViaRouteProfile).toBe(true);
+  });
+
+  it("authority order is lockedRouteFamily > domainFamily > routeProfile for ethics classification", () => {
+    // domainFamily says ethics, routeProfile says research — lock (non-ethics) must win
+    const authority = resolveCanonicalRouteAuthority({
+      lockedRouteFamily: "research_analysis_evidence",
+      isDecisionSession: false,
+      routeProfile: "decision_ethics_tradeoff",
+      domainFamily: "decision_ethics_tradeoff",
+      sessionId: "test-1975-d",
+      consumerName: "task1975_test",
+    });
+    expect(authority.effectiveFamily).toBe("research_analysis_evidence");
+    expect(authority.source).toBe("lockedRouteFamily");
+    expect(authority.conflictDetected).toBe(true);
+    expect(authority.rejectedFamily).toBe("decision_ethics_tradeoff");
   });
 });
