@@ -2377,6 +2377,9 @@ export async function persistCanonicalTerminalState(
         // so callers that have sessionAI include it in `extra`; this ensures
         // persistTerminalOutcome uses the live graph when available.
         artifactGraph: extra.artifactGraph as ArtifactGraph | undefined,
+        // Task #2364 — thread capturedGeneration so persistTerminalOutcome can fence
+        // the write against a stale route execution generation (hard-restart reroute).
+        capturedGeneration: typeof extra.capturedGeneration === "number" ? extra.capturedGeneration : undefined,
       });
       const _actualPersistedPub = _persistResult.publicationState;
 
@@ -4543,6 +4546,11 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
 export interface ApplyFinalizationGateOptions {
   trigger?: "foreground" | "watchdog" | "sweeper";
   allowModelRecovery?: boolean;
+  /** Task #2364: The route_execution_generation captured before synthesis began.
+   *  Threaded to persistTerminalOutcome to fence stale terminal writes after a
+   *  mid-session hard-restart reroute. Omit (undefined) for watchdog/sweeper callers
+   *  that do not have a captured generation. */
+  capturedGeneration?: number;
 }
 
 export async function applyFinalizationGate(
@@ -4561,6 +4569,66 @@ export async function applyFinalizationGate(
   const deliveryState = sessionAI.deliveryState as string | undefined;
   const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
     || deliveryState === "complete" || deliveryState === "complete_with_warnings";
+
+  // Task #2364: Capture generation at applyFinalizationGate entry.
+  // Use caller-supplied capturedGeneration when available (foreground paths supply it);
+  // fall back to the session column value for watchdog/sweeper callers. Any route
+  // increment that occurs DURING this function's processing will be caught by the
+  // generation fence inside persistTerminalOutcome.
+  const _fgCapturedGeneration: number =
+    typeof options.capturedGeneration === "number"
+      ? options.capturedGeneration
+      : (typeof (session as unknown as Record<string, unknown>).routeExecutionGeneration === "number"
+          ? (session as unknown as Record<string, unknown>).routeExecutionGeneration as number
+          : 0);
+
+  // Task #2364: Finalization gate entry claim fence.
+  // Check generation before acquiring the terminal-state lock so a rerouted
+  // session never reaches computeFinalizationGate or persistTerminalOutcome.
+  // When capturedGeneration is undefined (watchdog/sweeper paths) this is a
+  // no-op — the downstream persistTerminalOutcome fence handles those paths.
+  if (options.capturedGeneration !== undefined) {
+    const _fgEntryGenCurrent = await storage.checkRouteExecutionGeneration(
+      sessionId, _fgCapturedGeneration,
+    ).catch(() => false);
+    if (!_fgEntryGenCurrent) {
+      void storage.createAuditLog({
+        sessionId,
+        action: "stale_generation_result_discarded",
+        details: {
+          capturedGeneration: _fgCapturedGeneration,
+          path: "finalization_gate_entry",
+          reason: "route_execution_generation_mismatch",
+        },
+      }).catch(() => {});
+      console.warn(
+        `[REGEN] Session ${sessionId}: applyFinalizationGate skipped — ` +
+        `capturedGeneration=${_fgCapturedGeneration} no longer current (route was rerouted)`,
+      );
+      return {
+        finalStatus: (existingFinalStatus as FinalStatus) ?? "failed",
+        outputStatus: (existingOutputStatus as OutputStatus) ?? "failed",
+        failureReason: "stale_generation_rerouted",
+        details: {
+          completedPhases: 0,
+          requiredPhases: 0,
+          hasPublicDecisionOutput: false,
+          hasSynthesizedOutput: !!session?.synthesizedOutput,
+          hasStandardOutput: !!session?.standardOutput,
+          validationPassed: null,
+          timedOutPhases: [],
+          stuckRunningPhases: [],
+          degradedSubsystems: [],
+          evidenceAlignmentPassed: null,
+          epistemicGroundingPassed: null,
+          trustInputs: null,
+          executionCoverage: null,
+          certificationForbiddenReasons: [],
+          forcedDegradedReasons: [],
+        },
+      };
+    }
+  }
 
   // Task #2445 — terminalization eligibility: synthesis-in-progress guard (I-2).
   // Defense-in-depth complement to the phase-controller barrier (primary fix).
@@ -5200,9 +5268,11 @@ export async function applyFinalizationGate(
   // Task #2384 — carry the session artifact graph (written to adaptiveIntelligence by the
   // synthesis stamp before applyFinalizationGate runs) into persistCanonicalTerminalState
   // via extra so that persistTerminalOutcome receives and durably writes it.
+  // Task #2364 — carry capturedGeneration into extra so persistTerminalOutcome can
+  // fence the write against a stale route execution generation.
   const _finalExtra = extractionFailed
-    ? { ..._hardlockExtra, extractionFailed: true as const, artifactGraph: sessionAI.artifactGraph }
-    : { ..._hardlockExtra, artifactGraph: sessionAI.artifactGraph };
+    ? { ..._hardlockExtra, extractionFailed: true as const, artifactGraph: sessionAI.artifactGraph, capturedGeneration: _fgCapturedGeneration }
+    : { ..._hardlockExtra, artifactGraph: sessionAI.artifactGraph, capturedGeneration: _fgCapturedGeneration };
 
   // C-3: Durable persistence of trust_extraction_failed marker.
   // Writing the marker before the terminal-state write ensures any future

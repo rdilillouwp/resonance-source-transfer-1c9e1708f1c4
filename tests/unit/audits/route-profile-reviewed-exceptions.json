@@ -1,7 +1,7 @@
 [
   {
     "file": "server/routes.ts",
-    "line": 13543,
+    "line": 13583,
     "column": 72,
     "name": "routeProfile",
     "context": "const phraseClass = (routeDetails?.profile as string) || session.routeProfile || \"unknown\";",
@@ -10,7 +10,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21669,
+    "line": 21709,
     "column": 46,
     "name": "routeProfile",
     "context": "const routeProfile = structured.header.routeProfile;",
@@ -217,7 +217,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4254,
+    "line": 4257,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
@@ -343,7 +343,7 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 10202,
+    "line": 10254,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",

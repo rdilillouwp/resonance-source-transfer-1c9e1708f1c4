@@ -503,7 +503,7 @@ export interface PersistTerminalOutcomeResult {
 export async function persistTerminalOutcome(
   storage: IStorage,
   outcome: TerminalOutcome,
-  options?: { artifactGraph?: ArtifactGraph },
+  options?: { artifactGraph?: ArtifactGraph; capturedGeneration?: number },
 ): Promise<PersistTerminalOutcomeResult> {
   assertTerminalOutcomeV2Enabled("persistTerminalOutcome");
 
@@ -659,6 +659,44 @@ export async function persistTerminalOutcome(
   // terminal so future tryClaimFinalization calls will fail the terminal-status
   // guard anyway.
   try {
+
+  // Task #2364: Generation fence — terminal-outcome persist.
+  // A hard-restart reroute during synthesis or finalization increments
+  // route_execution_generation. Compare the live column value against the
+  // capturedGeneration captured before synthesis began; if they diverge, the
+  // terminal outcome is from a superseded route and must not be written.
+  // Uses the same checkRouteExecutionGeneration helper as the phase-passed fence.
+  if (options?.capturedGeneration !== undefined) {
+    const _persistGenCurrent = await storage.checkRouteExecutionGeneration(
+      outcome.sessionId, options.capturedGeneration,
+    ).catch(() => false);
+    if (!_persistGenCurrent) {
+      void storage.createAuditLog({
+        sessionId: outcome.sessionId,
+        action: "stale_generation_result_discarded",
+        details: {
+          capturedGeneration: options.capturedGeneration,
+          path: "terminal_outcome_persist",
+          reason: "route_execution_generation_mismatch",
+        },
+      }).catch(() => {});
+      console.warn(
+        `[REGEN] Session ${outcome.sessionId}: terminal-outcome persist skipped — ` +
+        `capturedGeneration=${options.capturedGeneration} no longer current (route was rerouted)`,
+      );
+      // Release the finalization claim if we acquired it, so the watchdog or a
+      // subsequent finalization attempt for the new generation can proceed without
+      // waiting for the stale-claim reclaim threshold.
+      if (_persistClaimId !== null) {
+        storage.clearFinalizationClaim(outcome.sessionId, _persistClaimId)
+          .catch((e: unknown) => console.warn(
+            `[persistTerminalOutcome] CLAIM-RELEASE-ON-STALE-GEN (session=${outcome.sessionId}):`,
+            e instanceof Error ? e.message : String(e),
+          ));
+      }
+      return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
+    }
+  }
 
   // Task #2452 — top-level terminalization eligibility pre-check (direct guard).
   // Defense-in-depth gate that fires before any terminal-state write, without

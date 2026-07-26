@@ -5334,6 +5334,32 @@ Return ONLY the question text, nothing else.`,
           `[TASK1250][phase-controller] Refusing to persist empty synthesizedOutput at the main synth write site (sessionId=${sessionId}, type=${typeof _task1250SynthBody}, length=${typeof _task1250SynthBody === "string" ? _task1250SynthBody.length : "n/a"}). The upstream synthesizer is contractually required to produce either a substantive body or an explicit failure verdict; an empty body here would silently degrade to a generic withhold without surfacing the synthesizer-side failure.`,
         );
       }
+      // Task #2364: Generation fence — synthesis final-answer commit.
+      // A hard-restart reroute during a long-running synthesis increments
+      // route_execution_generation. If the live value no longer matches
+      // capturedGeneration, the synthesis result is from a superseded route
+      // and must not be written to the database. Throwing here routes the
+      // session through the synthesis recovery ladder (emergency-output path).
+      if (finalizeCtx?.capturedGeneration !== undefined) {
+        const _synthGenCurrent = await storage.checkRouteExecutionGeneration(
+          sessionId, finalizeCtx.capturedGeneration,
+        ).catch(() => false);
+        if (!_synthGenCurrent) {
+          logSessionEvent(sessionId, "stale_generation_result_discarded", {
+            capturedGeneration: finalizeCtx.capturedGeneration,
+            path: "synthesis_final_answer_commit",
+            reason: "route_execution_generation_mismatch",
+          }).catch(() => {});
+          console.warn(
+            `[REGEN] Session ${sessionId}: synthesis commit aborted — ` +
+            `capturedGeneration=${finalizeCtx.capturedGeneration} no longer current`,
+          );
+          throw new Error(
+            `[REGEN] Session ${sessionId}: synthesis commit aborted — ` +
+            `stale generation ${finalizeCtx.capturedGeneration} (route was rerouted)`,
+          );
+        }
+      }
       const _synthWriteResult = await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
       // Bug-2 fix: detect the silent no-op case where updateSessionSynthesizedOutput
       // returns { written: false } because post-strip output was < 100 chars. If the
@@ -8719,6 +8745,31 @@ Return ONLY the question text, nothing else.`,
             `[EVIDENCE-GATE-PRE] Session ${sessionId}: invalid_alignment → downgrading certified→advisory`,
           );
         }
+        // Task #2364: Generation fence — evidence-alignment phase write.
+        // Skip persisting stale evidence-alignment results when a hard-restart
+        // incremented route_execution_generation during the gate evaluation.
+        // On mismatch: mark certificationBlockedByEvidenceGate=true (fail-closed)
+        // and skip the patchAdaptiveIntelligence + audit log writes.
+        let _ealGenerationStale = false;
+        if (finalizeCtx?.capturedGeneration !== undefined) {
+          const _ealGenCurrent = await storage.checkRouteExecutionGeneration(
+            sessionId, finalizeCtx.capturedGeneration,
+          ).catch(() => false);
+          if (!_ealGenCurrent) {
+            _ealGenerationStale = true;
+            logSessionEvent(sessionId, "stale_generation_result_discarded", {
+              capturedGeneration: finalizeCtx.capturedGeneration,
+              path: "evidence_alignment_phase_write",
+              reason: "route_execution_generation_mismatch",
+            }).catch(() => {});
+            console.warn(
+              `[REGEN] Session ${sessionId}: evidence-alignment write discarded — ` +
+              `capturedGeneration=${finalizeCtx.capturedGeneration} no longer current`,
+            );
+            certificationBlockedByEvidenceGate = true;
+          }
+        }
+        if (!_ealGenerationStale) {
         // Stamp evidenceAlignmentVersion: 1 on decision sessions only (per spec).
         // Non-decision sessions are never stamped (out of scope for the evidence gate).
         await patchAdaptiveIntelligence(sessionId, {
@@ -8749,6 +8800,7 @@ Return ONLY the question text, nothing else.`,
             evaluationPoint: "pre_publication_before_writeCanonicalTerminalStatus",
           },
         });
+        } // end if (!_ealGenerationStale)
       }
     } catch (preGateErr) {
       // BUG-27: When the evidence alignment gate throws unexpectedly, the session must
@@ -9612,7 +9664,7 @@ Return ONLY the question text, nothing else.`,
       }
       const { applyFinalizationGate } = await import("./finalization-gate");
       try {
-        await applyFinalizationGate(sessionId);
+        await applyFinalizationGate(sessionId, { capturedGeneration: finalizeCtx?.capturedGeneration });
       } catch (_gateErr: unknown) {
         const _gateErrMsg = _gateErr instanceof Error ? _gateErr.message : String(_gateErr);
         console.error(
@@ -11202,7 +11254,7 @@ async function advanceSessionInner(
     }
     try {
       const { applyFinalizationGate } = await import("./finalization-gate");
-      const gateResult = await applyFinalizationGate(sessionId);
+      const gateResult = await applyFinalizationGate(sessionId, { capturedGeneration: _capturedRouteGeneration });
       console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied (early complete path) — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
     } catch (fgErr: unknown) {
       const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
@@ -14916,7 +14968,7 @@ async function advanceSessionInner(
 
     try {
       const { applyFinalizationGate } = await import("./finalization-gate");
-      const gateResult = await applyFinalizationGate(sessionId);
+      const gateResult = await applyFinalizationGate(sessionId, { capturedGeneration: _capturedRouteGeneration });
       console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied before completion visible — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
     } catch (fgErr: unknown) {
       const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
