@@ -584,7 +584,7 @@ describe("Canonical answer unification — source invariants (routes.ts)", () =>
     expect(routesSrc).not.toContain("Admin-only fallback: show last phase_passed log");
   });
 
-  test.skip("routes.ts uses resolveCanonicalFinalPublicAnswer for the session-status handler (GET /api/sessions/:id)", () => {
+  test("routes.ts uses resolveCanonicalFinalPublicAnswer for the session-status handler (GET /api/sessions/:id)", () => {
     expect(routesSrc).toContain("resolveCanonicalFinalPublicAnswer");
   });
 
@@ -607,7 +607,7 @@ describe("Canonical answer unification — source invariants (routes.ts)", () =>
     expect(adminViewerPdoCount).toBe(0);
   });
 
-  test.skip("routes.ts uses resolveCanonicalFinalPublicAnswer in /api/public/session/:id/view handler", () => {
+  test("routes.ts uses resolveCanonicalFinalPublicAnswer in /api/public/session/:id/view handler", () => {
     const viewHandlerIdx = routesSrc.indexOf("/api/public/session/:id/view");
     expect(viewHandlerIdx).toBeGreaterThan(-1);
     // The handler after this route definition must call resolveCanonicalFinalPublicAnswer
@@ -643,7 +643,7 @@ describe("Canonical answer unification — source invariants (phase-controller.t
     expect(phaseControllerSrc).toContain('buildWithholdArtifact("ades_blocking_state")');
   });
 
-  test.skip("phase-controller.ts ADES hard-fail branch calls updateSessionFinalizationStatus with withheld", () => {
+  test("phase-controller.ts ADES hard-fail branch calls updateSessionFinalizationStatus with withheld", () => {
     expect(phaseControllerSrc).toContain('"withheld"');
     const withheldIdx = phaseControllerSrc.indexOf("updateSessionFinalizationStatus");
     expect(withheldIdx).toBeGreaterThan(-1);
@@ -668,20 +668,20 @@ describe("Canonical answer unification — persistence contract (phase-controlle
     "utf-8"
   );
 
-  test.skip("delivery gate failure handler persists finalPublicAnswer = PLAIN_LANGUAGE_WITHHOLD_MESSAGE", () => {
+  test("delivery gate failure handler persists finalPublicAnswer = PLAIN_LANGUAGE_WITHHOLD_MESSAGE", () => {
     const gateFailIdx = phaseControllerSrc.indexOf("if (!deliveryGateResult.passed)");
     expect(gateFailIdx).toBeGreaterThan(-1);
     const gateFailSection = phaseControllerSrc.slice(gateFailIdx, gateFailIdx + 2000);
     expect(gateFailSection).toContain("finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE");
   });
 
-  test.skip("delivery gate failure handler persists finalPublicAnswerSource = withhold_message", () => {
+  test("delivery gate failure handler persists finalPublicAnswerSource = withhold_message", () => {
     const gateFailIdx = phaseControllerSrc.indexOf("if (!deliveryGateResult.passed)");
     const gateFailSection = phaseControllerSrc.slice(gateFailIdx, gateFailIdx + 2000);
     expect(gateFailSection).toContain('finalPublicAnswerSource: "withhold_message"');
   });
 
-  test.skip("ADES hard-fail branch persists finalPublicAnswer at block time (not only on gate pass)", () => {
+  test("ADES hard-fail branch persists finalPublicAnswer at block time (not only on gate pass)", () => {
     const adesFailIdx = phaseControllerSrc.indexOf("ADES hard-fail: ${publicEnforcement.failedChecks");
     expect(adesFailIdx).toBeGreaterThan(-1);
     const adesSection = phaseControllerSrc.slice(adesFailIdx, adesFailIdx + 2000);
@@ -689,7 +689,7 @@ describe("Canonical answer unification — persistence contract (phase-controlle
     expect(adesSection).toContain('finalPublicAnswerSource: "withhold_message"');
   });
 
-  test.skip("all failure path finalPublicAnswerResolvedAt writes use ISO string format (not numeric Date.now())", () => {
+  test("all failure path finalPublicAnswerResolvedAt writes use ISO string format (not numeric Date.now())", () => {
     // Check ADES hard-fail branch
     const adesFailIdx = phaseControllerSrc.indexOf("ADES hard-fail: ${publicEnforcement.failedChecks");
     const adesSection = phaseControllerSrc.slice(adesFailIdx, adesFailIdx + 2000);
@@ -709,7 +709,7 @@ describe("Canonical answer unification — resolver version backfill (routes.ts)
   const { join } = require("path");
   const routesSrc: string = readFileSync(join(__dirname, "../../server/routes.ts"), "utf-8");
 
-  test.skip("legacy resolver path in status handler sets resolverVersion = v1-backfill", () => {
+  test("legacy resolver path in status handler sets resolverVersion = v1-backfill", () => {
     expect(routesSrc).toContain('resolvedFinalPublicAnswerResolverVersion = "v1-backfill"');
   });
 

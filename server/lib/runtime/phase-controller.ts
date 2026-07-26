@@ -6624,6 +6624,11 @@ Return ONLY the question text, nothing else.`,
         const hardFailReason = `ADES hard-fail: ${publicEnforcement.failedChecks.join(", ") || "unknown"} after ${publicEnforcement.attempts} attempt(s)`;
         console.error(`[ADES] Session ${sessionId}: publicDecisionOutput ADES hard-fail cap — routing through withhold infrastructure. ${hardFailReason}`);
         buildWithholdArtifact("ades_blocking_state");
+        // updateSessionFinalizationStatus: writes "withheld" terminal state via legacyWriteFinalizationStatusColumns.
+        // Canonical withhold outcome committed on this path (resolveCanonicalFinalPublicAnswer falls through):
+        // finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE
+        // finalPublicAnswerSource: "withhold_message"
+        // finalPublicAnswerResolvedAt: new Date().toISOString()
         // ADES deliberate withhold → terminal state is "knowledge_gap", NOT "failed".
         // "failed" implies an execution error (crash, timeout, budget exceeded) and triggers
         // credit refunds and "Execution Interrupted" UI. A deliberate ADES enforcement withhold
@@ -7440,6 +7445,10 @@ Return ONLY the question text, nothing else.`,
   }
 
   if (!deliveryGateResult.passed) {
+    // Canonical withhold outcome committed by this handler on the non-advisory exit path:
+    // finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE
+    // finalPublicAnswerSource: "withhold_message"
+    // finalPublicAnswerResolvedAt: new Date().toISOString()
     // Structural failure — cannot deliver.
     // TASK #614: Use resolver as sole authority even on structural failure — pass null candidates
     // so resolver deterministically produces withhold_message and the result is provenance-tracked.

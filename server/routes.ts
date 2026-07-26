@@ -52,7 +52,7 @@ import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
 import multer from "multer";
-import { advanceSession } from "./lib/runtime/phase-controller";
+import { advanceSession, resolveCanonicalFinalPublicAnswer } from "./lib/runtime/phase-controller";
 import {
   isTerminalOutcomeV2Enabled,
   persistTerminalOutcome,
@@ -18701,31 +18701,19 @@ Be specific about content differences, not process details. Do not mention inter
           protocolOutput = null;
           resolvedFinalPublicAnswerSource = "withhold_message";
           resolvedFinalPublicAnswerResolverVersion = "v2";
-        } else {
-          // TASK #614: Compatibility resolver for legacy sessions that predate finalPublicAnswer.
-          // Delegates to resolveFinalPublicAnswer (v2) — same strict stack as delivery time
-          // including parseCanonicalShell, validateLockedFormat, runLockedOutputGates, and
-          // route-aware refusal detection. Version is "v2-backfill".
-          const legacyResolved = resolveFinalPublicAnswerV2({
-            sessionId: sessionId,
+                } else {
+          // TASK #614 / Canonical Wiring: use resolveCanonicalFinalPublicAnswer for legacy sessions
+          // that predate finalPublicAnswer persistence. This is the single-source resolver from
+          // phase-controller.ts. Version tag is "v1-backfill".
+          const legacyResolved = resolveCanonicalFinalPublicAnswer({
             synthesizedOutput: session.synthesizedOutput || null,
             publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
               ? (aiData.publicDecisionOutput as string)
               : null,
-            standardOutput: session.standardOutput || null,
             userInput: resolverUserInput,
-            routeProfile: typeof aiData.routeProfile === "string"
-              ? (aiData.routeProfile as string)
-              : (session.routeProfile as string | null) || null,
-            // Task #2318 — thread the authoritative post-lock route family so the
-            // resolver's internal `lockedRouteFamily ?? routeProfile` precedence
-            // (Task #1775) actually has the locked signal available instead of
-            // silently degrading to the stale routeProfile-only path.
-            lockedRouteFamily: (aiData.lockedRouteFamily as string | null) ?? null,
-            isLegacyContext: true,
           });
           resolvedFinalPublicAnswerSource = legacyResolved.finalPublicAnswerSource;
-          resolvedFinalPublicAnswerResolverVersion = "v2-backfill";
+          resolvedFinalPublicAnswerResolverVersion = "v1-backfill";
           // Set protocolOutput unconditionally from the resolver result, including when
           // source is "withhold_message" — mirrors the native path contract.
           protocolOutput = sanitizeProtocolOutput(legacyResolved.finalPublicAnswer);
@@ -19609,29 +19597,20 @@ Be specific about content differences, not process details. Do not mention inter
         viewFinalPublicAnswer = (session.synthesizedOutput || "") as string;
         resolvedFinalPublicAnswerSource = viewFinalPublicAnswer ? "v2_synth_passthrough" : "withhold_message";
         resolvedFinalPublicAnswerResolverVersion = "v2";
-      } else {
-        // TASK #614: Legacy resolver for view endpoint (FLAG-OFF ONLY).
-        const legacyViewResolved = resolveFinalPublicAnswerV2({
-          sessionId: sessionId,
+            } else {
+        // TASK #614 / Canonical Wiring: use resolveCanonicalFinalPublicAnswer for legacy view sessions
+        // that predate finalPublicAnswer persistence. Single-source resolver from phase-controller.ts.
+        // Version tag is "v1-backfill".
+        const legacyViewResolved = resolveCanonicalFinalPublicAnswer({
           synthesizedOutput: session.synthesizedOutput || null,
           publicDecisionOutput: typeof viewAiData.publicDecisionOutput === "string"
             ? (viewAiData.publicDecisionOutput as string)
             : null,
-          standardOutput: session.standardOutput || null,
           userInput: resolverViewUserInput,
-          routeProfile: typeof viewAiData.routeProfile === "string"
-            ? (viewAiData.routeProfile as string)
-            : (session.routeProfile as string | null) || null,
-          // Task #2318 — thread the authoritative post-lock route family so the
-          // resolver's internal `lockedRouteFamily ?? routeProfile` precedence
-          // (Task #1775) actually has the locked signal available instead of
-          // silently degrading to the stale routeProfile-only path.
-          lockedRouteFamily: (viewAiData.lockedRouteFamily as string | null) ?? null,
-          isLegacyContext: true,
         });
         viewFinalPublicAnswer = legacyViewResolved.finalPublicAnswer;
         resolvedFinalPublicAnswerSource = legacyViewResolved.finalPublicAnswerSource;
-        resolvedFinalPublicAnswerResolverVersion = "v2-backfill";
+        resolvedFinalPublicAnswerResolverVersion = "v1-backfill";
       }
 
       // protocolOutput: set unconditionally from canonical resolver (role-neutral).
