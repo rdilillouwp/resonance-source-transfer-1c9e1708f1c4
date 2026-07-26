@@ -165,6 +165,14 @@ let activeCount = 0;
 // and participate in per-session fairness enforcement like any named session.
 const perSessionActive = new Map<number | "anonymous", number>();
 
+// Per-session count of slots forcibly reclaimed by forceReleaseSessionSlots.
+// When a lease's release() fires for a session that has a positive count here,
+// one count is consumed and the normal activeCount/perSessionActive decrement
+// is skipped — the slot was already accounted for by the force release.
+// This prevents the hanging LLM lease from double-decrementing activeCount
+// when it eventually resolves after the watchdog already reclaimed the slot.
+const perSessionForceReleased = new Map<number | "anonymous", number>();
+
 // Priority queue of waiting entries.
 interface QueueEntry {
   resolve: (result: { lease: ConcurrencyLease; waitMs: number; activeAtAdmission: number }) => void;
@@ -292,6 +300,23 @@ function _createLease(sessionId: number | undefined, workloadClass: WorkloadClas
         return;
       }
       released = true;
+      // Task #2500 — if this slot was already reclaimed by forceReleaseSessionSlots
+      // (watchdog stall recovery), consume the counter and skip the double-decrement.
+      // The slot and queue drain were already handled by the force release; this
+      // call is a no-op cleanup for the lease that was left dangling.
+      const key = _sessionKey(sessionId);
+      const forceCount = perSessionForceReleased.get(key) ?? 0;
+      if (forceCount > 0) {
+        if (forceCount <= 1) {
+          perSessionForceReleased.delete(key);
+        } else {
+          perSessionForceReleased.set(key, forceCount - 1);
+        }
+        console.log(
+          `[AI-QUEUE] force_released_lease_cleanup session=${key} workload_class=${workloadClass} reason=${reason}`,
+        );
+        return;
+      }
       activeCount--;
       _decSessionActive(sessionId);
       _admitNext(reason, workloadClass);
@@ -498,6 +523,45 @@ export function getConcurrencyStats(): ConcurrencyStats {
     }
   }
   return { active: activeCount, queued: waitQueue.filter(e => !e.settled).length, max: MAX_CONCURRENT, byWorkload };
+}
+
+/**
+ * Force-release all concurrency slots held by a specific session.
+ *
+ * Used by the ghost watchdog when a mid-run stalled session is terminated.
+ * Rather than waiting for the async GC path (which only fires when the hung
+ * LLM call eventually resolves or the process is killed), this immediately
+ * reclaims every slot the session holds and unblocks waiting callers.
+ *
+ * Returns the number of slots released (0 if the session held none).
+ * Safe to call even when the session holds no slots — it is a no-op in
+ * that case. When slots are force-released, their lease objects' next
+ * release() calls are absorbed by the perSessionForceReleased counter
+ * so that the eventual cleanup of the hanging LLM call does not
+ * double-decrement activeCount.
+ */
+export function forceReleaseSessionSlots(sessionId: number): number {
+  const key = _sessionKey(sessionId);
+  const held = perSessionActive.get(key) ?? 0;
+  if (held === 0) return 0;
+
+  perSessionActive.delete(key);
+  activeCount = Math.max(0, activeCount - held);
+
+  // Record the force-released count so existing lease objects for this session
+  // can detect they've already been reclaimed and skip the double-decrement.
+  const existing = perSessionForceReleased.get(key) ?? 0;
+  perSessionForceReleased.set(key, existing + held);
+
+  console.warn(
+    `[AI-QUEUE] force_release_session session=${sessionId} slots_released=${held} active=${activeCount}/${MAX_CONCURRENT} reason=mid_run_stalled`,
+  );
+
+  for (let i = 0; i < held; i++) {
+    _admitNext("abort", WorkloadClass.PHASE);
+  }
+
+  return held;
 }
 
 /**

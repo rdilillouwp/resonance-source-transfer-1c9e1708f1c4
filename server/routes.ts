@@ -67,7 +67,7 @@ import {
   type TerminalOutcomePublicationState,
 } from "./lib/runtime/terminal-outcome";
 import { ensureCanonicalTerminalClosure } from "./lib/runtime/terminal-closure";
-import { getConcurrencyStats, runWithPartialBatchReservation, WorkloadClass, QueueTimeoutError } from "./lib/runtime/concurrency-throttle";
+import { getConcurrencyStats, runWithPartialBatchReservation, WorkloadClass, QueueTimeoutError, forceReleaseSessionSlots } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress, classifyMidRunStalled, computeHeartbeatAgeMs } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal, detectScaffoldLeak } from "./lib/runtime/final-answer-resolver";
@@ -6176,6 +6176,15 @@ export async function registerRoutes(
                     writeErr instanceof Error ? writeErr.message : String(writeErr),
                   );
                 });
+                // Task #2500 — explicitly release any throttle slots held by this session
+                // so queued work can be admitted immediately rather than waiting for the
+                // hung LLM call to eventually time out and release the slot via the GC path.
+                const _slotsReleased = forceReleaseSessionSlots(s.id);
+                if (_slotsReleased > 0) {
+                  console.log(
+                    `[GHOST-WATCHDOG] Session ${s.id}: Released ${_slotsReleased} throttle slot(s) after mid_run_stalled termination`,
+                  );
+                }
                 await storage.createAuditLog({
                   sessionId: s.id,
                   action: "ghost_session_detected",
