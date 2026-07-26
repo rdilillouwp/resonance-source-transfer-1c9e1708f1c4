@@ -7407,7 +7407,9 @@ export async function registerRoutes(
       (async () => {
         try {
           const { finalizeSession } = await import("./lib/runtime/phase-controller");
-          await finalizeSession(sessionId, userInput);
+          // Task #2240: admin-initiated retry is a genuine foreground action — wire the
+          // foregroundCaller tag so the R2 recovery-ladder rescue (Task #2231) can fire.
+          await finalizeSession(sessionId, userInput, { foregroundCaller: true });
           // Re-read session after finalization: finalizeSession can return without throwing
           // while still leaving the session in a failed state on internal failure branches.
           // Log outcome based on actual terminal state, not assumption of success.
@@ -7522,7 +7524,9 @@ export async function registerRoutes(
       (async () => {
         try {
           const { finalizeSession } = await import("./lib/runtime/phase-controller");
-          await finalizeSession(sessionId, retryUserInput);
+          // Task #2240: owner/user-initiated retry is a genuine foreground action — wire the
+          // foregroundCaller tag so the R2 recovery-ladder rescue (Task #2231) can fire.
+          await finalizeSession(sessionId, retryUserInput, { foregroundCaller: true });
           // Re-read session after finalization: finalizeSession can return without throwing
           // while still leaving the session in a failed state on internal failure branches.
           const postOwnerRetrySession = await storage.getSession(sessionId);
@@ -7965,7 +7969,9 @@ export async function registerRoutes(
           const { finalizeSession } = await import("./lib/runtime/phase-controller");
           // Synthesis input enrichment (injecting clarification_answer context from audit log)
           // is handled inside finalizeSession, so we pass the original input here.
-          await finalizeSession(sessionId, resumeInput);
+          // Task #2240: user-initiated clarification answer is a genuine foreground action —
+          // wire the foregroundCaller tag so the R2 recovery-ladder rescue (Task #2231) fires.
+          await finalizeSession(sessionId, resumeInput, { foregroundCaller: true });
           const postClarSession = await storage.getSession(sessionId);
           const clarSucceeded = postClarSession?.status === "completed";
           // Clear clarification fields now that resume is complete — audit_logs holds the history
@@ -17109,7 +17115,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               try {
                 await storage.updateSessionPhaseRoute(session.id, liveRoute);
                 const { finalizeSession } = await import("./lib/runtime/phase-controller");
-                await finalizeSession(session.id, enrichedInput);
+                // Task #2240: this is the main SSE execution loop (post-loop finalization) —
+                // a genuine foreground user path; wire the tag so R2 rescue (Task #2231) fires.
+                await finalizeSession(session.id, enrichedInput, { foregroundCaller: true });
                 // Task #1371: Re-read session status after finalizeSession. For
                 // ethics-routed sessions, if the synthesis quality gate hardlocked
                 // the session (→ completed_with_errors) skip applyFinalizationGate.
