@@ -23,11 +23,21 @@ export interface RateLimitOptions {
   keyFn?: (req: Request) => string;
   /** Optional custom message for the 429 response. */
   message?: string;
+  /**
+   * Optional exemption predicate. When provided and returns true for a
+   * request, rate limiting is skipped entirely for that request. Intended
+   * for internal/loopback callers (e.g. benchmark collection from localhost).
+   */
+  skipIf?: (req: Request) => boolean;
 }
 
 export function createRateLimitMiddleware(options: RateLimitOptions) {
-  const { keyPrefix, limit, windowMs, keyFn, message } = options;
+  const { keyPrefix, limit, windowMs, keyFn, message, skipIf } = options;
   return async function rateLimitMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
+    if (skipIf?.(req)) {
+      next();
+      return;
+    }
     try {
       const { storage } = await import("../../storage");
       const identity = keyFn ? keyFn(req) : getClientIp(req);

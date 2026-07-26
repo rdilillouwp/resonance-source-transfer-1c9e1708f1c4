@@ -2,11 +2,11 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      6102,
-      6114,
-      6143,
-      6133,
-      6145
+      6105,
+      6117,
+      6146,
+      6136,
+      6148
     ],
     "authority": "adversarial-content / repair-loop discard (Invariant 2 module #1 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -15,7 +15,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11462
+      11465
     ],
     "authority": "applySynthesisCandidateContract \u2014 boilerplate_abstain_generated verdict discard (newly identified 5th independent discard authority, found during this task's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -24,7 +24,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11614
+      11617
     ],
     "authority": "synthesizeFinalAnswer \u2014 Task #672 defensive hard-withhold guard at function entry",
     "classification": "not-applicable (pre-invocation rejection, no candidate body exists yet)",
@@ -676,7 +676,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11544
+      11547
     ],
     "authority": "_synthesizeFinalAnswerImpl \u2014 defensive hard-withhold guard returns synthesizedOutput='' when session already carries hard-withhold terminal class",
     "classification": "not-applicable",

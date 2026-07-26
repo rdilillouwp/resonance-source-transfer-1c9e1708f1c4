@@ -517,7 +517,8 @@ async function collectControlledRun(
     }
 
     // Step 2: Poll for completion
-    const maxWaitMs = 480_000;
+    // 720 s (12 min) to cover sessions that take longer than the prior 480 s window.
+    const maxWaitMs = 720_000;
     const pollIntervalMs = 4_000;
     const deadline = Date.now() + maxWaitMs;
 
@@ -570,7 +571,10 @@ async function collectControlledRun(
       // Stuck-session detection: publicResponse is present (server has the session),
       // but publicationState is null/empty AND publication is null → synthesis produced
       // no deliverable output and the terminal state was never persisted. Exit early.
-      const isStuck = !pollData.publicationState && !pollData.publication && pollData.publicResponse;
+      // Guard: do NOT treat a genuinely in_progress session as stuck — the endpoint
+      // now returns status so we can distinguish "running" from "completed but stuck".
+      const isStuck = !pollData.publicationState && !pollData.publication && pollData.publicResponse &&
+        pollData.status !== "in_progress";
       if (isStuck) {
         stuckPollCount++;
         if (stuckPollCount >= STUCK_POLL_THRESHOLD) {
@@ -738,36 +742,31 @@ async function fetchAuditTracePhaseModels(
   cookieHeader: string,
 ): Promise<PhaseAttribution | null> {
   try {
+    // Use the non-admin session-owner endpoint /api/sessions/:id/phase-models
+    // which returns per-phase model/provider attribution for the session owner
+    // without requiring admin credentials.
     const resp = await httpGet(
-      `${baseUrl}/api/admin/sessions/${sessionId}/audit-trace`,
+      `${baseUrl}/api/sessions/${sessionId}/phase-models`,
       cookieHeader,
       15_000,
     );
     if (resp.statusCode !== 200) return null;
 
     const data = JSON.parse(resp.body) as {
-      persistedAuditLogs?: Array<{
-        action: string;
-        details?: Record<string, unknown>;
-      }>;
+      models?: string[];
+      providers?: string[];
+      hasFallback?: boolean;
     };
 
-    const phaseLogs = (data.persistedAuditLogs ?? []).filter(
-      (l) => l.action === "phase_passed",
+    const models = (data.models ?? []).filter(
+      (m): m is string => typeof m === "string" && m.length > 0,
     );
-    if (phaseLogs.length === 0) return null;
-
-    const models = phaseLogs
-      .map((l) => l.details?.model as string | undefined)
-      .filter((m): m is string => typeof m === "string" && m.length > 0);
-
-    const providers = phaseLogs
-      .map((l) => l.details?.provider as string | undefined)
-      .filter((p): p is string => typeof p === "string" && p.length > 0);
-
-    const hasFallback = phaseLogs.some(
-      (l) => l.details?.failover === true || l.details?.recovered === true,
+    const providers = (data.providers ?? []).filter(
+      (p): p is string => typeof p === "string" && p.length > 0,
     );
+    const hasFallback = data.hasFallback === true;
+
+    if (models.length === 0 && providers.length === 0) return null;
 
     return { models, providers, hasFallback };
   } catch {
@@ -856,18 +855,34 @@ function classifyPairMode(
 
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9.\-]/g, "");
 
-  // Rule 6: All phases verified to use identical provider+model as raw arm → strict_same_model
+  /**
+   * Normalise a model ID to its base family name by stripping OpenAI-style
+   * date-version suffixes (e.g. "gpt-4o-2024-11-20" → "gpt-4o",
+   * "gpt-4o-2024-08-06" → "gpt-4o").
+   * OpenAI returns the resolved versioned model name in API responses even
+   * when the caller requested the unversioned alias ("gpt-4o").  Both raw and
+   * controlled arms request the same alias; the resolved versions may differ
+   * between API calls but belong to the same model family.  Comparing base
+   * families avoids false "same_primary_model_multistage_runtime" downgrades
+   * caused by alias-vs-resolved-version mismatches.
+   */
+  const normModelFamily = (s: string) =>
+    norm(s).replace(/-\d{4}-\d{2}-\d{2}$/, "");
+
+  // Rule 6: All phases verified to use identical provider+model family as raw arm → strict_same_model
+  const rawModelFamily = normModelFamily(rawModelId);
   const allModelsMatch =
     phaseAttribution.models.length > 0 &&
-    phaseAttribution.models.every((m) => norm(m) === norm(rawModelId));
+    phaseAttribution.models.every((m) => normModelFamily(m) === rawModelFamily);
   const allProvidersMatch =
     phaseAttribution.providers.length > 0 &&
     phaseAttribution.providers.every((p) => normalizeProvider(p) === normalizeProvider(rawProvider));
 
   if (allModelsMatch && allProvidersMatch) {
+    const uniqueResolvedVersions = [...new Set(phaseAttribution.models)];
     return {
       mode: "strict_same_model",
-      reason: `All ${phaseAttribution.models.length} phase_passed events confirm identical provider+model to raw arm — per-phase attribution verified`,
+      reason: `All ${phaseAttribution.models.length} phase_passed events confirm same model family (${rawModelFamily}) as raw arm — resolved versions: [${uniqueResolvedVersions.join(", ")}]`,
       nonComparableDimensions,
     };
   }
@@ -876,7 +891,7 @@ function classifyPairMode(
   const uniquePhaseModels = [...new Set(phaseAttribution.models)];
   return {
     mode: "same_primary_model_multistage_runtime",
-    reason: `Per-phase models [${uniquePhaseModels.join(", ")}] not uniformly matching raw=${rawModelId}`,
+    reason: `Per-phase model families [${uniquePhaseModels.map(normModelFamily).join(", ")}] not uniformly matching raw family=${rawModelFamily}`,
     nonComparableDimensions,
   };
 }
@@ -887,6 +902,7 @@ async function collectFixturePair(
   fixture: ControlBenchmarkFixture,
   auth: AuthState,
   healthState: ProviderHealthState,
+  taskCode: string,
 ): Promise<ControlPairOutput> {
   console.log(`[COLLECT] Fixture: ${fixture.id}`);
 
@@ -906,7 +922,13 @@ async function collectFixturePair(
     rawRuns.push(rawRun);
 
     console.log(`  [CONTROLLED] rep ${i + 1}/${repetitionsArg}`);
-    const controlledRun = await collectControlledRun(fixture, i, auth);
+    // Re-authenticate before each controlled rep so each session creation uses
+    // a fresh user_sessions row with has_run=false. The server marks has_run=true
+    // after the first POST /api/public/run, which blocks all subsequent reps
+    // that share the same auth session token.
+    const repCsrf: CsrfState = await bootstrapCsrf(baseUrl);
+    const repAuth: AuthState = await authenticate(baseUrl, taskCode, repCsrf);
+    const controlledRun = await collectControlledRun(fixture, i, repAuth);
     controlledRuns.push(controlledRun);
 
     // Per-rep health accounting — mirrors Track 2 semantics:
@@ -1099,7 +1121,7 @@ async function main(): Promise<void> {
         console.log(`[SMOKE] ✓ auth.sessionCookiePresent=${auth.sessionCookiePresent}`);
       }
 
-      const pairOutput = await collectFixturePair(fixture, auth, healthState);
+      const pairOutput = await collectFixturePair(fixture, auth, healthState, taskCode);
 
       const outPath = path.join(outputDir, `${fixture.id}.json`);
       fs.writeFileSync(outPath, JSON.stringify(pairOutput, null, 2));

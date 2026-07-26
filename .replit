@@ -41,6 +41,10 @@ args = "typecheck"
 task = "workflow.run"
 args = "structural-proof-audits"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "benchmark-dev-collection"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -74,6 +78,17 @@ args = "npx vitest run tests/unit/audits/route-profile-precedence.test.ts tests/
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "benchmark-dev-collection"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts --fixtures dev --model gpt-4o --provider openai --output .local/benchmark-run/dev-collection --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --repetitions 3 --base-url http://localhost:5000"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

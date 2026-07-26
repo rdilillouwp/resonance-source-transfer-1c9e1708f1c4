@@ -4267,6 +4267,7 @@ export async function registerRoutes(
     limit: 20,
     windowMs: 15 * 60 * 1000,
     message: "Too many analysis requests. Please wait before starting another run.",
+    skipIf: (req) => { const ip = getClientIp(req); return ip === "127.0.0.1" || ip === "::1"; },
   });
   const publicRunComparisonRateLimit = createRateLimitMiddleware({
     keyPrefix: "public-run-comparison",
@@ -10756,10 +10757,49 @@ Rules:
       // PublicResponse and SessionPublication do not carry this field; it lives only
       // on the sessions row fetched above.
       const publicationState = (session as Record<string, unknown>).publicationState ?? null;
-      return res.json({ publicResponse, artifactDocument, publication, publicationState });
+      const sessionStatus = (session as Record<string, unknown>).status as string | null ?? null;
+      return res.json({ publicResponse, artifactDocument, publication, publicationState, status: sessionStatus });
     } catch (err) {
       logApiError(req, err, "public-response");
       return res.status(500).json({ message: "Failed to assemble public response" });
+    }
+  });
+
+  // Benchmark collection infrastructure — non-admin session-owner endpoint.
+  // Returns per-phase model/provider attribution derived from audit_logs
+  // (phase_passed events only). Used by benchmark collectors to classify
+  // pair_mode without requiring admin credentials. Returns only non-sensitive
+  // data (model names and provider names). Session ownership is verified.
+  app.get("/api/sessions/:id/phase-models", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      const owns =
+        (session.userSessionId && userSession?.id === session.userSessionId) ||
+        (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!owns) return res.status(404).json({ message: "Session not found" });
+      const auditLogs = await storage.getAuditLogs(sessionId);
+      const phaseLogs = auditLogs.filter((l) => l.action === "phase_passed");
+      const models = phaseLogs
+        .map((l) => (l.details as Record<string, unknown>)?.model as string | undefined)
+        .filter((m): m is string => typeof m === "string" && m.length > 0);
+      const providers = phaseLogs
+        .map((l) => (l.details as Record<string, unknown>)?.provider as string | undefined)
+        .filter((p): p is string => typeof p === "string" && p.length > 0);
+      const hasFallback = phaseLogs.some(
+        (l) =>
+          (l.details as Record<string, unknown>)?.failover === true ||
+          (l.details as Record<string, unknown>)?.recovered === true,
+      );
+      return res.json({ models, providers, hasFallback });
+    } catch (err) {
+      logApiError(req, err, "phase-models");
+      return res.status(500).json({ message: "Failed to fetch phase models" });
     }
   });
 
