@@ -67,6 +67,20 @@ describe("evaluateIntentCoverage pre-filter parity (Task #1187 Step 1)", () => {
     expect(result.pass).toBe(true);
   });
 
+  it("detects 'decision' via Clause 2 recommendation noun + accept (investment decision)", () => {
+    const out =
+      "The recommendation is to accept the $500K investment for 20% equity at a $2.5M valuation, as the capital is critical to sustain the company's rapid growth.";
+    const result = __INTERNAL_evaluateIntentCoverage(out, [ALL_CHECKS[0]]);
+    expect(result.pass).toBe(true);
+  });
+
+  it("detects 'decision' via Clause 2 recommendation noun + decline (bootstrapped decision)", () => {
+    const out =
+      "The recommendation is to remain bootstrapped and not accept the investment offer. This decision is driven by the significant risks associated with loss of control.";
+    const result = __INTERNAL_evaluateIntentCoverage(out, [ALL_CHECKS[0]]);
+    expect(result.pass).toBe(true);
+  });
+
   it("does NOT detect 'decision' when no decisional vocabulary present", () => {
     const out =
       "There are interesting tradeoffs to consider on multiple fronts including pricing.";

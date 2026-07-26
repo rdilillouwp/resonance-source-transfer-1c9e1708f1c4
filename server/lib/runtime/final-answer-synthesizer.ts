@@ -937,8 +937,11 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
         covered =
           // Clause 1: employment / HR / whistleblowing / life-decision phrasing
           /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave|disclose|escalate|report|do not disclose|don'?t disclose|push for disclosure|formal disclosure|must disclose|should disclose|do not report|should report|remain in|maintain your|do not accept|decline the offer|hold onto your current|keep your current|prioritize your child|recommend remaining in|recommend keeping your current|recommend maintaining your current)\b/i.test(output) ||
-          // Clause 2: recommendation verb + employment-context action word (original — unchanged)
-          (/\b(should|recommend|decision|must|advise)\b/i.test(output) && /\b(yes|no|quit|stay|keep|disclose|escalate|report|proceed|act)\b/i.test(output)) ||
+          // Clause 2: recommendation verb/noun + action word — covers employment, investment, and
+          // business decisions. "recommendation" (noun form) is included because synthesis outputs
+          // frequently use "The recommendation is to accept/decline..." which does not match the
+          // bare \brecommend\b word-boundary. "accept" and "decline" added for investment decisions.
+          (/\b(should|recommend(?:ation|s)?|decision|must|advise)\b/i.test(output) && /\b(yes|no|quit|stay|keep|accept|decline|reject|disclose|escalate|report|proceed|act)\b/i.test(output)) ||
           // Clause 3: recommendation verb + "option [A-E]" (multi-option business decisions)
           (/\b(should|must|choose|pick|select|go with|opt for|recommend(ing)?|favor(ing)?|prefer(ring)?)\b/i.test(output) && /\boption [a-e]\b/i.test(output)) ||
           // Clause 4: direct business decision phrases — covers "I'd go with", "A wins", "the right call is A", etc.

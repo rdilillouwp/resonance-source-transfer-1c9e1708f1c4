@@ -517,13 +517,20 @@ async function collectControlledRun(
     }
 
     // Step 2: Poll for completion
-    const maxWaitMs = 300_000;
+    const maxWaitMs = 480_000;
     const pollIntervalMs = 4_000;
     const deadline = Date.now() + maxWaitMs;
 
     let publicOutput = "";
     let publicationState = "";
     let runId: string | null = null;
+
+    // Stuck-session detection: if the endpoint returns a populated publicResponse but
+    // publicationState is null AND publication is null across consecutive polls, the
+    // RESONANCE pipeline completed without persisting a terminal publication state
+    // (synthesis failure + route conflict). Exit early rather than polling for 8 minutes.
+    const STUCK_POLL_THRESHOLD = 5;
+    let stuckPollCount = 0;
 
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, pollIntervalMs));
@@ -540,9 +547,9 @@ async function collectControlledRun(
       if (pollResp.statusCode !== 200) continue;
 
       const pollData = JSON.parse(pollResp.body) as {
-        publicationState?: string;
-        publicResponse?: { answer?: string };
-        publication?: { content?: string };
+        publicationState?: string | null;
+        publicResponse?: { answer?: string } | null;
+        publication?: { content?: string } | null;
         adaptiveIntelligence?: { publicProof?: { runId?: string } };
         status?: string;
       };
@@ -558,6 +565,20 @@ async function collectControlledRun(
         // publication.content is the delivery authority; fall back to publicResponse.answer
         publicOutput = pollData.publication?.content ?? pollData.publicResponse?.answer ?? "";
         break;
+      }
+
+      // Stuck-session detection: publicResponse is present (server has the session),
+      // but publicationState is null/empty AND publication is null → synthesis produced
+      // no deliverable output and the terminal state was never persisted. Exit early.
+      const isStuck = !pollData.publicationState && !pollData.publication && pollData.publicResponse;
+      if (isStuck) {
+        stuckPollCount++;
+        if (stuckPollCount >= STUCK_POLL_THRESHOLD) {
+          publicationState = "null_publication_state";
+          break;
+        }
+      } else {
+        stuckPollCount = 0;
       }
     }
 

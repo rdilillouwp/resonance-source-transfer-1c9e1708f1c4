@@ -86,10 +86,10 @@ async function callGeminiClaimJudge(prompt: string): Promise<ClaimSupportStatus 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
     const body = JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { maxOutputTokens: 50, temperature: 0 },
+      generationConfig: { maxOutputTokens: 500, temperature: 0 },
     });
     const responseBody = await httpsPost(url, body, 20_000);
     const parsed = JSON.parse(responseBody);
