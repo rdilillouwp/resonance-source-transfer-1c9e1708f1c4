@@ -107,6 +107,73 @@ export function classifyGhostInProgress(opts: {
   return null;
 }
 
+/**
+ * Ghost-watchdog reclassification predicate for mid-run stalls.
+ *
+ * A session is `mid_run_stalled` when ALL of these are true:
+ *   1. It has started executing phases (phaseExecutionCount > 0) — so it is
+ *      NOT covered by the `execution_pipeline_stalled` path above.
+ *   2. It has NOT completed all expected phases (phaseExecutionCount < routePhaseCount).
+ *   3. Its most-recent `phase_heartbeat` is older than the stall threshold —
+ *      meaning no liveness signal has been emitted for that long, indicating
+ *      an LLM API call or other async operation has hung between phases.
+ *
+ * Returns false when `mostRecentHeartbeatAgeMs` is null (no heartbeat to
+ * assess), when phaseExecutionCount === 0 (handled by execution_pipeline_stalled),
+ * or when routePhaseCount is unknown/zero (cannot determine completion).
+ *
+ * Default stall threshold: 120 s (matches the execution_pipeline_stalled threshold).
+ */
+export function classifyMidRunStalled(opts: {
+  phaseExecutionCount: number;
+  routePhaseCount: number;
+  mostRecentHeartbeatAgeMs: number | null;
+  stallThresholdMs?: number;
+}): boolean {
+  if (opts.phaseExecutionCount === 0) return false;
+  if (opts.routePhaseCount <= 0) return false;
+  if (opts.phaseExecutionCount >= opts.routePhaseCount) return false;
+  if (opts.mostRecentHeartbeatAgeMs === null) return false;
+  const threshold = opts.stallThresholdMs ?? 120_000;
+  return opts.mostRecentHeartbeatAgeMs > threshold;
+}
+
+/**
+ * Minimal audit-log row shape needed by computeHeartbeatAgeMs.
+ * Using a structural interface keeps this module zero-dependency
+ * (no import from shared/schema.ts) and unit-testable.
+ */
+export interface HeartbeatLogEntry {
+  action: string;
+  createdAt: string | Date;
+}
+
+/**
+ * Given a slice of audit-log rows ordered chronologically (oldest first),
+ * returns the age in milliseconds of the most-recent `phase_heartbeat` or
+ * `heartbeat` entry relative to `nowMs`.
+ *
+ * Returns `null` when no matching entry is found — callers must treat null
+ * as "heartbeat unknown" and must not fire a stall alarm on null alone.
+ *
+ * This is intentionally a pure, side-effect-free helper so the unit suite
+ * can verify per-phase heartbeat tracking without a database.
+ */
+export function computeHeartbeatAgeMs(
+  logs: HeartbeatLogEntry[],
+  nowMs: number,
+): number | null {
+  const heartbeatLogs = logs.filter(
+    l => l.action === "phase_heartbeat" || l.action === "heartbeat",
+  );
+  if (heartbeatLogs.length === 0) return null;
+  const mostRecent = heartbeatLogs[heartbeatLogs.length - 1];
+  const ts = mostRecent.createdAt instanceof Date
+    ? mostRecent.createdAt.getTime()
+    : new Date(mostRecent.createdAt).getTime();
+  return nowMs - ts;
+}
+
 export interface CompletionInvariantViolation {
   field: string;
   reason: string;

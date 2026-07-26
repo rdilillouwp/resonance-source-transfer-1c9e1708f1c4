@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   shouldReclassifyCompletedAsGhost,
   classifyGhostInProgress,
+  classifyMidRunStalled,
+  computeHeartbeatAgeMs,
+  type HeartbeatLogEntry,
 } from "../../server/lib/runtime/session-state-guards";
 
 describe("Ghost-watchdog reclassification (Task #764 critical path)", () => {
@@ -94,6 +97,225 @@ describe("Ghost-watchdog reclassification (Task #764 critical path)", () => {
         sessionAgeMs: 600_000,
       });
       expect(r).toBeNull();
+    });
+  });
+
+  describe("mid_run_stalled classifier (Task #1516)", () => {
+    it("flags mid_run_stalled when phases have started, route is incomplete, and heartbeat is stale", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 3,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: 180_000,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(true);
+    });
+
+    it("does NOT flag when phaseExecutionCount is 0 (handled by execution_pipeline_stalled)", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 0,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: 300_000,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("does NOT flag when all expected phases are complete", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 10,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: 300_000,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("does NOT flag when phaseExecutionCount exceeds routePhaseCount (route adapted shorter)", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 12,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: 300_000,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("does NOT flag when no heartbeat is available (null)", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 3,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: null,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("does NOT flag when routePhaseCount is 0 (route info unavailable)", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 3,
+          routePhaseCount: 0,
+          mostRecentHeartbeatAgeMs: 300_000,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("does NOT flag when heartbeat is fresh (below threshold)", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 3,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: 30_000,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("does NOT flag when heartbeat age exactly equals the threshold (not strictly over)", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 3,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: 120_000,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("uses 120s default threshold when stallThresholdMs is omitted", () => {
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 5,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: 121_000,
+        }),
+      ).toBe(true);
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 5,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: 119_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("correctly identifies a healthy actively-progressing session as NOT stalled", () => {
+      // A session mid-execution with a recent heartbeat (5 seconds ago) must never be
+      // classified as stalled, even if many phases remain.
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 2,
+          routePhaseCount: 15,
+          mostRecentHeartbeatAgeMs: 5_000,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+  });
+
+  describe("computeHeartbeatAgeMs — per-phase heartbeat tracking (Task #1516)", () => {
+    const NOW = 1_700_000_000_000; // fixed epoch ms for deterministic tests
+
+    it("returns null when the log slice is empty", () => {
+      expect(computeHeartbeatAgeMs([], NOW)).toBeNull();
+    });
+
+    it("returns null when no phase_heartbeat or heartbeat entries exist", () => {
+      const logs: HeartbeatLogEntry[] = [
+        { action: "session_input", createdAt: new Date(NOW - 5_000) },
+        { action: "route_adaptation", createdAt: new Date(NOW - 3_000) },
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBeNull();
+    });
+
+    it("returns age of the single phase_heartbeat entry", () => {
+      const logs: HeartbeatLogEntry[] = [
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 30_000) },
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(30_000);
+    });
+
+    it("returns age of the MOST RECENT heartbeat, not the first one", () => {
+      // Simulates per-phase heartbeats: phase_1 → phase_2 → phase_3
+      // phase_3 heartbeat was 10s ago; phase_1 was 90s ago.
+      // The stall alarm should be based on phase_3's freshness (not phase_1's staleness).
+      const logs: HeartbeatLogEntry[] = [
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 90_000) }, // phase_1
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 50_000) }, // phase_2
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 10_000) }, // phase_3 (most recent)
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(10_000);
+    });
+
+    it("using the fresh most-recent heartbeat prevents a false-positive mid_run_stalled alarm", () => {
+      // Full round-trip: 3 per-phase heartbeats recorded, most recent 10s ago.
+      // With a 120s threshold, classifyMidRunStalled must return false.
+      const logs: HeartbeatLogEntry[] = [
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 90_000) }, // phase_1
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 50_000) }, // phase_2
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 10_000) }, // phase_3 (fresh)
+      ];
+      const ageMs = computeHeartbeatAgeMs(logs, NOW);
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 3,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: ageMs,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(false);
+    });
+
+    it("stale most-recent heartbeat (all per-phase heartbeats old) fires the mid_run_stalled alarm", () => {
+      // Session executed phases 1, 2, 3 (each wrote a heartbeat), then hung.
+      // All heartbeats are old (phase_3 is 180s old) → mid_run_stalled must fire.
+      const logs: HeartbeatLogEntry[] = [
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 300_000) }, // phase_1
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 240_000) }, // phase_2
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 180_000) }, // phase_3 (most recent but stale)
+      ];
+      const ageMs = computeHeartbeatAgeMs(logs, NOW);
+      expect(
+        classifyMidRunStalled({
+          phaseExecutionCount: 3,
+          routePhaseCount: 10,
+          mostRecentHeartbeatAgeMs: ageMs,
+          stallThresholdMs: 120_000,
+        }),
+      ).toBe(true);
+    });
+
+    it("accepts ISO string dates as well as Date objects", () => {
+      const logs: HeartbeatLogEntry[] = [
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 60_000).toISOString() },
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(60_000);
+    });
+
+    it("counts legacy 'heartbeat' action entries (not just phase_heartbeat)", () => {
+      const logs: HeartbeatLogEntry[] = [
+        { action: "heartbeat", createdAt: new Date(NOW - 45_000) },
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(45_000);
+    });
+
+    it("ignores non-heartbeat entries interspersed between phase heartbeats", () => {
+      // Non-heartbeat log entries must not affect the most-recent heartbeat computation.
+      const logs: HeartbeatLogEntry[] = [
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 90_000) },
+        { action: "ghost_session_detected", createdAt: new Date(NOW - 5_000) }, // NOT a heartbeat
+        { action: "route_adaptation", createdAt: new Date(NOW - 2_000) },       // NOT a heartbeat
+      ];
+      // Most recent heartbeat is still the phase_heartbeat at -90s (the ghost_session_detected
+      // and route_adaptation entries must be filtered out).
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(90_000);
     });
   });
 });

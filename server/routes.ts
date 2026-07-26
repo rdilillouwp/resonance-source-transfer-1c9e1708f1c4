@@ -68,7 +68,7 @@ import {
 } from "./lib/runtime/terminal-outcome";
 import { ensureCanonicalTerminalClosure } from "./lib/runtime/terminal-closure";
 import { getConcurrencyStats, runWithPartialBatchReservation, WorkloadClass, QueueTimeoutError } from "./lib/runtime/concurrency-throttle";
-import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
+import { classifyGhostInProgress, classifyMidRunStalled, computeHeartbeatAgeMs } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal, detectScaffoldLeak } from "./lib/runtime/final-answer-resolver";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
@@ -6134,6 +6134,77 @@ export async function registerRoutes(
                     console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_stalled):`, err);
                     storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                   });
+                }
+              }
+            }
+
+            // Task #1516: mid_run_stalled detection — distinct from execution_pipeline_stalled.
+            // Fires when phaseExecutionCount > 0 (session has started phases) but the
+            // most-recent phase_heartbeat is stale, indicating an LLM call hung between
+            // phases. Uses the canonical terminal writer (hard_withhold path) so the user
+            // receives a clean withheld/advisory outcome, never a raw failed status.
+            if (stallKind !== "execution_pipeline_stalled") {
+              // computeHeartbeatAgeMs is a pure helper extracted to session-state-guards.ts
+              // so the unit suite can verify per-phase heartbeat tracking without a DB.
+              const _heartbeatAgeMs = computeHeartbeatAgeMs(
+                logs as Array<{ action: string; createdAt: string | Date }>,
+                now,
+              );
+              const _routePhaseCount = Array.isArray(s.phaseRoute) ? (s.phaseRoute as string[]).length : 0;
+              const _midRunStalled = classifyMidRunStalled({
+                phaseExecutionCount: phaseExecs.length,
+                routePhaseCount: _routePhaseCount,
+                mostRecentHeartbeatAgeMs: _heartbeatAgeMs,
+                stallThresholdMs: 120_000,
+              });
+              if (_midRunStalled) {
+                console.warn(
+                  `[GHOST-WATCHDOG] Session ${s.id}: Mid-run stall detected — ` +
+                  `${phaseExecs.length}/${_routePhaseCount} phases completed, ` +
+                  `heartbeat age ${Math.round((_heartbeatAgeMs ?? 0) / 1000)}s — ` +
+                  `marking withheld (mid_run_stalled)`,
+                );
+                const { writeCanonicalTerminalStatus: _midRunWrite } = await import("./lib/runtime/four-layer-contract");
+                await _midRunWrite({
+                  sessionId: s.id,
+                  reason: "hard_withhold",
+                  inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: false },
+                  storage,
+                }).catch((writeErr: unknown) => {
+                  console.error(
+                    `[GHOST-WATCHDOG] Session ${s.id}: mid_run_stalled canonical write failed — session may remain stuck:`,
+                    writeErr instanceof Error ? writeErr.message : String(writeErr),
+                  );
+                });
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "ghost_session_detected",
+                  details: {
+                    reason: "mid_run_stalled",
+                    sessionAgeMs: sessionAge,
+                    hasSessionInput: true,
+                    phaseExecutionCount: phaseExecs.length,
+                    routePhaseCount: _routePhaseCount,
+                    heartbeatAgeMs: _heartbeatAgeMs,
+                    detectedAt: now,
+                  },
+                });
+                if (s.userSessionId) {
+                  const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
+                  if (userSess?.sessionToken) {
+                    await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
+                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=mid_run_stalled):`, err);
+                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                    });
+                  }
+                  if (userSess?.inviteCodeId) {
+                    // Task #2268: read the persisted column for this session's extra cost, not a closure var.
+                    const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+                    await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
+                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=mid_run_stalled):`, err);
+                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                    });
+                  }
                 }
               }
             }
@@ -16682,16 +16753,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                           }
                           console.log(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: partial batch k=${parallelSlots}/${_firstGroup.length} — dispatching [${_firstGroup.join(", ")}]`);
                           _groupSettled = await Promise.allSettled(
-                            _firstGroup.map((_phaseId, _k) =>
-                              advanceSession(
+                            _firstGroup.map((_phaseId, _k) => {
+                              // Task #1516: per-phase heartbeat so the mid_run_stalled watchdog
+                              // has a fresh liveness signal for each individual phase in a
+                              // parallel group (the group-level heartbeat above covers the group
+                              // start; this covers each member's own execution start).
+                              storage.createAuditLog({
+                                sessionId: session.id,
+                                action: "phase_heartbeat",
+                                details: { phaseIndex: _groupStart + _k, phaseId: _phaseId, stage: "pre_phase_execution" },
+                              }).catch((e: unknown) => console.warn(`[IIFE] phase_heartbeat write failed (session ${session.id}, phase ${_phaseId}):`, e instanceof Error ? e.message : String(e)));
+                              return advanceSession(
                                 session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey,
                                 inputContentType, imageData, effectiveAnalysisType,
                                 undefined, undefined, resolvedAttachmentDocumentId, input,
                                 _groupStart + _k, /* _internalGroupPhaseIndex */
                                 true,             /* _internalSkipLock */
                                 _groupStart,      /* _internalGroupStartIndex */
-                              )
-                            )
+                              );
+                            })
                           );
                         },
                         WorkloadClass.PHASE,
