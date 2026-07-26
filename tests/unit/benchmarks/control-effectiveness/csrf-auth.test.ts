@@ -247,7 +247,7 @@ describe("authenticate", () => {
     expect(callArgs[3]).toBe("csrf_token_xyz");
   });
 
-  it("POSTs to /api/auth/redeem-invite with the invite code", async () => {
+  it("POSTs to /api/public/invite/redeem with the invite code and termsAccepted", async () => {
     const mockPost: ControlPostFn = vi.fn().mockResolvedValue({
       statusCode: 200,
       headers: { "set-cookie": ["resonance_session=sess; Path=/"] },
@@ -257,8 +257,8 @@ describe("authenticate", () => {
     await authenticate("http://localhost:5000", "MY-INVITE-CODE", MOCK_CSRF, mockPost);
 
     const callArgs = mockPost.mock.calls[0];
-    expect(callArgs[0]).toBe("http://localhost:5000/api/auth/redeem-invite");
-    expect(callArgs[1]).toEqual({ inviteCode: "MY-INVITE-CODE" });
+    expect(callArgs[0]).toBe("http://localhost:5000/api/public/invite/redeem");
+    expect(callArgs[1]).toEqual({ code: "MY-INVITE-CODE", termsAccepted: true });
   });
 
   it("returns combined cookieHeader with CSRF + session", async () => {

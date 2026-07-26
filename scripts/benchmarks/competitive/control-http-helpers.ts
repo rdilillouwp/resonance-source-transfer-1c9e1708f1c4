@@ -256,7 +256,7 @@ export async function bootstrapCsrf(
 }
 
 /**
- * Authenticates via POST /api/auth/redeem-invite with the CSRF state
+ * Authenticates via POST /api/public/invite/redeem with the CSRF state
  * already bootstrapped. The POST carries both the CSRF cookie and the
  * x-csrf-token header — omitting either causes CSRF_TOKEN_INVALID.
  *
@@ -284,8 +284,8 @@ export async function authenticate(
   }
 
   const resp = await _post(
-    `${baseUrl}/api/auth/redeem-invite`,
-    { inviteCode },
+    `${baseUrl}/api/public/invite/redeem`,
+    { code: inviteCode, termsAccepted: true },
     csrf.cookieHeader,
     csrf.token,
     15_000,
@@ -294,7 +294,7 @@ export async function authenticate(
   if (resp.statusCode < 200 || resp.statusCode >= 300) {
     const preview = resp.body.slice(0, 200);
     throw new Error(
-      `Authentication failed: HTTP ${resp.statusCode} from POST /api/auth/redeem-invite. ` +
+      `Authentication failed: HTTP ${resp.statusCode} from POST /api/public/invite/redeem. ` +
       `Body preview: ${preview}`,
     );
   }

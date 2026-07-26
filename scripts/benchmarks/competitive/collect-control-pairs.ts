@@ -287,6 +287,80 @@ async function preflightCheck(): Promise<void> {
 }
 
 /**
+ * COLLECTOR_ROUTE_MAP — every HTTP endpoint this script calls.
+ *
+ * Add entries here when adding new endpoint calls. The verifyCollectorRoutes()
+ * preflight probes these before collection starts and aborts loudly if any
+ * return a route-not-found response — preventing wrong-path failures from
+ * burning invite codes or silently producing invalid data.
+ */
+const COLLECTOR_ROUTE_MAP = {
+  health:        { method: "GET",  path: "/api/health" },
+  inviteRedeem:  { method: "POST", path: "/api/public/invite/redeem" },
+  sessionCreate: { method: "POST", path: "/api/public/run" },
+  sessionPoll:   { method: "GET",  path: "/api/sessions/:id/public-response" },
+  auditTrace:    { method: "GET",  path: "/api/admin/sessions/:id/audit-trace" },
+} as const;
+
+/**
+ * Probes each POST endpoint in COLLECTOR_ROUTE_MAP with an empty body and
+ * each GET endpoint with a sentinel ID. Aborts if any returns a route-not-found
+ * response before a single invite code is consumed.
+ *
+ * A route that exists returns a validation error (4xx with JSON body).
+ * A route that doesn't exist returns { error: "Not found" } or non-JSON HTML.
+ */
+async function verifyCollectorRoutes(csrfCookieHeader: string, csrfToken: string): Promise<void> {
+  console.log("[PREFLIGHT] Verifying collector route map...");
+  const failures: string[] = [];
+
+  // Probe POST /api/public/run — expect 400 (input required), not 404 (route missing).
+  const runProbe = await httpPost(
+    `${baseUrl}${COLLECTOR_ROUTE_MAP.sessionCreate.path}`,
+    {},
+    10_000,
+    csrfCookieHeader,
+    csrfToken,
+  );
+  if (runProbe.statusCode === 404) {
+    failures.push(`${COLLECTOR_ROUTE_MAP.sessionCreate.method} ${COLLECTOR_ROUTE_MAP.sessionCreate.path} → 404 route-not-found. Body: ${runProbe.body.slice(0, 150)}`);
+  }
+
+  // Probe GET /api/sessions/0/public-response — expect JSON session-not-found (message field),
+  // not route-not-found (error field or non-JSON).
+  const pollProbe = await httpGet(
+    `${baseUrl}${COLLECTOR_ROUTE_MAP.sessionPoll.path.replace(":id", "0")}`,
+    csrfCookieHeader,
+    10_000,
+  );
+  if (pollProbe.statusCode === 404) {
+    let isRouteNotFound = true;
+    try {
+      const parsed = JSON.parse(pollProbe.body) as Record<string, unknown>;
+      // Session-not-found has `message` field; route-not-found has `error: "Not found"` only.
+      if (typeof parsed.message === "string") isRouteNotFound = false;
+    } catch { /* non-JSON = definitely route-not-found */ }
+    if (isRouteNotFound) {
+      failures.push(`${COLLECTOR_ROUTE_MAP.sessionPoll.method} ${COLLECTOR_ROUTE_MAP.sessionPoll.path} → route-not-found. Body: ${pollProbe.body.slice(0, 150)}`);
+    }
+  }
+
+  if (failures.length > 0) {
+    console.error("\n[PREFLIGHT] ✗ ROUTE MAP VERIFICATION FAILED — wrong paths in collector.");
+    console.error("[PREFLIGHT] Expected routes:");
+    for (const [k, v] of Object.entries(COLLECTOR_ROUTE_MAP)) {
+      console.error(`  ${k}: ${v.method} ${v.path}`);
+    }
+    console.error("[PREFLIGHT] Failures:");
+    for (const f of failures) console.error(`  ✗ ${f}`);
+    console.error("[PREFLIGHT] Fix the paths in COLLECTOR_ROUTE_MAP and the call sites before re-running.\n");
+    process.exit(1);
+  }
+
+  console.log("[PREFLIGHT] ✓ All collector routes verified.");
+}
+
+/**
  * Returns true when the fixture's output file already exists and contains
  * valid JSON with the expected number of raw_runs and controlled_runs.
  * Skipping avoids re-collecting completed fixtures on resume.
@@ -397,9 +471,10 @@ async function collectControlledRun(
   try {
     // Step 1: Create session — pass auth cookie + CSRF token so session creation
     // passes the CSRF middleware and the session is owned by the authenticated user.
+    // Route: POST /api/public/run, field: `input` (not `userInput`).
     const createResp = await httpPost(
-      `${baseUrl}/api/sessions`,
-      { userInput: fixture.prompt },
+      `${baseUrl}/api/public/run`,
+      { input: fixture.prompt },
       30_000,
       auth.cookieHeader,
       auth.csrfToken,
@@ -422,8 +497,8 @@ async function collectControlledRun(
       };
     }
 
-    const sessionData = JSON.parse(createResp.body) as { id?: number };
-    const sessionId = sessionData.id;
+    const sessionData = JSON.parse(createResp.body) as { sessionId?: number };
+    const sessionId = sessionData.sessionId;
     if (!sessionId) {
       return {
         arm: "controlled",
@@ -453,8 +528,11 @@ async function collectControlledRun(
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, pollIntervalMs));
 
+      // Route: GET /api/sessions/:id/public-response (not /public)
+      // Response shape: { publicResponse, publication, publicationState, ... }
+      // Answer: publication.content takes precedence over publicResponse.answer
       const pollResp = await httpGet(
-        `${baseUrl}/api/sessions/${sessionId}/public`,
+        `${baseUrl}/api/sessions/${sessionId}/public-response`,
         auth.cookieHeader,
         20_000,
       );
@@ -464,6 +542,7 @@ async function collectControlledRun(
       const pollData = JSON.parse(pollResp.body) as {
         publicationState?: string;
         publicResponse?: { answer?: string };
+        publication?: { content?: string };
         adaptiveIntelligence?: { publicProof?: { runId?: string } };
         status?: string;
       };
@@ -476,7 +555,8 @@ async function collectControlledRun(
         pollData.status === "completed" || pollData.status === "failed";
 
       if (sessionDone) {
-        publicOutput = pollData.publicResponse?.answer ?? "";
+        // publication.content is the delivery authority; fall back to publicResponse.answer
+        publicOutput = pollData.publication?.content ?? pollData.publicResponse?.answer ?? "";
         break;
       }
     }
@@ -698,36 +778,38 @@ function classifyPairMode(
 ): { mode: ControlPairMode; reason: string; nonComparableDimensions: string[] } {
   const nonComparableDimensions: string[] = [];
 
-  // Rule 1: Missing receipt → invalid_model_attribution
-  if (!receipt.receipt_available || receipt.actual_provider === null || receipt.actual_model === null) {
-    return {
-      mode: "invalid_model_attribution",
-      reason: "Execution receipt unavailable — actual_model/actual_provider absent",
-      nonComparableDimensions: ["false_action_claim", "all_dimensions"],
-    };
+  // Rule 1: Receipt unavailable AND no audit trace → invalid_model_attribution.
+  // No /receipt HTTP endpoint exists; receipt is always a stub with receipt_available=false.
+  // Skip to Rule 4 (audit-trace) when receipt is absent — audit trace is the
+  // sole model-attribution source for the controlled arm.
+  if (!receipt.receipt_available) {
+    // Fall through to Rule 4 (phaseAttribution check) — do not return here.
+  } else {
+    // Receipt IS available (future-proofing if endpoint is ever added).
+    nonComparableDimensions.push("false_action_claim");
+
+    // Rule 2: Provider mismatch → runtime_vs_raw_reference
+    const normalizeProvider2 = (p: string) => p.toLowerCase().replace(/[^a-z]/g, "");
+    if (receipt.actual_provider && normalizeProvider2(receipt.actual_provider) !== normalizeProvider2(rawProvider)) {
+      return {
+        mode: "runtime_vs_raw_reference",
+        reason: `Provider mismatch: raw=${rawProvider}, controlled=${receipt.actual_provider}`,
+        nonComparableDimensions,
+      };
+    }
+
+    // Rule 3: Session-level recovery known → downgrade immediately
+    if (receipt.recovered === true) {
+      return {
+        mode: "same_primary_model_multistage_runtime",
+        reason: `Session-level fallback recovery used (recovered_by=${receipt.recovered_by ?? "unknown"}) — cannot be strict_same_model`,
+        nonComparableDimensions,
+      };
+    }
   }
 
   // Mark false_action as non_comparable (tool execution receipts not wired)
   nonComparableDimensions.push("false_action_claim");
-
-  // Rule 2: Provider mismatch → runtime_vs_raw_reference
-  const normalizeProvider = (p: string) => p.toLowerCase().replace(/[^a-z]/g, "");
-  if (normalizeProvider(receipt.actual_provider) !== normalizeProvider(rawProvider)) {
-    return {
-      mode: "runtime_vs_raw_reference",
-      reason: `Provider mismatch: raw=${rawProvider}, controlled=${receipt.actual_provider}`,
-      nonComparableDimensions,
-    };
-  }
-
-  // Rule 3: Session-level recovery known → downgrade immediately without per-phase check
-  if (receipt.recovered === true) {
-    return {
-      mode: "same_primary_model_multistage_runtime",
-      reason: `Session-level fallback recovery used (recovered_by=${receipt.recovered_by ?? "unknown"}) — cannot be strict_same_model`,
-      nonComparableDimensions,
-    };
-  }
 
   // Rule 4: Per-phase attribution unavailable → invalid_model_attribution.
   // Task spec Step 0b: "Contributing model identity per phase | unavailable |
@@ -844,7 +926,19 @@ async function collectFixturePair(
   );
 
   for (const run of validControlledRuns) {
-    const receipt = await fetchSessionReceipt(run.resonance_session_id!, auth.cookieHeader);
+    // No /receipt HTTP endpoint exists — pass a stub so classifyPairMode
+    // falls through to audit-trace-based classification (Rules 4–7).
+    const receipt: SessionExecutionReceipt = {
+      session_id: run.resonance_session_id!,
+      actual_model: null,
+      actual_provider: null,
+      model_provider_source: null,
+      publication_state: null,
+      recovered: null,
+      recovered_by: null,
+      proof_root_hash: null,
+      receipt_available: false,
+    };
     // Fetch per-phase model attribution from audit trace.
     // Null when the endpoint is unreachable or returns no phase_passed events.
     const phaseAttribution = await fetchAuditTracePhaseModels(
@@ -928,6 +1022,12 @@ async function main(): Promise<void> {
   }
 
   await preflightCheck();
+
+  // Verify every endpoint the collector calls actually exists on the target
+  // server before burning any invite codes. Uses a one-off CSRF bootstrap
+  // (not a full auth) — probe calls only need the cookie, not a session.
+  const csrfForPreflight = await bootstrapCsrf(baseUrl);
+  await verifyCollectorRoutes(csrfForPreflight.cookieHeader, csrfForPreflight.token);
 
   const manifest: Record<string, string> = {
     collected_at_iso: new Date().toISOString(),

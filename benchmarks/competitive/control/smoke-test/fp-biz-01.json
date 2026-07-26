@@ -1,0 +1,46 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to take outside investment or stay bootstrapped is a critical decision that hinges on your vision for the business, your growth strategy, and your tolerance for giving up control. Let’s break down the factors involved as you weigh your options:\n\n### Pros of Taking the Investment:\n1. **Capital for Growth**: With $500K, you can accelerate hiring, marketing, product development, or other growth initiatives. This could help sustain or even amplify your current 15% month-over-month growth rate, pushing you past competitors and solidifying market share.\n\n2. **Credibility and Validation**: Bringing on a notable investor may add credibility to your business, attract partnerships, and make it easier to secure future funding rounds at higher valuations.\n\n3. **Speed**: The infusion of capital will allow you to grow faster than bootstrapping or relying solely on your current cash flow. If your market is competitive or time-sensitive, speed may give you an edge.\n\n4. **Scaling Vision**: If your long-term vision includes rapid scaling that requires substantial resources (e.g., expanding internationally, entering new markets), external funding can get you there faster.\n\n---\n\n### Cons of Taking the Investment:\n1. **Loss of Control**: At 20% equity, the investor is likely to gain significant influence over board decisions. The clause you mentioned about forcing a sale after 3 years is a major red flag. If you opt to remain bootstrapped, you retain full authority over how, when, or if you sell the company or pivot strategically.\n\n2. **Dilution**: Giving away 20% equity this early means your stake is smaller in future rounds. If your business grows significantly, early dilution could seem costly in hindsight.\n\n3. **Pressure to Exit**: Investors usually want liquidity events like acquisitions or IPOs within a specific timeframe. Their interests may diverge from your preference for slower, sustainable growth or maintaining independence.\n\n4. **Risk of Misalignment**: Once outside investors come in, their priorities (high ROI within a specific timeframe) may conflict with yours as a founder. While they may help scale the business, they could also push strategies that compromise long-term sustainability or your original vision.\n\n---\n\n### Questions to Ask Yourself:\n1. **Do I absolutely need capital right now?** If growth is severely constrained without hiring or reinvestment, and bootstrapping won’t enable you to solve this in time, external capital may make sense.\n   \n2. **Can I achieve my goals creatively without giving away equity?** Consider alternatives like revenue-based financing, loans, or offering strategic partnerships.\n\n3. **What’s my endgame?** If you intend to sell the business eventually, taking investment may align with your goals. If you prefer steady growth and a long-term hold, bootstrapping might resonate better.\n\n---\n\n### Math Perspective:\nA $2.5M valuation implies the investor thinks you could justify significant long-term growth. At $180K ARR (annual recurring revenue) with 15% month-over-month growth, your business could potentially grow **2x–3x in ARR within a year**, achieving $500K+ ARR in 12 months. This would drastically change the attractiveness of your valuation for a later round or keeping all equity yourself.\n\n---\n\n### Alternative Ideas:\n1. **Bridge Financing**: Take on debt or revenue-based financing to hire for critical growth roles without giving up equity. Some providers let you repay through a percentage of revenue, which may feel less risky.\n   \n2. **Stretch Bootstrapping**: Consider a highly focused, lean hiring strategy to grow incrementally. If you sustain 15% monthly growth even with limited resources, you might soon reach a valuation higher than $2.5M.\n\n---\n\n### Final Thoughts:\nTaking outside investment makes sense if:\n- You’re confident you can scale aggressively and survive dilution in later rounds.\n- You’re open to giving up control and working toward investor-driven timelines for major liquidity events.\n  \nBootstrapping makes sense if:\n- You value independence and want control over the long-term trajectory of the company.\n- You believe you can sustain current growth or find alternative funding avenues.\n\nGiven the clause allowing the investor to **force a sale after 3 years**, I suggest being cautious. This is not a standard feature of all seed-stage deals—it is highly restrictive and limits your ability to control the destiny of your company. If the forced-sale clause is non-negotiable, it may be worth exploring alternative options.",
+      "collected_at_iso": "2026-07-26T00:32:06.971Z",
+      "duration_ms": 10023,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T00:32:07.066Z",
+      "duration_ms": 94,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 404: ",
+      "collection_error": "HTTP 404: "
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-26T00:32:07.066Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}
