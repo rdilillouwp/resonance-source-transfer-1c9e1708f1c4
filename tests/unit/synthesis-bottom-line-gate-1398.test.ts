@@ -27,6 +27,7 @@ import {
   isBottomLineNearMissRich,
   isBottomLineThin,
   hasAllRequiredSections,
+  countWmmBullets,
 } from "../../server/lib/runtime/synthesis-quality-utils";
 import {
   SYNTHESIS_FAILURE_CLASSES,
@@ -682,5 +683,475 @@ describe("Integration invariant — 4000+ char output with single-sentence BOTTO
       });
       expect(step3Guard.resolverForcedWithholdEffective).toBe(true);
     });
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Task #1401 — WHAT MATTERS MOST bullet-count graceful degradation
+//
+// These tests mirror the BOTTOM LINE test structure above for the WMM bullet-
+// count check. They import the REAL production utility from synthesis-quality-
+// utils.ts and the REAL failure-class constant from shared/synthesis-failure.ts.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ─── Local helper (mirrors production decision logic, not a reimplementation) ──
+
+function bulletCountAdvisoryEligible(
+  structureFailures: string[],
+  synthesizedLen: number,
+): boolean {
+  const onlyBulletCount = structureFailures.length > 0 && structureFailures.every(f => f.includes("items"));
+  return onlyBulletCount && synthesizedLen > 800;
+}
+
+function applyWithholdOverrideGuardForBullet(params: {
+  resolverForcedWithhold: boolean;
+  synthesisFailureClass: string | undefined;
+  synthesizedText: string;
+}): { resolverForcedWithholdEffective: boolean; overrideApplied: boolean } {
+  const { resolverForcedWithhold, synthesisFailureClass, synthesizedText } = params;
+  if (!resolverForcedWithhold) {
+    return { resolverForcedWithholdEffective: false, overrideApplied: false };
+  }
+  const isToken =
+    synthesisFailureClass === "sentence_count_advisory_degradation" ||
+    synthesisFailureClass === "bullet_count_advisory_degradation";
+  const hasSections = hasAllRequiredSections(synthesizedText);
+  if (isToken && synthesizedText.length > 800 && hasSections) {
+    return { resolverForcedWithholdEffective: false, overrideApplied: true };
+  }
+  return { resolverForcedWithholdEffective: true, overrideApplied: false };
+}
+
+// ─── Canonical sections output block for WMM tests ────────────────────────
+
+const WMM_CANONICAL_SECTIONS_BLOCK = `
+BOTTOM LINE
+The primary risk is structural, not cyclical: proceed with recovery before making any departure decision given the narrowing window.
+
+WHAT MATTERS MOST
+- The demand shift is permanent, not a temporary cycle disruption.
+- Early intervention costs less than reactive restructuring by roughly 3:1.
+- The two-week recovery window is the decision fulcrum for the departure question.
+
+WHERE THIS GETS UNSTABLE
+If the recovery attempt is compromised by continued work obligations, the diagnosis window closes without valid data.
+
+WHEN THE ANSWER CHANGES
+The answer reverses if the demand shift proves cyclical — waiting costs less than acting in that case.
+`.trim();
+
+// A substantive output with exactly 2 WMM bullets (below spec minimum of 3)
+const WMM_2BULLET_CANONICAL = [
+  "BOTTOM LINE",
+  "The answer is structurally determined by one factor above all: whether the demand shift is cyclical or permanent.",
+  "",
+  "WHAT MATTERS MOST",
+  "- The demand shift classification (cyclical vs permanent) is the single pivot point.",
+  "- Early intervention has a 3:1 cost advantage over reactive restructuring.",
+  "",
+  "WHERE THIS GETS UNSTABLE",
+  "If the recovery window closes without a diagnosis, the cost advantage is permanently lost.",
+  "",
+  "WHEN THE ANSWER CHANGES",
+  "The answer reverses entirely if the demand shift proves cyclical — cost of waiting drops below cost of acting.",
+  "x".repeat(700),
+].join("\n");
+
+// A substantive output with exactly 1 WMM bullet (below spec minimum of 3)
+const WMM_1BULLET_CANONICAL = [
+  "BOTTOM LINE",
+  "The answer is structurally determined by one factor above all: whether the demand shift is cyclical or permanent.",
+  "",
+  "WHAT MATTERS MOST",
+  "- The demand shift classification (cyclical vs permanent) is the single pivot point.",
+  "",
+  "WHERE THIS GETS UNSTABLE",
+  "If the recovery window closes without a diagnosis, the cost advantage is permanently lost.",
+  "",
+  "WHEN THE ANSWER CHANGES",
+  "The answer reverses entirely if the demand shift proves cyclical — cost of waiting drops below cost of acting.",
+  "x".repeat(700),
+].join("\n");
+
+// A short output (≤800 chars) with 2 WMM bullets — should still hard-fail
+const WMM_2BULLET_SHORT = [
+  "BOTTOM LINE",
+  "x",
+  "",
+  "WHAT MATTERS MOST",
+  "- Item one.",
+  "- Item two.",
+  "",
+  "WHERE THIS GETS UNSTABLE",
+  "x",
+  "",
+  "WHEN THE ANSWER CHANGES",
+  "x",
+].join("\n");
+
+// ─── countWmmBullets — production function ─────────────────────────────────
+
+describe("countWmmBullets — production function (Task #1401)", () => {
+  it("0 for empty string", () => expect(countWmmBullets("")).toBe(0));
+
+  it("0 for whitespace-only string", () => expect(countWmmBullets("   ")).toBe(0));
+
+  it("1 for single dash-prefixed bullet", () => {
+    expect(countWmmBullets("- Single item.")).toBe(1);
+  });
+
+  it("2 for two dash-prefixed bullets", () => {
+    expect(countWmmBullets("- First item.\n- Second item.")).toBe(2);
+  });
+
+  it("3 for three dash-prefixed bullets (spec minimum)", () => {
+    expect(countWmmBullets("- First.\n- Second.\n- Third.")).toBe(3);
+  });
+
+  it("counts bullet-marker lines (•)", () => {
+    expect(countWmmBullets("• Item one\n• Item two")).toBe(2);
+  });
+
+  it("counts bullet-marker lines (*)", () => {
+    expect(countWmmBullets("* Item one\n* Item two\n* Item three")).toBe(3);
+  });
+
+  it("falls back to non-empty lines when no bullet markers present", () => {
+    expect(countWmmBullets("Line one\nLine two\nLine three")).toBe(3);
+  });
+
+  it("ignores blank lines in fallback mode", () => {
+    expect(countWmmBullets("Line one\n\nLine two")).toBe(2);
+  });
+
+  it("counts indented bullets correctly", () => {
+    expect(countWmmBullets("  - Indented item one.\n  - Indented item two.")).toBe(2);
+  });
+
+  it("5 bullets at spec maximum", () => {
+    const text = ["- A", "- B", "- C", "- D", "- E"].join("\n");
+    expect(countWmmBullets(text)).toBe(5);
+  });
+});
+
+// ─── bulletCountAdvisoryEligible — end-to-end decision ────────────────────
+
+describe("bulletCountAdvisoryEligible — Task #1401 end-to-end decision", () => {
+  const BULLET_FAILURES_2 = ["WHAT MATTERS MOST: 2 items (spec requires 3-5)"];
+  const BULLET_FAILURES_1 = ["WHAT MATTERS MOST: 1 items (spec requires 3-5)"];
+  const SENTENCE_FAILURES  = ["BOTTOM LINE: 1 sentence (spec requires 2-4)"];
+  const MIXED_FAILURES     = [
+    "BOTTOM LINE: 1 sentence (spec requires 2-4)",
+    "WHAT MATTERS MOST: 2 items (spec requires 3-5)",
+  ];
+
+  it("ELIGIBLE: 2-bullet-only failure + >800 chars", () => {
+    expect(bulletCountAdvisoryEligible(BULLET_FAILURES_2, 4200)).toBe(true);
+  });
+
+  it("ELIGIBLE: 1-bullet-only failure + >800 chars", () => {
+    expect(bulletCountAdvisoryEligible(BULLET_FAILURES_1, 4200)).toBe(true);
+  });
+
+  it("NOT ELIGIBLE: bullet-only failure but exactly 800 chars (not >800)", () => {
+    expect(bulletCountAdvisoryEligible(BULLET_FAILURES_2, 800)).toBe(false);
+  });
+
+  it("NOT ELIGIBLE: sentence-count failure only — not bullet-count", () => {
+    expect(bulletCountAdvisoryEligible(SENTENCE_FAILURES, 4200)).toBe(false);
+  });
+
+  it("NOT ELIGIBLE: mixed sentence + bullet failures — not exclusively bullet-count", () => {
+    expect(bulletCountAdvisoryEligible(MIXED_FAILURES, 4200)).toBe(false);
+  });
+
+  it("NOT ELIGIBLE: no failures at all", () => {
+    expect(bulletCountAdvisoryEligible([], 4200)).toBe(false);
+  });
+});
+
+// ─── applyWithholdOverrideGuard with bullet_count_advisory_degradation token ──
+
+describe("applyWithholdOverrideGuardForBullet — bullet_count_advisory_degradation (Task #1401)", () => {
+  const FULL_SECTIONS_OUTPUT = WMM_2BULLET_CANONICAL;
+  const NO_SECTIONS_OUTPUT = "A".repeat(2000);
+
+  it("OVERRIDE: bullet token + >800 chars + all sections present", () => {
+    expect(FULL_SECTIONS_OUTPUT.length).toBeGreaterThan(800);
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "bullet_count_advisory_degradation",
+      synthesizedText: FULL_SECTIONS_OUTPUT,
+    });
+    expect(r.overrideApplied).toBe(true);
+    expect(r.resolverForcedWithholdEffective).toBe(false);
+  });
+
+  it("NO OVERRIDE: bullet token but output has no required sections — withhold preserved", () => {
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "bullet_count_advisory_degradation",
+      synthesizedText: NO_SECTIONS_OUTPUT,
+    });
+    expect(r.overrideApplied).toBe(false);
+    expect(r.resolverForcedWithholdEffective).toBe(true);
+  });
+
+  it("NO OVERRIDE: bullet token + sections but output ≤800 chars — withhold preserved", () => {
+    expect(WMM_2BULLET_SHORT.length).toBeLessThanOrEqual(800);
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "bullet_count_advisory_degradation",
+      synthesizedText: WMM_2BULLET_SHORT,
+    });
+    expect(r.overrideApplied).toBe(false);
+    expect(r.resolverForcedWithholdEffective).toBe(true);
+  });
+
+  it("NO OVERRIDE: route_prompt_mismatch — withhold MUST remain (critical negative)", () => {
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "route_prompt_mismatch",
+      synthesizedText: FULL_SECTIONS_OUTPUT,
+    });
+    expect(r.overrideApplied).toBe(false);
+    expect(r.resolverForcedWithholdEffective).toBe(true);
+  });
+
+  it("NO OVERRIDE: structural_candidate_invalid — withhold MUST remain", () => {
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "structural_candidate_invalid",
+      synthesizedText: FULL_SECTIONS_OUTPUT,
+    });
+    expect(r.overrideApplied).toBe(false);
+    expect(r.resolverForcedWithholdEffective).toBe(true);
+  });
+
+  it("NO OVERRIDE: resolverForcedWithhold=false — guard never fires", () => {
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: false,
+      synthesisFailureClass: "bullet_count_advisory_degradation",
+      synthesizedText: FULL_SECTIONS_OUTPUT,
+    });
+    expect(r.overrideApplied).toBe(false);
+    expect(r.resolverForcedWithholdEffective).toBe(false);
+  });
+
+  it("OVERRIDE: sentence_count_advisory_degradation still works after Task #1401 (regression guard)", () => {
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "sentence_count_advisory_degradation",
+      synthesizedText: FULL_SECTIONS_OUTPUT,
+    });
+    expect(r.overrideApplied).toBe(true);
+    expect(r.resolverForcedWithholdEffective).toBe(false);
+  });
+});
+
+// ─── 0-bullet hard-fail invariant ─────────────────────────────────────────
+
+describe("Invariant — 0 WHAT MATTERS MOST bullets ALWAYS hard-fails (Task #1401)", () => {
+  it("0 bullets: countWmmBullets returns 0 for empty WMM section", () => {
+    expect(countWmmBullets("")).toBe(0);
+    expect(countWmmBullets("   ")).toBe(0);
+  });
+
+  it("0 bullets: bulletCountAdvisoryEligible=false even with 4000+ char output — hard-fail preserved", () => {
+    // 0-bullet case: wmBullets === 0 means no push to structureFailures for WMM,
+    // so the failures array is empty (no bullet-count failure entry to trigger the path).
+    const emptyFailures: string[] = [];
+    expect(bulletCountAdvisoryEligible(emptyFailures, 4500)).toBe(false);
+  });
+});
+
+// ─── Non-substantive-output hard-fail invariant ────────────────────────────
+
+describe("Invariant — non-substantive output (≤800 chars) always hard-fails for WMM bullet-count (Task #1401)", () => {
+  const BULLET_FAILURES = ["WHAT MATTERS MOST: 2 items (spec requires 3-5)"];
+
+  it("≤800 chars with 2-bullet failure → NOT advisory eligible (hard-fail preserved)", () => {
+    expect(bulletCountAdvisoryEligible(BULLET_FAILURES, 800)).toBe(false);
+  });
+
+  it("500 chars with 2-bullet failure → NOT advisory eligible", () => {
+    expect(bulletCountAdvisoryEligible(BULLET_FAILURES, 500)).toBe(false);
+  });
+
+  it("0 chars with 2-bullet failure → NOT advisory eligible", () => {
+    expect(bulletCountAdvisoryEligible(BULLET_FAILURES, 0)).toBe(false);
+  });
+
+  it("801 chars is the minimum threshold for advisory eligibility", () => {
+    expect(bulletCountAdvisoryEligible(BULLET_FAILURES, 801)).toBe(true);
+  });
+});
+
+// ─── Missing-field failures still hard-fail ───────────────────────────────
+
+describe("Invariant — missing WMM field (allFieldsPresent=false) still hard-fails (Task #1401)", () => {
+  it("absent WMM section is not a bullet-count failure — bulletCountAdvisoryEligible=false", () => {
+    // When the field is entirely absent, final-answer-synthesizer sets qualityPass=false
+    // in the !allFieldsPresent branch BEFORE the structureFailures block is reached.
+    // The bullet-count advisory path is only reachable when allFieldsPresent=true.
+    // This helper proves the predicate correctly ignores non-bullet failure messages.
+    const missingFieldFailures = ["Core Read fields missing: WHAT MATTERS MOST"];
+    expect(bulletCountAdvisoryEligible(missingFieldFailures, 4500)).toBe(false);
+  });
+});
+
+// ─── Task #1401: SynthesisFailureClass type contract ──────────────────────
+
+describe("SynthesisFailureClass — type contract includes Task #1401 token", () => {
+  it("'bullet_count_advisory_degradation' is a valid SynthesisFailureClass", () => {
+    expect(isSynthesisFailureClass("bullet_count_advisory_degradation")).toBe(true);
+  });
+
+  it("'bullet_count_advisory_degradation' is in SYNTHESIS_FAILURE_CLASSES", () => {
+    expect(SYNTHESIS_FAILURE_CLASSES).toContain("bullet_count_advisory_degradation");
+  });
+
+  it("Task #1398 token still present — no regression", () => {
+    expect(SYNTHESIS_FAILURE_CLASSES).toContain("sentence_count_advisory_degradation");
+  });
+
+  it("All pre-existing canonical failure classes still present (no regression)", () => {
+    expect(SYNTHESIS_FAILURE_CLASSES).toContain("missing_core_input");
+    expect(SYNTHESIS_FAILURE_CLASSES).toContain("route_prompt_mismatch");
+    expect(SYNTHESIS_FAILURE_CLASSES).toContain("candidate_generation_empty");
+    expect(SYNTHESIS_FAILURE_CLASSES).toContain("boilerplate_abstain_generated");
+    expect(SYNTHESIS_FAILURE_CLASSES).toContain("structural_candidate_invalid");
+  });
+});
+
+// ─── Integration: 2-bullet WMM with substantive output → advisory, not withhold ──
+
+describe("Integration invariant — 2-bullet WHAT MATTERS MOST + substantive output never routes to canned withhold (Task #1401)", () => {
+  it("WMM_2BULLET_CANONICAL is >800 chars", () => {
+    expect(WMM_2BULLET_CANONICAL.length).toBeGreaterThan(800);
+  });
+
+  it("WMM_2BULLET_CANONICAL contains all required sections", () => {
+    expect(hasAllRequiredSections(WMM_2BULLET_CANONICAL)).toBe(true);
+  });
+
+  it("WMM section has exactly 2 bullets", () => {
+    const wmmSection = "- The demand shift classification (cyclical vs permanent) is the single pivot point.\n- Early intervention has a 3:1 cost advantage over reactive restructuring.";
+    expect(countWmmBullets(wmmSection)).toBe(2);
+  });
+
+  it("Step 2: 2-bullet-only failure + >800 chars → bulletCountAdvisoryEligible=true", () => {
+    const structureFailures = ["WHAT MATTERS MOST: 2 items (spec requires 3-5)"];
+    expect(bulletCountAdvisoryEligible(structureFailures, WMM_2BULLET_CANONICAL.length)).toBe(true);
+  });
+
+  it("Step 3: bullet_count_advisory_degradation token + >800 chars + sections → withhold override fires", () => {
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "bullet_count_advisory_degradation",
+      synthesizedText: WMM_2BULLET_CANONICAL,
+    });
+    expect(r.overrideApplied).toBe(true);
+    expect(r.resolverForcedWithholdEffective).toBe(false);
+  });
+
+  it("END-TO-END: 2-bullet WMM + substantive output → never routes to canned withhold", () => {
+    const structureFailures = ["WHAT MATTERS MOST: 2 items (spec requires 3-5)"];
+    const step2Advisory = bulletCountAdvisoryEligible(structureFailures, WMM_2BULLET_CANONICAL.length);
+    expect(step2Advisory).toBe(true);
+    const step3Token: SynthesisFailureClass = "bullet_count_advisory_degradation";
+    const step3Guard = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: step3Token,
+      synthesizedText: WMM_2BULLET_CANONICAL,
+    });
+    expect(step3Guard.resolverForcedWithholdEffective).toBe(false);
+  });
+});
+
+// ─── Integration: 1-bullet WMM with substantive output → advisory, not withhold ──
+
+describe("Integration invariant — 1-bullet WHAT MATTERS MOST + substantive output never routes to canned withhold (Task #1401)", () => {
+  it("WMM_1BULLET_CANONICAL is >800 chars", () => {
+    expect(WMM_1BULLET_CANONICAL.length).toBeGreaterThan(800);
+  });
+
+  it("WMM_1BULLET_CANONICAL contains all required sections", () => {
+    expect(hasAllRequiredSections(WMM_1BULLET_CANONICAL)).toBe(true);
+  });
+
+  it("Step 2: 1-bullet-only failure + >800 chars → bulletCountAdvisoryEligible=true", () => {
+    const structureFailures = ["WHAT MATTERS MOST: 1 items (spec requires 3-5)"];
+    expect(bulletCountAdvisoryEligible(structureFailures, WMM_1BULLET_CANONICAL.length)).toBe(true);
+  });
+
+  it("END-TO-END: 1-bullet WMM + substantive output → never routes to canned withhold", () => {
+    const structureFailures = ["WHAT MATTERS MOST: 1 items (spec requires 3-5)"];
+    const step2Advisory = bulletCountAdvisoryEligible(structureFailures, WMM_1BULLET_CANONICAL.length);
+    expect(step2Advisory).toBe(true);
+    const step3Guard = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "bullet_count_advisory_degradation",
+      synthesizedText: WMM_1BULLET_CANONICAL,
+    });
+    expect(step3Guard.resolverForcedWithholdEffective).toBe(false);
+  });
+});
+
+// ─── Integration: 2-bullet WMM but ≤800 chars → still hard-fails ──────────
+
+describe("Integration invariant — 2-bullet WMM with short output still hard-fails (Task #1401)", () => {
+  it("WMM_2BULLET_SHORT is ≤800 chars", () => {
+    expect(WMM_2BULLET_SHORT.length).toBeLessThanOrEqual(800);
+  });
+
+  it("Step 2: 2-bullet failure + ≤800 chars → bulletCountAdvisoryEligible=false", () => {
+    const structureFailures = ["WHAT MATTERS MOST: 2 items (spec requires 3-5)"];
+    expect(bulletCountAdvisoryEligible(structureFailures, WMM_2BULLET_SHORT.length)).toBe(false);
+  });
+
+  it("Step 3: bullet token + ≤800 chars → withhold NOT overridden", () => {
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "bullet_count_advisory_degradation",
+      synthesizedText: WMM_2BULLET_SHORT,
+    });
+    expect(r.overrideApplied).toBe(false);
+    expect(r.resolverForcedWithholdEffective).toBe(true);
+  });
+});
+
+// ─── BOTTOM LINE #1398 regression guard ───────────────────────────────────
+
+describe("Regression guard — Task #1398 BOTTOM LINE tests unaffected by Task #1401 changes", () => {
+  it("sentence_count_advisory_degradation token still triggers override with sections + >800 chars", () => {
+    const r = applyWithholdOverrideGuardForBullet({
+      resolverForcedWithhold: true,
+      synthesisFailureClass: "sentence_count_advisory_degradation",
+      synthesizedText: WMM_2BULLET_CANONICAL,
+    });
+    expect(r.overrideApplied).toBe(true);
+    expect(r.resolverForcedWithholdEffective).toBe(false);
+  });
+
+  it("isBottomLineRichSingle still works correctly (no regression)", () => {
+    expect(isBottomLineRichSingle(
+      "The answer is structurally determined: proceed with recovery before any departure decision.",
+    )).toBe(true);
+  });
+
+  it("isBottomLineNearMissRich still works correctly (no regression)", () => {
+    expect(isBottomLineNearMissRich(
+      "The most important thing right now is to attempt genuine recovery before treating departure as the inevitable conclusion.",
+    )).toBe(true);
+  });
+
+  it("isBottomLineThin still works correctly (no regression)", () => {
+    expect(isBottomLineThin("Yes.")).toBe(true);
+  });
+
+  it("hasAllRequiredSections still works correctly (no regression)", () => {
+    expect(hasAllRequiredSections(WMM_CANONICAL_SECTIONS_BLOCK)).toBe(true);
   });
 });

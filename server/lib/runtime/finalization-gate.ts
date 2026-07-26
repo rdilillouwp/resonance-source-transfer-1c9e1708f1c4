@@ -4700,12 +4700,13 @@ export async function applyFinalizationGate(
   if (resolverForcedWithhold) {
     const synthesizedText = (session?.synthesizedOutput ?? "").trim();
     const synthFailureClass = (sessionAI.synthesisFailureClass as string | undefined) ?? "";
-    const isSentenceCountAdvisoryDegradation =
-      synthFailureClass === "sentence_count_advisory_degradation";
+    const isAdvisoryDegradation =
+      synthFailureClass === "sentence_count_advisory_degradation" ||
+      synthFailureClass === "bullet_count_advisory_degradation";
     const hasSections = hasAllRequiredSections(synthesizedText);
-    if (isSentenceCountAdvisoryDegradation && synthesizedText.length > 800 && hasSections) {
+    if (isAdvisoryDegradation && synthesizedText.length > 800 && hasSections) {
       console.warn(
-        `[FINALIZATION-GATE][WITHHOLD-OVERRIDE] Session ${sessionId}: withhold_message set but synthesisFailureClass=sentence_count_advisory_degradation with substantive output (${synthesizedText.length} chars, all required sections present) — routing to advisory instead of withhold envelope.`,
+        `[FINALIZATION-GATE][WITHHOLD-OVERRIDE] Session ${sessionId}: withhold_message set but synthesisFailureClass=${synthFailureClass} with substantive output (${synthesizedText.length} chars, all required sections present) — routing to advisory instead of withhold envelope.`,
       );
       resolverForcedWithholdEffective = false;
     }

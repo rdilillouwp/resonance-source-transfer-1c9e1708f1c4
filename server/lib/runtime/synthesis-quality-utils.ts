@@ -96,6 +96,19 @@ export function hasAllRequiredSections(synthesizedText: string): boolean {
   );
 }
 
+/**
+ * Count bullet items in a field2 (WHAT MATTERS MOST) section text block.
+ * Lines matching "- ", "• ", or "* " at the start (optionally indented) are counted.
+ * Falls back to counting non-empty lines when no bullet markers exist.
+ * Mirrors the inline logic previously in final-answer-synthesizer.ts — exported
+ * here for testability and single-source-of-truth use in the synthesizer (Task #1401).
+ */
+export function countWmmBullets(text: string): number {
+  const bulletLines = text.match(/^\s*[-•*]\s+/gm);
+  if (bulletLines) return bulletLines.length;
+  return text.split("\n").filter(l => l.trim().length > 0).length;
+}
+
 // ─── Boilerplate / template-residue detector (Task #1411) ─────────────────
 
 /**

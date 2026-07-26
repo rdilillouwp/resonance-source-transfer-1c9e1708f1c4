@@ -38,7 +38,13 @@ export type SynthesisFailureClass =
    *  the session was routed to advisory/degraded delivery. This class is used as an
    *  explicit, non-heuristic token so the finalization-gate safety-net guard (Step 3)
    *  can precisely identify and clear resolver-forced withholds arising from this path. */
-  | "sentence_count_advisory_degradation";
+  | "sentence_count_advisory_degradation"
+  /** Task #1401: WHAT MATTERS MOST had 1–2 bullets (spec requires 3–5) but was the only
+   *  structure failure and synthesized output was substantive (>800 chars). qualityPass
+   *  preserved; session routed to advisory/degraded delivery rather than canned withhold.
+   *  Mirrors exactly the sentence_count_advisory_degradation pattern from Task #1398.
+   *  0-bullet cases always hard-fail regardless of output length (not eligible). */
+  | "bullet_count_advisory_degradation";
 
 export const SYNTHESIS_FAILURE_CLASSES: readonly SynthesisFailureClass[] = [
   "missing_core_input",
@@ -47,6 +53,7 @@ export const SYNTHESIS_FAILURE_CLASSES: readonly SynthesisFailureClass[] = [
   "boilerplate_abstain_generated",
   "structural_candidate_invalid",
   "sentence_count_advisory_degradation",
+  "bullet_count_advisory_degradation",
 ] as const;
 
 /**

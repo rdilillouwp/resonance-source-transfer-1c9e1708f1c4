@@ -87,7 +87,7 @@ import type { SafetyReferralSeverity } from "./safety-referral";
 import { runSymbolicQualityGate } from "./symbolic-quality-gate";
 import { getCoreFieldLabels, buildRouteCanonicalShell, isKnownRouteShellFamily } from "../../../shared/route-shell-labels";
 import { parsePhaseOutputJson, PHASE_OUTPUT_JSON_SCHEMA, PHASE_OUTPUT_ANTHROPIC_TOOL } from "../../../shared/phase-output-schema";
-import { COMPOUND_MARKERS_RE, isBottomLineRichSingle, isBottomLineNearMissRich } from "./synthesis-quality-utils";
+import { COMPOUND_MARKERS_RE, isBottomLineRichSingle, isBottomLineNearMissRich, countWmmBullets } from "./synthesis-quality-utils";
 import {
   beginSynthesisStep as _beginStep,
   completeSynthesisStep as _completeStep,
@@ -9659,8 +9659,9 @@ async function applyFinalIntentGuard(
         }
       } else {
         const bottomLineSentences = (bottomLine!.match(/[^.!?]+[.!?]+/g) || []).length;
-        const wmBulletLines = whatMattersMost!.match(/^\s*[-•*]\s+/gm);
-        const wmBullets = wmBulletLines ? wmBulletLines.length : whatMattersMost!.split("\n").filter(l => l.trim().length > 0).length;
+        // countWmmBullets imported from synthesis-quality-utils — single source of truth
+        // for both synthesizer and tests (Task #1401).
+        const wmBullets = countWmmBullets(whatMattersMost!);
         const structureFailures: string[] = [];
         // Step 1 (Task #1398): Widen field1 acceptance — a rich single sentence (>80 chars
         // with compound structure markers: semicolon, colon, em-dash, or comma+conjunction)
@@ -9705,6 +9706,13 @@ async function applyFinalIntentGuard(
           //      always hard-fail regardless of synthesized output length.
           // bottomLineIsNearMissRich is computed above from synthesis-quality-utils.
           const sentenceCountAdvisoryEligible = onlySentenceCountFailures && bottomLineIsNearMissRich;
+          // Task #1401: Mirror graceful degradation for WHAT MATTERS MOST bullet-count failures.
+          // onlyBulletCountFailures=true when every structure failure was a WMM bullet-count
+          // issue (message contains "items"). The wmBullets > 0 guard on the structureFailures
+          // push guarantees that all bullet-count entries in structureFailures represent 1–2
+          // bullets — 0-bullet cases never reach this path (they hard-fail unconditionally).
+          const onlyBulletCountFailures = structureFailures.every(f => f.includes("items"));
+          const bulletCountAdvisoryEligible = onlyBulletCountFailures;
           const synthesizedLen = (currentResult.synthesizedOutput ?? "").length;
           if (haveSnapshot) {
             console.log(`[PIPELINE-PRESERVE] Suppressing canonical-shell qualityPass flip — snapshot supplies usable decision content`);
@@ -9725,6 +9733,20 @@ async function applyFinalIntentGuard(
               ...currentResult,
               canonicalShellValid: false,
               synthesisFailureClass: "sentence_count_advisory_degradation",
+              synthesisFailureReason: currentResult.synthesisFailureReason ?? `Core Read structure insufficient (advisory degradation): ${structureFailures.join("; ")}`,
+            };
+          } else if (bulletCountAdvisoryEligible && synthesizedLen > 800) {
+            // 1–2 WHAT MATTERS MOST bullets with substantive output: degrade to advisory,
+            // never collapse to the canned withhold envelope (Task #1401 invariant).
+            // 0-bullet cases can never reach here: the `wmBullets > 0` guard on the
+            // structureFailures push excludes them before they enter this block.
+            console.warn(
+              `[CANONICAL-SHELL] WHAT MATTERS MOST bullet-count near-miss (${wmBullets} items, spec 3-5) with substantive output (${synthesizedLen} chars) — degrading to advisory; qualityPass preserved. structureFailures=${structureFailures.join("; ")}`,
+            );
+            currentResult = {
+              ...currentResult,
+              canonicalShellValid: false,
+              synthesisFailureClass: "bullet_count_advisory_degradation",
               synthesisFailureReason: currentResult.synthesisFailureReason ?? `Core Read structure insufficient (advisory degradation): ${structureFailures.join("; ")}`,
             };
           } else {
