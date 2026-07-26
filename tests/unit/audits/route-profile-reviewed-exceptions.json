@@ -496,7 +496,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 13669,
+    "line": 13682,
     "column": 72,
     "name": "routeProfile",
     "context": "const phraseClass = (routeDetails?.profile as string) || session.routeProfile || \"unknown\";",
@@ -505,7 +505,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 18428,
+    "line": 18441,
     "column": 43,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? \"full\" : \"derived\");",
@@ -514,7 +514,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20449,
+    "line": 20462,
     "column": 21,
     "name": "routeProfile",
     "context": "session.routeProfile,",
@@ -523,7 +523,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21785,
+    "line": 21798,
     "column": 46,
     "name": "routeProfile",
     "context": "const routeProfile = structured.header.routeProfile;",

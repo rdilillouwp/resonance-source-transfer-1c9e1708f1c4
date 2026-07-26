@@ -6200,6 +6200,19 @@ export async function registerRoutes(
                 });
                 if (s.userSessionId) {
                   const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
+                  // Task #2501: write a durable pre-attempt audit row before credit restoration so
+                  // any partial failure (e.g. DB drop after the terminal write but before both
+                  // restore calls complete) is observable in the audit log, not only on failure.
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "credit_restoration_initiated",
+                    details: {
+                      stage: "ghost_session_mid_run_stalled",
+                      hasToken: !!userSess?.sessionToken,
+                      hasInviteCode: !!userSess?.inviteCodeId,
+                      extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
+                    },
+                  }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
                   if (userSess?.sessionToken) {
                     await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
                       console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=mid_run_stalled):`, err);
