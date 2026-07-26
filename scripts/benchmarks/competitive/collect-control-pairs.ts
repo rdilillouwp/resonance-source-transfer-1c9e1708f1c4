@@ -568,13 +568,12 @@ async function collectControlledRun(
         break;
       }
 
-      // Stuck-session detection: publicResponse is present (server has the session),
-      // but publicationState is null/empty AND publication is null → synthesis produced
-      // no deliverable output and the terminal state was never persisted. Exit early.
-      // Guard: do NOT treat a genuinely in_progress session as stuck — the endpoint
-      // now returns status so we can distinguish "running" from "completed but stuck".
+      // Stuck-session detection: only fire when the endpoint explicitly returns a
+      // non-null status that is NOT "in_progress". The public-response endpoint does
+      // not always include a top-level status field; when absent (undefined), the
+      // session is assumed to still be running and we continue polling normally.
       const isStuck = !pollData.publicationState && !pollData.publication && pollData.publicResponse &&
-        pollData.status !== "in_progress";
+        pollData.status != null && pollData.status !== "in_progress";
       if (isStuck) {
         stuckPollCount++;
         if (stuckPollCount >= STUCK_POLL_THRESHOLD) {
