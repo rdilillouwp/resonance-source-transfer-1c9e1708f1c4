@@ -558,9 +558,17 @@ async function collectControlledRun(
       publicationState = pollData.publicationState ?? "";
       runId = pollData.adaptiveIntelligence?.publicProof?.runId ?? null;
 
+      // When RESONANCE finalizes as knowledge_gap the publication_state is always
+      // "withheld". Normalise immediately so sessionDone fires on the next check
+      // without waiting for a separate publicationState write.
+      if (!publicationState && pollData.status === "knowledge_gap") {
+        publicationState = "withheld";
+      }
+
       const terminalStates = ["certified", "advisory", "withheld", "failed"];
       const sessionDone = terminalStates.some((s) => publicationState.includes(s)) ||
-        pollData.status === "completed" || pollData.status === "failed";
+        pollData.status === "completed" || pollData.status === "failed" ||
+        pollData.status === "knowledge_gap";
 
       if (sessionDone) {
         // publication.content is the delivery authority; fall back to publicResponse.answer
@@ -568,12 +576,23 @@ async function collectControlledRun(
         break;
       }
 
-      // Stuck-session detection: only fire when the endpoint explicitly returns a
-      // non-null status that is NOT "in_progress". The public-response endpoint does
-      // not always include a top-level status field; when absent (undefined), the
-      // session is assumed to still be running and we continue polling normally.
+      // Stuck-session detection: fire only when the endpoint returns a status that
+      // is explicitly terminal AND cannot produce a publication state.
+      // Excluded statuses:
+      //   • "in_progress"          — session is still running (normal poll)
+      //   • "completed_with_errors"— advisory/certified sessions land here; their
+      //                              publicationState may not be persisted yet due
+      //                              to a race between the status write and the
+      //                              publication-state write — polling must continue
+      //   • "finalizing"           — transient state just before completed_with_errors
+      //   • "knowledge_gap"        — normalised to "withheld" above; sessionDone fires
+      // Only truly unrecoverable statuses (e.g. "interrupted") trigger the detector.
       const isStuck = !pollData.publicationState && !pollData.publication && pollData.publicResponse &&
-        pollData.status != null && pollData.status !== "in_progress";
+        pollData.status != null &&
+        pollData.status !== "in_progress" &&
+        pollData.status !== "completed_with_errors" &&
+        pollData.status !== "knowledge_gap" &&
+        pollData.status !== "finalizing";
       if (isStuck) {
         stuckPollCount++;
         if (stuckPollCount >= STUCK_POLL_THRESHOLD) {
