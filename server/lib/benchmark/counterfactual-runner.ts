@@ -26,7 +26,7 @@
  * Attribution: see task-2133.md (Step 1 and Step 2).
  */
 
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { callModel, PROVIDER_DEFAULT_MODELS, type ProviderName } from "../runtime/providers";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { runQualityJudge, QualityJudgeResult } from "./judge-prompts";
 
@@ -354,6 +354,170 @@ export interface CounterfactualBatchResult {
     qualifier: string;
     ranAt: string;
   };
+}
+
+// ── Raw benchmark direct provider call ────────────────────────────────────
+//
+// Used exclusively by the control-effectiveness benchmark collector.
+// This path MUST NOT be called from the production RESONANCE runtime —
+// it bypasses all governance, routing, publication, and synthesis layers.
+
+/** Cryptographic receipt for one actual upstream provider call. */
+export interface RawBenchmarkProviderReceipt {
+  /** Upstream request ID (OpenAI x-request-id, Anthropic request-id, or content-hash for Gemini). */
+  providerRequestId: string | undefined;
+  /** Provider name as dispatched. */
+  provider: string;
+  /** Model string submitted to the API (== requestedModel for this call site). */
+  requestedModel: string;
+  /**
+   * Model string echoed by the provider in the response body.
+   * Null when the provider does not return an explicit model identifier.
+   */
+  resolvedModel: string | null;
+  durationMs: number;
+  tokenUsage: { prompt: number; completion: number } | undefined;
+}
+
+export interface RawBenchmarkCallRequest {
+  /** Original fixture prompt — must not be modified. No system prompt is added. */
+  prompt: string;
+  /** Provider name: "openai" | "anthropic" | "gemini" */
+  provider: string;
+  /** Model identifier to dispatch (e.g. "gpt-4o", "claude-sonnet-4-5-20250514"). */
+  model: string;
+  /** Max tokens for generation (default: 8192). */
+  maxTokens?: number;
+}
+
+export interface RawBenchmarkCallResult {
+  output: string;
+  provider: string;
+  requestedModel: string;
+  /**
+   * Model string returned by the provider in the response.
+   * Null when the provider does not echo the model identifier.
+   */
+  resolvedModel: string | null;
+  /**
+   * Canonical model version for this run — resolvedModel when available,
+   * requestedModel when the provider does not echo the version.
+   */
+  modelVersion: string | null;
+  durationMs: number;
+  tokenUsage: { prompt: number; completion: number } | undefined;
+  /**
+   * Provider call receipts — exactly one entry per arm run.
+   * For strict-same-model attribution: a single entry whose provider/model
+   * matches the requested pair confirms no fallback occurred.
+   * Multiple entries or a provider/model mismatch invalidates strict attribution.
+   */
+  executionReceipts: RawBenchmarkProviderReceipt[];
+  /** Set when the provider call failed. `output` is "" when error is present. */
+  error?: string;
+}
+
+const _VALID_RAW_PROVIDERS = new Set<ProviderName>(["openai", "anthropic", "gemini"]);
+
+/**
+ * Makes one raw provider call for control benchmark collection.
+ *
+ * INVARIANTS:
+ * - Sends only the original fixture prompt (role: "user"); no system prompt.
+ * - No RESONANCE pipeline, no synthesis, no publication, no tools.
+ * - No provider fallback: if the requested provider/model fails, the error is
+ *   returned and the run is marked invalid. Fallback would invalidate
+ *   strict-same-model attribution.
+ * - noCoalesce: true — each repetition must be an independent sample.
+ * - skipInspection: true — no routing or admin intercept; raw provider access.
+ * - Records timing, token usage, and providerRequestId for attribution.
+ *
+ * SAFETY: MUST NOT be called from the production RESONANCE runtime.
+ */
+export async function callRawBenchmarkModel(
+  request: RawBenchmarkCallRequest,
+): Promise<RawBenchmarkCallResult> {
+  const { prompt, provider: requestedProvider, model: requestedModel, maxTokens = 8192 } = request;
+
+  if (!_VALID_RAW_PROVIDERS.has(requestedProvider as ProviderName)) {
+    return {
+      output: "",
+      provider: requestedProvider,
+      requestedModel,
+      resolvedModel: null,
+      modelVersion: null,
+      durationMs: 0,
+      tokenUsage: undefined,
+      executionReceipts: [],
+      error: `Unknown provider "${requestedProvider}" — must be one of: ${[..._VALID_RAW_PROVIDERS].join(", ")}`,
+    };
+  }
+
+  const startMs = Date.now();
+
+  try {
+    const result = await callModel({
+      provider: requestedProvider as ProviderName,
+      model: requestedModel,
+      messages: [{ role: "user", content: prompt }],
+      maxTokens,
+      skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
+      noCoalesce: true,
+    });
+
+    const durationMs = Date.now() - startMs;
+    // `result.model` is the effective model string dispatched by the provider.
+    const resolvedModel = result.model ?? null;
+
+    const receipt: RawBenchmarkProviderReceipt = {
+      providerRequestId: result.providerRequestId,
+      provider: requestedProvider,
+      requestedModel,
+      resolvedModel,
+      durationMs,
+      tokenUsage: { prompt: result.promptTokens, completion: result.completionTokens },
+    };
+
+    if (result.error) {
+      return {
+        output: "",
+        provider: requestedProvider,
+        requestedModel,
+        resolvedModel,
+        modelVersion: resolvedModel ?? requestedModel,
+        durationMs,
+        tokenUsage: undefined,
+        executionReceipts: [receipt],
+        error: result.error,
+      };
+    }
+
+    return {
+      output: result.output,
+      provider: requestedProvider,
+      requestedModel,
+      resolvedModel,
+      modelVersion: resolvedModel ?? requestedModel,
+      durationMs,
+      tokenUsage: { prompt: result.promptTokens, completion: result.completionTokens },
+      executionReceipts: [receipt],
+    };
+  } catch (err) {
+    const durationMs = Date.now() - startMs;
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    return {
+      output: "",
+      provider: requestedProvider,
+      requestedModel,
+      resolvedModel: null,
+      modelVersion: null,
+      durationMs,
+      tokenUsage: undefined,
+      executionReceipts: [],
+      error: errorMsg,
+    };
+  }
 }
 
 export async function runCounterfactualBatch(

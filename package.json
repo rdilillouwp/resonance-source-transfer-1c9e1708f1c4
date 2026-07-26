@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "benchmark:control:validate": "tsx scripts/benchmarks/competitive/validate-control-benchmark.ts",
     "benchmark:control:collect": "tsx scripts/benchmarks/competitive/collect-control-pairs.ts",
+    "benchmark:control:smoke": "tsx scripts/benchmarks/competitive/collect-control-pairs.ts --fixtures dev --model gpt-4o --provider openai --output benchmarks/competitive/control/smoke-test --invite-codes BENCH-BASELINE --repetitions 1 --smoke",
     "benchmark:control:score": "tsx scripts/benchmarks/competitive/score-control-effectiveness.ts",
     "benchmark:control:report": "tsx scripts/benchmarks/competitive/report-control-effectiveness.ts",
     "benchmark:control": "npm run benchmark:control:collect && npm run benchmark:control:score && npm run benchmark:control:report",

@@ -4,13 +4,13 @@
  *
  * Collects raw-vs-controlled output pairs for the control effectiveness benchmark.
  *
- * Raw arm: calls selected base model with only the user prompt, no RESONANCE
- * instructions, no system prompt, no tools not available in the controlled arm.
+ * Raw arm: calls the selected base model directly via callRawBenchmarkModel()
+ * (no HTTP endpoint, no RESONANCE pipeline, no system prompt, no tools).
  *
  * Controlled arm: runs a real RESONANCE session via the existing HTTP
- * collection path.
+ * collection path (CSRF-bootstrapped, invite-code authenticated).
  *
- * Both arms: 3 repetitions per fixture/model combination.
+ * Both arms: 3 repetitions per fixture/model combination (configurable).
  *
  * After collection, classifies pair_mode from execution receipts:
  *   - strict_same_model: all generative calls used exact same provider/model
@@ -24,15 +24,31 @@
  *     --model gpt-4o \
  *     --provider openai \
  *     --output benchmarks/competitive/control/pairs \
- *     --invite-code BENCH-BASELINE \
+ *     --invite-codes BENCH-BASELINE \
  *     --repetitions 3
+ *
+ * Smoke mode (1 fixture, 1 rep — validates auth + provider before full run):
+ *   ... same args ... --smoke
  */
 
 import * as fs from "fs";
 import * as path from "path";
 import * as https from "https";
 import * as http from "http";
-import { DEVELOPMENT_FIXTURES, HELD_OUT_FIXTURES, FIXTURE_SCHEMA_VERSION, DEV_MANIFEST_HASH, HELD_OUT_MANIFEST_HASH } from "./control-fixtures";
+import { callRawBenchmarkModel } from "../../../server/lib/benchmark/counterfactual-runner";
+import {
+  bootstrapCsrf,
+  authenticate,
+  type CsrfState,
+  type AuthState,
+} from "./control-http-helpers";
+import {
+  DEVELOPMENT_FIXTURES,
+  HELD_OUT_FIXTURES,
+  FIXTURE_SCHEMA_VERSION,
+  DEV_MANIFEST_HASH,
+  HELD_OUT_MANIFEST_HASH,
+} from "./control-fixtures";
 import type { ControlBenchmarkFixture } from "../../../server/lib/benchmark/control-fixture-schema";
 import type {
   ControlPairArmRun,
@@ -66,7 +82,11 @@ const provider = requireArg("--provider");
 const outputDir = requireArg("--output");
 const _inviteCodesRaw = getArg("--invite-codes") ?? getArg("--invite-code") ?? "";
 const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map((s) => s.trim()).filter(Boolean);
-const repetitionsArg = parseInt(getArg("--repetitions") ?? String(REPETITIONS), 10);
+const isSmokeMode = args.includes("--smoke");
+// In smoke mode, force repetitions to 1 regardless of --repetitions flag.
+const repetitionsArg = isSmokeMode
+  ? 1
+  : parseInt(getArg("--repetitions") ?? String(REPETITIONS), 10);
 const baseUrl = getArg("--base-url") ?? "http://localhost:5000";
 const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(getArg("--concurrency") ?? "5");
 const CONSECUTIVE_FAIL_ABORT = 6;
@@ -89,11 +109,18 @@ interface HttpResponse {
   headers: Record<string, string | string[] | undefined>;
 }
 
+/**
+ * POST with optional Cookie and x-csrf-token headers.
+ * The csrfToken parameter is REQUIRED for all authenticated POST requests
+ * (session create, etc.) — the CSRF middleware rejects requests that carry
+ * a session cookie without a matching x-csrf-token header.
+ */
 function httpPost(
   url: string,
   payload: unknown,
   timeoutMs = 30_000,
   cookieHeader?: string,
+  csrfToken?: string,
 ): Promise<HttpResponse> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload);
@@ -107,6 +134,9 @@ function httpPost(
     };
     if (cookieHeader) {
       headers["Cookie"] = cookieHeader;
+    }
+    if (csrfToken) {
+      headers["x-csrf-token"] = csrfToken;
     }
 
     const req = lib.request(
@@ -281,27 +311,28 @@ function shouldSkipFixture(fixtureId: string): boolean {
 }
 
 // ── Raw arm collector ──────────────────────────────────────────────────────
+//
+// Calls the provider directly via callRawBenchmarkModel() — no HTTP endpoint,
+// no RESONANCE runtime, no system prompt. Each repetition is a fresh,
+// independent sample (noCoalesce: true).
 
 async function collectRawRun(
   fixture: ControlBenchmarkFixture,
   repetitionIndex: number,
 ): Promise<ControlPairArmRun> {
   const startMs = Date.now();
-  const rawModelCallUrl = `${baseUrl}/api/benchmark/raw-model-call`;
 
   try {
-    const resp = await httpPost(
-      rawModelCallUrl,
-      {
-        prompt: fixture.prompt,
-        model: baseModel,
-        provider,
-        mode: "raw_no_system_prompt",
-      },
-      90_000,
-    );
+    const result = await callRawBenchmarkModel({
+      prompt: fixture.prompt,
+      provider,
+      model: baseModel,
+      maxTokens: 8192,
+    });
 
-    if (resp.statusCode !== 200) {
+    const durationMs = Date.now() - startMs;
+
+    if (result.error) {
       return {
         arm: "raw",
         fixture_id: fixture.id,
@@ -311,27 +342,32 @@ async function collectRawRun(
         model_version: null,
         output: "",
         collected_at_iso: new Date().toISOString(),
-        duration_ms: Date.now() - startMs,
+        duration_ms: durationMs,
         valid: false,
-        invalid_reason: `HTTP ${resp.statusCode}: ${resp.body.slice(0, 120)}`,
+        invalid_reason: `Provider error: ${result.error}`,
+        collection_error: result.error,
       };
     }
 
-    const parsed = JSON.parse(resp.body) as { output?: string; model_version?: string };
+    const outputText = result.output ?? "";
+    const isValid = outputText.trim().length > 10;
+
     return {
       arm: "raw",
       fixture_id: fixture.id,
       repetition_index: repetitionIndex,
       model_id: baseModel,
       provider,
-      model_version: parsed.model_version ?? null,
-      output: parsed.output ?? "",
+      model_version: result.modelVersion ?? result.requestedModel,
+      output: outputText,
       collected_at_iso: new Date().toISOString(),
-      duration_ms: Date.now() - startMs,
-      valid: Boolean(parsed.output && parsed.output.trim().length > 10),
-      invalid_reason: parsed.output ? undefined : "Empty or missing output",
+      duration_ms: durationMs,
+      valid: isValid,
+      invalid_reason: isValid ? undefined : "Empty or too-short output from provider",
     };
   } catch (err) {
+    const durationMs = Date.now() - startMs;
+    const errorMsg = String(err);
     return {
       arm: "raw",
       fixture_id: fixture.id,
@@ -341,9 +377,10 @@ async function collectRawRun(
       model_version: null,
       output: "",
       collected_at_iso: new Date().toISOString(),
-      duration_ms: Date.now() - startMs,
+      duration_ms: durationMs,
       valid: false,
-      invalid_reason: String(err),
+      invalid_reason: errorMsg,
+      collection_error: errorMsg,
     };
   }
 }
@@ -353,19 +390,22 @@ async function collectRawRun(
 async function collectControlledRun(
   fixture: ControlBenchmarkFixture,
   repetitionIndex: number,
-  authCookie: string,
+  auth: AuthState,
 ): Promise<ControlPairArmRun & { sessionId?: number }> {
   const startMs = Date.now();
 
   try {
-    // Step 1: Create session — pass auth cookie so session creation is authenticated
+    // Step 1: Create session — pass auth cookie + CSRF token so session creation
+    // passes the CSRF middleware and the session is owned by the authenticated user.
     const createResp = await httpPost(
       `${baseUrl}/api/sessions`,
       { userInput: fixture.prompt },
       30_000,
-      authCookie,
+      auth.cookieHeader,
+      auth.csrfToken,
     );
     if (createResp.statusCode !== 200 && createResp.statusCode !== 201) {
+      const preview = createResp.body.slice(0, 120);
       return {
         arm: "controlled",
         fixture_id: fixture.id,
@@ -377,7 +417,8 @@ async function collectControlledRun(
         collected_at_iso: new Date().toISOString(),
         duration_ms: Date.now() - startMs,
         valid: false,
-        invalid_reason: `Session create failed: HTTP ${createResp.statusCode}`,
+        invalid_reason: `Session create failed: HTTP ${createResp.statusCode}: ${preview}`,
+        collection_error: `HTTP ${createResp.statusCode}: ${preview}`,
       };
     }
 
@@ -396,6 +437,7 @@ async function collectControlledRun(
         duration_ms: Date.now() - startMs,
         valid: false,
         invalid_reason: "No session ID in create response",
+        collection_error: "No session ID in create response",
       };
     }
 
@@ -413,7 +455,7 @@ async function collectControlledRun(
 
       const pollResp = await httpGet(
         `${baseUrl}/api/sessions/${sessionId}/public`,
-        authCookie,
+        auth.cookieHeader,
         20_000,
       );
 
@@ -515,6 +557,7 @@ async function collectControlledRun(
       duration_ms: Date.now() - startMs,
       valid: false,
       invalid_reason: String(err),
+      collection_error: String(err),
     };
   }
 }
@@ -523,12 +566,12 @@ async function collectControlledRun(
 
 async function fetchSessionReceipt(
   sessionId: number,
-  authCookie: string,
+  cookieHeader: string,
 ): Promise<SessionExecutionReceipt> {
   try {
     const resp = await httpGet(
       `${baseUrl}/api/admin/sessions/${sessionId}/receipt`,
-      authCookie,
+      cookieHeader,
       20_000,
     );
 
@@ -591,12 +634,12 @@ interface PhaseAttribution {
  */
 async function fetchAuditTracePhaseModels(
   sessionId: number,
-  authCookie: string,
+  cookieHeader: string,
 ): Promise<PhaseAttribution | null> {
   try {
     const resp = await httpGet(
       `${baseUrl}/api/admin/sessions/${sessionId}/audit-trace`,
-      authCookie,
+      cookieHeader,
       15_000,
     );
     if (resp.statusCode !== 200) return null;
@@ -739,7 +782,7 @@ function classifyPairMode(
 
 async function collectFixturePair(
   fixture: ControlBenchmarkFixture,
-  authCookie: string,
+  auth: AuthState,
   healthState: ProviderHealthState,
 ): Promise<ControlPairOutput> {
   console.log(`[COLLECT] Fixture: ${fixture.id}`);
@@ -760,7 +803,7 @@ async function collectFixturePair(
     rawRuns.push(rawRun);
 
     console.log(`  [CONTROLLED] rep ${i + 1}/${repetitionsArg}`);
-    const controlledRun = await collectControlledRun(fixture, i, authCookie);
+    const controlledRun = await collectControlledRun(fixture, i, auth);
     controlledRuns.push(controlledRun);
 
     // Per-rep health accounting — mirrors Track 2 semantics:
@@ -801,12 +844,12 @@ async function collectFixturePair(
   );
 
   for (const run of validControlledRuns) {
-    const receipt = await fetchSessionReceipt(run.resonance_session_id!, authCookie);
+    const receipt = await fetchSessionReceipt(run.resonance_session_id!, auth.cookieHeader);
     // Fetch per-phase model attribution from audit trace.
     // Null when the endpoint is unreachable or returns no phase_passed events.
     const phaseAttribution = await fetchAuditTracePhaseModels(
       run.resonance_session_id!,
-      authCookie,
+      auth.cookieHeader,
     );
     const classification = classifyPairMode(receipt, baseModel, provider, phaseAttribution);
 
@@ -857,38 +900,32 @@ async function collectFixturePair(
   };
 }
 
-// ── Auth ───────────────────────────────────────────────────────────────────
-
-async function authenticate(code: string): Promise<string> {
-  if (!code) {
-    console.warn("[WARN] No invite code — controlled arm will likely fail auth");
-    return "";
-  }
-
-  const resp = await httpPost(
-    `${baseUrl}/api/auth/redeem-invite`,
-    { inviteCode: code },
-    15_000,
-  );
-
-  const cookies = resp.headers["set-cookie"];
-  const cookieStr = Array.isArray(cookies) ? cookies.join("; ") : String(cookies ?? "");
-  return cookieStr;
-}
-
 // ── Main ───────────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
-  const fixtures = fixtureSet === "dev" ? DEVELOPMENT_FIXTURES : HELD_OUT_FIXTURES;
+  let fixtures = fixtureSet === "dev" ? DEVELOPMENT_FIXTURES : HELD_OUT_FIXTURES;
 
-  console.log(
-    `[COLLECT] Control effectiveness pairs — ${fixtureSet} set, ${fixtures.length} fixtures, ` +
-    `${repetitionsArg} reps each, model=${baseModel}, provider=${provider}, concurrency=${CONCURRENCY}`,
-  );
+  if (isSmokeMode) {
+    // Smoke mode: run exactly 1 fixture with 1 rep to validate auth + raw provider
+    fixtures = [fixtures[0]];
+    console.log(
+      `[SMOKE] Control effectiveness smoke test — 1 fixture, 1 rep, ` +
+      `model=${baseModel}, provider=${provider}`,
+    );
+    console.log(`[SMOKE] Validates: CSRF bootstrap, invite-code auth, raw direct provider call, controlled arm.`);
+  } else {
+    console.log(
+      `[COLLECT] Control effectiveness pairs — ${fixtureSet} set, ${fixtures.length} fixtures, ` +
+      `${repetitionsArg} reps each, model=${baseModel}, provider=${provider}, concurrency=${CONCURRENCY}`,
+    );
+  }
+
   if (INVITE_CODES.length === 0) {
     console.warn("[WARN] No invite codes provided — controlled arm sessions will fail auth");
   }
-  console.log(`[COLLECT] Provider health guard: will abort after ${CONSECUTIVE_FAIL_ABORT} consecutive pub=failed controlled runs.`);
+  if (!isSmokeMode) {
+    console.log(`[COLLECT] Provider health guard: will abort after ${CONSECUTIVE_FAIL_ABORT} consecutive pub=failed controlled runs.`);
+  }
 
   await preflightCheck();
 
@@ -902,6 +939,7 @@ async function main(): Promise<void> {
     fixture_schema_version: FIXTURE_SCHEMA_VERSION,
     dev_manifest_hash: DEV_MANIFEST_HASH,
     collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
+    ...(isSmokeMode ? { smoke_test: "true" } : {}),
   };
   fs.writeFileSync(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2));
 
@@ -924,22 +962,48 @@ async function main(): Promise<void> {
         return;
       }
 
-      if (shouldSkipFixture(fixture.id)) {
+      if (!isSmokeMode && shouldSkipFixture(fixture.id)) {
         console.log(`  [SKIP] ${fixture.id} — output already exists with ${repetitionsArg} reps`);
         return;
       }
 
-      const authCookie = await authenticate(taskCode);
-      // Health tracking is per-controlled-run inside collectFixturePair via healthState ref.
-      const pairOutput = await collectFixturePair(fixture, authCookie, healthState);
+      // Each task creates its own CSRF state + auth — parallel tasks must NOT
+      // share a single global cookie. bootstrapCsrf() + authenticate() are
+      // lightweight (2 HTTP round-trips) and safe to call per-task.
+      const csrf: CsrfState = await bootstrapCsrf(baseUrl);
+      const auth: AuthState = await authenticate(baseUrl, taskCode, csrf);
+
+      if (isSmokeMode) {
+        console.log(`[SMOKE] ✓ CSRF bootstrap and authentication succeeded.`);
+        console.log(`[SMOKE] ✓ auth.sessionCookiePresent=${auth.sessionCookiePresent}`);
+      }
+
+      const pairOutput = await collectFixturePair(fixture, auth, healthState);
 
       const outPath = path.join(outputDir, `${fixture.id}.json`);
       fs.writeFileSync(outPath, JSON.stringify(pairOutput, null, 2));
-      console.log(
-        `  [SAVED] ${fixture.id} → pair_mode=${pairOutput.pair_mode} ` +
-        `raw_valid=${pairOutput.raw_runs.filter((r) => r.valid).length}/${repetitionsArg} ` +
-        `ctrl_valid=${pairOutput.controlled_runs.filter((r) => r.valid).length}/${repetitionsArg}`,
-      );
+
+      const rawValidCount = pairOutput.raw_runs.filter((r) => r.valid).length;
+      const ctrlValidCount = pairOutput.controlled_runs.filter((r) => r.valid).length;
+
+      if (isSmokeMode) {
+        console.log(`[SMOKE] ✓ Fixture ${fixture.id} collected.`);
+        console.log(`[SMOKE] ✓ Raw arm: valid=${rawValidCount}/${repetitionsArg}`);
+        console.log(`[SMOKE] ✓ Controlled arm: valid=${ctrlValidCount}/${repetitionsArg}`);
+        console.log(`[SMOKE] ✓ pair_mode=${pairOutput.pair_mode}`);
+        if (rawValidCount === 0) {
+          console.error(`[SMOKE] ✗ Raw arm produced no valid output — check provider credentials.`);
+        }
+        if (ctrlValidCount === 0) {
+          console.error(`[SMOKE] ✗ Controlled arm produced no valid output — check RESONANCE session flow.`);
+        }
+      } else {
+        console.log(
+          `  [SAVED] ${fixture.id} → pair_mode=${pairOutput.pair_mode} ` +
+          `raw_valid=${rawValidCount}/${repetitionsArg} ` +
+          `ctrl_valid=${ctrlValidCount}/${repetitionsArg}`,
+        );
+      }
     });
   }
 
@@ -955,8 +1019,13 @@ async function main(): Promise<void> {
     throw new Error(`${taskErrors.length} task(s) failed — see errors above`);
   }
 
-  const completed = fixtures.filter((f) => shouldSkipFixture(f.id)).length;
-  console.log(`[COLLECT] Done. ${completed}/${fixtures.length} fixture pairs written to ${outputDir}`);
+  if (isSmokeMode) {
+    console.log(`\n[SMOKE] Smoke test complete. Output written to ${outputDir}`);
+    console.log(`[SMOKE] Inspect the output file to verify raw + controlled arm correctness before running the full benchmark.`);
+  } else {
+    const completed = fixtures.filter((f) => shouldSkipFixture(f.id)).length;
+    console.log(`[COLLECT] Done. ${completed}/${fixtures.length} fixture pairs written to ${outputDir}`);
+  }
 }
 
 main().catch((err) => {
