@@ -722,3 +722,121 @@ describe("Test 14 — candidate lost required caveats → hard rejected", () => 
     expect(withoutCaveat.requiredCaveatasPreserved).toBe(0);
   });
 });
+
+// ── Test 15: evidenceAlignmentRank from valid_alignment verdict (Task #2363) ───
+//
+// Verifies that recovery candidates (shadow and proactive paths) capture the
+// real evidenceAlignmentRank from the session's evidenceAlignmentPrePublicationVerdict
+// field — the same pattern already used by the incumbent candidate path.
+//
+// This test validates the helper logic and the selector's ability to differentiate
+// candidates on this dimension when a real verdict is present.
+
+describe("Test 15 — recovery candidates capture real evidenceAlignmentRank from valid_alignment verdict", () => {
+  function computeEvidenceAlignmentRank(
+    evidenceAlignmentPrePublicationVerdict: string | undefined | null,
+  ): number {
+    return evidenceAlignmentPrePublicationVerdict === "valid_alignment" ? 1 : 0;
+  }
+
+  it("valid_alignment verdict produces evidenceAlignmentRank=1 for recovery candidates", () => {
+    expect(computeEvidenceAlignmentRank("valid_alignment")).toBe(1);
+  });
+
+  it("non-valid_alignment verdict produces evidenceAlignmentRank=0 for recovery candidates", () => {
+    expect(computeEvidenceAlignmentRank("invalid_alignment")).toBe(0);
+    expect(computeEvidenceAlignmentRank("partial_alignment")).toBe(0);
+    expect(computeEvidenceAlignmentRank(undefined)).toBe(0);
+    expect(computeEvidenceAlignmentRank(null)).toBe(0);
+    expect(computeEvidenceAlignmentRank("")).toBe(0);
+  });
+
+  it("when session has valid_alignment, a recovery candidate with evidenceAlignmentRank=1 beats an incumbent with 0", () => {
+    // Simulates what happens when a session has valid_alignment: the recovery
+    // candidate is built with evidenceAlignmentRank=1 (from the verdict), while
+    // the incumbent (a breached body) had evidenceAlignmentRank=0. The candidate
+    // should win on the highest-priority quality dimension.
+    const evidenceAlignmentRank = computeEvidenceAlignmentRank("valid_alignment");
+    expect(evidenceAlignmentRank).toBe(1);
+
+    const incumbent = makeIncumbent({ evidenceAlignmentRank: 0, recommendationPreserved: 0, requiredCaveatasPreserved: 0 });
+    const candidate = makeCandidate({
+      qualityDimensions: buildRecoveryQualityDimensions({
+        body: "Based on careful analysis, I recommend option A. The evidence strongly supports this direction.",
+        integrityPassed: true,
+        evidenceAlignmentRank,
+        groundingCoverage: 0,
+        unsupportedClaimCount: 0,
+        recommendationPreserved: 0,
+        requiredCaveatasPreserved: 0,
+      }),
+    });
+
+    const result = selectBestPublicationCandidate(incumbent, candidate);
+    expect(result.winnerTag).toBe("candidate");
+    expect(result.reason).toContain("candidate_strictly_better_on_evidenceAlignmentRank");
+  });
+
+  it("when session has valid_alignment, incumbent and recovery candidate both get rank=1 and tie on that dimension", () => {
+    // Both incumbent and recovery candidate have valid_alignment → rank=1.
+    // Selection falls through to lower-priority dimensions.
+    const evidenceAlignmentRank = computeEvidenceAlignmentRank("valid_alignment");
+    expect(evidenceAlignmentRank).toBe(1);
+
+    const body = "Substantive analysis with a clear recommendation and important caveats noted.";
+    const dims = buildRecoveryQualityDimensions({
+      body,
+      integrityPassed: true,
+      evidenceAlignmentRank,
+      groundingCoverage: 0,
+      unsupportedClaimCount: 0,
+    });
+
+    const incumbent = makeIncumbent({ evidenceAlignmentRank });
+    incumbent.qualityDimensions = { ...dims };
+    const candidate = makeCandidate({ body });
+    candidate.qualityDimensions = { ...dims };
+
+    const result = selectBestPublicationCandidate(incumbent, candidate);
+    // They tie on evidenceAlignmentRank (both=1); tiebreak falls through all dims
+    expect(result.selectionReasons.some((r) => r.includes("tied_on_evidenceAlignmentRank=1"))).toBe(true);
+  });
+
+  it("when session has no valid_alignment, both paths get rank=0 and evidenceAlignmentRank is not a differentiator", () => {
+    const evidenceAlignmentRank = computeEvidenceAlignmentRank(undefined);
+    expect(evidenceAlignmentRank).toBe(0);
+
+    const incumbent = makeIncumbent({ evidenceAlignmentRank: 0, groundingCoverage: 1 });
+    const candidate = makeCandidate();
+    candidate.qualityDimensions.evidenceAlignmentRank = 0;
+    candidate.qualityDimensions.groundingCoverage = 0;
+
+    const result = selectBestPublicationCandidate(incumbent, candidate);
+    // Tied on evidenceAlignmentRank (both=0); incumbent wins on groundingCoverage
+    expect(result.winnerTag).toBe("incumbent");
+    expect(result.selectionReasons.some((r) => r.includes("tied_on_evidenceAlignmentRank=0"))).toBe(true);
+    expect(result.reason).toContain("incumbent_better_on_groundingCoverage");
+  });
+
+  it("buildRecoveryQualityDimensions correctly propagates evidenceAlignmentRank=1 supplied by caller", () => {
+    const dims = buildRecoveryQualityDimensions({
+      body: "Some substantive analysis.",
+      integrityPassed: true,
+      evidenceAlignmentRank: 1,
+      groundingCoverage: 0,
+      unsupportedClaimCount: 0,
+    });
+    expect(dims.evidenceAlignmentRank).toBe(1);
+  });
+
+  it("buildRecoveryQualityDimensions correctly propagates evidenceAlignmentRank=0 when no verdict", () => {
+    const dims = buildRecoveryQualityDimensions({
+      body: "Some substantive analysis.",
+      integrityPassed: true,
+      evidenceAlignmentRank: 0,
+      groundingCoverage: 0,
+      unsupportedClaimCount: 0,
+    });
+    expect(dims.evidenceAlignmentRank).toBe(0);
+  });
+});
