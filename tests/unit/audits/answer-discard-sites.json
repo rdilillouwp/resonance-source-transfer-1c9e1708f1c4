@@ -214,9 +214,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18079,
-      18091,
-      18096
+      18105,
+      18117,
+      18122
     ],
     "authority": "GET session status-poll endpoint \u2014 live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -225,8 +225,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18514,
-      19686
+      18540,
+      19712
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard \u2014 console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -235,8 +235,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18602,
-      20693
+      18628,
+      20719
     ],
     "authority": "V2-authoritative withhold mirror \u2014 protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -245,9 +245,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18829,
-      18841,
-      19860
+      18855,
+      18867,
+      19886
     ],
     "authority": "quality-source ternary reads \u2014 `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -256,7 +256,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20710
+      20736
     ],
     "authority": "verify-share legacy resolver input \u2014 standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
@@ -553,16 +553,16 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18106,
-      18118,
-      18123,
-      18128,
-      18140,
-      18145,
-      18629,
-      18651,
-      20720,
-      20742
+      18132,
+      18144,
+      18149,
+      18154,
+      18166,
+      18171,
+      18655,
+      18677,
+      20746,
+      20768
     ],
     "authority": "route response protocolOutput reset before recomputation",
     "classification": "not-applicable (local variable reset/read-side assembly)",
@@ -571,10 +571,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18541,
-      18563,
-      19713,
-      19735
+      18567,
+      18589,
+      19739,
+      19761
     ],
     "authority": "baseline quarantine warning strings containing standardOutput=null",
     "classification": "not-applicable (log message only)",
@@ -583,12 +583,12 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18856,
-      18868,
-      18878,
-      18890,
-      19887,
-      19909
+      18882,
+      18894,
+      18904,
+      18916,
+      19913,
+      19935
     ],
     "authority": "route response typed protocolOutput fallback",
     "classification": "not-applicable (typed passthrough)",
@@ -597,8 +597,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20737,
-      20759
+      20763,
+      20785
     ],
     "authority": "legacy resolver fallback input \u2014 standardOutput:null",
     "classification": "not-applicable (input construction, honest absence)",
@@ -832,7 +832,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18101
+      18127
     ],
     "authority": "comparison-group scaffold gate \u2014 protocolOutput set to null when detectScaffoldLeak fires on synthesizedOutput",
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
@@ -1045,10 +1045,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18203,
-      18208,
-      18220,
-      18225
+      18229,
+      18234,
+      18246,
+      18251
     ],
     "authority": "GET session status-poll endpoint \u2014 live per-response protocolOutput computation",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -1057,7 +1057,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18643
+      18669
     ],
     "authority": "BASELINE-QUARANTINE-STATUS console.warn \u2014 log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -1066,7 +1066,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18731
+      18757
     ],
     "authority": "V2-authoritative withhold mirror \u2014 protocolOutput set to null when V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -1075,8 +1075,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18946,
-      18958
+      18972,
+      18984
     ],
     "authority": "quality-source ternary reads \u2014 typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -1085,7 +1085,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19794
+      19820
     ],
     "authority": "BASELINE-QUARANTINE console.warn \u2014 log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -1094,7 +1094,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19968
+      19994
     ],
     "authority": "quality-source ternary read \u2014 typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough)",
@@ -1103,7 +1103,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20801
+      20827
     ],
     "authority": "verify-share V2-authoritative withhold mirror \u2014 protocolOutput set to null",
     "classification": "not-applicable (mirrors already-authorized V2 withhold)",
@@ -1112,7 +1112,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20818
+      20844
     ],
     "authority": "verify-share legacy resolver input \u2014 standardOutput:null honest-absence policy",
     "classification": "not-applicable (deliberate non-passthrough policy per #1193 contract)",
