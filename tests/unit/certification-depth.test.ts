@@ -366,6 +366,28 @@ describe("extractTrustInputsFromAI — fail-closed defaults", () => {
     expect(result!.four_layer_enforcement_failed).toBe(false);
   });
 
+  // Regression guard: allLayersPassed=true does NOT override a run-level failure
+  // flag. When ai.fourLayerRunFailed=true the enforcement is considered failed
+  // regardless of allLayersPassed — dropping the fourLayerRunFailed OR-arm in
+  // extractTrustInputsFromAI would cause this test to fail.
+  it("fourLayerRunFailed=true overrides allLayersPassed=true → four_layer_enforcement_failed=true", () => {
+    const result = extractTrustInputsFromAI({
+      cognitiveTrustAssessment: {
+        fourLayerEnforcement: {
+          groundingPassed: true,
+          knowledgeConfidencePassed: true,
+          consequenceSimComplete: true,
+          adversarialHardModePassed: true,
+          allLayersPassed: true,
+        },
+      },
+      // Run-level failure flag set independently of the per-layer results.
+      fourLayerRunFailed: true,
+    });
+    expect(result).not.toBeNull();
+    expect(result!.four_layer_enforcement_failed).toBe(true);
+  });
+
   // A hard-fail entry in spineIntegrityHistory (enforcement_verdict="fail") must
   // produce spine_integrity_passed=false regardless of any top-level
   // spineIntegrityResult field — the history is the authoritative record.
