@@ -3023,7 +3023,18 @@ function _resolveFinalPublicAnswerImpl(
               lastVerifiedPhaseOutput,
               {
                 originalUserInput: userInput || "",
-                routeFamily: resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile),
+                // Task #2547 — use the 4-tier canonical resolver instead of the
+                // OR-widening `resolveRouteProfilePrecedence` pattern. Mirrors
+                // the Task #2545 fix applied to the verified-phase rescue rung
+                // above. `resolveCanonicalRouteAuthority` treats empty strings
+                // as absent and applies the correct authority order:
+                // lockedRouteFamily → domainFamily → routeProfile → null.
+                routeFamily: resolveCanonicalRouteAuthority({
+                  lockedRouteFamily,
+                  isDecisionSession: false,
+                  routeProfile,
+                  consumerName: "final-answer-resolver_synthesizedRecovery",
+                }).effectiveFamily,
                 minimumLength: 800,
               },
             )
