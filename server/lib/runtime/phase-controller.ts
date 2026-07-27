@@ -11960,6 +11960,12 @@ async function advanceSessionInner(
         // authority claims ("legally X", "my doctor says Y") are real — rather than
         // automatically treating them as VERIFIED_FACT just because the user said them.
         let preVerifiedRegistry: import("./evidence-grounding").ClaimRegistry | undefined;
+        // Task #2537: track whether buildClaimRegistry itself threw (rawRegistry never
+        // assigned). In that edge case preVerifiedRegistry stays undefined and
+        // runFullEvidenceGrounding rebuilds the registry internally with all claims
+        // unverified — user_stated claims are NOT demoted. This flag surfaces the gap
+        // in epistemicGroundingAuditDetails so downstream signals reflect the build failure.
+        let claimBuildFailed = false;
         if (featureFlags.claimVerificationV1 && !cogToken.timedOut) {
           let rawRegistry: import("./evidence-grounding").ClaimRegistry | undefined;
           try {
@@ -11968,12 +11974,21 @@ async function advanceSessionInner(
             const { registry: verifiedRegistry } = await verifyClaimsAgainstSources(rawRegistry, sessionId);
             preVerifiedRegistry = verifiedRegistry;
           } catch (_cvErr) {
-            // Task #2239 (WS4 outer-catch extension): When the verifier throws, apply
-            // fail-toward-caution — demote all user_stated claims to unknown/SPECULATIVE
-            // so the grounding gate does not treat them as grounded (WS4 invariant:
-            // "a verifier error is an errored retrieval, not a pass"). Flag-gated for
-            // reversibility; if flag is off, falls back to the original non-blocking behavior.
-            if (featureFlags.failedChecksConsequencesV1 && rawRegistry) {
+            if (!rawRegistry) {
+              // Task #2537: buildClaimRegistry itself threw before rawRegistry was assigned.
+              // This is a distinct failure mode from verifyClaimsAgainstSources throwing:
+              // preVerifiedRegistry stays undefined, runFullEvidenceGrounding will rebuild
+              // internally, and user_stated claims will NOT be demoted (WS4 gap).
+              // Record the flag so the audit detail captures the gap; grounding still runs
+              // fail-open per the existing invariant.
+              claimBuildFailed = true;
+              console.warn(`[CLAIM-VERIFY] Session ${sessionId}: registry construction failed (claimBuildFailed=true) — grounding gate will use internally rebuilt registry with undemoted user_stated claims:`, _cvErr instanceof Error ? _cvErr.message : String(_cvErr));
+            } else if (featureFlags.failedChecksConsequencesV1) {
+              // Task #2239 (WS4 outer-catch extension): When the verifier throws after the
+              // registry was built, apply fail-toward-caution — demote all user_stated
+              // claims to unknown/SPECULATIVE so the grounding gate does not treat them as
+              // grounded (WS4 invariant: "a verifier error is an errored retrieval, not a
+              // pass"). Flag-gated for reversibility.
               const { demoteUserStatedClaims } = await import("./retrieval/claim-verification-service");
               preVerifiedRegistry = demoteUserStatedClaims(rawRegistry);
               console.warn(`[CLAIM-VERIFY] Session ${sessionId}: verification block threw — user_stated claims demoted (fail-toward-caution):`, _cvErr instanceof Error ? _cvErr.message : String(_cvErr));
@@ -12019,6 +12034,10 @@ async function advanceSessionInner(
             blockers: evidenceGroundingResult.groundingGateResult.blockers,
             warnings: evidenceGroundingResult.groundingGateResult.warnings,
             framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
+            // Task #2537: flag when buildClaimRegistry itself failed — downstream readers
+            // can see that grounding ran on an internally rebuilt registry whose
+            // user_stated claims were NOT demoted (WS4 gap surfaced, not suppressed).
+            ...(claimBuildFailed ? { claimBuildFailed: true } : {}),
           };
           if (!cogToken.timedOut) {
             console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}${evidenceGroundingResult.groundingGateResult.blockers.length > 0 ? ` blockerDetail=${JSON.stringify(evidenceGroundingResult.groundingGateResult.blockers)}` : ""}`);
