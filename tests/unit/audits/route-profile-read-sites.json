@@ -2289,7 +2289,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3515,
+    "line": 3519,
     "column": 43,
     "name": "routeProfile",
     "bucket": "display",
@@ -2297,7 +2297,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3541,
+    "line": 3545,
     "column": 9,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -2305,7 +2305,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3646,
+    "line": 3650,
     "column": 93,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -2313,7 +2313,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3804,
+    "line": 3808,
     "column": 7,
     "name": "routeProfile",
     "bucket": "construction",
@@ -2321,7 +2321,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3874,
+    "line": 3878,
     "column": 41,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -2329,7 +2329,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3907,
+    "line": 3911,
     "column": 5,
     "name": "routeProfile",
     "bucket": "construction",

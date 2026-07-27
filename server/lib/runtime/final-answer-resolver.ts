@@ -3493,14 +3493,18 @@ function _resolveFinalPublicAnswerImpl(
   //       have a verified-phase body silently substituted)
   //   (f) no safety / structural / subject-missing / strict-code blocker
   //       fired upstream
+  // Task #2512: named constant keeps the gate floor and the candidate floor
+  // in sync. Both must agree: rescue is attempted iff the existing synthesis
+  // is below the quality bar that the rescue candidate is required to exceed.
+  const RESCUE_ATTEMPT_FLOOR = 200;
   const _synthIsEmpty =
     !synthesizedOutput ||
-    synthesizedOutput.trim().length < 200 ||
+    synthesizedOutput.trim().length < RESCUE_ATTEMPT_FLOOR ||
     isCannedNoUsableAnswerEnvelope(synthesizedOutput);
   if (
     _synthIsEmpty &&
     typeof lastVerifiedPhaseOutput === "string" &&
-    lastVerifiedPhaseOutput.trim().length >= 200 &&
+    lastVerifiedPhaseOutput.trim().length >= RESCUE_ATTEMPT_FLOOR &&
     !isEthicsRoute &&
     safetyBlocked !== true &&
     structurallyIncoherent !== true &&
@@ -3513,7 +3517,7 @@ function _resolveFinalPublicAnswerImpl(
       {
         originalUserInput: userInput || "",
         routeFamily: lockedRouteFamily ?? routeProfile,
-        minimumLength: 200,
+        minimumLength: RESCUE_ATTEMPT_FLOOR,
       },
     );
     if (!validatedPhase.body) {
