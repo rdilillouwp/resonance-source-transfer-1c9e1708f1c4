@@ -523,7 +523,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11064,
+    "line": 11062,
     "column": 37,
     "name": "routeProfile",
     "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();",
@@ -532,7 +532,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11207,
+    "line": 11205,
     "column": 52,
     "name": "routeProfile",
     "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();",
@@ -541,7 +541,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11461,
+    "line": 11459,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
@@ -550,7 +550,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11514,
+    "line": 11512,
     "column": 12,
     "name": "routeProfile",
     "context": "switch ((routeProfile || \"\").toLowerCase()) {",
@@ -559,12 +559,12 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 10324,
+    "line": 10323,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2240 rebase sweep: drifted from 10254. const _preflightRouteProfile = typeof _preflightAI.routeProfile === 'string' ? _preflightAI.routeProfile : null. Result passed as routeProfile: _preflightRouteProfile into runDGBudgetPreflightCheck with lockedRouteFamily and domainFamily also passed; precedence enforced internally ('lockedRouteFamily wins, then domainFamily, then routeProfile'). [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546: line drifted 10284->10321 due to merged task insertions.) [+2 signal param additions to runSessionToCompletion/Inner task #2561]"
+    "note": "Task #2240 rebase sweep: drifted from 10254. const _preflightRouteProfile = typeof _preflightAI.routeProfile === 'string' ? _preflightAI.routeProfile : null. Result passed as routeProfile: _preflightRouteProfile into runDGBudgetPreflightCheck with lockedRouteFamily and domainFamily also passed; precedence enforced internally ('lockedRouteFamily wins, then domainFamily, then routeProfile'). [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546: line drifted 10284->10321 due to merged task insertions.) (Task #2555: line drifted 10322->10323 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",

@@ -1660,24 +1660,15 @@ export async function finalizeSession(
           );
         },
       );
-      const phaseGateSelectedCandidate = selectHardGateRecoveryCandidateWithSource(
-        preFinalizeSession?.synthesizedOutput ?? null,
-        phaseGateVerifiedCandidate?.output ?? null,
-        {
-          originalUserInput: userInput || "",
-          routeFamily:
-            (_finalizeAdaptive.lockedRouteFamily as string | null) ??
-            finalizeRouteProfile,
-          minimumLength: 800,
-          phaseCandidateMetadata: phaseGateVerifiedCandidate,
-        },
-      );
       // Wave 2: PAR sessions (personal_advisory_reflection) with no detectable
       // decision shape must still enter the advisory-recovery block. This flag
       // is declared outside the try block so it is also visible to the
       // cap-exhaustion path below.
       // Task #2511: canonical 4-tier resolver replaces the manual ?? fallback
       // (lockedRouteFamily → executionPlan → domainFamily → routeProfile).
+      // Task #2555: authority is resolved BEFORE the selectHardGateRecoveryCandidateWithSource
+      // call so that routeFamily uses resolveCanonicalRouteAuthority instead of the raw
+      // ?? pattern (which treats an empty-string lockedRouteFamily as authoritative).
       const _phaseGateAuthority = resolveCanonicalRouteAuthority({
         lockedRouteFamily: _finalizeAdaptive.lockedRouteFamily as string | null | undefined,
         isDecisionSession: _finalizeAdaptive.isDecisionSession === true,
@@ -1688,6 +1679,16 @@ export async function finalizeSession(
         consumerName: "phase-gate-par-check",
       });
       const _isParRouteForPhaseGate = _phaseGateAuthority.isPersonalAdvisory;
+      const phaseGateSelectedCandidate = selectHardGateRecoveryCandidateWithSource(
+        preFinalizeSession?.synthesizedOutput ?? null,
+        phaseGateVerifiedCandidate?.output ?? null,
+        {
+          originalUserInput: userInput || "",
+          routeFamily: _phaseGateAuthority.effectiveFamily ?? undefined,
+          minimumLength: 800,
+          phaseCandidateMetadata: phaseGateVerifiedCandidate,
+        },
+      );
       try {
         const shape = detectDecisionShape(userInput || "");
         if (shape || _isParRouteForPhaseGate || phaseGateSelectedCandidate) {
