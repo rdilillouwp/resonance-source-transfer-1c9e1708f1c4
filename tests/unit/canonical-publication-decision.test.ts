@@ -128,6 +128,17 @@ function trustDegradedAi(): Record<string, unknown> {
   return ai;
 }
 
+/**
+ * Same shape as cleanTrustAi but with decisionValidation.allPassed=false —
+ * simulates the four-stage constraint validator explicitly rejecting the output.
+ * Task #898 / Task #2541: drives the ADVISORY_DVC_NOT_CERTIFIED path.
+ */
+function dvcNotCertifiedAi(): Record<string, unknown> {
+  const ai = cleanTrustAi();
+  ai.decisionValidation = { allPassed: false };
+  return ai;
+}
+
 /** A throwing AI proxy — every property access raises. Used to drive the
  *  Task #1017 fail-closed branch in the resolver (trust-extraction failure). */
 function throwingAi(): Record<string, unknown> {
@@ -337,6 +348,31 @@ const FIXTURES: Fixture[] = [
     },
     triggersTrustDegradation: false,
   },
+  // Task #2541: DVC not_certified end-to-end integration case.
+  // Primes the AI blob with decisionValidation.allPassed=false (the four-stage
+  // constraint validator explicitly rejected the output). The full path is:
+  //   extractTrustInputsFromAI → dvc_not_certified=true
+  //   isCertificationForbidden → certificationForbidden=true ("dvc_not_certified")
+  //   decidePublicationState(dvcNotCertified=true) → ADVISORY_DVC_NOT_CERTIFIED
+  //   tupleFromDecision → (degraded, delivered)
+  // The verified badge MUST NOT appear for this session.
+  {
+    name: "12 — DVC not_certified (decisionValidation.allPassed=false) → advisory + ADVISORY_DVC_NOT_CERTIFIED",
+    inputs: {
+      ai: dvcNotCertifiedAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "advisory",
+      finalStatus: "degraded",
+      outputStatus: "delivered",
+      reasonCode: "ADVISORY_DVC_NOT_CERTIFIED",
+    },
+    triggersTrustDegradation: true,
+  },
   {
     name: "11 — trust-extraction failure with substantive output → fail-closed advisory",
     inputs: {
@@ -472,6 +508,32 @@ describe("Task #1017 — resolveCanonicalPublication canonical decision table", 
     expect(out.decision.advisoryEligible).toBe(true);
     // Tuple maps to the canonical advisory release the rescue contract names.
     expect(out.outputStatus).toBe("advisory");
+  });
+
+  // Task #2541: explicit trust-signal assertions for the DVC not_certified path.
+  // Guards against future refactors of extractTrustInputsFromAI or
+  // patchAdaptiveIntelligence silently breaking the wire.
+  it("Task #2541: DVC not_certified forces certificationForbidden=true and produces ADVISORY_DVC_NOT_CERTIFIED", () => {
+    const out = resolveCanonicalPublication({
+      ai: dvcNotCertifiedAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    });
+    // Publication outcome must be advisory, never certified.
+    expect(out.decision.state).toBe("advisory");
+    expect(out.decision.reasonCode).toBe("ADVISORY_DVC_NOT_CERTIFIED");
+    // Tuple: certifier rejection is a DEGRADED_DECISION.
+    expect(out.finalStatus).toBe("degraded");
+    expect(out.outputStatus).toBe("delivered");
+    // Trust signals: certificationForbidden must be true so the verified badge
+    // cannot appear regardless of how the publication-state engine routes.
+    expect(out.trustSignals.certificationForbidden).toBe(true);
+    expect(out.trustSignals.certificationForbiddenReasons).toContain("dvc_not_certified");
+    // Extraction itself succeeded — dvc_not_certified is a deliberate signal,
+    // not a failure of the trust-extraction layer.
+    expect(out.trustSignals.trustExtractionFailed).toBe(false);
   });
 
   it("Task #1244: verified-phase rescue is overridden by infrastructureFailed → withheld", () => {
