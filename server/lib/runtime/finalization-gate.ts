@@ -5439,7 +5439,10 @@ export async function applyFinalizationGate(
       certificationDecision: {
         blockers: result.details.certificationForbiddenReasons,
         degraders: result.details.forcedDegradedReasons,
-        observabilityOnlySignals: ["spine_integrity_passed"],
+        // Task #2514: spine_integrity_passed moved from observability-only into the
+        // certification binary (isCertificationForbidden). quality_gate_degraded remains
+        // observability-only — computeFinalizationGate handles it pre-decision.
+        observabilityOnlySignals: ["quality_gate_degraded"],
         certRequirements: [],
       },
     },

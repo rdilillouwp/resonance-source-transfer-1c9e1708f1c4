@@ -117,6 +117,38 @@ describe("G2/P1 — deterministic trust signals causally gate certification", ()
       },
       expectedReason: "dvc_not_certified",
     },
+    {
+      // Task #2514: semantic validation re-enters the certification binary.
+      // Fail-closed default: when semanticValidationPassed=false (either because
+      // semantic validation ran and failed, or because it never ran and the absent
+      // signal defaults to false), certification is forbidden.
+      name: "semantic validation failed or absent (Task #2514)",
+      mutate: (p) => {
+        p.semanticValidationPassed = false;
+      },
+      expectedReason: "semantic_validation_failed_or_absent",
+    },
+    {
+      // Task #2514: four-layer enforcement re-enters the certification binary.
+      // Fail-closed default: when fourLayerEnforcementFailed=true (enforcement
+      // ran and failed, or never ran so allLayersPassed defaults to false),
+      // certification is forbidden.
+      name: "four-layer enforcement failed or absent (Task #2514)",
+      mutate: (p) => {
+        p.fourLayerEnforcementFailed = true;
+      },
+      expectedReason: "four_layer_enforcement_failed",
+    },
+    {
+      // Task #2514: spine integrity re-enters the certification binary.
+      // Fail-closed default: when spineIntegrityPassed=false (hard fail or
+      // spine integrity never ran), certification is forbidden.
+      name: "spine integrity failed or absent (Task #2514)",
+      mutate: (p) => {
+        p.spineIntegrityPassed = false;
+      },
+      expectedReason: "spine_integrity_failed_or_absent",
+    },
   ];
 
   for (const flip of FORBIDDING_FLIPS) {
@@ -200,25 +232,24 @@ describe("G2/P1 — deterministic trust signals causally gate certification", ()
 
 describe("G2/P2 — stochastic observability signals are pinned OUT of the certification binary", () => {
   // Jun 2026 audit-approved determinism fixes: LLM-based / async-timing
-  // signals (quality gate, semantic validation, spine integrity, four-layer
-  // enforcement) were removed from the certification binary because their
+  // signals were removed from the certification binary because their
   // non-deterministic timing caused advisory/certified splits for identical
-  // inputs. They remain observable in TrustInputs but must never flip the
-  // badge. This is the regression pin.
+  // inputs. quality_gate_degraded remains observability-only (handled
+  // pre-finalization by computeFinalizationGate). This is the regression pin.
   //
   // Task #2273: epistemic grounding was removed from this list — it no
   // longer belongs here. See the "epistemic grounding" cases in the P1
-  // FORBIDDING_FLIPS above: the tri-state signal now re-enters the binary
-  // because it sources from a synchronously-persisted contract, not the
-  // raw async signal whose timing race justified the original pin.
+  // FORBIDDING_FLIPS above.
+  //
+  // Task #2514: semantic validation, four-layer enforcement, and spine integrity
+  // were MOVED BACK INTO the certification binary as deterministic replacements.
+  // They now appear in FORBIDDING_FLIPS (P1 above) — fail-closed defaults remove
+  // the timing race that justified the original pin. They are NOT in this list.
   const OBSERVABILITY_ONLY_FLIPS: Array<{
     name: string;
     mutate: (p: BuildParams) => void;
   }> = [
     { name: "quality gate degraded", mutate: (p) => { p.qualityGateDegraded = true; } },
-    { name: "semantic validation failed", mutate: (p) => { p.semanticValidationPassed = false; } },
-    { name: "spine integrity failed", mutate: (p) => { p.spineIntegrityPassed = false; } },
-    { name: "four-layer enforcement failed", mutate: (p) => { p.fourLayerEnforcementFailed = true; } },
   ];
 
   for (const flip of OBSERVABILITY_ONLY_FLIPS) {
@@ -230,6 +261,24 @@ describe("G2/P2 — stochastic observability signals are pinned OUT of the certi
       expect(shouldForceDegraded(trust).force).toBe(false);
     });
   }
+
+  // Task #2514 — regression pins: semantic validation, spine integrity, and
+  // four-layer enforcement now BLOCK initial certification but must NOT force-degrade
+  // an already-granted certificate (they prevent certification, not demote it).
+  it.each([
+    ["semantic validation failed", (p: BuildParams) => { p.semanticValidationPassed = false; }],
+    ["spine integrity failed", (p: BuildParams) => { p.spineIntegrityPassed = false; }],
+    ["four-layer enforcement failed", (p: BuildParams) => { p.fourLayerEnforcementFailed = true; }],
+  ] as const)("%s blocks certification (Task #2514) but does NOT force shouldForceDegraded", (_name, mutate) => {
+    const p = cleanParams();
+    mutate(p);
+    const trust = buildTrustInputs(p);
+    // Task #2514: these signals now forbid certification (fail-closed defaults)
+    expect(isCertificationForbidden(trust, FULL_COVERAGE).forbidden).toBe(true);
+    // They do NOT force-degrade — that path is for already-certified sessions;
+    // these signals prevent certification from being granted in the first place.
+    expect(shouldForceDegraded(trust).force).toBe(false);
+  });
 
   it("re-running the gate on identical trust inputs reproduces the identical verdict (receipt re-check is stable)", () => {
     const p = cleanParams();
