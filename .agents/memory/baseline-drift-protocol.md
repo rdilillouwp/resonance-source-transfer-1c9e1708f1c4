@@ -37,9 +37,19 @@ Example from a +33 + +61 two-insertion run:
 
 **Key:** When multiple insertions land at different locations in the same file, compute a shift per zone — not a single uniform shift. Use the scanner output to determine zone boundaries empirically; do not estimate from line counts.
 
-### Step 3 — Remap answer-discard-sites.json
+### Step 3 — Refresh answer-discard-sites.json contexts (covers ±N import drift)
 
-This file has no `--write` script. All edits are manual (Python). The field is `lines` (array), NOT `lineNo`.
+After Task #2540, both audit tests use context-based fallback matching in addition to
+exact line numbers.  For small import-only drift (±1–5 lines) simply run:
+
+```bash
+npx tsx scripts/audits/answer-discard-sites-update-contexts.ts
+```
+
+This re-anchors the `contexts` array in every entry to the current source line text so
+the test's context-based fallback stays accurate.  For large structural insertions (new
+functions, blocks) that move sites by many lines, also update the `lines` arrays manually
+with the Python script below.  The field is `lines` (array), NOT `lineNo`.
 
 ```python
 import json

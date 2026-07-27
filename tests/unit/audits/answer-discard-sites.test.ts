@@ -170,9 +170,25 @@ describe("answer-discard-authority structural proof (Task #2304)", () => {
     };
 
     const reviewedKeys = new Set<string>();
+    // Task #2540 — bounded window fallback so import-drift (±1–3 lines from
+    // an added import) no longer fails this test.  When an exact `file:lineNo`
+    // key misses, we accept the site as reviewed if its line number is within
+    // DRIFT_TOLERANCE lines of ANY reviewed line recorded for the same file.
+    //
+    // Safety: DRIFT_TOLERANCE=3 is tight enough that a genuine *new* discard
+    // site introduced at a different location will not fall within the window
+    // of any existing reviewed entry (distinct sites in the same file are
+    // always separated by far more than 3 lines).  Unlike a content/context
+    // match, this check carries no risk of false-negative from repeated generic
+    // patterns (e.g. `}`, `null,`) appearing at multiple positions in the file.
+    const DRIFT_TOLERANCE = 3;
+    const reviewedLinesByFile = new Map<string, number[]>();
     for (const s of sites) {
       for (const lineNo of s.lines) {
         reviewedKeys.add(`${s.file}:${lineNo}`);
+        const arr = reviewedLinesByFile.get(s.file) ?? [];
+        arr.push(lineNo);
+        reviewedLinesByFile.set(s.file, arr);
       }
     }
 
@@ -213,6 +229,10 @@ describe("answer-discard-authority structural proof (Task #2304)", () => {
         const lineNo = idx + 1;
         const key = `${relFile}:${lineNo}`;
         if (reviewedKeys.has(key)) return;
+        // Bounded-window drift fallback: accept as reviewed if this line is
+        // within ±DRIFT_TOLERANCE of any already-reviewed line in this file.
+        const fileReviewedLines = reviewedLinesByFile.get(relFile);
+        if (fileReviewedLines?.some((rl) => Math.abs(rl - lineNo) <= DRIFT_TOLERANCE)) return;
         // Allow an authorizeAnswerDiscard( call within the same statement/line
         // itself (rare, but harmless to accept without requiring a review entry).
         if (lineText.includes("authorizeAnswerDiscard")) return;

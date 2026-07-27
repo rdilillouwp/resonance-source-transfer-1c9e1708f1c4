@@ -103,11 +103,20 @@ describe("route-profile precedence structural proof (Task #2304)", () => {
   it("every unguarded enforcement read has a reviewed, justified exception on file", () => {
     const unguarded = liveSites.filter((s) => s.bucket === "unguarded");
     const exceptionMap = new Map(exceptions.map((e) => [siteKey(e as unknown as ScanSite), e]));
+    // Task #2540 — context-based fallback so import-drift (±1 line from an
+    // added import) does not invalidate an otherwise-valid exception entry.
+    // The scanner records a `context` string (the source line text) alongside
+    // each site; the exceptions file mirrors it.  When the line number shifts
+    // the exact key no longer matches, but `file:context` will still pair the
+    // same physical site with its reviewed justification.
+    const exceptionByFileContext = new Map(
+      exceptions.map((e) => [`${e.file}:${e.context}`, e])
+    );
 
     const unreviewed: string[] = [];
     for (const s of unguarded) {
       const key = siteKey(s);
-      const ex = exceptionMap.get(key);
+      const ex = exceptionMap.get(key) ?? exceptionByFileContext.get(`${s.file}:${s.context}`);
       if (!ex || !ex.note || ex.note.trim().length === 0) {
         unreviewed.push(`${key} — ${s.context}`);
       }
@@ -141,7 +150,18 @@ describe("route-profile precedence structural proof (Task #2304)", () => {
 
   it("every reviewed exception still corresponds to a live unguarded site (no stale exceptions)", () => {
     const unguardedKeys = new Set(liveSites.filter((s) => s.bucket === "unguarded").map(siteKey));
-    const stale = exceptions.filter((e) => !unguardedKeys.has(siteKey(e as unknown as ScanSite)));
+    // Task #2540 — context-based fallback: when a line drifts by ±1 (import
+    // added above), the exact key no longer matches a live unguarded site but
+    // the `file:context` pair still does.  Use it to avoid falsely flagging
+    // a valid exception as stale.
+    const unguardedByFileContext = new Set(
+      liveSites.filter((s) => s.bucket === "unguarded").map((s) => `${s.file}:${s.context}`)
+    );
+    const stale = exceptions.filter(
+      (e) =>
+        !unguardedKeys.has(siteKey(e as unknown as ScanSite)) &&
+        !unguardedByFileContext.has(`${e.file}:${e.context}`)
+    );
     const message = stale.length
       ? `The following reviewed exceptions no longer correspond to an unguarded site (site was ` +
         `fixed, moved, or removed) — remove the stale exception entry:\n  ` +
