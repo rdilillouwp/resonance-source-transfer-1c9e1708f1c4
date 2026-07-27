@@ -993,8 +993,21 @@ export function extractDecisionStateFromSynthesis(
     }
   }
 
-  state.finalDecision = extractSection(synthesizedOutput, "DECISION")
-    || (state.constraintSelection?.dominant ?? null);
+  // Dominant constraint from the Constraint Selection Engine (CSE) is the reliable,
+  // deterministic primary source for the direction-lock anchor. Regex header extraction
+  // (DECISION sections) is an unreliable fallback because phases do not reliably emit
+  // those headers. CSE wins; regex fires only when CSE has no dominant.
+  const _cseDecisionAnchor = state.constraintSelection?.dominant ?? null;
+  const _regexDecision = _cseDecisionAnchor
+    ? null
+    : (extractSection(synthesizedOutput, "DECISION") || null);
+  if (!_cseDecisionAnchor && _regexDecision) {
+    console.warn(
+      `[DECISION-LOCK] Session ${sessionId}: finalDecision populated via regex fallback ` +
+      `(dominantConstraint absent from constraintSelection) — direction-lock anchor is weaker`,
+    );
+  }
+  state.finalDecision = _cseDecisionAnchor || _regexDecision;
   state.primaryRisk = extractSection(synthesizedOutput, "PRIMARY RISK") ||
     extractSection(synthesizedOutput, "PRIMARY FAILURE CONDITION") ||
     extractSection(synthesizedOutput, "SINGLE POINT OF FAILURE");
@@ -1309,12 +1322,12 @@ export function extractStateDeltaFromPhaseOutput(
 ): Partial<DecisionState> {
   const delta: Partial<DecisionState> = {};
 
-  const decision = extractSection(phaseOutput, "DECISION") ||
+  // DOMINANT CONSTRAINT is primary: phases emit it reliably. DECISION/FINAL DECISION/
+  // RECOMMENDATION are rarely emitted and act as fallbacks only.
+  const decision = extractSection(phaseOutput, "DOMINANT CONSTRAINT") ||
+    extractSection(phaseOutput, "DECISION") ||
     extractSection(phaseOutput, "FINAL DECISION") ||
-    extractSection(phaseOutput, "RECOMMENDATION") ||
-    // Phases rarely emit explicit DECISION headers; fall back to DOMINANT CONSTRAINT
-    // as the most reliable proxy for the decision anchor when no decision section present.
-    extractSection(phaseOutput, "DOMINANT CONSTRAINT");
+    extractSection(phaseOutput, "RECOMMENDATION");
   if (decision) {
     delta.finalDecision = decision;
   }

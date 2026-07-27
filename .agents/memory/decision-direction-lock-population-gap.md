@@ -1,34 +1,47 @@
 ---
-name: Decision-route direction-lock population gap
-description: Why buildSynthesisDirectionLock was a near-universal no-op for decision-route sessions and how it was fixed.
+name: Decision-route direction-lock population gap — fixed
+description: dominantConstraint (CSE) is now the primary anchor for finalDecision; regex extraction is fallback only.
 ---
 
-`governing.finalDecision` / `governing.recommendedAction` (consumed by
-`buildSynthesisDirectionLock` in final-answer-synthesizer.ts) are populated from
-`DecisionState.finalDecision` / `execution.doThisNow|doThisNext`, which in turn are set
-only by `extractStateDeltaFromPhaseOutput`'s regex header extraction (looking for literal
-strings like "DECISION:", "FINAL DECISION:", "NEXT 3 ACTIONS:", "DO THIS NOW:" in raw
-phase text). No phase prompt in the codebase actually emits those headers — the strings
-only appear in the extraction code itself and in post-synthesis enforcement
-(`generatePublicOutputFields` inside `enforcePostSynthesisContract`, which runs too late
-to feed the pre-synthesis direction lock). Net effect: the direction lock had nothing to
-enforce for the vast majority of decision-route sessions.
+## The Rule
 
-**Why this matters:** `governing.dominantConstraint`, by contrast, IS reliably populated
-pre-synthesis via the deterministic Constraint Selection Engine (structured output, not
-regex text-parsing) for effectively all decision-route sessions.
+`dominantConstraint` from the Constraint Selection Engine (CSE) is the **primary** source for
+`finalDecision` in decision-route sessions. Regex header extraction (DECISION, FINAL DECISION,
+RECOMMENDATION sections) is a **fallback** only, and a warning-level log fires when it is used.
 
-**How it was fixed:** `buildSynthesisDirectionLock`'s `hasDecision` gate now also accepts
-`governing.dominantConstraint` as a valid anchor (with dedicated fallback instruction
-wording distinct from the explicit-decision wording). This does not change which decision
-synthesis reaches — it only gives the lock a real, already-established signal to hold
-consistent across repeated runs of the same prompt. If you touch decision-route synthesis
-consistency again, check `hasExplicitDirection` vs `hasDominantConstraint` in that function
-before assuming the lock fires from `finalDecision`/`recommendedAction` alone — it usually
-doesn't.
+**Why:** Phases do not reliably emit `## DECISION:` / `## FINAL DECISION:` / `## RECOMMENDATION:`
+headers in their text output. The CSE emits `dominantConstraint` deterministically via structured
+output for virtually all decision-route sessions. Using regex as primary meant the direction-lock
+anchor was often null, causing inconsistent outputs across retries.
 
-**Unrelated pre-existing bug found nearby (not fixed, out of scope):**
-`buildAuthoritativeGoverningBlock` reads `ass.evidence.compositionHighTensions`
-unconditionally (added by the additive-capability-composition task) — any ASS mock lacking
-an `evidence` field throws. Pre-existed on main before this task; visible in
-`tests/unit/prompt-composition-manifest-1769.test.ts` (6 failing cases).
+## How it was fixed
+
+**Site 1 — `extractDecisionStateFromSynthesis`** (decision-state.ts):
+- `state.constraintSelection?.dominant` is read first.
+- Regex extraction of the DECISION section fires only when CSE dominant is null.
+- A `[DECISION-LOCK]` console.warn fires when the regex fallback is needed, making it visible in
+  logs without requiring audit archaeology.
+
+**Site 2 — `extractStateDeltaFromPhaseOutput`** (decision-state.ts):
+- DOMINANT CONSTRAINT section is extracted first from the phase output.
+- DECISION / FINAL DECISION / RECOMMENDATION headers are fallbacks only.
+
+**Earlier partial fix (still in place):**
+- `buildSynthesisDirectionLock`'s `hasDecision` gate also accepts `governing.dominantConstraint`
+  as a valid anchor (distinct from the explicit-decision wording). This gives the lock a real signal
+  even when `finalDecision` is null.
+
+## How to apply
+
+- When diagnosing direction-lock failures, check `[DECISION-LOCK]` warns in logs first.
+  If they're present, CSE has no dominant — likely a phase routing or CSE availability problem.
+- If you add a new path that populates `finalDecision`, follow the same priority:
+  CSE dominant → reliable-header extraction → regex fallback with warn.
+- `governing.dominantConstraint` in `buildSynthesisDirectionLock` remains the pre-synthesis
+  anchor; `finalDecision` is the synthesis-state signal. Both are needed.
+
+## Pre-existing unrelated bug (not fixed, out of scope)
+
+`buildAuthoritativeGoverningBlock` reads `ass.evidence.compositionHighTensions` unconditionally
+— any ASS mock lacking an `evidence` field throws. Pre-exists on main;
+visible in `tests/unit/prompt-composition-manifest-1769.test.ts` (6 failing cases).
