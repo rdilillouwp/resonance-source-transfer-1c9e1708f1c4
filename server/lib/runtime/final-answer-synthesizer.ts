@@ -2884,6 +2884,29 @@ function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | 
   const ass = input.authoritativeSynthesisState ?? null;
   if (!ass || !_assHasGoverningFields(ass)) return null;
 
+  // Task #2525: Normalize the `evidence` field for stale DB-deserialized ASS objects
+  // that pre-date the evidence field. `_assHasGoverningFields` validates governing,
+  // domain, and support but does NOT check evidence. An old serialized object from
+  // the adaptiveIntelligence JSONB column passes that check with evidence === undefined,
+  // which would crash any downstream caller that accesses ass.evidence.X (including
+  // _augmentAssWithCompositionData). Fill in safe defaults so the object is fully valid
+  // before it reaches any prompt builder or augmentation step.
+  // For correctly-built ASS objects (evidence is already a defined object), this
+  // branch is never taken and behavior is byte-identical.
+  const normalizedAss: AuthoritativeSynthesisState =
+    ass.evidence && typeof ass.evidence === "object"
+      ? ass
+      : {
+          ...ass,
+          evidence: {
+            strongestSupport: [],
+            weakestSupport: [],
+            unresolvedAssumptions: [],
+            contradictionOutcome: null,
+            groundingStatus: null,
+          },
+        };
+
   // Task #2216 (Slice 4) — additive composition augmentation. The ASS stays
   // sourced from the PRIMARY DecisionState (governing already validated above);
   // here we attach OPTIONAL non-primary excerpts + high-severity tensions read
@@ -2897,9 +2920,9 @@ function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | 
     _mergedDoc2216 &&
     _mergedDoc2216.activeSet.isComposite
   ) {
-    return _augmentAssWithCompositionData(ass, _mergedDoc2216);
+    return _augmentAssWithCompositionData(normalizedAss, _mergedDoc2216);
   }
-  return ass;
+  return normalizedAss;
 }
 
 export function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisState): string {
