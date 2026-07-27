@@ -10881,9 +10881,14 @@ Rules:
       // benchmark collectors can read it without navigating the assembler's internals.
       // PublicResponse and SessionPublication do not carry this field; it lives only
       // on the sessions row fetched above.
-      const publicationState = (session as Record<string, unknown>).publicationState ?? null;
-      const sessionStatus = (session as Record<string, unknown>).status as string | null ?? null;
-      return res.json({ publicResponse, artifactDocument, publication, publicationState, status: sessionStatus });
+      const publicationState = session.publicationState ?? null;
+      const sessionStatus = session.status ?? null;
+      const { SessionPollResponseSchema } = await import("../shared/session-poll-schema");
+      const responsePayload = { publicResponse, artifactDocument, publication, publicationState, status: sessionStatus };
+      // Parse before sending — throws and surfaces as 500 if the server assembles a
+      // malformed shape, preventing silent field divergence from reaching collectors.
+      SessionPollResponseSchema.parse(responsePayload);
+      return res.json(responsePayload);
     } catch (err) {
       logApiError(req, err, "public-response");
       return res.status(500).json({ message: "Failed to assemble public response" });

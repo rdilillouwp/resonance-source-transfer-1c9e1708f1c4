@@ -100,6 +100,16 @@ export interface PhaseExecutionContext {
    * Optional so existing callers without generation tracking compile unchanged.
    */
   capturedGeneration?: number;
+  /**
+   * Task #2504 — set to true the first time a rate-limit 429 fires on the
+   * managed (server-side) key for this phase execution context. When true,
+   * the retry-manager enters the failover gate for 429 errors instead of
+   * retrying on the same credential with the 60 s floor, allowing immediate
+   * cross-credential fallback to the direct key without burning the backoff
+   * window.  Never set when ctx.userApiKey is present (BYOK sessions use
+   * their own credential and do not have a managed-key alternative to skip).
+   */
+  managedKeyRateLimitedThisSession?: boolean;
 }
 
 export interface PhaseExecutionResult {

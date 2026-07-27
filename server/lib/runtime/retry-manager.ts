@@ -1285,6 +1285,14 @@ export async function executeWithRetry(
           console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId} phase=${phase.id}: provider "${activeProvider}" credit exhaustion — marking exhausted and triggering failover`);
         }
       }
+      // Task #2504 — When a transient 429 hits the managed (server-side) key, mark
+      // the context so the failover gate below can enter for 429 errors too.  The
+      // 60 s retry-after floor is designed to avoid hammering the SAME credential's
+      // rate-limit window; it does not apply across credentials.  BYOK sessions
+      // (ctx.userApiKey set) use their own key and have no managed alternative to skip.
+      if (isRateLimitError(error) && !isQuotaExhausted && !ctx.userApiKey) {
+        ctx.managedKeyRateLimitedThisSession = true;
+      }
       // Task #1547 — Compute currentIdx BEFORE the failover gate so we can correctly
       // handle the case where the exhausted primary was pre-excluded from the chain
       // (activeProvider not found → currentIdx = -1, fi starts at 0).  The old
@@ -1297,8 +1305,12 @@ export async function executeWithRetry(
       // failover.  Only permanent failures (credit exhaustion, quota exhaustion,
       // circuit-open after 5+ non-transient failures) and other non-rate-limit
       // retryable errors (e.g. timeouts, 5xx) enter the failover gate.
+      // Task #2504 — exception: a managed-key 429 (ctx.managedKeyRateLimitedThisSession)
+      // also enters the failover gate to skip to the direct-key credential immediately;
+      // the 60 s window applies per-credential, not globally.
       if ((isCreditExhaustion || isQuotaExhausted || circuitOpenForcedFailover ||
-           (!isRateLimitError(error) && isRetryableProviderError(error))) && hasFailoverCandidates) {
+           (!isRateLimitError(error) && isRetryableProviderError(error)) ||
+           (ctx.managedKeyRateLimitedThisSession === true && isRateLimitError(error) && !isQuotaExhausted)) && hasFailoverCandidates) {
         let failedOver = false;
         // Task #1358 Step 8 — mark this session as fallback-eligible now
         // that we know the primary provider has a retryable error and
@@ -1635,13 +1647,19 @@ export async function executeWithRetry(
           // the provider rate-limit window can reset between infrastructure retries.
           // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
           if (!benchKillSwitches.retryBackoffDisabled && attempt < effectiveRetryLimit) {
-            const backoffMs = isRateLimitError(error) ? rateLimitBackoffMs(error) : retryBackoffDelayMs(attempt);
+            // Task #2504 — when cross-credential failover was attempted because the
+            // managed key was 429'd, do not apply the 60 s rate-limit floor on the
+            // next attempt: the new credential's rate-limit window is independent.
+            const backoffMs = (isRateLimitError(error) && !ctx.managedKeyRateLimitedThisSession)
+              ? rateLimitBackoffMs(error)
+              : retryBackoffDelayMs(attempt);
             logSessionEvent(ctx.sessionId, "phase_retry_backoff_delay", {
               phaseId: phase.id,
               attempt,
               delayMs: backoffMs,
               path: "failover_exhausted",
               isRateLimit: isRateLimitError(error),
+              managedKeyRateLimited: ctx.managedKeyRateLimitedThisSession ?? false,
             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
             await sleepMs(backoffMs);
           }

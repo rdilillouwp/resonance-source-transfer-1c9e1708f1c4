@@ -56,6 +56,8 @@ import type {
   ControlPairMode,
   SessionExecutionReceipt,
 } from "./types";
+import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
+import { SessionPollResponseSchema } from "../../../shared/session-poll-schema";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
 const REPETITIONS = 3;
@@ -258,32 +260,51 @@ async function withConcurrency<T>(
   return results;
 }
 
-/** Abort early if the server is not up before burning invite codes. */
+/** Abort early if the server is not up before burning invite codes.
+ *
+ * Task #2504 — retries every 5 s for up to 90 s so that a server still booting
+ * at script start does not immediately abort the run.  CSRF cookie absence is
+ * treated as a transient "not fully initialized yet" signal rather than an
+ * immediate fatal error, since the cookie appears only after the Vite SPA shell
+ * completes its first response.
+ */
 async function preflightCheck(): Promise<void> {
   console.log(`[PREFLIGHT] Checking server health at ${baseUrl}...`);
-  try {
-    const resp = await httpGetNoCookie(`${baseUrl}/api/health`, 10_000);
-    if (resp.statusCode === 0) throw new Error("No response from server");
-    // Mirror Track 2: CSRF cookie presence confirms app is fully initialized,
-    // not just that a port is open. /api/health returns the Vite SPA shell which
-    // sets the resonance_csrf cookie on the first load.
-    const setCookieHeader = resp.headers["set-cookie"];
-    const setCookies = Array.isArray(setCookieHeader)
-      ? setCookieHeader
-      : [String(setCookieHeader ?? "")];
-    const hasCsrf = setCookies.some((c) => c.startsWith("resonance_csrf="));
-    if (!hasCsrf) {
-      throw new Error(
-        `Server responded (HTTP ${resp.statusCode}) but no CSRF cookie in Set-Cookie — app may not be fully initialized.`,
-      );
+  const RETRY_INTERVAL_MS = 5_000;
+  const MAX_WAIT_MS = 90_000;
+  const started = Date.now();
+  let lastError = "";
+
+  while (Date.now() - started < MAX_WAIT_MS) {
+    try {
+      const resp = await httpGetNoCookie(`${baseUrl}/api/health`, 10_000);
+      if (resp.statusCode === 0) {
+        lastError = "No response from server (statusCode=0)";
+      } else {
+        const setCookieHeader = resp.headers["set-cookie"];
+        const setCookies = Array.isArray(setCookieHeader)
+          ? setCookieHeader
+          : [String(setCookieHeader ?? "")];
+        const hasCsrf = setCookies.some((c) => c.startsWith("resonance_csrf="));
+        if (!hasCsrf) {
+          lastError = `Server responded (HTTP ${resp.statusCode}) but no CSRF cookie yet — app may still be initializing`;
+        } else {
+          console.log(`[PREFLIGHT] ✓ Server is up and initialized (elapsed ${Math.round((Date.now() - started) / 1000)}s).`);
+          return;
+        }
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
     }
-    console.log(`[PREFLIGHT] ✓ Server is up and initialized.`);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`\n[PREFLIGHT] ✗ Server health check failed: ${msg}`);
-    console.error(`[PREFLIGHT] Is the app running at ${baseUrl}? Aborting to avoid wasting invite codes.\n`);
-    process.exit(1);
+    const elapsed = Math.round((Date.now() - started) / 1000);
+    console.warn(`[PREFLIGHT] Not ready yet (${elapsed}s elapsed): ${lastError} — retrying in ${RETRY_INTERVAL_MS / 1000}s…`);
+    await new Promise((r) => setTimeout(r, RETRY_INTERVAL_MS));
   }
+
+  console.error(`\n[PREFLIGHT] ✗ Server did not become ready within ${MAX_WAIT_MS / 1000}s.`);
+  console.error(`[PREFLIGHT] Last error: ${lastError}`);
+  console.error(`[PREFLIGHT] Is the app running at ${baseUrl}? Aborting to avoid wasting invite codes.\n`);
+  process.exit(1);
 }
 
 /**
@@ -547,13 +568,13 @@ async function collectControlledRun(
 
       if (pollResp.statusCode !== 200) continue;
 
-      const pollData = JSON.parse(pollResp.body) as {
-        publicationState?: string | null;
-        publicResponse?: { answer?: string } | null;
-        publication?: { content?: string } | null;
-        adaptiveIntelligence?: { publicProof?: { runId?: string } };
-        status?: string;
-      };
+      // Task #2504 — parse through schema immediately so any field-name mismatch
+      // throws with a descriptive error before undefined values corrupt the output record.
+      const parseResult = SessionPollResponseSchema.safeParse(JSON.parse(pollResp.body));
+      if (!parseResult.success) {
+        throw new Error(`[COLLECT] Poll response schema validation failed for session ${sessionId}: ${parseResult.error.message}`);
+      }
+      const pollData = parseResult.data;
 
       publicationState = pollData.publicationState ?? "";
       runId = pollData.adaptiveIntelligence?.publicProof?.runId ?? null;
@@ -565,14 +586,12 @@ async function collectControlledRun(
         publicationState = "withheld";
       }
 
-      const terminalStates = ["certified", "advisory", "withheld", "failed"];
-      const terminalSessionStatuses = new Set([
-        "completed", "completed_with_errors", "degraded",
-        "hardlocked", "hardlocked_reviewable", "knowledge_gap",
-        "failed", "interrupted",
-      ]);
-      const sessionDone = terminalStates.some((s) => publicationState.includes(s)) ||
-        (typeof pollData.status === "string" && terminalSessionStatuses.has(pollData.status));
+      // Task #2504 — use isTerminalSessionStatus (driven by TERMINAL_SESSION_STATUSES)
+      // so new terminal statuses added to the enum automatically cover the benchmark.
+      // Use Set.has() for publication states — substring match is fragile.
+      const terminalPublicationStates = new Set(["certified", "advisory", "withheld", "failed"]);
+      const sessionDone = terminalPublicationStates.has(publicationState) ||
+        (typeof pollData.status === "string" && isTerminalSessionStatus(pollData.status));
 
       if (sessionDone) {
         // publication.content is the delivery authority; fall back to publicResponse.answer
