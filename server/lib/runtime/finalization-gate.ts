@@ -716,6 +716,26 @@ export async function persistCanonicalTerminalState(
           `BREACH_OUTPUT_COLLAPSE false-positive and allow rescue paths to see clean content channels.`,
         );
         _synthSanitized = null;
+        // Task #2508 — stamp routeFamilyUnavailableReason so the TERMINALIZATION_GUARD
+        // does not fail-close this session on the next pass.
+        //
+        // When a session hits a canned-withhold before route classification finalizes,
+        // `routeFamily` is absent from both the session row and adaptiveIntelligence.
+        // The TERMINALIZATION_GUARD at persistCanonicalTerminalState checks for EITHER
+        // routeFamily OR a non-empty routeFamilyUnavailableReason string; without either,
+        // it overrides the terminal state to failed/failed.  Writing the reason here — in
+        // the same pass that detects and nulls the canned output — ensures the NEXT pass
+        // sees a valid explanation and routes to withheld/advisory instead of failed.
+        //
+        // The guard is a boolean check (any non-empty string satisfies it, no allowlist),
+        // so "canned_withhold_exit" is an unambiguous, query-friendly sentinel value.
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          routeFamilyUnavailableReason: "canned_withhold_exit",
+        }).catch((e: unknown) => console.warn(
+          `[CANNED-NULL][P0] session=${sessionId}: routeFamilyUnavailableReason stamp failed (non-blocking) — ` +
+          `TERMINALIZATION_GUARD may still fail-close on next pass if routeFamily is also absent. Error: `,
+          e instanceof Error ? e.message : String(e),
+        ));
       }
       // Task #1431: mutable post-recovery body. When the synthesis recovery
       // ladder succeeds (BREACH_OUTPUT_COLLAPSE path), the recovered body is

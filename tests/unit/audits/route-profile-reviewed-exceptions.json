@@ -145,7 +145,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 825,
+    "line": 845,
     "column": 19,
     "name": "routeProfile",
     "context": "? (ai.routeProfile as string)",
@@ -154,7 +154,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 970,
+    "line": 990,
     "column": 28,
     "name": "routeProfile",
     "context": "?? (ai.routeProfile as string | null)",
@@ -487,7 +487,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4266,
+    "line": 4286,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
