@@ -54,8 +54,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4116,
-      4204
+      4125,
+      4213
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror \u2014 publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -225,8 +225,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18540,
-      19712
+      18542,
+      19714
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard \u2014 console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -235,8 +235,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18628,
-      20719
+      18630,
+      20721
     ],
     "authority": "V2-authoritative withhold mirror \u2014 protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -245,9 +245,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18855,
-      18867,
-      19886
+      18857,
+      18869,
+      19888
     ],
     "authority": "quality-source ternary reads \u2014 `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -256,7 +256,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20736
+      20738
     ],
     "authority": "verify-share legacy resolver input \u2014 standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
@@ -559,10 +559,10 @@
       18154,
       18166,
       18171,
-      18655,
-      18677,
-      20746,
-      20768
+      18657,
+      18679,
+      20748,
+      20770
     ],
     "authority": "route response protocolOutput reset before recomputation",
     "classification": "not-applicable (local variable reset/read-side assembly)",
@@ -571,10 +571,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18567,
-      18589,
-      19739,
-      19761
+      18569,
+      18591,
+      19741,
+      19763
     ],
     "authority": "baseline quarantine warning strings containing standardOutput=null",
     "classification": "not-applicable (log message only)",
@@ -583,12 +583,12 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18882,
-      18894,
-      18904,
-      18916,
-      19913,
-      19935
+      18884,
+      18896,
+      18906,
+      18918,
+      19915,
+      19937
     ],
     "authority": "route response typed protocolOutput fallback",
     "classification": "not-applicable (typed passthrough)",
@@ -597,8 +597,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20763,
-      20785
+      20765,
+      20787
     ],
     "authority": "legacy resolver fallback input \u2014 standardOutput:null",
     "classification": "not-applicable (input construction, honest absence)",
@@ -898,7 +898,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4119
+      4128
     ],
     "authority": "delivery-gate safety-critical transactional wipe \u2014 publicDecisionOutput:null in atomicPatch",
     "classification": "not-applicable (mirrors upstream delivery-gate rejection; discard decision belongs to the gate)",
@@ -907,7 +907,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4207
+      4216
     ],
     "authority": "ADES-delivery-gate body-selection \u2014 publicDecisionOutput:null cleared after gate chose non-primary artifact",
     "classification": "not-applicable (clears publicDecisionOutput after upstream gate selected a different artifact; gate is the discard authority)",
@@ -1045,10 +1045,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18229,
-      18234,
-      18246,
-      18251
+      18230,
+      18235,
+      18247,
+      18252
     ],
     "authority": "GET session status-poll endpoint \u2014 live per-response protocolOutput computation",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -1057,7 +1057,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18669
+      18671
     ],
     "authority": "BASELINE-QUARANTINE-STATUS console.warn \u2014 log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -1066,7 +1066,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18757
+      18759
     ],
     "authority": "V2-authoritative withhold mirror \u2014 protocolOutput set to null when V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -1075,8 +1075,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18972,
-      18984
+      18974,
+      18986
     ],
     "authority": "quality-source ternary reads \u2014 typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -1085,7 +1085,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19820
+      19822
     ],
     "authority": "BASELINE-QUARANTINE console.warn \u2014 log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -1094,7 +1094,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19994
+      19996
     ],
     "authority": "quality-source ternary read \u2014 typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough)",
@@ -1103,7 +1103,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20827
+      20829
     ],
     "authority": "verify-share V2-authoritative withhold mirror \u2014 protocolOutput set to null",
     "classification": "not-applicable (mirrors already-authorized V2 withhold)",
@@ -1112,7 +1112,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20844
+      20846
     ],
     "authority": "verify-share legacy resolver input \u2014 standardOutput:null honest-absence policy",
     "classification": "not-applicable (deliberate non-passthrough policy per #1193 contract)",

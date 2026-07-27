@@ -1311,7 +1311,10 @@ export function extractStateDeltaFromPhaseOutput(
 
   const decision = extractSection(phaseOutput, "DECISION") ||
     extractSection(phaseOutput, "FINAL DECISION") ||
-    extractSection(phaseOutput, "RECOMMENDATION");
+    extractSection(phaseOutput, "RECOMMENDATION") ||
+    // Phases rarely emit explicit DECISION headers; fall back to DOMINANT CONSTRAINT
+    // as the most reliable proxy for the decision anchor when no decision section present.
+    extractSection(phaseOutput, "DOMINANT CONSTRAINT");
   if (decision) {
     delta.finalDecision = decision;
   }

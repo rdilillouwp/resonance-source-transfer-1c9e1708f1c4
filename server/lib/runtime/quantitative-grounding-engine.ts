@@ -864,6 +864,7 @@ async function _runStructuredModelLLM(
   profileFacts: Record<string, number> | undefined,
   evidenceMode: "best_effort" | "enriched",
   deterministicBase: QuantitativeGroundingArtifact,
+  externalSignal?: AbortSignal,
 ): Promise<QuantitativeGroundingArtifact> {
   const { callOpenAI } = await import("./providers/openai");
   const { OPENAI_MINI_MODEL } = await import("./providers/model-defaults");
@@ -888,7 +889,7 @@ Rules: only use numeric facts stated in the prompt or profileFacts; label every 
     content: `User question: ${prompt}\n\nDeterministically extracted facts: ${factsJson}\nDomain: ${domain}${profileLine}`,
   };
 
-  const llmResult = await callOpenAI([systemMsg, userMsg], OPENAI_MINI_MODEL, 2048);
+  const llmResult = await callOpenAI([systemMsg, userMsg], OPENAI_MINI_MODEL, 2048, externalSignal);
   const parsed = JSON.parse(llmResult.output) as Record<string, unknown>;
 
   const safeArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
@@ -931,8 +932,9 @@ export async function runQuantitativeGroundingPhase(args: {
   prompt: string;
   plan: QuantitativeGroundingPlan;
   profileFacts?: Record<string, number>;
+  externalSignal?: AbortSignal;
 }): Promise<QuantitativeGroundingArtifact> {
-  const { prompt, plan, profileFacts } = args;
+  const { prompt, plan, profileFacts, externalSignal } = args;
   const { level, domain } = plan;
 
   // Determine evidence mode from execution-time data availability, not sealed plan value.
@@ -996,7 +998,7 @@ export async function runQuantitativeGroundingPhase(args: {
   // Attempt structured LLM call for richer provenance, formulas, and named scenario arithmetic.
   // Falls through to deterministic base on any error (non-fatal).
   try {
-    return await _runStructuredModelLLM(prompt, facts, domain, profileFacts, evidenceMode, deterministicArtifact);
+    return await _runStructuredModelLLM(prompt, facts, domain, profileFacts, evidenceMode, deterministicArtifact, externalSignal);
   } catch (_llmErr: unknown) {
     console.warn(
       `[QG] structured_model LLM call failed — using deterministic fallback:`,

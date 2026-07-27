@@ -18218,10 +18218,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           : [];
 
         const compAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-        const compHasPublicDecision = !!(compAiData.publicDecisionOutput && typeof compAiData.publicDecisionOutput === "string" && compAiData.publicDecisionOutput.length > 30);
+        const _compCanonicalAnswer = getCanonicalFinalAnswer(compAiData);
+        const compHasPublicDecision = !!_compCanonicalAnswer;
 
         if (!isAdmin && compHasPublicDecision) {
-          protocolOutput = compAiData.publicDecisionOutput;
+          protocolOutput = _compCanonicalAnswer;
         } else if (!isAdmin && !compHasPublicDecision && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
           const _scaffoldMatch = detectScaffoldLeak(session.synthesizedOutput!);
           if (_scaffoldMatch) {
@@ -18356,10 +18357,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const modelOutputs: string[] = [];
       for (const session of completedSessions) {
         const crossAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-        const crossHasPublicDecision = !!(crossAiData.publicDecisionOutput && typeof crossAiData.publicDecisionOutput === "string" && crossAiData.publicDecisionOutput.length > 30);
+        const _crossCanonicalAnswer = getCanonicalFinalAnswer(crossAiData);
+        const crossHasPublicDecision = !!_crossCanonicalAnswer;
         let protocolOutput: string;
         if (!isCrossAdmin && crossHasPublicDecision) {
-          protocolOutput = crossAiData.publicDecisionOutput.slice(0, 6000);
+          protocolOutput = (_crossCanonicalAnswer ?? "").slice(0, 6000);
         } else if (!isCrossAdmin) {
           protocolOutput = "";
         } else {
@@ -18554,7 +18556,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       // Derive output status before timeline so it can be referenced safely
       const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const hasPublicDecisionOutput = !!(aiDataForCompletion.publicDecisionOutput && typeof aiDataForCompletion.publicDecisionOutput === "string" && (aiDataForCompletion.publicDecisionOutput as string).length > 30);
+      const hasPublicDecisionOutput = !!getCanonicalFinalAnswer(aiDataForCompletion);
       const hasActualOutput = hasPublicDecisionOutput;
       // Task #1255 §4: source label is read via the canonical V2-first
       // helper so the V2 envelope is the authority once present, with

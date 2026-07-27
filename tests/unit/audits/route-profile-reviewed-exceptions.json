@@ -487,7 +487,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4257,
+    "line": 4266,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
@@ -505,7 +505,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 18467,
+    "line": 18469,
     "column": 43,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? \"full\" : \"derived\");",
@@ -514,7 +514,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20488,
+    "line": 20490,
     "column": 21,
     "name": "routeProfile",
     "context": "session.routeProfile,",
@@ -523,7 +523,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21824,
+    "line": 21826,
     "column": 46,
     "name": "routeProfile",
     "context": "const routeProfile = structured.header.routeProfile;",

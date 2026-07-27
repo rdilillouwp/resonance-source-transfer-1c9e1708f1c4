@@ -3202,9 +3202,12 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     h => h.passed === false && h.enforcement_verdict === "fail",
   ).length;
   const anySemanticFailed = semanticHardFailCount >= 2;
+  // Fail-closed default: if semantic validation never ran (no result in AI blob), treat
+  // as not-passed so absent signal never grants certification. Previously defaulted to
+  // true (optimistic). Changed to false per conservative-defaults mandate (master plan §19).
   const semanticValidationPassed = anySemanticFailed
     ? false
-    : (semanticValidation ? semanticValidation.passed === true : true);
+    : (semanticValidation ? semanticValidation.passed === true : false);
 
   // Task #1397: distinguish hard-failed spines (verdict="fail") from soft-demoted spines
   // (verdict="degraded", no contradiction). Hard-failed spines block certification;
@@ -3220,11 +3223,14 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   // spineIntegrityPassed=false only when there is a hard fail (verdict="fail").
   // Degraded-coverage phases contribute to spineHasDegradedCoverage instead —
   // they do NOT block certification on their own.
+  // Fail-closed default: if spine integrity never ran, treat as not-passed.
+  // Previously defaulted to true (optimistic). Changed to false per conservative-defaults
+  // mandate (master plan §19) — absent signal must not grant certification.
   const spineIntegrityPassed = anySpineHardFailed
     ? false
     : (spineIntegrity
       ? (spineIntegrity.passed === true || spineIntegrity.enforcement_verdict === "degraded")
-      : true);
+      : false);
   // Surface degraded coverage for downstream observability (admin telemetry, cert math).
   // Exported via the TrustInputs quality_gate_degraded bucket so callers can distinguish
   // runs with clean spine passes from runs with degraded-but-usable coverage.
@@ -3234,7 +3240,10 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   const spineHasDegradedCoverage = anySpineDegraded && !anySpineHardFailed;
 
   const fourLayerEnforcement = cognitiveTrustAssessment?.fourLayerEnforcement;
-  const fourLayerAllPassed = fourLayerEnforcement?.allLayersPassed ?? true;
+  // Fail-closed default: if four-layer enforcement never ran, treat as not-passed.
+  // Previously defaulted to true (optimistic). Changed to false per conservative-defaults
+  // mandate (master plan §19) — absent signal must not grant certification.
+  const fourLayerAllPassed = fourLayerEnforcement?.allLayersPassed ?? false;
   const fourLayerRunFailed = (ai.fourLayerRunFailed as boolean | undefined) === true;
 
   // Task #1997 — Read ECPE false-authority signal from AI blob.

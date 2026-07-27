@@ -1057,22 +1057,24 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
     reasons.push("route_required_enforcement_skipped");
   }
 
-  // Task #1967 Fix H: Removed !semantic_validation_passed from isCertificationForbidden.
-  // The semantic validation is an LLM-based inter-phase coherence check (verdicts: pass/fail at
-  // threshold ~7-8/10). Its result is stochastic — identical inputs produce fail/pass in different
-  // runs. Using it as a hard certification gate introduces non-deterministic publication outcomes
-  // (advisory vs certified for the same input). The signal is preserved in trustInputs for
-  // observability and soft-warning purposes; it must not drive the binary certification gate.
+  // Conservative-defaults gate (Task #2514): !semantic_validation_passed re-added.
+  // The fail-closed default change in extractTrustInputsFromAI means semanticValidationPassed
+  // now defaults to false when absent, removing the "optimistic pass" stochasticity.
+  // Sessions where semantic validation never ran are forbidden from certification.
+  if (!trustInputs.semantic_validation_passed) {
+    reasons.push("semantic_validation_failed_or_absent");
+  }
 
-  // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Removed four_layer_enforcement_failed
-  // from isCertificationForbidden. The four-layer cognitive enforcement is an LLM-based check
-  // whose write timing to the AI blob is not guaranteed to precede resolveCanonicalPublication.
-  // This causes advisory/certified splits for identical inputs (some runs write the result before
-  // the certification decision, others after). Same class as sem_val — stochastic,
-  // timing-dependent. Preserved in trustInputs for observability only; must not drive the binary
-  // certification gate. Keep — correct.
+  // Conservative-defaults gate (Task #2514): four_layer_enforcement_failed re-added.
+  // The timing race that caused the original removal has been mitigated by the fail-closed
+  // default change in extractTrustInputsFromAI: fourLayerAllPassed now defaults to false
+  // (not true) when absent, so sessions where enforcement never ran count as "not passed"
+  // and are forbidden from certification regardless of write-timing.
+  if (trustInputs.four_layer_enforcement_failed) {
+    reasons.push("four_layer_enforcement_failed");
+  }
 
-  // SUPERSEDED (Task #2273, "Make certified mean verified"): the AUDIT-APPROVED removal above
+  // SUPERSEDED (Task #2273, "Make certified mean verified"): the earlier removal above
   // targeted the RAW epistemicGroundingPassed signal, which was written by an async LLM-driven
   // grounding gate whose completion relative to resolveCanonicalPublication was not guaranteed —
   // a genuine timing race. trustInputs.epistemic_grounding_passed is no longer sourced from that
@@ -1106,15 +1108,12 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
   // isCertificationForbidden check makes all three write-timing windows consistent: only
   // pre-finalizationGate failures degrade, not the race-window subset. Keep — correct.
 
-  // AUDIT-APPROVED (certification determinism fix, Jun 2026): Removed !spine_integrity_passed from
-  // isCertificationForbidden. spine_integrity is an LLM-based asynchronous check whose result is
-  // written to the AI blob at an indeterminate time relative to resolveCanonicalPublication. For
-  // identical inputs, the check sometimes completes before the certification decision (causing
-  // advisory) and sometimes after (causing certified), producing non-deterministic publication
-  // splits. This is the same timing-race class as sem_val, four_layer, epistemic_grounding, and
-  // quality_gate — all previously removed. The signal is preserved in TrustInputs, buildTrustInputs,
-  // extractTrustInputsFromAI, and all audit logging as an observability-only signal. It must not
-  // drive the binary certification gate. Keep — correct.
+  // Conservative-defaults gate (Task #2514): !spine_integrity_passed re-added.
+  // The fail-closed default change in extractTrustInputsFromAI means spineIntegrityPassed now
+  // defaults to false when absent — sessions where spine integrity never ran are forbidden.
+  if (!trustInputs.spine_integrity_passed) {
+    reasons.push("spine_integrity_failed_or_absent");
+  }
 
   if (trustInputs.selection_mode === "multi_outcome_unresolved") {
     reasons.push("selection_mode=multi_outcome_unresolved");

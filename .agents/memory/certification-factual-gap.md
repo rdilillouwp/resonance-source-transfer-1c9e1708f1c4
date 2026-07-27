@@ -13,7 +13,7 @@ Source: `.local/tasks/ri-04-certified-means-checked.md`; `.local/tasks/master-tr
 
 ---
 
-## Live Gate State (verified 2026-07-07)
+## Live Gate State (updated 2026-07-27)
 
 `isCertificationForbidden` in `server/lib/runtime/phase-classification.ts` has these active blocks:
 - `unresolved_major_hypothesis_conflict` — ACTIVE
@@ -21,19 +21,27 @@ Source: `.local/tasks/ri-04-certified-means-checked.md`; `.local/tasks/master-tr
 - `epistemic_grounding_passed === false` — ACTIVE (fixed by Task #2273)
 - `epistemic_grounding_passed === undefined` — ACTIVE (fail-closed: grounding never ran = forbidden)
 - `route_required_enforcement_skipped` — in gate (effectively inert — terminal state locked before gate runs)
+- `semantic_validation_failed_or_absent` — RE-ADDED (Task #2514): fail-closed default now false
+- `four_layer_enforcement_failed` — RE-ADDED (Task #2514): fail-closed default now false
+- `spine_integrity_failed_or_absent` — RE-ADDED (Task #2514): fail-closed default now false
 - `selection_mode` failures — ACTIVE
 - `critical_fragile_assumption_present` — ACTIVE
 
-**Four gates removed and now observability-only (with optimistic defaults):**
+**Conservative-defaults fix (Task #2514):**
+`extractTrustInputsFromAI` now defaults all three signals to fail-closed (false) when absent:
+- `semanticValidationPassed`: was `?? true`, now `?? false`
+- `fourLayerAllPassed`: was `?? true`, now `?? false`
+- `spineIntegrityPassed`: was `: true`, now `: false`
 
-| Signal | Default when absent | Why wrong |
+This removes the optimistic "absent signal = passed" behavior. Sessions where these checks never ran are now forbidden from certification.
+
+**One gate still observability-only:**
+
+| Signal | Default when absent | Status |
 |--------|--------------------|-----------| 
-| `semantic_validation_passed` | `true` (optimistic) | Check never ran = treated as passed |
-| `four_layer_enforcement_failed` | `false` (optimistic) | Check never ran = treated as passed |
-| `quality_gate_degraded` | N/A (no gate) | Quality failures no longer block cert |
-| `spine_integrity_passed` | `true` (optimistic) | Explicitly in `observabilityOnlySignals` (finalization-gate.ts:4553) |
+| `quality_gate_degraded` | N/A (no gate) | computeFinalizationGate degrades pre-decision; race window only in `isCertificationForbidden` |
 
-These were removed to fix stochastic timing races (signals written to DB at indeterminate time relative to `resolveCanonicalPublication`). The permanent fix is deterministic signal sourcing, not permanent gate absence.
+The `quality_gate_degraded` gate remains absent from `isCertificationForbidden` — computeFinalizationGate already degrades sessions where quality gate fires BEFORE the finalization decision; the race window (fires BETWEEN finalization gate and `resolveCanonicalPublication`) is accepted.
 
 ---
 
