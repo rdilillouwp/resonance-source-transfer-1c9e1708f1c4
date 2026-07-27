@@ -163,30 +163,30 @@
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 461,
+    "line": 468,
     "column": 40,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #898: line drifted 461->468 due to dvcNotCertified field/param insertions in phase-classification.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 461,
+    "line": 468,
     "column": 40,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #898: line drifted 461->468 due to dvcNotCertified field/param insertions in phase-classification.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 461,
+    "line": 468,
     "column": 40,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #898: line drifted 461->468 due to dvcNotCertified field/param insertions in phase-classification.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/system-evolution-hook.ts",
@@ -280,12 +280,12 @@
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 447,
+    "line": 454,
     "column": 78,
     "name": "routeProfile",
     "context": "resolvedRouteProfile: (typeof args.routeProfile === \"string\" && args.routeProfile.length > 0) ? args.routeProfile : null,",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2376 session-execution-plan fast path. This site builds a CanonicalRouteAuthority result from a validated executionPlan; routeProfile is propagated as a TERTIARY display-only field for downstream consumers that need it. The function enforces a full lockedRouteFamily → execution_plan → routeProfile priority chain: lockedRouteFamily is checked and wins before this point; executionPlan.lockedRouteFamily wins over the raw routeProfile field. The scanner cannot recognize the multi-branch precedence chain in resolveCanonicalRouteAuthority."
+"note": "Task #2376 session-execution-plan fast path. This site builds a CanonicalRouteAuthority result from a validated executionPlan; routeProfile is propagated as a TERTIARY display-only field for downstream consumers that need it. The function enforces a full lockedRouteFamily → execution_plan → routeProfile priority chain: lockedRouteFamily is checked and wins before this point; executionPlan.lockedRouteFamily wins over the raw routeProfile field. The scanner cannot recognize the multi-branch precedence chain in resolveCanonicalRouteAuthority. (Task #898: line drifted 447->454 due to dvcNotCertified field/param insertions in phase-classification.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/session-execution-plan.ts",
@@ -343,21 +343,21 @@
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 461,
+    "line": 468,
     "column": 69,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #898: line drifted 461->468 due to dvcNotCertified field/param insertions in phase-classification.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 461,
+    "line": 468,
     "column": 96,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 422->455 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #898: line drifted 461->468 due to dvcNotCertified field/param insertions in phase-classification.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/retry-manager.ts",
@@ -487,12 +487,12 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4287,
+    "line": 4309,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2240 rebase sweep. This line reads session.routeProfile into sessionRouteProfile solely as a fallback for the ethics-route check on the very next line: const isEthicsRoute = (_finGateLockedFamily ?? sessionRouteProfile) === 'decision_ethics_tradeoff'. lockedRouteFamily (_finGateLockedFamily) takes strict precedence via the ?? operator; routeProfile is only consulted when lockedRouteFamily is null. The inline comment (Task #1289 parity) explicitly documents this precedence relationship. Line drifted from 4254 due to Task #2363/#2364 insertions above this block; context and precedence contract unchanged. [+1 AdaptiveIntelligenceShape import drift task #2510]"
+    "note": "Task #2240 rebase sweep. This line reads session.routeProfile into sessionRouteProfile solely as a fallback for the ethics-route check on the very next line: const isEthicsRoute = (_finGateLockedFamily ?? sessionRouteProfile) === 'decision_ethics_tradeoff'. lockedRouteFamily (_finGateLockedFamily) takes strict precedence via the ?? operator; routeProfile is only consulted when lockedRouteFamily is null. The inline comment (Task #1289 parity) explicitly documents this precedence relationship. Line drifted from 4254 due to Task #2363/#2364 insertions above this block; further drift from Task #2510 (+1 AdaptiveIntelligenceShape import) and Task #898 dvcNotCertified insertion (~23 lines); context and precedence contract unchanged."
   },
   {
     "file": "server/routes.ts",

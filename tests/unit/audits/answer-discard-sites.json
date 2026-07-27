@@ -54,8 +54,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4146,
-      4234
+      4171,
+      4259
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror \u2014 publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -898,7 +898,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4149
+      4171
     ],
     "authority": "delivery-gate safety-critical transactional wipe \u2014 publicDecisionOutput:null in atomicPatch",
     "classification": "not-applicable (mirrors upstream delivery-gate rejection; discard decision belongs to the gate)",
@@ -907,11 +907,11 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4237
+      4259
     ],
     "authority": "ADES-delivery-gate body-selection \u2014 publicDecisionOutput:null cleared after gate chose non-primary artifact",
     "classification": "not-applicable (clears publicDecisionOutput after upstream gate selected a different artifact; gate is the discard authority)",
-    "justification": "Task #2240 rebase sweep. Line 4207 is publicDecisionOutput: null inside updateSessionAdaptiveIntelligence(sessionId, {publicDecisionOutput: null, hierarchySelectedSource: ...}) after the ADES delivery gate selected a non-primary artifact body. The gate's body-selection decision already determined the correct output; clearing publicDecisionOutput here propagates that decision. The gate is the authority, not this propagation write. [+1 AdaptiveIntelligenceShape import drift task #2510]"
+    "justification": "Task #2240 rebase sweep. Line 4207 is publicDecisionOutput: null inside updateSessionAdaptiveIntelligence(sessionId, {publicDecisionOutput: null, hierarchySelectedSource: ...}) after the ADES delivery gate selected a non-primary artifact body. The gate's body-selection decision already determined the correct output; clearing publicDecisionOutput here propagates that decision. The gate is the authority, not this propagation write. [+1 AdaptiveIntelligenceShape import drift task #2510] (Task #898: line drift applied — +22 lines due to Task #898 dvcNotCertified insertion in finalization-gate.ts; re-verified context unchanged.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",

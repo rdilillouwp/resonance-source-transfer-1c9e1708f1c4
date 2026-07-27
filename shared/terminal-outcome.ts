@@ -105,6 +105,11 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
   // `synthesizedOutput` was empty but the last `phase_passed` audit-log
   // body cleared every resolver gate.
   "ADVISORY_VERIFIED_PHASE_RESCUE",
+  // Task #898: Decision Validity Certifier (constraint synthesis validator)
+  // returned not_certified — four-stage constraint validation explicitly
+  // failed the output. Released as advisory so the verified badge only
+  // appears when the certifier confirmed every structural gate passed.
+  "ADVISORY_DVC_NOT_CERTIFIED",
   // withheld — V2-native
   "WITHHELD_SAFETY_REFUSAL",
   "WITHHELD_EMPTY_OR_INVALID",
@@ -407,6 +412,9 @@ const ADVISORY_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
   "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
   // Task #1244: verified-phase rescue rung delivered the body.
   "ADVISORY_VERIFIED_PHASE_RESCUE",
+  // Task #898: Decision Validity Certifier (constraint synthesis validator)
+  // returned not_certified — four-stage constraint validation failed.
+  "ADVISORY_DVC_NOT_CERTIFIED",
 ];
 
 const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [

@@ -3321,6 +3321,27 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   const hasAcceptedUnverifiedClaim =
     _ecpePipelineResult?.hasAcceptedUnverifiedClaim === true || hasAcceptedUnverifiedAuthorityClaim;
 
+  // Task #898 — Decision Validity Certifier (constraint synthesis validator) not_certified.
+  // The four-stage constraint validator writes ai.decisionValidation.allPassed = false when
+  // it explicitly rejects the synthesized output. Read this here so the signal flows into
+  // isCertificationForbidden and decidePublicationState, closing the gap where the certifier
+  // could return not_certified while the publication state still resolved to certified.
+  // Fail-closed: treat absent decisionValidation as "not yet run" (allPassed defaulting to
+  // undefined) rather than as "passed" — sessions that never ran the certifier cannot certify
+  // via this gate, matching the existing conservative-defaults mandate.
+  // EXCEPTION: non-cognition-grade runs (extractTrustInputsFromAI returns null early) never
+  // reached the four-stage constraint validator; dvcNotCertified must be false for those paths
+  // so the gate does not block non-decision advisory or general-analysis sessions.
+  // The check `ai.decisionValidation?.allPassed === false` (explicit false, not absent) ensures
+  // only sessions where the validator ran and explicitly failed are demoted — absent means
+  // "validator did not run" which is already caught by other fail-closed signals
+  // (semantic_validation_passed, four_layer_enforcement_failed).
+  const _decisionValidation = ai.decisionValidation as {
+    allPassed?: boolean;
+    deliveryStatus?: string;
+  } | undefined;
+  const dvcNotCertified = _decisionValidation?.allPassed === false;
+
   return buildTrustInputs({
     selectionMode,
     competingHypothesisCount: competitors.length,
@@ -3335,6 +3356,7 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     insufficientEvidence: selectionMode === "selection_failed",
     acceptedUnverifiedClaim: hasAcceptedUnverifiedClaim,
     fourLayerEnforcementFailed: !fourLayerAllPassed || fourLayerRunFailed,
+    dvcNotCertified,
     uncertaintyLevel,
     // Task #1967: quality_gate_degraded is true ONLY when the quality gate itself failed.
     // spineHasDegradedCoverage is observability-only (see Task #1397 comment above) — it

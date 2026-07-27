@@ -165,6 +165,9 @@ function advisoryReasonFromReasonCode(
   // rescue path even though publicationState=advisory, breaking the
   // master coherence contract (advisory_reason iff "advisory").
   if (code === "ADVISORY_VERIFIED_PHASE_RESCUE") return "publication_boundary_only";
+  // Task #898 — DVC not_certified is a publication-boundary advisory: the output
+  // was structurally produced but the certifier explicitly rejected it.
+  if (code === "ADVISORY_DVC_NOT_CERTIFIED") return "publication_boundary_only";
   return null;
 }
 
@@ -212,6 +215,12 @@ function tupleFromDecision(
   // from the handled-ambiguity / structural-validator-only paths
   // (VALID_DECISION + advisory output).
   if (decision.reasonCode === "ADVISORY_TRUST_DEGRADED") {
+    return { finalStatus: "degraded", outputStatus: "delivered" };
+  }
+  // Task #898 — DVC not_certified is a DEGRADED_DECISION: the certifier
+  // explicitly rejected the output, so the run is degraded (not merely
+  // an ambiguity-routed or field-gap advisory on an otherwise valid output).
+  if (decision.reasonCode === "ADVISORY_DVC_NOT_CERTIFIED") {
     return { finalStatus: "degraded", outputStatus: "delivered" };
   }
   return { finalStatus: "certified", outputStatus: "advisory" };
@@ -397,6 +406,11 @@ export function resolveCanonicalPublication(
     isNonDecisionAdvisory:
       lockedRouteFamilyFromAI === "personal_advisory_reflection" ||
       inputs.routeFamily === "personal_advisory_reflection",
+    // Task #898: propagate DVC not_certified from TrustInputs through to
+    // decidePublicationState so ADVISORY_DVC_NOT_CERTIFIED fires specifically
+    // when the constraint validator rejected the output (vs. ADVISORY_TRUST_DEGRADED
+    // which is the catch-all for other trust-signal demotions).
+    dvcNotCertified: trustInputs?.dvc_not_certified === true,
   });
 
   const tuple = tupleFromDecision(decision);

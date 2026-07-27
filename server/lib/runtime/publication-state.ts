@@ -101,6 +101,16 @@ export interface PublicationDecisionInput {
    * get the same bypasses without needing to propagate lockedRouteFamily.
    */
   isNonDecisionAdvisory?: boolean;
+  /**
+   * Task #898 — Decision Validity Certifier (constraint synthesis validator) not_certified.
+   * When true, the four-stage constraint validator explicitly rejected the synthesized
+   * output (`ai.decisionValidation.allPassed === false`). Forces the run to advisory with
+   * the dedicated `ADVISORY_DVC_NOT_CERTIFIED` reason code so the verified badge only
+   * fires when the certifier confirmed every structural gate. Only acts as a demotion
+   * gate when there is substantive output to deliver — no-output runs continue to the
+   * existing `WITHHELD_MISSING_CORE_OUTPUT` path regardless of this flag.
+   */
+  dvcNotCertified?: boolean;
 }
 
 export interface PublicationDecision {
@@ -337,6 +347,28 @@ export function decidePublicationState(
       missingCertificateFields: listMissingFields(input.certificateFields),
       rationale:
         "Synthesized analysis intact; only the certificate field projection could not be confirmed.",
+    };
+  }
+
+  // Task #898: Decision Validity Certifier (DVC) not_certified gate.
+  // When the four-stage constraint validator explicitly rejected the synthesized
+  // output (`ai.decisionValidation.allPassed === false`), surface the specific
+  // ADVISORY_DVC_NOT_CERTIFIED reason code so the verified badge only fires when
+  // the certifier confirmed every structural gate. This runs before the generic
+  // ADVISORY_TRUST_DEGRADED gate so sessions flagged by the DVC get the specific
+  // code rather than the generic trust-degradation bucket.
+  // isCertificationForbidden also catches this via `dvc_not_certified` in
+  // TrustInputs (certificationForbidden=true), so the two gates are consistent:
+  // dvcNotCertified is the precise reason; certificationForbidden is the summary.
+  if (input.dvcNotCertified === true) {
+    return {
+      state: "advisory",
+      reasonCode: "ADVISORY_DVC_NOT_CERTIFIED",
+      advisoryEligible: true,
+      synthValidationState: "passed",
+      missingCertificateFields: listMissingFields(input.certificateFields),
+      rationale:
+        "Decision Validity Certifier (constraint synthesis validator) returned not_certified — four-stage structural validation explicitly failed; released as advisory rather than certified.",
     };
   }
 

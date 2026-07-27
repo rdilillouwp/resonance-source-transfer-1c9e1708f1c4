@@ -82,6 +82,13 @@ export interface TrustInputs {
    * was accepted as true and materially drove the reasoning. Blocks certification when true.
    */
   accepted_unverified_claim: boolean;
+  /**
+   * Task #898 — Decision Validity Certifier (constraint synthesis validator) not_certified.
+   * True when `ai.decisionValidation.allPassed === false` — the four-stage constraint
+   * validator explicitly rejected the output after synthesis. Blocks certification so
+   * the verified badge only fires when the certifier confirmed every structural gate.
+   */
+  dvc_not_certified: boolean;
 }
 
 export interface AtomicConstraint {
@@ -1007,6 +1014,12 @@ export function buildTrustInputs(params: {
   fourLayerEnforcementFailed?: boolean;
   /** Task #1997: ECPE-detected unverified factual authority claim accepted as true. */
   acceptedUnverifiedClaim?: boolean;
+  /**
+   * Task #898: Decision Validity Certifier (constraint synthesis validator) returned
+   * not_certified — `ai.decisionValidation.allPassed === false`. The four-stage
+   * constraint validation explicitly rejected the output after synthesis.
+   */
+  dvcNotCertified?: boolean;
 }): TrustInputs {
   return {
     selection_mode: params.selectionMode,
@@ -1023,6 +1036,7 @@ export function buildTrustInputs(params: {
     epistemic_grounding_passed: params.epistemicGroundingPassed,
     four_layer_enforcement_failed: params.fourLayerEnforcementFailed ?? false,
     accepted_unverified_claim: params.acceptedUnverifiedClaim ?? false,
+    dvc_not_certified: params.dvcNotCertified ?? false,
   };
 }
 
@@ -1135,6 +1149,16 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
   // uncertainty. The session flows to advisory naturally — no shouldForceDegraded entry needed.
   if (trustInputs.accepted_unverified_claim) {
     reasons.push("accepted_unverified_claim_as_fact");
+  }
+
+  // Task #898 — Decision Validity Certifier (constraint synthesis validator) not_certified.
+  // Block certification when the four-stage constraint validator explicitly rejected the output
+  // (ai.decisionValidation.allPassed === false). This is the replacement for the old
+  // decision-validity-certifier's `not_certified` result. Sessions whose certifier failed
+  // are downgraded to advisory so the verified badge only appears when the certifier
+  // confirmed every structural gate passed.
+  if (trustInputs.dvc_not_certified) {
+    reasons.push("dvc_not_certified");
   }
 
   return { forbidden: reasons.length > 0, reasons };

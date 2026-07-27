@@ -57,6 +57,12 @@ export const PUBLICATION_REASON_CODES = [
   // not produce; the verified-phase body still cleared every existing
   // resolver gate (non-deliverable scan, candidate contract, route policy).
   "ADVISORY_VERIFIED_PHASE_RESCUE",
+  // Task #898: Decision Validity Certifier (constraint synthesis validator)
+  // returned not_certified. The session's four-stage constraint validator
+  // explicitly failed the output — the run is released as advisory rather
+  // than certified so the verified badge only appears when the certifier
+  // actually confirmed the output meets every structural gate.
+  "ADVISORY_DVC_NOT_CERTIFIED",
   "WITHHELD_CROSS_PHASE_CONTRADICTION",
   "WITHHELD_DECISION_ENFORCEMENT",
   "WITHHELD_MISSING_CORE_OUTPUT",

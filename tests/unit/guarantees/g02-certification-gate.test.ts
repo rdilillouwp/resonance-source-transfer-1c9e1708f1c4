@@ -105,6 +105,18 @@ describe("G2/P1 — deterministic trust signals causally gate certification", ()
       },
       expectedReason: "grounding_signal_absent",
     },
+    {
+      // Task #898: Decision Validity Certifier (constraint synthesis validator)
+      // not_certified. When ai.decisionValidation.allPassed === false the
+      // certifier explicitly rejected the output — certification must be
+      // blocked so the verified badge only appears when the certifier
+      // confirmed every structural gate.
+      name: "DVC not_certified (constraint synthesis validator rejected — Task #898)",
+      mutate: (p) => {
+        p.dvcNotCertified = true;
+      },
+      expectedReason: "dvc_not_certified",
+    },
   ];
 
   for (const flip of FORBIDDING_FLIPS) {
