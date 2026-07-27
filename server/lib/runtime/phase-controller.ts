@@ -12796,7 +12796,7 @@ async function advanceSessionInner(
       cogContextParts.push(
         "",
         "MANDATORY OUTPUT SECTIONS — You MUST include ALL of the following sections in your final answer, regardless of output format:",
-        "1. GROUNDING SUMMARY — Claim classification (VERIFIED_FACT, INFERRED, ASSUMPTION, SPECULATIVE) and grounding integrity status.",
+        "1. GROUNDING SUMMARY — Claim classification (VERIFIED_FACT, CLAIMED_FACT, INFERRED, ASSUMPTION, SPECULATIVE) and grounding integrity status. CLAIMED_FACT = user self-reported claims that have NOT been independently verified — treat as conditional assertions, NOT as system-derived inferences; frame any conclusion that depends on them with explicit conditionality.",
         "2. REALITY CONFIDENCE — Factual certainty level, inference stability, evidence completeness, contradiction pressure.",
         "3. CONSEQUENCE SIMULATION — Primary outcomes, secondary effects, worst case, reversibility, time horizon, and failure simulation.",
         "4. ADVERSARIAL FINDINGS — Multi-angle attack results: contradiction injection, hidden variable attack, incentive misalignment, data integrity attack.",

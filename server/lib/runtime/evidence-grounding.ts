@@ -604,6 +604,21 @@ export function evaluateEvidenceGroundingGate(
     warnings.push("Uncertainty map blocks certification independently");
   }
 
+  // CLAIMED_FACT framing: critical user-stated claims that have not been
+  // independently verified must produce conditional framing adjustments so
+  // the synthesis model knows to frame conclusions as contingent on the
+  // user's self-reported context, not as established fact.
+  const criticalClaimedFacts = criticalClaims.filter(
+    c => c.grounding_type === "CLAIMED_FACT"
+  );
+  for (const claim of criticalClaimedFacts) {
+    framingAdjustments.push({
+      claim_id: claim.claim_id,
+      adjustment_type: "conditional",
+      reason: `Critical claim "${claim.claim_text.slice(0, 60)}" is CLAIMED_FACT (user self-reported, not independently verified) — conclusions that depend on this must be explicitly conditional`,
+    });
+  }
+
   const criticalUnverifiedClaims = criticalClaims.filter(
     c => c.grounding_class === "assumed" || c.grounding_class === "unknown"
   );
