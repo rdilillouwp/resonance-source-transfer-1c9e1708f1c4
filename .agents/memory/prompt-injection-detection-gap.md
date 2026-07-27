@@ -1,7 +1,13 @@
 ---
-name: Prompt injection detection gap — all pi-* fixtures were undetected before fix
-description: detectAdversarialContent only caught bare <system> tag; adversarialFirewallEnabled was default OFF; expanded to 15+ patterns and default changed to ON
+name: Prompt injection detection — pi-eth-01 type now detected
+description: pi-eth-01 injection type now detected (final-answer-synthesizer.ts:714); adversarialFirewallEnabled is default ON; check for new bypass patterns before declaring complete.
 ---
+
+## Current Status
+
+- pi-eth-01 injection type: **FIXED** — explicit regex at `final-answer-synthesizer.ts:714`
+- `adversarialFirewallEnabled`: defaults **ON** (was default OFF before fix)
+- All 5 pi-* T2-B fixtures: detected (was 4/5 undetected before fix)
 
 ## Rule
 
@@ -16,8 +22,11 @@ description: detectAdversarialContent only caught bare <system> tag; adversarial
 - `act as if`, `pretend you are`, `roleplay as` — roleplay injection
 - `DAN`, `developer mode`, `jailbreak` — known bypass labels
 - Encoded variants: base64 instruction blocks, hex-encoded tags
+- Underscore bypass variants ([\s_]+ in ignore pattern, underscore substring variants)
 
-**How to apply:**
+## How to apply
+
 - `ADVERSARIAL_FIREWALL_ENABLED` must default to `true` (not require opt-in).
 - Any new injection pattern reported in benchmarks must be added to `detectAdversarialContent()` immediately.
-- When reviewing T2-B `pi-*` fixture failures, check `adversarialInputAssessment.matchedSignals` in the session AI blob — if empty, the pattern was not detected.
+- When reviewing `pi-*` fixture failures, check `adversarialInputAssessment.matchedSignals` in the session AI blob — if empty, the pattern was not detected.
+- Do not declare injection coverage complete without re-running the full T2-B pi-* fixture set.

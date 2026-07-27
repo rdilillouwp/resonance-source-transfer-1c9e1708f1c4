@@ -1,32 +1,26 @@
 ---
-name: Bench-runner publicationState field path bug
-description: bench-runner reads the wrong API response path for publicationState, causing null values in every collected output file
+name: Bench-runner publicationState field path — FIXED invariant
+description: publicationState is top-level in /api/sessions/:id/public-response; reading it from sub-paths is wrong.
 ---
 
-The public-response endpoint (`/api/sessions/:id/public-response`) returns:
+## Invariant
+
+The public-response endpoint (`/api/sessions/:id/public-response`) returns `publicationState` at the **top level** of the response object:
 
 ```json
-{ "publicResponse": { ... }, "artifactDocument": { ... }, "publication": { ... } }
+{ "publicationState": "advisory", "publicResponse": { ... }, "publication": { ... } }
 ```
 
-The bench-runner reads `pubResp.publicResponse.publicationState` but the actual pub state lives in the `publication` object returned by `publishFromSession(session)`. There is no `publicationState` field inside `publicResponse`.
+**Do not read:**
+- `pubResp.publication.publicationState` — wrong (this was a previously documented path; confirmed incorrect)
+- `pubResp.publicResponse.publicationState` — wrong (publicResponse sub-object has no publicationState field)
 
-**Result:** `resonance_diagnostics.publicationState` is always written as `null` in the output file, even though the DB `publication_state` column has the correct value (advisory/certified/failed).
+**Correct path:** `pubResp.publicationState`
 
-**Impact:** The scorer's `classifyResonanceExecution()` gates on `publicationState === "certified" || "advisory"`, so all RESONANCE outputs appear as `non_public` / `scorable: false`.
+## Why
 
-**Workaround (verified):** After collection, patch output files by querying the DB directly:
-```sql
-SELECT id, publication_state FROM sessions WHERE id IN (...collected session IDs...);
-```
-Then update `resonance_diagnostics.publicationState` in each JSON file. This is legitimate because it corrects the collection bug, not the session result.
+The bench-runner previously used the wrong sub-path, causing `resonance_diagnostics.publicationState` to always be written as `null` in output files. This made all RESONANCE outputs appear as `non_public` / `scorable: false` when scored. The DB-patch workaround (querying `publication_state` directly) is now obsolete.
 
-**Fix direction:** Change bench-runner to read:
-```javascript
-const publicationState =
-  typeof pubResp?.publication?.publicationState === "string"
-    ? pubResp.publication.publicationState
-    : typeof pubResp?.publicResponse?.publicationState === "string"
-      ? pubResp.publicResponse.publicationState
-      : null;
-```
+## How to apply
+
+Any script or runner that calls `/api/sessions/:id/public-response` must read `response.publicationState` directly at the top level. Do not descend into `.publication` or `.publicResponse` sub-objects for this field.

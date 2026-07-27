@@ -1,6 +1,6 @@
 ---
-name: Provider coalescer session scoping
-description: In-flight request coalescing is a cross-session reuse vector; the coalescer key must include session scope, and unscoped calls fail closed.
+name: Provider coalescer session scoping — FIXED (Task #2231)
+description: FIXED — coalescer key is s:{sessionId}|{fingerprint.hash}; unscoped calls fail closed; never add sessionId to the fingerprint itself.
 ---
 
 ## The rule

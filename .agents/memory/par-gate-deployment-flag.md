@@ -1,22 +1,20 @@
 ---
-  name: PAR gate deployment flag PAR_QUALITY_GATE_ENFORCEMENT_V2
-  description: The PAR quality gate hardening (Task #2367) is gated behind this flag. Must remain OFF until Task #2368 (obligation model) is merged and verified in production.
-  ---
+name: PAR gate deployment flag PAR_QUALITY_GATE_ENFORCEMENT_V2 — FIXED, defaults ON
+description: FIXED — V2 defaults ON (readBoolEnv(..., true)) since Task #2368 merged; flag is now a kill switch, not a feature gate to enable.
+---
 
-  **Flag name:** PAR_QUALITY_GATE_ENFORCEMENT_V2
+## FIXED
 
-  **Why needed:** Gate hardening (removing canonical fast-pass, removing heading-as-action, hardening soft failures) increases PAR gate failures. Without improved synthesis prompts (#2368), this cascades more sessions to failsafe/withhold, crashing PAR certification and publication rates.
+`PAR_QUALITY_GATE_ENFORCEMENT_V2` now defaults **ON** via `readBoolEnv("PAR_QUALITY_GATE_ENFORCEMENT_V2", true)`. Task #2368 (obligation model + improved synthesis prompts) has merged and is in production.
 
-  **Deployment sequence:**
-  1. Merge #2367 with flag OFF by default (flag absent = old behavior)
-  2. Merge #2368 (obligation model + improved synthesis prompts)
-  3. Verify PAR output quality improves in production (check synthesized_output, check audit logs for obligation satisfaction)
-  4. Enable PAR_QUALITY_GATE_ENFORCEMENT_V2=1 in workflow env
-  5. Monitor advisory/certified/withheld ratios for PAR sessions
+## Invariant: flag is a kill switch
 
-  **Where to add:**
-  - server/lib/runtime/feature-flags.ts: parQualityGateEnforcementV2: featureFlagActive("PAR_QUALITY_GATE_ENFORCEMENT_V2")
-  - Steps 2–5 of Task #2367 check this flag before enforcing
+- Unset / absent → gate enforcement is **active** (ON by default)
+- `PAR_QUALITY_GATE_ENFORCEMENT_V2=0` → gate enforcement disabled (emergency rollback only)
 
-  **How to apply:** Never enable before #2368 is in production. In the workflow Start application command, add PAR_QUALITY_GATE_ENFORCEMENT_V2=1 as the final enablement step.
-  
+## How to apply
+
+- Do NOT add `PAR_QUALITY_GATE_ENFORCEMENT_V2=1` to the workflow command — it defaults ON without it.
+- To disable in an emergency, set `PAR_QUALITY_GATE_ENFORCEMENT_V2=0` in the workflow environment.
+- Tests that need the gate OFF must set `process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "0"` (not "false").
+- The gate controls: canonical fast-pass removal, headings-as-actions removal, soft-failure hardening for PAR routes.

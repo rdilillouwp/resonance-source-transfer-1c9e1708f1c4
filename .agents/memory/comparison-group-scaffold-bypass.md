@@ -1,17 +1,16 @@
 ---
-name: Comparison-group scaffold bypass
-description: GET /api/public/comparison-group/:groupId/status serves raw synthesizedOutput to non-admin callers without detectScaffoldLeak — confirmed open finding.
+name: Comparison-group scaffold bypass — FIXED invariant
+description: FIXED (Task #2431) — detectScaffoldLeak now runs on all non-admin comparison-group branches at routes.ts:18226-18232.
 ---
 
-# Comparison-Group Scaffold Bypass
+## FIXED
 
-## The Rule
-`GET /api/public/comparison-group/:groupId/status` (routes.ts line 17888) has two non-admin output branches:
-1. Line 17943: `compAiData.publicDecisionOutput` — only used if `compHasPublicDecision` is true
-2. Line 17946: `sanitizeProtocolOutput(session.synthesizedOutput!)` — **no detectScaffoldLeak call**
+`detectScaffoldLeak` now runs on all non-admin comparison-group output branches at `routes.ts:18226-18232`. The fix intercepts `sanitizeProtocolOutput(session.synthesizedOutput)` and nulls `protocolOutput` on scaffold detection before serving to non-admin callers.
 
-`containsDecisionScaffold` is checked only in the **admin** branch (lines 17958–17960). Non-admin callers get raw DB `synthesizedOutput` after only `sanitizeProtocolOutput` (which strips HTML/markdown but not scaffold markers).
+## Invariant
 
-**Why:** The primary scaffold gate (`SCAFFOLD_LEAK_STRINGS` in `final-answer-resolver.ts`) blocks scaffold at synthesis time. But the comparison-group path reads `synthesizedOutput` directly from DB, bypassing that gate entirely. Any pre-fix or residual scaffold in DB rows passes through.
+Every new or modified path that serves `synthesizedOutput` (or any synthesis-derived body) on a **non-admin** comparison-group branch MUST call `detectScaffoldLeak(sanitized)` before assigning `protocolOutput`. Setting `protocolOutput = null` on detection is the correct response.
 
-**How to apply:** Fix is: call `detectScaffoldLeak(sanitized)` before assigning `protocolOutput` in the non-admin line-17946 branch; set `protocolOutput = null` on detection. Follow-up task #2431 scopes this fix.
+## Why
+
+The comparison-group route reads `synthesizedOutput` directly from DB, bypassing the primary scaffold gate in `final-answer-resolver.ts`. The `containsDecisionScaffold` check was only in the admin branch. Without this fix, pre-fix or residual scaffold in DB rows passed through to non-admin callers after only `sanitizeProtocolOutput` (which strips HTML/markdown but not scaffold markers).

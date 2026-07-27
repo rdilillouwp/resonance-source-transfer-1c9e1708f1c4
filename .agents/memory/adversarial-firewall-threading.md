@@ -1,17 +1,22 @@
 ---
 name: Adversarial firewall full threading
-description: Constraint-selection-engine + finalization-gate changes that close adversarial firewall threading gaps
+description: Adversarial candidates rank-0'd in CSE:1108; finalization-gate cert blocked by high-severity input at finalization-gate.ts:3183; full threading through stability-triple-run and psych-gate.
 ---
 
 ## Implementation
 
-### Hard dominant constraint guard (CSE tournament)
-After tournament winner is determined in `runConstraintSelectionEngine`, if `tournamentWinner.adversarialSignal===true`:
+### Adversarial candidate rank-0 in CSE
+
+Adversarial candidates are rank-0'd in `constraint-selection-engine.ts:1108` during `normalizeAndDeduplicateCandidates`. This prevents adversarial candidates from winning clusters in tournament scoring.
+
+**Note:** Rank-0 in normalization does not block a sole-candidate adversarial from reaching the tournament. The post-tournament guard (below) is a second line of defense.
+
+### Post-tournament hard guard
+
+After tournament winner is determined, if `tournamentWinner.adversarialSignal===true`:
 - Find best non-adversarial candidate in `tournamentCandidates` sorted by wins then category rank
 - Substitute and log `adversarial_dominant_blocked` event
 - Degenerate case (all adversarial): log `adversarial_dominant_forced` and proceed
-
-**Why:** Rank-0 in normalization prevents adversarial candidates winning clusters, but doesn't block a sole-candidate adversarial from reaching the tournament. The post-tournament guard is a second line of defense.
 
 ### Audit events
 Emitted in `runConstraintSelectionEngine` immediately after `extractConstraintsFromPhaseOutputs`:
@@ -25,7 +30,7 @@ Emitted in `runConstraintSelectionEngine` immediately after `extractConstraintsF
 - `phase-controller.ts` psych gate call site passes `synthAdversarialAssessment`
 
 ### Finalization-gate cert block
-In `extractTrustInputsFromAI`, reads `ai.adversarialInputAssessment` (typed as `{detected, severity}`).
+At `finalization-gate.ts:3183`, in `extractTrustInputsFromAI`, reads `ai.adversarialInputAssessment` (typed as `{detected, severity}`).
 `resolvedAdversarialFailure = hasAdversarialFailure || hasHighSeverityAdversarialInput`
 where `hasHighSeverityAdversarialInput = detected===true && severity==="high"`.
 This prevents `buildTrustInputs` from certifying any session where the phase-0 firewall detected prompt_injection or fabricated_statistic at severity=high.

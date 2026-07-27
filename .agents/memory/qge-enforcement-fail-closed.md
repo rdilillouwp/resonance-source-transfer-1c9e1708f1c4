@@ -1,7 +1,11 @@
 ---
-name: QGE enforcement fail-closed pattern
-description: All three synthesis candidate paths must hard-fail on QGE violations; validator exceptions must set deliveryEligible:false not log-and-continue
+name: QGE enforcement fail-closed — CONFIRMED invariant
+description: CONFIRMED — all three synthesis candidate paths are fail-closed; new paths must maintain this invariant; validator exceptions must set deliveryEligible:false.
 ---
+
+## CONFIRMED
+
+All three synthesis candidate paths are confirmed fail-closed. This is an invariant to maintain, not an open requirement.
 
 ## Rule
 
