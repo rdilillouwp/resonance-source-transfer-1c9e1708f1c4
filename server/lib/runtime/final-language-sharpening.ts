@@ -15,6 +15,7 @@
 
 import { getCoreFieldLabels } from "../../../shared/route-shell-labels";
 import type { SynthesisRouteFamily } from "../../../shared/synthesis-failure";
+import { resolveRouteProfilePrecedence } from "./phase-classification";
 
 export type SharpeningRouteFamily =
   | "decision"
@@ -991,7 +992,7 @@ export function applyFinalLanguageSharpening(
   // reclassification value and must take precedence over routeProfile, which
   // can carry a stale pre-governor classification. Falls back to routeProfile
   // when lockedRouteFamily is null/undefined (no reclassification occurred).
-  const family = resolveRouteFamily(lockedRouteFamily ?? routeProfile);
+  const family = resolveRouteFamily(resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile));
 
   const baseDiagnostics: SharpeningDiagnostics = {
     applied: false,

@@ -1039,7 +1039,7 @@ async function predictVerifiedPhaseRescue(args: {
     latestEligible.output,
     {
       originalUserInput: args.userInput || "",
-      routeFamily: args.lockedRouteFamily ?? args.routeProfile,
+      routeFamily: resolveRouteProfilePrecedence(args.lockedRouteFamily, args.routeProfile),
       minimumLength: 200,
       phaseCandidateMetadata: latestEligible,
     },

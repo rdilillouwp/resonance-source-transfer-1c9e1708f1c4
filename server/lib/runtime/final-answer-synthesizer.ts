@@ -13,7 +13,7 @@ import { PROVIDER_DEFAULT_MODELS } from "./providers";
 import { OPENAI_MINI_MODEL, ANTHROPIC_DEFAULT_MODEL } from "./providers/model-defaults";
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
-import { resolveCanonicalRouteAuthority } from "./phase-classification";
+import { resolveCanonicalRouteAuthority, resolveRouteProfilePrecedence } from "./phase-classification";
 import { truthIntegrityGate, authorizeAnswerDiscard } from "@shared/truth-integrity";
 import { isMutationTraceEnabled, recordMutationTrace, diffSectionHeaders } from "./mutation-tracer";
 import { renderNaturalPublicAnswer, validatePublicRenderPreservation } from "./output/natural-public-renderer";
@@ -3549,7 +3549,7 @@ Detect narrative bias: "miss the window", "now or never", "this is how winners t
 RULE 8 — FINAL INTEGRITY:
 Before returning: verify (1) DECISION aligns with top constraint, (2) not driven by opportunity bias, (3) PRIMARY RISK matches constraint, (4) no contradiction between reasoning and decision. If any fail → regenerate.
 
-${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || "")}
+${buildCanonicalResponseShell(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) ?? "")}
 
 YOUR TASK:
 Extract the strongest conclusions from the deep analysis. Use the canonical five-block structure above (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let the shape of the question determine the depth and voice — the structure is mandatory, the content adapts.
@@ -4901,7 +4901,7 @@ STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
 ${interactionBlock}${_redParObligation}
 ${buildRouteSpecificContractTail(input.routeProfile)}
-${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || "")}
+${buildCanonicalResponseShell(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) ?? "")}
 
 Extract the strongest conclusions. Use the canonical five-block structure (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let question shape determine depth and voice.
 
@@ -4976,7 +4976,7 @@ FALLBACK-SPECIFIC INSTRUCTIONS:
 - Do NOT acknowledge that this is a fallback or that context is limited. The user sees only your output.
 - Maintain the same analytical voice as a full synthesis — no shift toward generic summarization.
 
-${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || "")}
+${buildCanonicalResponseShell(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) ?? "")}
 
 Use the canonical five-block structure above (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Prioritize the strongest conclusion. Match depth to what the question actually needs.
 
@@ -5896,7 +5896,7 @@ async function attemptPrimarySynthesis(
   // selectAndBuildSynthesisPrompt chain. Guard-only callers (scan-layer,
   // CDL, DET enforcement) still use regex — documented split-brain
   // limitation; fix when a real regression surfaces.
-  const _preClassifyRoute = (input.lockedRouteFamily || input.routeProfile || "").toLowerCase();
+  const _preClassifyRoute = (resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) ?? "").toLowerCase();
   if (_preClassifyRoute === "personal_advisory_reflection" && !input._detectedDomainSubtype) {
     input._detectedDomainSubtype = await classifyPersonalAdvisoryDomainViaLLM(
       input.originalUserInput,
@@ -9590,7 +9590,7 @@ async function applyFinalIntentGuard(
       const coreReadMatch = output.match(/<!--\s*BLOCK_CORE_READ\s*-->([\s\S]*?)<!--\s*\/BLOCK_CORE_READ\s*-->/);
       const coreRaw = coreReadMatch ? coreReadMatch[1].trim() : "";
 
-      const routeLabels = getCoreFieldLabels(lockedRouteFamily ?? routeProfile ?? "");
+      const routeLabels = getCoreFieldLabels(resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile) ?? "");
       const CORE_FIELD_LABELS = [routeLabels.field1, routeLabels.field2, routeLabels.field3, routeLabels.field4];
       function extractCoreField(label: string, rawText: string): string | null {
         const lines = rawText.split("\n");
@@ -9859,7 +9859,7 @@ async function applyFinalIntentGuard(
       const sharpening = applyFinalLanguageSharpening({
         output: currentResult.synthesizedOutput,
         routeProfile,
-        lockedRouteFamily: lockedRouteFamily ?? routeProfile ?? null,
+        lockedRouteFamily: resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile) ?? null,
         sessionId: sessionId ?? null,
         isHighStakesPrompt: requiresDecisionQualityContract(userInput),
         domainSubtype: domainSubtype ?? null,
@@ -11931,7 +11931,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   // style-quality failure gets a defect-specific correction on retry instead of a repeat
   // of the identical prompt.
   {
-    const _effectiveRoute = (input.lockedRouteFamily ?? input.routeProfile ?? "").toLowerCase();
+    const _effectiveRoute = (resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) ?? "").toLowerCase();
     const _isEthicsStep1 = _effectiveRoute === "decision_ethics_tradeoff" && !!lastFailureReason;
     if (_isEthicsStep1) {
       console.log(JSON.stringify({
@@ -12142,7 +12142,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   // Task #2108 — Gate-aware retry: update the hint for attempt 3 (Step 3) when
   // Step 2 also fails on the ethics route, so the corrective guidance stays current.
   {
-    const _effectiveRoute2 = (input.lockedRouteFamily ?? input.routeProfile ?? "").toLowerCase();
+    const _effectiveRoute2 = (resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) ?? "").toLowerCase();
     const _isEthicsStep2 = _effectiveRoute2 === "decision_ethics_tradeoff" && !!lastFailureReason;
     if (_isEthicsStep2) {
       console.log(JSON.stringify({

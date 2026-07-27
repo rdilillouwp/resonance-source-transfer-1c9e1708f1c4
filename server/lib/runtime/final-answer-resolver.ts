@@ -2811,7 +2811,7 @@ function _resolveFinalPublicAnswerImpl(
       originalUserInput: userInput || "",
       // BUG-S4: lockedRouteFamily is the governor's authoritative value;
       // routeProfile may carry a stale pre-governor classification.
-      routeFamily: coerceRouteFamilyForValidator(lockedRouteFamily ?? routeProfile),
+      routeFamily: coerceRouteFamilyForValidator(resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile)),
     });
     if (verdict.pass) return null;
     if (!isFatalCandidateContractFailure(verdict)) return null;
@@ -3023,7 +3023,7 @@ function _resolveFinalPublicAnswerImpl(
               lastVerifiedPhaseOutput,
               {
                 originalUserInput: userInput || "",
-                routeFamily: lockedRouteFamily ?? routeProfile,
+                routeFamily: resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile),
                 minimumLength: 800,
               },
             )
@@ -3092,7 +3092,7 @@ function _resolveFinalPublicAnswerImpl(
         ?? coerceToStrictWithholdCode(
           hardGateState.reasonCode,
           _isParForResolver || !!detectDecisionShape(userInput || ""),
-          lockedRouteFamily ?? routeProfile ?? undefined,
+          resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile),
         );
       const finalReasonDetail = recovery.establishedDetail ?? hardGateState.reasonDetail;
       emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
@@ -3516,7 +3516,7 @@ function _resolveFinalPublicAnswerImpl(
       lastVerifiedPhaseOutput,
       {
         originalUserInput: userInput || "",
-        routeFamily: lockedRouteFamily ?? routeProfile,
+        routeFamily: resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile),
         minimumLength: RESCUE_ATTEMPT_FLOOR,
       },
     );
@@ -3647,7 +3647,7 @@ function _resolveFinalPublicAnswerImpl(
               withhold_recovery_attempted: true,
             });
           } else {
-            const assembled = assembleCanonicalShellFromNormalized(co, lockedRouteFamily ?? routeProfile);
+            const assembled = assembleCanonicalShellFromNormalized(co, resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile));
             const _rdNorm = returnDelivered(assembled, "canonical_synthesized_output", "synthesis normalization recovery (Task #910) — structured field validation + ADES + refusal checks passed");
             if (_rdNorm) return _rdNorm;
           }
