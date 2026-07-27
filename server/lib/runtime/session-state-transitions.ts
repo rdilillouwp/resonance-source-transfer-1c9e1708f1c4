@@ -293,7 +293,7 @@ export async function markSessionFailedTerminal(
     detectedAt: new Date().toISOString(),
   };
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
-    failedTerminalEvidence: ev,
+    failedTerminalEvidence: ev as unknown as Record<string, unknown>,
     failedTerminalAt: ev.detectedAt,
     // Task #1358: terminalClass discriminator so downstream metrics/audit can
     // distinguish this from FAILED_RECOVERABLE and the generic RUNTIME_FAILURE bucket.

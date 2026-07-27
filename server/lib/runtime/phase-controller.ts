@@ -9427,7 +9427,7 @@ Return ONLY the question text, nothing else.`,
 
             const convergedSessionForDegraded = await getCachedSession(sessionId);
             const convergedAIForDegraded = (convergedSessionForDegraded?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-            const degradedSubsystems = (convergedAIForDegraded.degradedSubsystems as Record<string, unknown>) || null;
+            const degradedSubsystems = (convergedAIForDegraded.degradedSubsystems as unknown as Record<string, unknown>) || null;
 
             const certTruth = validateDecisionCompletionTruth(
               actualStrict,

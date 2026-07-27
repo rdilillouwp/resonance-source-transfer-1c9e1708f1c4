@@ -9309,7 +9309,7 @@ async function applyFinalIntentGuard(
         // Lazy import to avoid a top-level cycle with `server/storage.ts`.
         // Best-effort — never block the synth path on persistence failure.
         import("../../storage")
-          .then(({ storage }) => storage.updateSessionAdaptiveIntelligence(sessionId, { bestDecisionPayload: snapshot }))
+          .then(({ storage }) => storage.updateSessionAdaptiveIntelligence(sessionId, { bestDecisionPayload: snapshot as unknown as Record<string, unknown> }))
           .catch(err => console.warn(`[PIPELINE-PRESERVE] snapshot persist failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`));
       }
     } else {

@@ -512,7 +512,7 @@ export async function persistTerminalOutcome(
   // Fire-and-forget; never blocks the terminal outcome write path.
   if (options?.artifactGraph && options.artifactGraph.artifacts.length > 0) {
     void storage.updateSessionAdaptiveIntelligence(outcome.sessionId, {
-      artifactGraph: options.artifactGraph,
+      artifactGraph: options.artifactGraph as unknown as Record<string, unknown>,
     }).catch((err: unknown) => {
       console.warn(
         `[persistTerminalOutcome] artifact graph storage failed (non-fatal): ` +

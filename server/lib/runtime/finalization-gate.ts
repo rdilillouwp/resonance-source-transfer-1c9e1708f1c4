@@ -1106,7 +1106,7 @@ export async function persistCanonicalTerminalState(
       // evidence integrity could not be confirmed. A "certified" result requires
       // confirmed evidence integrity; downgrade to "advisory" so the output is
       // still surfaced but its provenance is flagged as unverified.
-      if (v2Pub === "certified" && ai.ecpePipelineError === true) {
+      if (v2Pub === "certified" && !!ai.ecpePipelineError) {
         v2Pub = "advisory";
         console.warn(
           `[ECPE-CAP] Session ${sessionId}: ECPE pipeline exception detected — downgrading certified → advisory`,
@@ -3488,7 +3488,7 @@ export async function computeAndPersistExecutionCoverage(
     );
 
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      executionCoverage: coverage,
+      executionCoverage: coverage as unknown as Record<string, unknown>,
     });
     return coverage;
   } catch (err) {
@@ -5348,7 +5348,7 @@ export async function applyFinalizationGate(
     }
     if (result.details.executionCoverage) {
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        executionCoverage: result.details.executionCoverage,
+        executionCoverage: result.details.executionCoverage as unknown as Record<string, unknown>,
         trustInputs: result.details.trustInputs,
         certificationForbiddenReasons: result.details.certificationForbiddenReasons,
         forcedDegradedReasons: result.details.forcedDegradedReasons,
@@ -5361,7 +5361,7 @@ export async function applyFinalizationGate(
     await legacyWriteFinalizationStatusColumns(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
     if (result.details.executionCoverage) {
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        executionCoverage: result.details.executionCoverage,
+        executionCoverage: result.details.executionCoverage as unknown as Record<string, unknown>,
         trustInputs: result.details.trustInputs,
         certificationForbiddenReasons: result.details.certificationForbiddenReasons,
         forcedDegradedReasons: result.details.forcedDegradedReasons,
