@@ -414,6 +414,60 @@ describe("Task #1895 — PATH B: evaluateAuditLogRescueCandidate — false posit
   });
 });
 
+// ─── PATH B short-body floor tests (Task #2546 — RESCUE_ATTEMPT_FLOOR parity) ──
+// evaluateAuditLogRescueCandidate must block short bodies at the entry gate
+// using a named RESCUE_ATTEMPT_FLOOR = 200 constant (same as PATH A), so that
+// short degraded synthesis bodies cannot silently skip rescue on the PATH B
+// (audit-log finalization-gate) path.
+
+describe("Task #2546 — PATH B: evaluateAuditLogRescueCandidate — short-body floor (RESCUE_ATTEMPT_FLOOR parity)", () => {
+  test("null body → isSubstantive=false (null guard)", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(null);
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("empty string → isSubstantive=false (falsy guard)", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate("");
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("whitespace-only string → isSubstantive=false (floor guard after trim)", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate("   \n  ");
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("body of exactly 50 chars: isSubstantive=false (well below 200-char floor)", () => {
+    // A 50-char degraded synthesis stub would previously pass the bare `!rawBody`
+    // falsy check — the RESCUE_ATTEMPT_FLOOR entry gate must block it explicitly.
+    const shortBody = "A".repeat(50);
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(shortBody);
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("body of exactly 199 chars: isSubstantive=false (one below the 200-char floor)", () => {
+    // Boundary case: 199 chars must not pass the entry gate.
+    const body199 = "B".repeat(199);
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(body199);
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("body of exactly 200 chars: proceeds past entry gate (then caught by 300-char internal floor)", () => {
+    // 200 chars is the entry gate floor — body passes the RESCUE_ATTEMPT_FLOOR
+    // check and enters the sanitize+floor pipeline, but is then caught by the
+    // internal 300-char post-sanitization floor. isSubstantive must still be false.
+    const body200 = "C".repeat(200);
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(body200);
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("body of 150 chars with surrounding whitespace: isSubstantive=false (trimmed length < 200)", () => {
+    // Whitespace padding must not bypass the floor — trim() is applied before comparison.
+    const paddedShort = "   " + "D".repeat(150) + "   ";
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(paddedShort);
+    expect(isSubstantive).toBe(false);
+  });
+});
+
 describe("Task #1895 — PATH B: evaluateAuditLogRescueCandidate — true positives (cop-outs blocked)", () => {
   test("AI language model body: isSubstantive=false, rejectionReason set", () => {
     const { isSubstantive, rejectionReason } = evaluateAuditLogRescueCandidate(BAD_AI_LANGUAGE_MODEL);

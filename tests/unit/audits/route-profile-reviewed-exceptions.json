@@ -420,25 +420,16 @@
     "name": "routeProfile",
     "context": "if (!routeProfile) return \"general\";",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 291->296 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.) [+1 resolveRouteProfilePrecedence import added in task #2544]"
-  },
-  {
-    "file": "server/lib/runtime/final-language-sharpening.ts",
-    "line": 302,
-    "column": 36,
-    "name": "routeProfile",
-    "context": "if (CANONICAL_ROUTE_FAMILIES.has(routeProfile)) {",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 296->301 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.) [+1 resolveRouteProfilePrecedence import added in task #2544]"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 291->296 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",
     "line": 303,
     "column": 36,
     "name": "routeProfile",
-    "context": "return mapCanonicalRouteFamily(routeProfile as SynthesisRouteFamily);",
+    "context": "if (CANONICAL_ROUTE_FAMILIES.has(routeProfile)) {",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 297->302 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.) [+1 resolveRouteProfilePrecedence import added in task #2544]"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 296->301 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",
@@ -447,7 +438,7 @@
     "name": "routeProfile",
     "context": "const lower = routeProfile.toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 299->304 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.) [+1 resolveRouteProfilePrecedence import added in task #2544]"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 299->304 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
   },
   {
     "file": "server/lib/runtime/constraint-selection-engine.ts",
@@ -487,12 +478,12 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4309,
+    "line": 4317,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2240 rebase sweep. This line reads session.routeProfile into sessionRouteProfile solely as a fallback for the ethics-route check on the very next line: const isEthicsRoute = (_finGateLockedFamily ?? sessionRouteProfile) === 'decision_ethics_tradeoff'. lockedRouteFamily (_finGateLockedFamily) takes strict precedence via the ?? operator; routeProfile is only consulted when lockedRouteFamily is null. The inline comment (Task #1289 parity) explicitly documents this precedence relationship. Line drifted from 4254 due to Task #2363/#2364 insertions above this block; further drift from Task #2510 (+1 AdaptiveIntelligenceShape import) and Task #898 dvcNotCertified insertion (~23 lines); context and precedence contract unchanged."
+    "note": "Task #2240 rebase sweep. This line reads session.routeProfile into sessionRouteProfile solely as a fallback for the ethics-route check on the very next line: const isEthicsRoute = (_finGateLockedFamily ?? sessionRouteProfile) === 'decision_ethics_tradeoff'. lockedRouteFamily (_finGateLockedFamily) takes strict precedence via the ?? operator; routeProfile is only consulted when lockedRouteFamily is null. The inline comment (Task #1289 parity) explicitly documents this precedence relationship. Line drifted from 4254 due to Task #2363/#2364 insertions above this block; further drift from Task #2510 (+1 AdaptiveIntelligenceShape import) and Task #898 dvcNotCertified insertion (~23 lines); context and precedence contract unchanged. (Task #2546: line drifted 4309->4317 due to RESCUE_ATTEMPT_FLOOR const insertion.)"
   },
   {
     "file": "server/routes.ts",
@@ -567,93 +558,92 @@
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2240 rebase sweep: drifted from 11486.)"
   },
   {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 10321,
+    "column": 22,
+    "name": "routeProfile",
+    "context": "? _preflightAI.routeProfile",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2240 rebase sweep: drifted from 10254. const _preflightRouteProfile = typeof _preflightAI.routeProfile === 'string' ? _preflightAI.routeProfile : null. Result passed as routeProfile: _preflightRouteProfile into runDGBudgetPreflightCheck with lockedRouteFamily and domainFamily also passed; precedence enforced internally ('lockedRouteFamily wins, then domainFamily, then routeProfile'). [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546: line drifted 10284->10321 due to merged task insertions.)"
+  },
+  {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 3478,
     "column": 11,
     "name": "routeProfile",
-    "context": "input.routeProfile !== \"decision_ethics_tradeoff\" &&",
-    "category": "display-report-or-non-enforcement",
-    "note": "Ethics-route exclusion guard in prompt-template building: this compound boolean excludes the ethics route from a high-stakes decision contract injection. It does not gate execution-tier, budget, phase-family, or delivery enforcement. No lockedRouteFamily precedence applies because the guard is a prompt-construction annotation, not a routing or enforcement decision. [task #2544 sweep]"
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2545 merge sweep. Line 3478: `input.routeProfile !== \"decision_ethics_tradeoff\"` is a downstream contract-formatting exclusion only (HIGH_STAKES_DECISION_CONTRACT injection). It excludes the ethics route from a boilerplate format block, not a routing dispatch or enforcement decision; lockedRouteFamily governs routing at an outer layer before this point."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 9455,
     "column": 35,
     "name": "routeProfile",
-    "context": "(lockedRouteFamily == null && routeProfile === \"personal_advisory_reflection\");",
-    "category": "display-report-or-non-enforcement",
-    "note": "Compound boolean that correctly checks lockedRouteFamily first (null-guard): routeProfile is only consulted when lockedRouteFamily is explicitly null/undefined. This is the canonical lockedRouteFamily-first precedence pattern expressed as a two-part boolean rather than via resolveRouteProfilePrecedence \u2014 semantically equivalent, does not bypass authority. [task #2544 sweep]"
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2545 merge sweep. Line 9455: `(lockedRouteFamily == null && routeProfile === \"personal_advisory_reflection\")` \u2014 correct precedence pattern: lockedRouteFamily is checked for null first; routeProfile is only consulted as the fallback when lockedRouteFamily is absent. The ?? / null-first structure is exactly the required precedence contract."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 11602,
     "column": 14,
     "name": "routeProfile",
-    "context": "(input.routeProfile?.toLowerCase() as \"express\" | \"standard\" | \"deep\") || \"standard\",",
     "category": "display-report-or-non-enforcement",
-    "note": "Express/standard/deep complexity-tier extraction: routeProfile is cast to a three-value complexity tier (express|standard|deep) for synthesis budget purposes \u2014 a completely separate dimension from route family (lockedRouteFamily). lockedRouteFamily carries route-family identity; routeProfile carries the complexity tier in legacy sessions. No lockedRouteFamily precedence applies across these two independent axes. [task #2544 sweep]"
+    "note": "Task #2545 merge sweep. Line 11602: `input.routeProfile?.toLowerCase()` used only to derive a GovernorTier quality-tier value (express/standard/deep) \u2014 not a routing classification or enforcement decision. This is a quality/performance-tier mapping read, not a route-family dispatch."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 11803,
     "column": 77,
     "name": "routeProfile",
-    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId",
     "category": "display-report-or-non-enforcement",
-    "note": "Positional argument passing routeProfile to a downstream synthesis helper (applyPostSynthesisGuards or equivalent). The helper receives both routeProfile and lockedRouteFamily as separate arguments and applies its own precedence internally. This site is a pass-through, not an enforcement decision. [task #2544 sweep]"
+    "note": "Task #2545 merge sweep. Line 11803: `input.routeProfile` passed as an argument in a function call alongside `input.lockedRouteFamily`. This is a pass-through argument supply, not an independent enforcement read; the callee is responsible for applying correct precedence."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 11962,
     "column": 127,
     "name": "routeProfile",
-    "context": "const _routeFamilyForDims = mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile) ?? null;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Explicit cascade with lockedRouteFamily-first: mapRouteProfileToRouteFamily(input.lockedRouteFamily) is evaluated first; routeProfile is only used as a fallback when lockedRouteFamily maps to null/undefined. This is the correct authority-ordered precedence expressed through the mapping function, not a raw || or ?? bypass. [task #2544 sweep]"
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2545 merge sweep. Line 11962: `mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile) ?? null` \u2014 textbook correct precedence: lockedRouteFamily is mapped first and its non-null result short-circuits; routeProfile is only used when lockedRouteFamily maps to null."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 12084,
     "column": 77,
     "name": "routeProfile",
-    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId",
     "category": "display-report-or-non-enforcement",
-    "note": "Positional argument passing routeProfile to a downstream synthesis helper (Step 2 call site). Same pattern as line 11803 \u2014 the helper receives both fields separately and applies its own precedence. This site is a pass-through, not an enforcement decision. [task #2544 sweep]"
+    "note": "Task #2545 merge sweep. Line 12084: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 12238,
     "column": 77,
     "name": "routeProfile",
-    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId",
     "category": "display-report-or-non-enforcement",
-    "note": "Positional argument passing routeProfile to a downstream synthesis helper (Step 3 call site). Same pattern as line 11803 \u2014 the helper receives both fields separately and applies its own precedence. This site is a pass-through, not an enforcement decision. [task #2544 sweep]"
+    "note": "Task #2545 merge sweep. Line 12238: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 12341,
     "column": 77,
     "name": "routeProfile",
-    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId",
     "category": "display-report-or-non-enforcement",
-    "note": "Positional argument passing routeProfile to a downstream synthesis helper (Step 4 call site). Same pattern as line 11803 \u2014 the helper receives both fields separately and applies its own precedence. This site is a pass-through, not an enforcement decision. [task #2544 sweep]"
+    "note": "Task #2545 merge sweep. Line 12341: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 12416,
     "column": 77,
     "name": "routeProfile",
-    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId",
     "category": "display-report-or-non-enforcement",
-    "note": "Positional argument passing routeProfile to a downstream synthesis helper (Step 5 call site). Same pattern as line 11803 \u2014 the helper receives both fields separately and applies its own precedence. This site is a pass-through, not an enforcement decision. [task #2544 sweep]"
+    "note": "Task #2545 merge sweep. Line 12416: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence."
   },
   {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 10321,
-    "column": 22,
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 302,
+    "column": 36,
     "name": "routeProfile",
-    "context": "? _preflightAI.routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Secondary fallback extraction for the preflight route-authority reconstruction block. The surrounding code reads lockedRouteFamily first and passes it to resolveCanonicalRouteAuthority; routeProfile is extracted here as a TERTIARY signal (comment at line 10317-10319 explicitly documents the priority chain: lockedRouteFamily \u2192 executionPlan \u2192 routeProfile). No enforcement decision is made at this site \u2014 it is fed into runDGBudgetPreflightCheck as a display/context field. [task #2544 sweep; drifted from 10284 after rebase]"
+    "note": "Task #2545 merge sweep. Line 302: `CANONICAL_ROUTE_FAMILIES.has(routeProfile)` is a membership check inside resolveRouteFamily() used only for mapping routeProfile to a SharpeningRouteFamily label for sharpening/display purposes \u2014 not a routing enforcement decision. This function receives routeProfile as a parameter after routing has already been resolved by the outer layers."
   }
 ]

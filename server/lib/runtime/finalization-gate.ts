@@ -2992,7 +2992,15 @@ export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefin
   isSubstantive: boolean;
   rejectionReason?: string;
 } {
-  if (!rawBody) return { rescued: "", isSubstantive: false };
+  // Task #2546 — PATH B parity: use a named floor constant (matching PATH A's
+  // RESCUE_ATTEMPT_FLOOR in final-answer-resolver.ts) instead of a bare falsy
+  // check. A short but non-empty body (e.g. a 50-char degraded synthesis stub)
+  // would pass `!rawBody` and reach the 300-char post-sanitization floor, but
+  // the intent is to make the entry gate explicit and keep both rescue paths
+  // in sync. The 300-char post-sanitization floor below remains as an
+  // additional defense for bodies that shrink after sanitization.
+  const RESCUE_ATTEMPT_FLOOR = 200;
+  if (!rawBody || rawBody.trim().length < RESCUE_ATTEMPT_FLOOR) return { rescued: "", isSubstantive: false };
   const rescued = sanitizePublicOutput(rawBody);
   // Task #1968: Lowered from 500 to 300 chars. Phase outputs in the decision_ethics route
   // can produce substantive ~350-char advisory answers that are genuine content, not canned stubs.
