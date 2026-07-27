@@ -423,4 +423,55 @@ describe("extractTrustInputsFromAI — fail-closed defaults", () => {
     // (degraded-but-usable, not a hard fail) per the Task #1397 logic.
     expect(result!.spine_integrity_passed).toBe(true);
   });
+
+  // ── semanticValidationHistory ≥2-fail threshold boundary tests (Task #1967 Fix E) ──
+
+  // A single hard-fail entry is treated as LLM variance and must NOT force
+  // semantic_validation_passed=false. The threshold is ≥2 explicit "fail" entries.
+  // A passing semanticValidationResult alongside one history hard-fail must prevail.
+  it("semanticValidationHistory with 1 hard-fail entry → semantic_validation_passed=true (single variance tolerated)", () => {
+    const result = extractTrustInputsFromAI({
+      cognitiveTrustAssessment: {},
+      semanticValidationHistory: [
+        { passed: false, enforcement_verdict: "fail" },
+      ],
+      semanticValidationResult: { passed: true },
+    });
+    expect(result).not.toBeNull();
+    expect(result!.semantic_validation_passed).toBe(true);
+  });
+
+  // Two hard-fail entries meet the ≥2 threshold: anySemanticFailed=true must
+  // override semanticValidationPassed to false regardless of semanticValidationResult.
+  it("semanticValidationHistory with 2 hard-fail entries → semantic_validation_passed=false", () => {
+    const result = extractTrustInputsFromAI({
+      cognitiveTrustAssessment: {},
+      semanticValidationHistory: [
+        { passed: false, enforcement_verdict: "fail" },
+        { passed: false, enforcement_verdict: "fail" },
+      ],
+      // Even a passing top-level result must not override the ≥2 hard-fail count.
+      semanticValidationResult: { passed: true },
+    });
+    expect(result).not.toBeNull();
+    expect(result!.semantic_validation_passed).toBe(false);
+  });
+
+  // Soft-fail (enforcement_verdict="degraded") entries must NOT be counted toward
+  // the ≥2 threshold. Multiple degraded entries must not trigger anySemanticFailed.
+  it("semanticValidationHistory with only degraded entries → not counted toward ≥2 threshold", () => {
+    const result = extractTrustInputsFromAI({
+      cognitiveTrustAssessment: {},
+      semanticValidationHistory: [
+        { passed: false, enforcement_verdict: "degraded" },
+        { passed: false, enforcement_verdict: "degraded" },
+        { passed: false, enforcement_verdict: "degraded" },
+      ],
+      semanticValidationResult: { passed: true },
+    });
+    expect(result).not.toBeNull();
+    // Degraded entries are soft-fails; the ≥2 hard-fail count is still 0 so
+    // semanticValidationResult drives the outcome.
+    expect(result!.semantic_validation_passed).toBe(true);
+  });
 });
