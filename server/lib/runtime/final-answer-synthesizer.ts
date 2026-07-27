@@ -2860,11 +2860,15 @@ export function _augmentAssWithCompositionData(
 ): AuthoritativeSynthesisState {
   const _aug2216 = deriveCompositionAugmentation(mergedDoc);
   if (_aug2216.compositionAngleExcerpts.length > 0 || _aug2216.compositionHighTensions.length > 0) {
-    // Guard: if ass.evidence is absent at runtime (a type invariant violation
-    // from an upstream path), spreading it produces {} and silently discards
-    // all evidence fields, causing downstream callers to crash when they read
-    // those fields. Skip the augmentation entirely when evidence is absent so
-    // we never return a half-baked evidence object.
+    // Defense-in-depth guard — intentional, not dead code.
+    // `buildAuthoritativeSynthesisState` always initializes `evidence` (and
+    // every field inside it uses `?? []` / `?? null` fallbacks), so for any
+    // correctly-constructed ASS object this branch is unreachable. However,
+    // spreading an undefined `evidence` would silently produce {} and discard
+    // all evidence fields, causing every downstream caller to crash. The guard
+    // is retained so that if a future refactor ever breaks the factory invariant,
+    // or if an old serialized object from the DB reaches this path, we skip the
+    // augmentation safely rather than returning a half-baked evidence object.
     if (!(ass.evidence as unknown)) return ass;
     return {
       ...ass,

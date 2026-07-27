@@ -1,5 +1,6 @@
 import { renderSessionAsPdf } from "../server/lib/artifact-quality/render-session-pdf";
 import { storage } from "../server/storage";
+import { getCanonicalFinalAnswer } from "../shared/v2-output-authority";
 import { writeFileSync, mkdirSync } from "fs";
 
 const sessionId = Number(process.argv[2] || "31219");
@@ -8,11 +9,15 @@ const sessionId = Number(process.argv[2] || "31219");
   const session = await storage.getSession(sessionId);
   if (!session) { console.error("Session not found:", sessionId); process.exit(1); }
   const ai = (session.adaptiveIntelligence as Record<string, any>) || {};
-  const to = ai.terminalOutcome as Record<string, any> | undefined;
-  const protocolOutput: string =
-    (typeof to?.finalAnswer === "string" && to.finalAnswer.length > 30 ? to.finalAnswer
-      : typeof ai.finalPublicAnswer === "string" && ai.finalPublicAnswer.length > 30 ? ai.finalPublicAnswer
-      : typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : "") || "";
+  // Use the same canonical resolver as the web view so the PDF answer is always
+  // consistent with what the user sees in the UI. The old `to.finalAnswer.length > 30`
+  // and `ai.finalPublicAnswer.length > 30` heuristics diverged from the web view:
+  //   - A session with a valid answer in the UI could export as blank (if the answer
+  //     was stored in terminalOutcome.finalAnswer but finalPublicAnswer was short/absent)
+  //   - Or vice versa: the PDF could show synthesizedOutput even when the UI withheld it.
+  // getCanonicalFinalAnswer respects V2 envelope authority, V1 mirror, and the
+  // FORCE_V1_FALLBACK flag — exactly as the web view does.
+  const protocolOutput: string = getCanonicalFinalAnswer(ai) || "";
   const logs = await storage.getAuditLogs(sessionId);
   const phaseExecs = await storage.getPhaseExecutions(sessionId);
   const lastExec = phaseExecs.length

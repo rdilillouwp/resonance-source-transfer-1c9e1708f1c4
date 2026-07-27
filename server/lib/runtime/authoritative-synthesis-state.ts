@@ -626,18 +626,29 @@ export function buildAuthoritativeSynthesisState(
     };
   }
 
+  // ── Invariant guard: evidence must always be a defined object ──────────────
+  // Every field is initialized with a safe default here so that:
+  //   1. No caller can crash on `ass.evidence.X` — even if a future refactor
+  //      removes the explicit initialization above, the ?? fallbacks fire.
+  //   2. `_assHasGoverningFields` does not check `evidence`, so any ASS that
+  //      passes that check but was built from an old serialized object (without
+  //      evidence) would previously reach `_augmentAssWithCompositionData` with
+  //      evidence === undefined and crash. The explicit `?? []` / `?? null`
+  //      guards close that gap at the factory level for all newly built objects.
+  const _evidence: AuthoritativeSynthesisState["evidence"] = {
+    strongestSupport: strongestSupport ?? [],
+    weakestSupport: weakestSupport ?? [],
+    unresolvedAssumptions: unresolvedAssumptions ?? [],
+    contradictionOutcome: contradictionOutcome ?? null,
+    groundingStatus: ds?.stability?.stabilityVerdict ?? null,
+  };
+
   return {
     sessionId,
     routeFamily,
     userQuestion: userInput,
     governing,
-    evidence: {
-      strongestSupport,
-      weakestSupport,
-      unresolvedAssumptions,
-      contradictionOutcome,
-      groundingStatus: ds?.stability.stabilityVerdict ?? null,
-    },
+    evidence: _evidence,
     synthesisAuthority: {
       governingSource,
       authorityLevel,
