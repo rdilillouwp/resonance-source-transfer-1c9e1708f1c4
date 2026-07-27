@@ -1676,8 +1676,18 @@ export async function finalizeSession(
       // decision shape must still enter the advisory-recovery block. This flag
       // is declared outside the try block so it is also visible to the
       // cap-exhaustion path below.
-      const _effectiveRouteForPhaseGate = (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile;
-      const _isParRouteForPhaseGate = _effectiveRouteForPhaseGate === "personal_advisory_reflection";
+      // Task #2511: canonical 4-tier resolver replaces the manual ?? fallback
+      // (lockedRouteFamily → executionPlan → domainFamily → routeProfile).
+      const _phaseGateAuthority = resolveCanonicalRouteAuthority({
+        lockedRouteFamily: _finalizeAdaptive.lockedRouteFamily as string | null | undefined,
+        isDecisionSession: _finalizeAdaptive.isDecisionSession === true,
+        routeProfile: finalizeRouteProfile,
+        domainFamily: (_finalizeAdaptive.domainFamily as string | null | undefined) ?? (_finalizeAdaptive.routeFamily as string | null | undefined),
+        sessionId,
+        executionPlan: (_finalizeAdaptive.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
+        consumerName: "phase-gate-par-check",
+      });
+      const _isParRouteForPhaseGate = _phaseGateAuthority.isPersonalAdvisory;
       try {
         const shape = detectDecisionShape(userInput || "");
         if (shape || _isParRouteForPhaseGate || phaseGateSelectedCandidate) {
@@ -2341,8 +2351,17 @@ export async function finalizeSession(
             finalizePassedPhaseCount > 0,
             _capExhSalvageFns,
           );
-          const _effectiveRouteForCapExh = (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile;
-          const _isParRouteForCapExh = _effectiveRouteForCapExh === "personal_advisory_reflection";
+          // Task #2511: canonical 4-tier resolver — lockedRouteFamily wins over stale routeProfile.
+          const _capExhAuthority = resolveCanonicalRouteAuthority({
+            lockedRouteFamily: _finalizeAdaptive.lockedRouteFamily as string | null | undefined,
+            isDecisionSession: _finalizeAdaptive.isDecisionSession === true,
+            routeProfile: finalizeRouteProfile,
+            domainFamily: (_finalizeAdaptive.domainFamily as string | null | undefined) ?? (_finalizeAdaptive.routeFamily as string | null | undefined),
+            sessionId,
+            executionPlan: (_finalizeAdaptive.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
+            consumerName: "cap-exh-par-check",
+          });
+          const _isParRouteForCapExh = _capExhAuthority.isPersonalAdvisory;
           const capExhOutcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
             ...(capExhShape ? { decisionShape: capExhShape } : {}),
@@ -2754,15 +2773,17 @@ Return ONLY the question text, nothing else.`,
         _qgFinalPublicAnswer ||
         (currentSession?.standardOutput || "");
 
-      const _qgRouteFamily =
-        (typeof _qgAi.lockedRouteFamily === "string" && (_qgAi.lockedRouteFamily as string).length > 0
-          ? (_qgAi.lockedRouteFamily as string)
-          : null) ||
-        (typeof _qgAi.routeFamily === "string" && (_qgAi.routeFamily as string).length > 0
-          ? (_qgAi.routeFamily as string)
-          : null) ||
-        (currentSession?.routeFamily as string | null | undefined) ||
-        null;
+      // Task #2511: replace manual 3-way OR chain with canonical resolver so
+      // lockedRouteFamily authority is never diluted by a stale routeFamily field.
+      const _qgRouteFamily = resolveCanonicalRouteAuthority({
+        lockedRouteFamily: _qgAi.lockedRouteFamily as string | null | undefined,
+        isDecisionSession: _qgAi.isDecisionSession === true,
+        routeProfile: _qgAi.routeProfile as string | null | undefined,
+        domainFamily: (_qgAi.routeFamily as string | null | undefined) ?? (currentSession?.routeFamily as string | null | undefined),
+        sessionId,
+        executionPlan: (_qgAi.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
+        consumerName: "quality-gate-route",
+      }).effectiveFamily;
       const { runQualityGate } = await import("./quality-gate");
       const preGateResult = await runQualityGate(finalOutput, preUserInput, _qgRouteFamily);
       await storage.createAuditLog({
