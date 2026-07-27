@@ -912,13 +912,13 @@ describe("Task #2192 Test 10 — resolveFinalPublicAnswer: non-decision sessions
   });
 });
 
-// ─── PAR_QUALITY_GATE_ENFORCEMENT_V2: action-verb requirement on advisory output ─
+// ─── Action-verb requirement on advisory output (permanent, V1 dead-code removed) ─
 //
-// When PAR_QUALITY_GATE_ENFORCEMENT_V2=1, section headings (BOTTOM LINE, THE CONCLUSION,
-// etc.) no longer satisfy the concrete-action requirement. Advisories must contain an
-// actual action verb with a target and timeframe to pass the structural check.
+// Section headings (BOTTOM LINE, THE CONCLUSION, etc.) never satisfy the
+// concrete-action requirement. Advisories must contain an actual action verb
+// with a target and/or timeframe to pass the structural check.
 
-describe("PAR_QUALITY_GATE_ENFORCEMENT_V2: advisories require action verbs, not just headings", () => {
+describe("Advisories require action verbs, not just headings (headings permanently excluded)", () => {
   const ADVISORY_PROMPT = "My partner and I have been arguing about money for months. What should I do?";
 
   // Advisory with only heading-based "concrete action" signals — these are mandatory
@@ -937,34 +937,19 @@ describe("PAR_QUALITY_GATE_ENFORCEMENT_V2: advisories require action verbs, not 
     HEADING_ONLY_ADVISORY +
     "\n\nThis week, schedule a 30-minute conversation where each of you lists one non-negotiable financial priority — no debate, just listening.";
 
-  it("heading-only advisory passes hasConcreteAction under V2=OFF (preserves existing behavior)", () => {
+  it("heading-only advisory always fails hasConcreteAction (headings permanently excluded)", () => {
     const result = checkPersonalAdvisoryStructure(HEADING_ONLY_ADVISORY, "personal_advisory_reflection", ADVISORY_PROMPT);
+    expect(result.hasConcreteAction).toBe(false);
+    expect(result.passesStructureCheck).toBe(false);
+    expect(result.missingElements).toContain("concrete_action");
+  });
+
+  it("advisory with real action verb passes hasConcreteAction", () => {
+    const result = checkPersonalAdvisoryStructure(WITH_ACTION_VERB_ADVISORY, "personal_advisory_reflection", ADVISORY_PROMPT);
     expect(result.hasConcreteAction).toBe(true);
-  });
-
-  it("heading-only advisory fails hasConcreteAction under V2=ON (headings excluded from action check)", () => {
-    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
-    try {
-      const result = checkPersonalAdvisoryStructure(HEADING_ONLY_ADVISORY, "personal_advisory_reflection", ADVISORY_PROMPT);
-      expect(result.hasConcreteAction).toBe(false);
-      expect(result.passesStructureCheck).toBe(false);
-      expect(result.missingElements).toContain("concrete_action");
-    } finally {
-      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    }
-  });
-
-  it("advisory with real action verb passes hasConcreteAction under V2=ON", () => {
-    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
-    try {
-      const result = checkPersonalAdvisoryStructure(WITH_ACTION_VERB_ADVISORY, "personal_advisory_reflection", ADVISORY_PROMPT);
-      expect(result.hasConcreteAction).toBe(true);
-      expect(result.hasConditionalReasoning).toBe(true);
-      expect(result.hasDecisionBoundary).toBe(true);
-      expect(result.passesStructureCheck).toBe(true);
-    } finally {
-      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    }
+    expect(result.hasConditionalReasoning).toBe(true);
+    expect(result.hasDecisionBoundary).toBe(true);
+    expect(result.passesStructureCheck).toBe(true);
   });
 });
 

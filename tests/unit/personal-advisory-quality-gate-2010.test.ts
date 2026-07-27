@@ -265,15 +265,10 @@ describe("grief fast-pass: fires correctly with routeFamily and promptText param
     expect(result.griefValidationFastPass).toBe(true);
   });
 
-  it("grief fast-pass fires unconditionally regardless of V2 flag state", () => {
-    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
-    try {
-      const result = checkPersonalAdvisoryStructure(GRIEF_OUTPUT, "personal_advisory_reflection", GRIEF_PROMPT);
-      expect(result.passesStructureCheck).toBe(true);
-      expect(result.griefValidationFastPass).toBe(true);
-    } finally {
-      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    }
+  it("grief fast-pass fires unconditionally (no flag dependency)", () => {
+    const result = checkPersonalAdvisoryStructure(GRIEF_OUTPUT, "personal_advisory_reflection", GRIEF_PROMPT);
+    expect(result.passesStructureCheck).toBe(true);
+    expect(result.griefValidationFastPass).toBe(true);
   });
 
   it("grief fast-pass does NOT fire when routeFamily is absent (prevents false-pass without context)", () => {
@@ -284,9 +279,9 @@ describe("grief fast-pass: fires correctly with routeFamily and promptText param
   });
 });
 
-// ─── V2 flag: heading patterns are NOT concrete actions when enforcement is ON ─
+// ─── Heading patterns are NOT concrete actions (permanent, V1 dead-code removed) ─
 
-describe("PAR_QUALITY_GATE_ENFORCEMENT_V2: heading-only output fails concrete-action check", () => {
+describe("Heading-only output fails concrete-action check (headings permanently excluded)", () => {
   // Output containing canonical section headings but no real action verb with temporal target.
   // Under V2, section headings (BOTTOM LINE, THE CONCLUSION, etc.) must NOT satisfy the
   // concrete-action requirement — they are mandatory synthesis structure, not actionable steps.
@@ -299,35 +294,19 @@ describe("PAR_QUALITY_GATE_ENFORCEMENT_V2: heading-only output fails concrete-ac
     "If your core concern is financial stability → address that axis first. " +
     "This advice applies only when you have enough information to make an honest comparison — without it, the framing cannot hold.";
 
-  it("heading-only output passes hasConcreteAction under V2=OFF (legacy behavior preserved)", () => {
-    // With flag OFF (default), heading patterns count as concrete-action signals.
+  it("heading-only output always fails hasConcreteAction (heading patterns permanently excluded)", () => {
+    // Section headings are not concrete-action signals — this is now the unconditional behavior.
     const result = checkPersonalAdvisoryStructure(HEADING_ONLY_OUTPUT, "personal_advisory_reflection");
+    expect(result.hasConcreteAction).toBe(false);
+    expect(result.missingElements).toContain("concrete_action");
+  });
+
+  it("output with a real action verb passes hasConcreteAction", () => {
+    const withActionVerb =
+      HEADING_ONLY_OUTPUT +
+      "\n\nToday, write one sentence about what outcome you actually want from this decision.";
+    const result = checkPersonalAdvisoryStructure(withActionVerb, "personal_advisory_reflection");
     expect(result.hasConcreteAction).toBe(true);
-  });
-
-  it("heading-only output fails hasConcreteAction under V2=ON (heading exclusion active)", () => {
-    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
-    try {
-      const result = checkPersonalAdvisoryStructure(HEADING_ONLY_OUTPUT, "personal_advisory_reflection");
-      // Section headings are excluded under V2 — only real action verbs with targets satisfy this.
-      expect(result.hasConcreteAction).toBe(false);
-      expect(result.missingElements).toContain("concrete_action");
-    } finally {
-      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    }
-  });
-
-  it("output with a real action verb passes hasConcreteAction under V2=ON", () => {
-    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
-    try {
-      const withActionVerb =
-        HEADING_ONLY_OUTPUT +
-        "\n\nToday, write one sentence about what outcome you actually want from this decision.";
-      const result = checkPersonalAdvisoryStructure(withActionVerb, "personal_advisory_reflection");
-      expect(result.hasConcreteAction).toBe(true);
-    } finally {
-      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    }
   });
 });
 
@@ -345,23 +324,17 @@ describe("M-10: binary career detection works correctly after canonical fast-pas
     expect(isBinaryCareerPrompt("How do I negotiate a salary raise at my current job?")).toBe(false);
   });
 
-  it("properly structured binary career output passes checkPersonalAdvisoryStructure under V2=ON", () => {
-    // A binary career output with real structural signals (no heading-only bypass needed)
-    // should pass even when the canonical fast-pass is disabled under V2.
-    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
-    try {
-      const binaryCareerOutput =
-        "If the raise matches or exceeds the startup's equity value at realistic exit → stay and take the raise. " +
-        "If the startup's upside is significantly higher than the raise over 4 years → the leave option has better expected value. " +
-        "This advice applies only when you have the actual equity terms to compare — without those numbers, the comparison cannot be made. " +
-        "Today, write down the actual equity percentage, vesting schedule, and last valuation so you can run the comparison with real numbers.";
-      const result = checkPersonalAdvisoryStructure(binaryCareerOutput, "personal_advisory_reflection");
-      expect(result.hasConditionalReasoning).toBe(true);
-      expect(result.hasDecisionBoundary).toBe(true);
-      expect(result.hasConcreteAction).toBe(true);
-      expect(result.passesStructureCheck).toBe(true);
-    } finally {
-      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    }
+  it("properly structured binary career output passes checkPersonalAdvisoryStructure", () => {
+    // A binary career output with real structural signals passes on content.
+    const binaryCareerOutput =
+      "If the raise matches or exceeds the startup's equity value at realistic exit → stay and take the raise. " +
+      "If the startup's upside is significantly higher than the raise over 4 years → the leave option has better expected value. " +
+      "This advice applies only when you have the actual equity terms to compare — without those numbers, the comparison cannot be made. " +
+      "Today, write down the actual equity percentage, vesting schedule, and last valuation so you can run the comparison with real numbers.";
+    const result = checkPersonalAdvisoryStructure(binaryCareerOutput, "personal_advisory_reflection");
+    expect(result.hasConditionalReasoning).toBe(true);
+    expect(result.hasDecisionBoundary).toBe(true);
+    expect(result.hasConcreteAction).toBe(true);
+    expect(result.passesStructureCheck).toBe(true);
   });
 });

@@ -126,52 +126,33 @@ describe("M-9: canonical shell markers cannot bypass listicle detection", () => 
     expect(result.structureResult.canonicalFastPass).toBeFalsy();
   });
 
-  it("M-9: canonical shell content is evaluated when enforcement uses its default", async () => {
-    // Enforcement V2 is now default-on. A canonical shell that contains genuine
-    // conditional reasoning and an immediate action passes on its content rather
-    // than receiving the legacy marker-only fast-pass.
+  it("M-9: canonical shell content is always evaluated on its content (no marker-only fast-pass)", async () => {
+    // The canonical marker fast-pass has been removed. A canonical shell that contains
+    // genuine conditional reasoning and an immediate action passes on its content.
     const canonicalOutput = `<!-- BLOCK_EXECUTIVE_BRIEF -->\nThe decision comes down to a fundamental question.\n-->\n\n<!-- BLOCK_CORE_READ -->\nHere is the analysis.\n-->\n\nBOTTOM LINE: Start by testing whether rest alleviates the issue.\n\nIf burnout → take time off and observe. If the desire persists → it is structural misalignment. This would change if rest fully resolves the desire to leave.\n\nStart today: block 30 minutes this week to write down what a good outcome looks like.`;
     const mock = makeMockCallModel("should not be called");
 
-    // Default: absence means enforcement remains on.
-    const saved = process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    try {
-      const result = await runPersonalAdvisoryQualityGate(
-        canonicalOutput, P14_PROMPT, "personal_advisory_reflection", null, mock,
-      );
-      expect(result.expansionAttempted).toBe(false);
-      expect(result.structureResult.canonicalFastPass).toBe(false);
-      expect(result.structureResult.canonicalShellPresent).toBe(true);
-      expect(mock).not.toHaveBeenCalled();
-    } finally {
-      if (saved !== undefined) process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = saved;
-    }
+    const result = await runPersonalAdvisoryQualityGate(
+      canonicalOutput, P14_PROMPT, "personal_advisory_reflection", null, mock,
+    );
+    expect(result.expansionAttempted).toBe(false);
+    expect(result.structureResult.canonicalFastPass).toBe(false);
+    expect(result.structureResult.canonicalShellPresent).toBe(true);
+    expect(mock).not.toHaveBeenCalled();
   });
 
-  it("M-9 / Bug 1: non-listicle canonical shell output with weak content triggers expansion when flag is ON", async () => {
-    // With PAR_QUALITY_GATE_ENFORCEMENT_V2=1: the canonical shell fast-pass is disabled.
-    // Structural checks run on actual content. An output with canonical markers but
-    // no concrete action and no conditional reasoning must trigger expansion.
+  it("M-9: non-listicle canonical shell output with weak content always triggers expansion", async () => {
+    // The canonical shell fast-pass is permanently removed. An output with canonical
+    // markers but no concrete action and no conditional reasoning must trigger expansion.
     const weakCanonicalOutput = `<!-- BLOCK_EXECUTIVE_BRIEF -->\nThis is a general analysis.\n-->\n\n<!-- BLOCK_CORE_READ -->\nThere are several things to consider here.\n-->`;
     const mock = makeMockCallModel(P14_GOOD_EXPANSION);
 
-    const saved = process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
-    try {
-      const result = await runPersonalAdvisoryQualityGate(
-        weakCanonicalOutput, P14_PROMPT, "personal_advisory_reflection", null, mock,
-      );
-      expect(result.structureResult.canonicalShellPresent).toBe(true);
-      expect(result.structureResult.canonicalFastPass).toBe(false);
-      expect(result.expansionAttempted).toBe(true);
-    } finally {
-      if (saved !== undefined) {
-        process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = saved;
-      } else {
-        delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
-      }
-    }
+    const result = await runPersonalAdvisoryQualityGate(
+      weakCanonicalOutput, P14_PROMPT, "personal_advisory_reflection", null, mock,
+    );
+    expect(result.structureResult.canonicalShellPresent).toBe(true);
+    expect(result.structureResult.canonicalFastPass).toBe(false);
+    expect(result.expansionAttempted).toBe(true);
   });
 
   it("M-9: listicle body without canonical markers is still detected (no regression)", () => {
