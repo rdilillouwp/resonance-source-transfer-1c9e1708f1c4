@@ -163,7 +163,7 @@ export async function runPipelineForBenchmark(input: string, model: string = OPE
     output: output || "",
     failed: pipelineFailed,
     error: pipelineFailed ? (lastError || `Completed ${completedCount} phases, failed ${failedCount}`) : undefined,
-    adaptiveIntelligence: sessionAI,
+    adaptiveIntelligence: sessionAI as unknown as Record<string, unknown>,
     sessionId: session.id,
   };
 }

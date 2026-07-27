@@ -7413,10 +7413,10 @@ export class DatabaseStorage implements IStorage {
     // pure decision and `tests/unit/v1-mirror-legacy-writer-guard.test.ts`
     // for the contract.
     while (true) {
-      const decision = checkV1MirrorLegacyWriter(existing, incoming);
+      const decision = checkV1MirrorLegacyWriter(existing as unknown as Record<string, unknown>, incoming as unknown as Record<string, unknown>);
       if (decision.action === "allow") break;
       if (decision.action === "noop_idempotent") {
-        delete incoming[decision.field];
+        delete (incoming as Record<string, unknown>)[decision.field];
         continue;
       }
       // reject
@@ -7571,7 +7571,7 @@ export class DatabaseStorage implements IStorage {
     // identical re-writes are dropped as idempotent no-ops; divergent
     // writes are rejected and recorded via a `coverage_overwrite_attempted`
     // audit log so the divergence is observable.
-    const coverageDecision = checkExecutionCoverageOverwrite(existing, incoming);
+    const coverageDecision = checkExecutionCoverageOverwrite(existing as unknown as Record<string, unknown>, incoming as unknown as Record<string, unknown>);
     let coverageOverwriteAudit:
       | { existing: unknown; rejected: unknown }
       | null = null;

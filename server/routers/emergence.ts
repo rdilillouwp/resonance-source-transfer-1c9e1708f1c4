@@ -384,7 +384,7 @@ router.post("/api/admin/final-answer/backfill", async (req, res) => {
     const candidates = allSessions.filter(s => {
       // Task #1257 §7 — canonical accessor: skip when either the V1
       // mirror or the V2 envelope already has a final answer body.
-      const existing = getCanonicalFinalAnswer(s.adaptiveIntelligence as AdaptiveIntelligenceShape | null);
+      const existing = getCanonicalFinalAnswer(s.adaptiveIntelligence as unknown as Record<string, unknown> | null);
       return (s.status === "completed" || s.status === "hardlocked") &&
         !(typeof existing === "string" && existing.length > 0);
     }).slice(0, limitParam);
@@ -408,7 +408,7 @@ router.post("/api/admin/final-answer/backfill", async (req, res) => {
           // envelope counts as "already populated" too.
           const currentSession = await storage.getSession(session.id);
           const currentFpa = getCanonicalFinalAnswer(
-            (currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? null,
+            (currentSession?.adaptiveIntelligence as unknown as Record<string, unknown> | null) ?? null,
           );
           if (typeof currentFpa === "string" && currentFpa.length > 0) {
             continue;

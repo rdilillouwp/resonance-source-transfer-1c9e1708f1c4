@@ -358,7 +358,7 @@ async function gatherSessionFacts(sessionId: number): Promise<SessionFacts> {
   const cert = await storage.getDecisionCertificateBySession(sessionId).catch(() => undefined);
   const auditLogs = await storage.getAuditLogs(sessionId).catch(() => [] as Awaited<ReturnType<typeof storage.getAuditLogs>>);
 
-  const ai: Record<string, unknown> = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+  const ai: Record<string, unknown> = (session?.adaptiveIntelligence as unknown as Record<string, unknown>) || {};
   const sessionRecord: Record<string, unknown> = (session as unknown as Record<string, unknown>) || {};
   const isHardWithheld = ai.isHardWithheld === true;
   const finalizationActions = auditLogs

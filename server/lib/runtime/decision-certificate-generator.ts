@@ -169,10 +169,10 @@ export async function generateDecisionCertificate(
     let degradationSummary: string[] = [];
     try {
       const tracker = await import("./phase-degradation-tracker");
-      if (tracker.hasRequiredPhaseDegradation(ai)) {
+      if (tracker.hasRequiredPhaseDegradation(ai as unknown as Record<string, unknown>)) {
         trustClass = "degraded";
-        fallenBackLayers = tracker.getRequiredFallenBackLayers(ai);
-        degradationSummary = tracker.summarizeDegradationsForUser(ai);
+        fallenBackLayers = tracker.getRequiredFallenBackLayers(ai as unknown as Record<string, unknown>);
+        degradationSummary = tracker.summarizeDegradationsForUser(ai as unknown as Record<string, unknown>);
         console.warn(`[CERTIFICATE] Session ${sessionId}: Required-enforcement degradation detected — issuing DEGRADED certificate (layers=${fallenBackLayers.join(", ")})`);
       }
     } catch (degReadErr) {

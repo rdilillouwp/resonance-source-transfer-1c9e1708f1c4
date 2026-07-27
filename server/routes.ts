@@ -1019,7 +1019,7 @@ async function runSequentialLoop(
         // {decision, packaging} set (load-bearing invariant).
         let _loopAllowedOverride: Set<PhaseFamily> | undefined = undefined;
         if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
-          const _loopActiveView = readActiveCompositionView(loopAI);
+          const _loopActiveView = readActiveCompositionView(loopAI as unknown as Record<string, unknown>);
           if (_loopActiveView) _loopAllowedOverride = activeFamiliesAllowedSetFromView(_loopActiveView);
         }
         const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true, loopPhaseDef, loopSessionRouteFamily, _loopAllowedOverride);
@@ -2019,7 +2019,7 @@ async function runSequentialLoop(
         // not pruned as off-route mid-run. Flag OFF ⇒ _loopAdaptView null ⇒ both
         // options fields undefined ⇒ governorAdaptRoute call byte-identical to today.
         const _loopAdaptView = runtimeFeatureFlags.additiveCapabilityCompositionV1
-          ? readActiveCompositionView(loopAIAdapt)
+          ? readActiveCompositionView(loopAIAdapt as unknown as Record<string, unknown>)
           : null;
         const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null, activePhaseFamilies: _loopAdaptView?.activePhaseFamilies, isComposite: _loopAdaptView?.isComposite });
         if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
@@ -2780,9 +2780,9 @@ async function runSequentialLoop(
             const { runPreSynthesisEnforcementSequence } = await import("./lib/runtime/constraint-selection-engine");
             const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
             const fallbackAI = (preSynthSession.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-            const fallbackDecisionState = extractDecisionStateFromSynthesis(synthStandard, sessionId, synthOriginalInput, synthRouteProfile, synthPhaseOutputs.length, fallbackAI.confidenceLevel as string | undefined, fallbackAI);
+            const fallbackDecisionState = extractDecisionStateFromSynthesis(synthStandard, sessionId, synthOriginalInput, synthRouteProfile, synthPhaseOutputs.length, fallbackAI.confidenceLevel as string | undefined, fallbackAI as unknown as Record<string, unknown>);
             if (fallbackDecisionState.constraintSelection && fallbackDecisionState.constraintSelection.candidates.length > 0) {
-              const fallbackMode = createActiveModeFromAI(fallbackAI);
+              const fallbackMode = createActiveModeFromAI(fallbackAI as unknown as Record<string, unknown>);
               const preSynthCheck = await runPreSynthesisEnforcementSequence(fallbackDecisionState, synthOriginalInput, fallbackMode);
               if (!preSynthCheck.passed) {
                 console.error(`[PRE-SYNTHESIS-FALLBACK] Session ${sessionId}: Enforcement failed (mandatory): ${preSynthCheck.errors.join("; ")}`);
@@ -2979,7 +2979,7 @@ async function runSequentialLoop(
               const routeConvergenceResult = await runPostSynthesisCoherenceAudit({
                 synthesizedOutput: synthResult.synthesizedOutput,
                 decisionState: routePostState,
-                aiRaw: routeConvergenceAI,
+                aiRaw: routeConvergenceAI as unknown as Record<string, unknown>,
                 sequentialMode: false,
               });
               await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: routeConvergenceResult });
@@ -3129,8 +3129,8 @@ async function runSequentialLoop(
             const { runPreSynthesisEnforcementSequence } = await import("./lib/runtime/constraint-selection-engine");
             const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
             const safetyAI = (freshSession.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-            const safetyMode = createActiveModeFromAI(safetyAI);
-            const safetyDecisionState = extractDecisionStateFromSynthesis(safetyStandard, sessionId, safetyInput, safetyRouteProfile, safetyPhaseOutputs.length, safetyAI.confidenceLevel as string | undefined, safetyAI);
+            const safetyMode = createActiveModeFromAI(safetyAI as unknown as Record<string, unknown>);
+            const safetyDecisionState = extractDecisionStateFromSynthesis(safetyStandard, sessionId, safetyInput, safetyRouteProfile, safetyPhaseOutputs.length, safetyAI.confidenceLevel as string | undefined, safetyAI as unknown as Record<string, unknown>);
             if (safetyDecisionState.constraintSelection && safetyDecisionState.constraintSelection.candidates.length > 0) {
               const preSynthCheck = await runPreSynthesisEnforcementSequence(safetyDecisionState, safetyInput, safetyMode);
               if (!preSynthCheck.passed) {
@@ -3321,7 +3321,7 @@ async function runSequentialLoop(
               const safetyConvergenceResult = await runSafetyConvergence({
                 synthesizedOutput: synthResult.synthesizedOutput,
                 decisionState: safetyPostState,
-                aiRaw: safetyConvergenceAI,
+                aiRaw: safetyConvergenceAI as unknown as Record<string, unknown>,
                 sequentialMode: false,
               });
               await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: safetyConvergenceResult });
@@ -6702,7 +6702,7 @@ export async function registerRoutes(
       // on the canonical adaptiveIntelligence record. The legacy top-
       // level session column can drift during a resolver-forced-withhold
       // incident and must NEVER be the trust source.
-      const canonicalPublicationState = getCanonicalPublicationState(ai);
+      const canonicalPublicationState = getCanonicalPublicationState(ai as unknown as Record<string, unknown>);
       res.json({
         sessionId,
         systemVersion: SYSTEM_VERSION,
@@ -13313,12 +13313,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             (s.finalStatus as string | null) || null,
             (s.outputStatus as string | null) || null,
             integrityScoreForDepth,
-            s.adaptiveIntelligence as AdaptiveIntelligenceShape | null,
+            s.adaptiveIntelligence as unknown as Record<string, unknown> | null,
             (s.snapshotStatus as string | null) || null,
           );
           const certDepth = deriveCertificationDepth(
             historyReportState,
-            s.adaptiveIntelligence as AdaptiveIntelligenceShape | null,
+            s.adaptiveIntelligence as unknown as Record<string, unknown> | null,
           );
 
           const phaseExecMap = new Map(phaseExecs.map(pe => [pe.phaseId, pe]));
@@ -16242,7 +16242,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const sessionSetupAI = ((await storage.getSession(session.id))?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const sessionInevitableMode = decisionInevitableLock
         ? createActiveModeFromAI({ ...sessionSetupAI, decisionInevitable: true })
-        : createActiveModeFromAI(sessionSetupAI);
+        : createActiveModeFromAI(sessionSetupAI as unknown as Record<string, unknown>);
 
       if (shouldSkipPreExecutionTransforms(sessionInevitableMode)) {
         console.log(`[INEVITABILITY-LOCK] Session ${session.id}: Self-correction, goal-validation, and simulated-memory detection SKIPPED — inevitable decision mode active, route frozen by decision override`);
@@ -18023,7 +18023,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   // in this slice, so today the view is null (no-op); the call site is
                   // threaded for forward-consistency. Flag OFF ⇒ view null ⇒ identical.
                   const _compAdaptView = runtimeFeatureFlags.additiveCapabilityCompositionV1
-                    ? readActiveCompositionView(currentSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
+                    ? readActiveCompositionView(currentSession.adaptiveIntelligence as unknown as Record<string, unknown> | null)
                     : null;
                   const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput, isDecisionSession: compIsDecisionSession, domainFamily: govDomainFamily, activePhaseFamilies: _compAdaptView?.activePhaseFamilies, isComposite: _compAdaptView?.isComposite });
                   if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
@@ -18911,7 +18911,7 @@ Be specific about content differences, not process details. Do not mention inter
         derivedFinalStatus || null,
         derivedOutputStatus,
         integrityScore,
-        session.adaptiveIntelligence as AdaptiveIntelligenceShape | null,
+        session.adaptiveIntelligence as unknown as Record<string, unknown> | null,
         (session.snapshotStatus as string | null) || null,
       );
       // Apply truth rule: proof.validationResult must never say "VALIDATED" when answerQuality failed
@@ -19003,18 +19003,18 @@ Be specific about content differences, not process details. Do not mention inter
         // layers were affected so the user can calibrate trust.
         ...((): Record<string, unknown> => {
           const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
-          const isDegraded = hasRequiredPhaseDegradation(ai);
+          const isDegraded = hasRequiredPhaseDegradation(ai as unknown as Record<string, unknown>);
           return {
             trustClass: isDegraded ? "degraded" : "certified",
-            fallenBackLayers: getRequiredFallenBackLayers(ai),
-            degradationSummary: summarizeDegradationsForUser(ai),
+            fallenBackLayers: getRequiredFallenBackLayers(ai as unknown as Record<string, unknown>),
+            degradationSummary: summarizeDegradationsForUser(ai as unknown as Record<string, unknown>),
           };
         })(),
         // Task #746: plain-language certification depth — distinguishes "fully
         // certified" from "preliminary — deeper review pending" so users can
         // calibrate trust when L3/L4 cognition layers were legitimately deferred.
         ...((): Record<string, unknown> => {
-          const d = deriveCertificationDepth(statusReportState, session.adaptiveIntelligence as AdaptiveIntelligenceShape | null);
+          const d = deriveCertificationDepth(statusReportState, session.adaptiveIntelligence as unknown as Record<string, unknown> | null);
           return {
             certificationDepth: d.depth,
             certificationStatusLabel: d.label,
@@ -19486,7 +19486,7 @@ Be specific about content differences, not process details. Do not mention inter
       // is unset (older rows that predate the publication-state engine).
       // Task #1257 §7 — read AI-mirror publicationState through the
       // canonical accessor, never directly off `aiForView.publicationState`.
-      const _aiViewPubState = getCanonicalPublicationState(aiForView);
+      const _aiViewPubState = getCanonicalPublicationState(aiForView as unknown as Record<string, unknown>);
       const explicitPublicationState: string | null =
         session.publicationState
         ?? _aiViewPubState;
@@ -19815,7 +19815,7 @@ Be specific about content differences, not process details. Do not mention inter
       // publicationState happens to be set on the row.
       const v2TerminalOutcomeBypassForView = hasPersistedV2TerminalOutcome({
         publicationState: session.publicationState,
-        adaptiveIntelligence: aiForView,
+        adaptiveIntelligence: aiForView as unknown as Record<string, unknown>,
       });
       const baselineQuarantineTriggered =
         compressedStandardOutput === null
@@ -19943,7 +19943,7 @@ Be specific about content differences, not process details. Do not mention inter
           session.finalStatus || null,
           viewNormalizedOutputStatus,
           integrityScore,
-          (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || null,
+          (session.adaptiveIntelligence as unknown as Record<string, unknown> | null) || null,
           viewSessionSnapshotStatus,
         );
       })();
@@ -20119,7 +20119,7 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #746: plain-language certification depth — surfaces whether
         // deeper cognition layers actually ran on this delivery.
         ...((): Record<string, unknown> => {
-          const d = deriveCertificationDepth(viewReportState, session.adaptiveIntelligence as AdaptiveIntelligenceShape | null);
+          const d = deriveCertificationDepth(viewReportState, session.adaptiveIntelligence as unknown as Record<string, unknown> | null);
           return {
             certificationDepth: d.depth,
             certificationStatusLabel: d.label,
@@ -20342,7 +20342,7 @@ Be specific about content differences, not process details. Do not mention inter
             synthesizedOutput: (session.synthesizedOutput as string | null) ?? null,
             standardOutput: (session.standardOutput as string | null) ?? null,
             protocolOutput: protocolOutput ?? null,
-            adaptiveIntelligence: session.adaptiveIntelligence as AdaptiveIntelligenceShape | null,
+            adaptiveIntelligence: session.adaptiveIntelligence as unknown as Record<string, unknown> | null,
             integrityScore,
             routePhaseCount,
             routeProfile: (session.routeProfile as string | null) ?? null,
@@ -20797,7 +20797,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       const aiData = (matchedSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
       // Task #1255 §4: V2-first canonical read for the public verification share.
-      const finalPublicAnswerNative = getCanonicalFinalAnswer(aiData);
+      const finalPublicAnswerNative = getCanonicalFinalAnswer(aiData as unknown as Record<string, unknown>);
 
       const auditLogsList = await storage.getAuditLogs(sessionId);
       const inputLog = auditLogsList.find(l => l.action === "session_input");
@@ -20829,7 +20829,7 @@ Be specific about content differences, not process details. Do not mention inter
       if (finalPublicAnswerNative) {
         // Task #1257 §7 — canonical accessor returned the V2/V1 body.
         protocolOutput = finalPublicAnswerNative;
-      } else if (v2OnVerifyShare && hasV2TerminalOutcome(aiData)) {
+      } else if (v2OnVerifyShare && hasV2TerminalOutcome(aiData as unknown as Record<string, unknown>)) {
         // Task #1257 §7 — V2 envelope present with null/empty finalAnswer
         // is a V2-AUTHORITATIVE withhold. Do not fall back to synth body.
         protocolOutput = null;
@@ -20900,7 +20900,7 @@ Be specific about content differences, not process details. Do not mention inter
           protocolVersion: matchedSession.protocolVersion || "1.1",
           executionVersion: matchedSession.executionVersion || "governor-v1",
         },
-        deriveAnswerQuality(aiData, computeIntegrityScore(
+        deriveAnswerQuality(aiData as unknown as Record<string, unknown>, computeIntegrityScore(
           (matchedSession.status === "completed_with_errors" ? "completed" : matchedSession.status) as "running" | "completed" | "hardlocked",
           totalRetries,
           completedCount,
@@ -22075,7 +22075,7 @@ Rules:
 
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const proofIntegrityScore = computeIntegrityScore(normalizedStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries, tier);
-      const proofPayloadAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || null;
+      const proofPayloadAI = (session.adaptiveIntelligence as unknown as Record<string, unknown>) || null;
       const proofPayloadQuality = deriveAnswerQuality(proofPayloadAI, proofIntegrityScore);
       const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions, undefined, proofPayloadQuality, (session as { publicationState?: string | null }).publicationState ?? null);
 

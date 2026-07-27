@@ -132,7 +132,7 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
         : null;
     const attestedIntegrityScore = snapshotIntegrityScore ?? integrityScore;
 
-    const certAnswerQuality = deriveAnswerQuality(matchedAi, attestedIntegrityScore);
+    const certAnswerQuality = deriveAnswerQuality(matchedAi as unknown as Record<string, unknown>, attestedIntegrityScore);
     const qualityGatePassed = certAnswerQuality === "pass";
 
     const certReportState = computeReportStateSnapshotFirst(
@@ -141,7 +141,7 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
       matchedSession.finalStatus || null,
       matchedSession.outputStatus || null,
       attestedIntegrityScore,
-      matchedAi,
+      matchedAi as unknown as Record<string, unknown>,
       (matchedSession.snapshotStatus as string | null) || null,
     );
 

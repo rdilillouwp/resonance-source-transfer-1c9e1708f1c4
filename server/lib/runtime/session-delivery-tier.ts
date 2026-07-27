@@ -50,9 +50,9 @@ export function deriveSessionDeliveryTier(session: Session): TerminalAssessment 
 
   return assessDeliveryTier({
     resolvedOutputStatus: outputStatus,
-    finalPublicAnswerSource: getCanonicalFinalAnswerSource(ai),
+    finalPublicAnswerSource: getCanonicalFinalAnswerSource(ai as unknown as Record<string, unknown>),
     finalPublicAnswer:
-      getCanonicalFinalAnswer(ai) ??
+      getCanonicalFinalAnswer(ai as unknown as Record<string, unknown>) ??
       session.synthesizedOutput ??
       session.standardOutput ??
       null,

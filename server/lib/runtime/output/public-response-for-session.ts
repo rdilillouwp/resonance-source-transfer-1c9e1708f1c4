@@ -327,7 +327,7 @@ export async function buildPublicResponseForSession(
   // E2E validation suites exercise the same orchestrator we run here.
   const assessment = buildInternalAssessment({
     prompt: promptText,
-    adaptiveIntelligence: ai,
+    adaptiveIntelligence: ai as unknown as Record<string, unknown>,
     shadowInputs: {
       constraints: rawConstraints,
       contradictions: rawContradictions,
@@ -340,9 +340,9 @@ export async function buildPublicResponseForSession(
 
   // Task #964: surface preserved top-two candidates + their resolution from
   // adaptive intelligence so the assembler can run the disagreement detector.
-  const topTwoCandidates = readTopTwoCandidates(ai);
+  const topTwoCandidates = readTopTwoCandidates(ai as unknown as Record<string, unknown>);
   if (topTwoCandidates) assessment.topTwoCandidates = topTwoCandidates;
-  const disagreementResolution = readDisagreementResolution(ai);
+  const disagreementResolution = readDisagreementResolution(ai as unknown as Record<string, unknown>);
 
   // Task #967: load the calibration profile for this run's context_key.
   // The assembler decides whether to honor it (sparse / noisy → skip).

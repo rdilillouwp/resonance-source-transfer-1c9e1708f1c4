@@ -42,9 +42,9 @@ export function deriveContextInputsFromSession(session: SessionLike): {
   hadMaterialDisagreement: boolean;
 } {
   const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
-  const evidence = readEvidenceComposition(ai);
-  const reversibility = readReversibility(ai);
-  const hadMaterialDisagreement = readHadMaterialDisagreement(ai);
+  const evidence = readEvidenceComposition(ai as unknown as Record<string, unknown>);
+  const reversibility = readReversibility(ai as unknown as Record<string, unknown>);
+  const hadMaterialDisagreement = readHadMaterialDisagreement(ai as unknown as Record<string, unknown>);
   const decisionType = typeof session.routeFamily === "string" ? session.routeFamily : null;
   return { decisionType, evidence, reversibility, hadMaterialDisagreement };
 }

@@ -1529,7 +1529,7 @@ export async function buildSnapshotFromSession(
 
   const provider = input.toneSignalProvider ?? defaultToneSignalProvider;
   const toneSignals: ToneSignal[] = input.toneSignals
-    ?? await provider.getToneSignals({ sessionId, ai });
+    ?? await provider.getToneSignals({ sessionId, ai: ai as unknown as Record<string, unknown> });
 
   // R3 primary inputs: read input/final-output tone registers from the
   // canonical session-AI surfaces written by the input classifier and
@@ -1630,7 +1630,7 @@ export async function buildSnapshotFromSession(
   let primaryPhaseFamilies: ReadonlySet<PhaseFamily> | null = null;
   let effectiveAllowedPhaseFamilies = input.allowedPhaseFamilies;
   if (featureFlags.additiveCapabilityCompositionV1) {
-    const compositionView = readActiveCompositionView(ai);
+    const compositionView = readActiveCompositionView(ai as unknown as Record<string, unknown>);
     if (compositionView && compositionView.isComposite) {
       activePhaseFamilies = compositionView.activePhaseFamilies;
       primaryPhaseFamilies = compositionView.primaryPhaseFamilies;

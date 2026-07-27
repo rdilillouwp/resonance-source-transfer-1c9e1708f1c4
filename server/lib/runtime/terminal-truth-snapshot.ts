@@ -822,7 +822,7 @@ export async function buildTerminalTruthSnapshot(
   //    Task #1257 §7 — V2-first read funnels through the single
   //    authority accessor `getCanonicalFinalAnswer` so this surface
   //    cannot reintroduce a divergent V1-direct read path.
-  const finalPublicAnswer = getCanonicalFinalAnswer(ai);
+  const finalPublicAnswer = getCanonicalFinalAnswer(ai as unknown as Record<string, unknown>);
   const finalPublicAnswerExistsFromDB = typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0;
   const finalPublicAnswerExists = seed.finalPublicAnswerExists ?? finalPublicAnswerExistsFromDB;
 
@@ -919,7 +919,7 @@ export async function buildTerminalTruthSnapshot(
   const finalPublicAnswerSource =
     "finalPublicAnswerSource" in seed
       ? (seed.finalPublicAnswerSource ?? null)
-      : getCanonicalFinalAnswerSource(ai);
+      : getCanonicalFinalAnswerSource(ai as unknown as Record<string, unknown>);
   const isFallbackDelivered = finalPublicAnswerSource === "withhold_message";
 
   // hasDegradedPhases — prefer seed value (locked to delivery-time phase state)
@@ -945,7 +945,7 @@ export async function buildTerminalTruthSnapshot(
       if (!hasDegradedPhases) {
         try {
           const tracker = await import("./phase-degradation-tracker");
-          if (tracker.hasRequiredPhaseDegradation(ai)) {
+          if (tracker.hasRequiredPhaseDegradation(ai as unknown as Record<string, unknown>)) {
             hasDegradedPhases = true;
             console.log(`[TERMINAL-TRUTH] Session ${sessionId}: hasDegradedPhases=true (from phaseDegradations[])`);
           }

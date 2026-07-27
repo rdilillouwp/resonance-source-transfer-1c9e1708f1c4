@@ -91,7 +91,7 @@ export async function buildArtifactDocumentForSession(
   // Task #1255 §6 — runtime V1↔V2 disagreement invariant. Throws in
   // dev/test, logs P0 in production when ai.finalPublicAnswer disagrees
   // with ai.terminalOutcome.finalAnswer.
-  assertV1MirrorMatchesV2(ai, `artifact-for-session:${sessionId}`);
+  assertV1MirrorMatchesV2(ai as unknown as Record<string, unknown>, `artifact-for-session:${sessionId}`);
   // Task #1257 §7 — single authority accessor read.
   // When a V2 envelope is present it is the SOLE authority — even when
   // its finalAnswer is null/empty (a V2-authoritative withhold). Falling
@@ -106,9 +106,9 @@ export async function buildArtifactDocumentForSession(
   // silently returning null and leaving artifact_document permanently empty.
   // The guard `v2PublicationState !== "withheld"` preserves the strict V2 withhold
   // semantics: a V2-authoritative withheld session still returns null here.
-  const v2Present = hasV2TerminalOutcome(ai);
-  const canonicalAnswer = asString(getCanonicalFinalAnswer(ai));
-  const v2PublicationState = v2Present ? derivePublicationState(ai) : null;
+  const v2Present = hasV2TerminalOutcome(ai as unknown as Record<string, unknown>);
+  const canonicalAnswer = asString(getCanonicalFinalAnswer(ai as unknown as Record<string, unknown>));
+  const v2PublicationState = v2Present ? derivePublicationState(ai as unknown as Record<string, unknown>) : null;
   // Substantive-threshold guard: a synthesizedOutput fallback is only eligible
   // when the body is ≥ 200 chars (same floor as PUBLICATION_MIN_SUBSTANTIVE_OUTPUT_LEN).
   // Short or empty synth bodies are not reliable artifact sources and must not
@@ -126,7 +126,7 @@ export async function buildArtifactDocumentForSession(
     ?? (!v2Present ? asString(session.synthesizedOutput) : null);
   if (!finalAnswer) return null;
 
-  const publicationState = derivePublicationState(ai);
+  const publicationState = derivePublicationState(ai as unknown as Record<string, unknown>);
   const routeProfile = asString(ai.routeProfile);
   const routeFamily = deriveRouteFamily(routeProfile);
 

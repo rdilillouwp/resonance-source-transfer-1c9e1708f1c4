@@ -5,12 +5,12 @@
  * Applied to the Drizzle schema column via `$type<AdaptiveIntelligenceShape>()`.
  *
  * Design: all named fields are optional to remain compatible with partial JSONB
- * merge writes. The `[key: string]: unknown` index signature allows runtime-only
- * fields and unlisted keys without breaking existing read paths, while named fields
- * provide compile-time verified access for the 30+ fields used in production code.
+ * merge writes. Every top-level key written by any runtime path must be declared
+ * here so that misspelled or unlisted writes become compile-time errors.
  *
- * Follow-up task #2532 covers removing the index signature once all fields are
- * fully enumerated and every unlisted runtime field has been added here.
+ * Task #2539: index signature removed — all runtime-written fields are now
+ * enumerated. Any new field added to a patchAdaptiveIntelligence() call site
+ * must also be declared here.
  */
 
 import type { V2EnvelopeShape } from "./v2-output-authority";
@@ -48,8 +48,8 @@ export interface AdaptiveIntelligenceShape {
   finalStatus?: string | null;
   isHardWithheld?: boolean | null;
   /**
-   * ExecutionCoverage; typed as `unknown` because the interface lacks an index
-   * signature. Read sites that need the struct double-cast as needed.
+   * ExecutionCoverage; typed as `unknown` because the struct is defined in
+   * server-only code. Read sites that need the struct double-cast as needed.
    */
   executionCoverage?: unknown;
   executionPlan?: Record<string, unknown> | null;
@@ -103,8 +103,8 @@ export interface AdaptiveIntelligenceShape {
    */
   decisionState?: Record<string, unknown> | null;
   /**
-   * BestDecisionPayload; typed as `unknown` because the interface lacks an index
-   * signature. Read sites that need the struct use double-cast.
+   * BestDecisionPayload; typed as `unknown` because the interface cannot import
+   * server-only types. Read sites that need the struct use double-cast.
    */
   bestDecisionPayload?: unknown;
   publicDecisionOutput?: string | null;
@@ -115,8 +115,7 @@ export interface AdaptiveIntelligenceShape {
   constraints?: unknown[] | null;
   crossPhaseRefereeOutcome?: Record<string, unknown> | null;
   /**
-   * CrossPhaseAdminMetrics; typed as `unknown` because the interface lacks an
-   * index signature. Read sites double-cast as needed.
+   * CrossPhaseAdminMetrics; typed as `unknown` — read sites double-cast as needed.
    */
   crossPhaseRefereeAdminMetrics?: unknown;
 
@@ -134,8 +133,7 @@ export interface AdaptiveIntelligenceShape {
 
   // ─── Artifacts / IDs ──────────────────────────────────────────────────────
   /**
-   * ArtifactGraph; typed as `unknown` because the interface lacks an index
-   * signature. Read sites double-cast as needed.
+   * ArtifactGraph; typed as `unknown` — read sites double-cast as needed.
    */
   artifactGraph?: unknown;
   quantitativeArtifactIds?: string[] | null;
@@ -149,8 +147,12 @@ export interface AdaptiveIntelligenceShape {
   // ─── Certification ────────────────────────────────────────────────────────
   canonicalPublicationCompatibility?: string | null;
   cpaCompatibilityPath?: string | null;
+  /** Written by the canonical-publication-authority path once a CPA decision is persisted. */
+  canonicalPublicationDecisionId?: string | null;
   /** Projected certificate fields from DecisionState; typed as `unknown`. */
   certificateRequiredFields?: unknown;
+  /** Legacy alias for certificateRequiredFields used by public-response-for-session.ts. */
+  certificateFields?: unknown;
   trustInputs?: unknown;
   certificationForbiddenReasons?: unknown;
   forcedDegradedReasons?: unknown;
@@ -180,6 +182,10 @@ export interface AdaptiveIntelligenceShape {
   withholdReasonDetail?: string | null;
   /** Boolean flag; `true` when the ECPE pipeline threw during evidence credibility gating. */
   ecpePipelineError?: boolean | null;
+  /** Set to true to skip ECPE entirely for this session (e.g. PAR route). */
+  shouldSkipEcpe?: boolean | null;
+  /** Array of semantic validation result records (one per phase enforcement check). */
+  semanticValidationHistory?: Array<Record<string, unknown>> | null;
   ecpePipelineErrorPhaseId?: string | null;
   ecpePipelineErrorMessage?: string | null;
   ecpePipelineErrorAt?: string | null;
@@ -192,12 +198,456 @@ export interface AdaptiveIntelligenceShape {
   /** Array of PhaseDegradation records; typed as `unknown[]` to avoid import. */
   phaseDegradations?: unknown[] | null;
 
+  // ─── Routing extended ─────────────────────────────────────────────────────
+  routeFamilyClassifierVersion?: string | null;
+  /** Confidence level string ("high" | "medium" | "low") from the domain classifier. */
+  routeFamilyConfidence?: string | null;
+  routeFamilyConfidenceNumeric?: number | null;
+  routeFamilySignalsMatched?: string[] | null;
+  lockedRouteFamilyConfidence?: number | null;
+  lockedRouteFamilyFallback?: boolean | null;
+  lockedRouteFamilySignals?: string[] | null;
+  originalRoute?: string | null;
+  /** Can be a single route string or an ordered list of routes. */
+  originalRouteBeforeOverride?: string | string[] | null;
+  originalRouteDiscarded?: boolean | null;
+  /** Can be a single route string or an ordered list of injected routes. */
+  injectedRoute?: string | string[] | null;
+  overrideRouteProfile?: string | null;
+  overrideAllowedPhaseFamilies?: string[] | null;
+  overrideBreachFamily?: string | null;
+  overrideBreachPhaseId?: string | null;
+  overrideFailClosed?: boolean | null;
+  overrideFailureReason?: string | null;
+  executionOverrideApplied?: boolean | null;
+  allowedPhaseFamilies?: string[] | null;
+  domainFamily?: string | null;
+  domainRouteFamily?: string | null;
+  /** Canonical domain family as resolved by the route authority (same value as domainFamily). */
+  classifiedDomainFamily?: string | null;
+  /** Effective route family as resolved by the route authority resolver. */
+  effectiveRouteFamily?: string | null;
+  /** Source label for the route authority decision (e.g. "lockedRouteFamily", "routeProfile"). */
+  routeAuthoritySource?: string | null;
+  /** Version string of the route authority resolver that produced this session's classification. */
+  routeAuthorityVersion?: string | null;
+  /** True when the route authority resolver detected a conflict between signals. */
+  routeAuthorityConflictDetected?: boolean | null;
+  ambiguityReason?: string | null;
+  isDecisionSession?: boolean | null;
+  routeExecutionGeneration?: number | null;
+
+  // ─── Governor / DG budget ─────────────────────────────────────────────────
+  governorClassification?: Record<string, unknown> | null;
+  governorPreflight?: Record<string, unknown> | null;
+  dgBudgetPreflightReconstructed?: boolean | null;
+  dgBudgetPreflightReconstructedMaxCalls?: number | null;
+
+  // ─── Execution phase tracking ─────────────────────────────────────────────
+  executedPhaseFamilies?: string[] | null;
+  forbiddenFamiliesAttempted?: string[] | null;
+  unmappedPhaseIds?: string[] | null;
+  duplicateSynthesisInvocations?: number | null;
+  skipRecords?: unknown[] | null;
+  skippedFamilies?: string[] | null;
+  skippedPhaseIds?: string[] | null;
+  /** Array of parallel group telemetry records; typed as unknown[] to accommodate the structured shape. */
+  parallelGroupsUsed?: unknown[] | null;
+  finalizeTotalRoutePhases?: number | null;
+  stateTransitionLog?: unknown[] | null;
+
+  // ─── Decision routing / override ──────────────────────────────────────────
   /**
-   * Escape hatch for runtime-only properties not yet enumerated and for
-   * narrow jsonb_set write paths that use string field names at runtime.
-   *
-   * TODO (Task #2532): remove once all fields are catalogued and every
-   * write path uses a named key from this interface.
+   * Typed as `Record<string, unknown>` because the object written here is a
+   * route-authority classification result, not a simple scalar.
    */
-  [key: string]: unknown;
+  decisionRouteAuthority?: Record<string, unknown> | null;
+  decisionInevitable?: boolean | null;
+  directDecisionPathUsed?: boolean | null;
+  decisionOverrideFamilyIntegrityPassed?: boolean | null;
+  /** ConvergenceResult or similar; typed as `unknown` — not assignable to Record<string,unknown>. */
+  decisionConvergence?: unknown;
+  decisionValidation?: Record<string, unknown> | null;
+  decisionCompletionTruthPassed?: boolean | null;
+  decisionRecoveryLog?: unknown[] | null;
+  inevitabilityGateRan?: boolean | null;
+  inevitabilityReason?: string | null;
+  /** Inevitability criteria object from the decision-inevitability evaluator; shape varies. */
+  inevitabilityCriteria?: unknown;
+  forbiddenPhaseAttempted?: boolean | null;
+  failureReasonCode?: string | null;
+  failureReasonHuman?: string | null;
+  /** Detailed list of failure reasons; may contain human-readable entries. */
+  failureReasons?: string[] | null;
+  failureSummary?: string | null;
+  outputMode?: string | null;
+  /** Model string override stamped on the session for per-phase model selection. */
+  modelOverride?: string | null;
+  /** Set to true when synthesis is required before finalization can proceed. */
+  synthesisRequired?: boolean | null;
+  outputDivergenceScore?: number | null;
+  shadowSessionId?: number | null;
+  deliverable?: unknown;
+  scenarios?: unknown[] | null;
+  nextSteps?: unknown[] | null;
+  partialOutput?: string | null;
+  governingStateDrift?: unknown;
+
+  // ─── Synthesis telemetry (snake_case — legacy routes.ts) ──────────────────
+  synthesis_ms?: number | null;
+  synthesis_started_at?: string | null;
+  synthesis_finished_at?: string | null;
+  synthesis_provider?: string | null;
+  synthesis_model?: string | null;
+  synthesis_input_chars?: number | null;
+  synthesis_output_chars?: number | null;
+  synthesis_status?: string | null;
+  synthesis_temperature?: number | null;
+  synthesis_direction_divergence?: boolean | null;
+  synthesisSource?: string | null;
+  synthesisFailureDetail?: string | null;
+  synthesisClaimClassifications?: unknown[] | null;
+  synthesisRecoveryLadderExhausted?: boolean | null;
+  synthValidationState?: string | null;
+
+  // ─── Confidence reconciliation ────────────────────────────────────────────
+  confidenceJustification?: string | null;
+  confidenceDegradedByCognitive?: boolean | null;
+  confidenceReconciliationApplied?: boolean | null;
+  confidenceReconciliationPrior?: string | null;
+  originalConfidenceLevel?: string | null;
+  reconciledConfidenceScore?: number | null;
+  reconciliationMode?: string | null;
+  /**
+   * Legacy per-phase confidence field written by the cross-phase contradiction referee.
+   * Typed as `unknown`; read sites cast as needed.
+   */
+  perPhaseConfidence?: unknown;
+  perPhaseConfidenceFloors?: unknown;
+  /**
+   * Legacy final confidence scalar; distinct from the top-level `confidence` field.
+   * Written by the cross-phase contradiction referee. Typed as `unknown` because
+   * the value can be a number at runtime (cast via `as unknown` before numeric use).
+   */
+  finalConfidence?: unknown;
+
+  // ─── Completion truth ─────────────────────────────────────────────────────
+  completionTruthAdvisoryFailures?: unknown[] | null;
+  completionTruthAudit?: Record<string, unknown> | null;
+  /**
+   * Object capturing the failure details of the completion-truth gate; typed as
+   * `Record<string, unknown>` because the written value is a structured object
+   * (not a boolean).
+   */
+  completionTruthFailure?: Record<string, unknown> | null;
+  completionTruthFailureReason?: string | null;
+  missingDecisionFields?: string[] | null;
+  missingFieldsList?: string[] | null;
+
+  // ─── Serializer / sharpening ──────────────────────────────────────────────
+  strictSerializerUsed?: boolean | null;
+  serializerPassed?: boolean | null;
+  sharpeningFailed?: boolean | null;
+  sharpeningFallbackUsed?: boolean | null;
+
+  // ─── Corruption detection ─────────────────────────────────────────────────
+  corruptionDetected?: boolean | null;
+  corruptedPhases?: unknown[] | null;
+  postDeliveryCorruptionDetected?: boolean | null;
+  postDeliveryCorruptionReason?: string | null;
+  postDeliveryTerminalConvergenceBlocked?: boolean | null;
+  postDeliveryTerminalConvergenceReason?: string | null;
+  substitutionSuspected?: boolean | null;
+  substitutionSuspectedAt?: number | null;
+
+  // ─── Terminal state resolution / lock ─────────────────────────────────────
+  /**
+   * TerminalStateResolution object; typed as `unknown` because TerminalStateResolution
+   * is not assignable to Record<string,unknown>. Read sites cast as needed.
+   */
+  terminalStateResolution?: unknown;
+  terminalLockAuthority?: string | null;
+  terminalCertificationContract?: Record<string, unknown> | null;
+  terminalTruthForbiddenState?: string | null;
+  terminalTruthForbiddenStateDetectedAt?: number | null;
+  terminalTruthSnapshotCreationFailed?: boolean | null;
+  terminalTruthSnapshotFailureReason?: string | null;
+  terminalizationGuardViolation?: boolean | string | null;
+  /** ISO 8601 timestamp string written when the terminalization guard fires. */
+  terminalizationGuardViolationAt?: string | null;
+  terminalizationGuardOriginalReasonCode?: string | null;
+  /** ISO 8601 timestamp string written when the terminalization guard remaps a reason code. */
+  terminalizationGuardRemappedAt?: string | null;
+  terminalizationGuardRemappedReasonCode?: string | null;
+  trustExtractionFailed?: boolean | null;
+  /** ISO 8601 timestamp string written when trust extraction fails. */
+  trustExtractionFailedAt?: string | null;
+
+  // ─── Recovery ladder ──────────────────────────────────────────────────────
+  recoveryAttempted?: boolean | null;
+  recoverySucceeded?: boolean | null;
+  recoverySource?: string | null;
+  recoveryTrigger?: string | null;
+  recoveryLadderSteps?: unknown[] | null;
+  recoveryExhaustionDetail?: string | null;
+  recoveryAttemptAt?: number | null;
+  recoveryAttemptSite?: string | null;
+  proactiveRecoveryAttempted?: boolean | null;
+  proactiveRecoveryCandidateHash?: string | null;
+  proactiveRecoveryIncumbentHash?: string | null;
+  proactiveRecoveryMode?: string | null;
+  proactiveRecoverySelectionReasons?: string[] | null;
+  proactiveRecoveryWinner?: string | null;
+  advisoryRecoveryFlaggedForGate?: boolean | null;
+
+  // ─── Delivery / post-processing ───────────────────────────────────────────
+  deliveredPayloadSnapshot?: string | null;
+  deliveryGateCheckedAt?: number | null;
+  withheldAt?: number | null;
+  postDeliveryWarnings?: string[] | null;
+  postProcessingCompletedAt?: number | null;
+  artifactGateTimeoutCausedWithhold?: boolean | null;
+  lastSuccessfulPhaseArtifact?: unknown;
+  /** Delivery timestamp; may be an ISO string or a Unix ms number depending on write site. */
+  deliveredAt?: string | number | null;
+
+  // ─── ADES hard fail / post-delivery wipe ─────────────────────────────────
+  adesHardFailReason?: string | null;
+  adesHardFailBlockedPublicDecisionAt?: number | null;
+  adesRecovery?: Record<string, unknown> | null;
+  adesPostDeliveryWithholdAttempted?: boolean | null;
+  /** ISO 8601 timestamp string written when the ADES post-delivery withhold fires. */
+  adesPostDeliveryWithholdAt?: string | null;
+  adesPostDeliveryWithholdReason?: string | null;
+  adesPostDeliveryFrozenPayloadPreserved?: boolean | null;
+  /** Flag set when the safety-critical ADES wipe fires; distinct from adesPostDeliverySafetyCriticalWipe. */
+  safetyBlocked?: boolean | null;
+  adesFailed?: boolean | null;
+  ades_failed?: boolean | null;
+
+  // ─── Output integrity / breach collapse ───────────────────────────────────
+  outputIntegrityPassed?: boolean | null;
+  outputIntegrityBreaches?: unknown[] | null;
+  breachOutputCollapse?: boolean | null;
+  /** ISO 8601 timestamp string written when the breach collapse fires. */
+  breachOutputCollapseAt?: string | null;
+  breachOutputCollapseBaselineLen?: number | null;
+  breachOutputCollapseOutputLen?: number | null;
+  breachOutputCollapseDetail?: string | null;
+  breachOutputCollapseDowngradedFrom?: string | null;
+  breachCollapseNonPromotable?: boolean | null;
+
+  // ─── Final output quality gate ────────────────────────────────────────────
+  finalOutputQualityGateRepaired?: boolean | null;
+  finalOutputQualityGateRepairReason?: string | null;
+  finalOutputQualityGateWithheld?: boolean | null;
+  finalOutputQualityGateWithholdReason?: string | null;
+  finalOutputQualityGateChecksRun?: number | null;
+  finalOutputQualityGateFailedChecks?: string[] | null;
+  qualityGate?: Record<string, unknown> | null;
+  qualityGatePassed?: boolean | null;
+  enforcementGateFailures?: unknown[] | null;
+
+  // ─── Final public answer resolution ───────────────────────────────────────
+  /** ISO 8601 timestamp string written when the final public answer resolver completes. */
+  finalPublicAnswerResolvedAt?: string | null;
+  finalPublicAnswerResolverVersion?: string | null;
+  finalPublicAnswerSynthesisFailureClass?: string | null;
+  finalPublicAnswerSynthesisFailureDetail?: string | null;
+  /**
+   * Resolved final public answer; written by the resolver when the canonical
+   * finalPublicAnswer resolution produces a distinct resolved value.
+   */
+  resolvedFinalPublicAnswer?: string | null;
+
+  // ─── Finalization fatal ────────────────────────────────────────────────────
+  finalizationFatalAt?: number | null;
+  finalizationFatalException?: string | null;
+
+  // ─── Governance contract ───────────────────────────────────────────────────
+  /** ISO 8601 timestamp string written when the governance contract stamp fires. */
+  governanceContractStampedAt?: string | null;
+  /**
+   * Governance contract violation details; typed as `Record<string, unknown>` because
+   * the written value is a structured object (violations, timestamps, etc.).
+   */
+  governanceContractViolation?: Record<string, unknown> | null;
+  /** HardlockJustification object; typed as `unknown` to avoid server-only import. */
+  hardlockJustification?: unknown;
+
+  // ─── Contested tradeoff ───────────────────────────────────────────────────
+  contestedTradeoffDetected?: boolean | null;
+  contestedTradeoffReasons?: string[] | null;
+
+  // ─── ECPE quarantine / downgrade ──────────────────────────────────────────
+  /** ISO 8601 timestamp string written when ECPE triggers a certified→advisory downgrade. */
+  ecpeCertifiedDowngradedAt?: string | null;
+  ecpePipelineResult?: Record<string, unknown> | null;
+  ecpeQuarantineDetected?: boolean | null;
+  ecpeQuarantineEvidenceId?: string | null;
+  ecpeQuarantinePhaseId?: string | null;
+
+  // ─── Evidence alignment (pre-publication) ────────────────────────────────
+  evidenceAlignmentPrePublicationRan?: boolean | null;
+  evidenceAlignmentPrePublicationVerdict?: string | null;
+  evidenceAlignmentVersion?: string | null;
+  /** Flag set when the evidence alignment gate triggers a pre-publication downgrade. */
+  evidenceAlignmentPrePublicationDowngrade?: boolean | null;
+
+  // ─── CPA (canonical publication) ─────────────────────────────────────────
+  cpaRejectedCandidates?: unknown[] | null;
+
+  // ─── Cross-phase referee ──────────────────────────────────────────────────
+  crossPhaseRefereeRerunRequested?: boolean | null;
+  crossPhaseRefereeRerunAttempts?: number | null;
+  phaseTierAssertions?: unknown[] | null;
+  constraintRankingsByPhase?: unknown[] | null;
+  dominantConstraintNormalized?: string | null;
+  finalRecommendationNormalized?: string | null;
+  inputToneRegister?: string | null;
+  finalOutputToneRegister?: string | null;
+  finalOutputTonePhaseId?: string | null;
+
+  // ─── Spine integrity ──────────────────────────────────────────────────────
+  spineIntegrityResult?: Record<string, unknown> | null;
+  spineIntegrityHistory?: unknown[] | null;
+
+  // ─── Cognitive trust / deterministic cognition ────────────────────────────
+  cognitiveTrustAssessment?: Record<string, unknown> | null;
+  selectionRecord?: unknown;
+
+  // ─── Quantitative grounding ───────────────────────────────────────────────
+  quantitativeGroundingArtifact?: unknown;
+  quantitativeGroundingPlanHash?: string | null;
+  degradedGroundingPhaseIds?: string[] | null;
+  /** Per-session quantitative profile facts keyed by fact name. */
+  quantitativeProfileFacts?: Record<string, number> | null;
+
+  // ─── Four-layer contract ──────────────────────────────────────────────────
+  fourLayerRunFailed?: boolean | null;
+  fourLayerFailReason?: string | null;
+  fourLayerFailedLayers?: unknown[] | null;
+
+  // ─── Hardening ────────────────────────────────────────────────────────────
+  hardeningContextInjected?: boolean | null;
+  hardeningContextBlock?: string | null;
+  hardeningRulesApplied?: number | null;
+  hardeningRuleTexts?: string[] | null;
+
+  // ─── Certificate generation ───────────────────────────────────────────────
+  /**
+   * Certificate generation error details; typed as `Record<string, unknown>`
+   * because the written value is a structured object (error message, timestamp, stack).
+   */
+  certificateGenerationError?: Record<string, unknown> | null;
+  certificateNormalizationIssues?: unknown[] | null;
+  certificationStatusLabel?: string | null;
+  integrityScore?: number | null;
+  proofRootHash?: string | null;
+  reportState?: Record<string, unknown> | null;
+
+  // ─── Audit trace / debug ──────────────────────────────────────────────────
+  auditTrace?: Record<string, unknown> | null;
+  decisionStackDetail?: unknown;
+
+  // ─── Cognitive mode ──────────────────────────────────────────────────────
+  /** Written via COGNITIVE_MODE_METADATA_KEY = "cognitiveMode". */
+  cognitiveMode?: unknown;
+
+  // ─── Tone classification ─────────────────────────────────────────────────
+  toneClassification?: unknown;
+  toneClassifierVersion?: string | null;
+
+  // ─── Hierarchy / source selection ────────────────────────────────────────
+  hierarchySelectedSource?: string | null;
+
+  // ─── Memory ───────────────────────────────────────────────────────────────
+  memoryEntriesUsed?: number | null;
+  memoryInfluenceScore?: number | null;
+  memoryIntegrityPass?: boolean | null;
+  simulatedMemoryNote?: string | null;
+
+  // ─── Retry / fallback / provider ─────────────────────────────────────────
+  fallbackEligible?: boolean | null;
+  fallbackTriggered?: boolean | null;
+  fallbackAttemptCount?: number | null;
+  fallbackOutcome?: string | null;
+  primaryProvider?: string | null;
+  validatedProvider?: string | null;
+
+  // ─── Terminal truth snapshot ──────────────────────────────────────────────
+  benchmarkEligible?: boolean | null;
+
+  // ─── Failed recoverable ───────────────────────────────────────────────────
+  failedRecoverableEvidence?: unknown;
+  failedRecoverableAt?: string | null;
+
+  // ─── Concurrency admission ────────────────────────────────────────────────
+  /** ADES containment record; read sites cast to Record<string,unknown> for field access. */
+  adesContainment?: Record<string, unknown> | null;
+  /** Set to true when an advisory downgrade was earned during certification. */
+  advisoryDowngradeEarned?: boolean | null;
+
+  // ─── Delivery confidence / resolution signals ─────────────────────────────
+  /** Confidence band string ("HIGH" | "MODERATE" | "LOW") used by the resolver. */
+  confidenceBand?: string | null;
+  /** Uncertainty level string ("high" | "medium" | "low") used by the resolver. */
+  uncertaintyLevel?: string | null;
+  /** Missing inputs list surfaced during decision analysis. */
+  missingInputs?: string[] | null;
+  /** Support signals list surfaced during decision analysis. */
+  supportSignals?: string[] | null;
+  /** Weakness signals list surfaced during decision analysis. */
+  weaknessSignals?: string[] | null;
+  /** Assumptions list surfaced during decision analysis. */
+  assumptions?: string[] | null;
+  /** Authoritative tier label (e.g. "decision") for the session. */
+  authoritativeTier?: string | null;
+  /** Feasibility signal score (0–1) written by post-synthesis coherence audit. */
+  feasibilitySignal?: number | null;
+  /** Upside signal score (0–1) written by post-synthesis coherence audit. */
+  upsideSignal?: number | null;
+  /** Control signal score (0–1) written by post-synthesis coherence audit. */
+  controlSignal?: number | null;
+  /** Risk profile object from decision analysis; typed as Record for field access. */
+  riskProfile?: Record<string, unknown> | null;
+
+  // ─── Tone / content-type ──────────────────────────────────────────────────
+  /** Tone packaging family hint written for packaging-phase context injection. */
+  tonePackagingFamilyHint?: string | null;
+  /** Input content type ("factual" | "interpretive") detected or overridden by user. */
+  inputContentType?: string | null;
+  /** Source of inputContentType ("user_override" | "detected_fallback"). */
+  inputContentTypeSource?: string | null;
+
+  // ─── Provider fallback ────────────────────────────────────────────────────
+  /** Provider name used after a successful fallback. */
+  fallbackProvider?: string | null;
+
+  // ─── CPA evidence signals ─────────────────────────────────────────────────
+  /** CPA evidence signals object; typed as Record to allow spread into new objects. */
+  cpaEvidenceSignals?: Record<string, unknown> | null;
+
+  /** Throttle lease object; typed as `unknown` — read sites cast as needed. */
+  lease?: unknown;
+  waitMs?: number | null;
+  activeAtAdmission?: number | null;
+
+  // ─── Dual probe ───────────────────────────────────────────────────────────
+  dualProbeComplete?: boolean | null;
+  /** Can be a string snippet or a structured object depending on call site. */
+  dualProbeOriginal?: unknown;
+  /** Can be a string snippet or a structured object depending on call site. */
+  dualProbeRefined?: unknown;
+
+  // ─── Watchdog recovery ────────────────────────────────────────────────────
+  watchdogRecoveryEvent?: Record<string, unknown> | null;
+
+  // ─── Miscellaneous telemetry ──────────────────────────────────────────────
+  whyLogicContradicted?: boolean | null;
+  uncertaintyAnalysis?: Record<string, unknown> | null;
+  r6TimingFixApplied?: boolean | null;
+  escalation_recovery_attempted?: boolean | null;
+  first_synthesis_output_length?: number | null;
+  triggeringPhase?: string | null;
 }

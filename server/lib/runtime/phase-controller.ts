@@ -1334,7 +1334,7 @@ export async function finalizeSession(
   // ⇒ the loop below is byte-identical. Lone-family sessions are a no-op because
   // their active families never appear in their own DOMAIN_HARD_EXCLUSIONS list.
   const _finalizeActiveView = featureFlags.additiveCapabilityCompositionV1
-    ? readActiveCompositionView(_finalizeAdaptive)
+    ? readActiveCompositionView(_finalizeAdaptive as unknown as Record<string, unknown>)
     : null;
   let _finalizeIneligibleCount = 0;
   if (_finalizeDomainFamily) {
@@ -2720,7 +2720,7 @@ Return ONLY the question text, nothing else.`,
 
   const finalizeSession_ = await getCachedSession(sessionId);
   const finalizeAI = (finalizeSession_?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-  const finalizeMode = createActiveModeFromAI(finalizeAI);
+  const finalizeMode = createActiveModeFromAI(finalizeAI as unknown as Record<string, unknown>);
 
   if (finalizeMode.active) {
     const finalAudit = buildAuditEntry(sessionId, finalizeMode);
@@ -3500,7 +3500,7 @@ Return ONLY the question text, nothing else.`,
     let _synthCompositePrimary: string | undefined;
     if (featureFlags.additiveCapabilityCompositionV1) {
       const _synthActiveView = readActiveCompositionView(
-        (synthSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? null,
+        (synthSession?.adaptiveIntelligence as unknown as Record<string, unknown> | null) ?? null,
       );
       if (_synthActiveView && _synthActiveView.isComposite) {
         _synthCompositePrimary = _synthActiveView.primary;
@@ -3773,7 +3773,7 @@ Return ONLY the question text, nothing else.`,
     const interactionSignal = getInteractionSignal(sessionId);
 
     const synthCurrentAI = (synthSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-    const synthInevitableMode = createActiveModeFromAI(synthCurrentAI);
+    const synthInevitableMode = createActiveModeFromAI(synthCurrentAI as unknown as Record<string, unknown>);
     const synthAdversarialAssessment = synthCurrentAI.adversarialInputAssessment as AdversarialInputAssessment | undefined;
     let synthProgressiveState = synthCurrentAI.decisionState as DecisionState | undefined;
     let leanSynthesisUsed = false;
@@ -4259,7 +4259,7 @@ Return ONLY the question text, nothing else.`,
         await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
         try {
           const { runPreSynthesisEnforcementSequence } = await import("./constraint-selection-engine");
-          const preSynthMode = createActiveModeFromAI(synthAIForTier);
+          const preSynthMode = createActiveModeFromAI(synthAIForTier as unknown as Record<string, unknown>);
           const preSynthResult = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthMode);
 
           if (!preSynthResult.passed) {
@@ -4720,7 +4720,7 @@ Return ONLY the question text, nothing else.`,
           try {
             const { readActiveSetForMerge: _readActiveSet2215, buildMergedCapabilityDocument: _buildMergedDoc2215 } =
               await import("./merged-capability-document");
-            const _activeSet2215 = _readActiveSet2215(synthCurrentAI);
+            const _activeSet2215 = _readActiveSet2215(synthCurrentAI as unknown as Record<string, unknown>);
             if (_activeSet2215 && _activeSet2215.isComposite) {
               const _persistedDoc2215 = synthSession?.mergedCapabilityDocument;
               if (_persistedDoc2215 && typeof _persistedDoc2215 === "object") {
@@ -5699,7 +5699,7 @@ Return ONLY the question text, nothing else.`,
           resolveRouteProfilePrecedence(currentAI.lockedRouteFamily, synthRouteProfile) ?? synthRouteProfile,
           synthPhaseOutputs.length,
           confidenceLevel,
-          currentAI
+          currentAI as unknown as Record<string, unknown>
         );
 
         let reconciledState: DecisionState;
@@ -5902,7 +5902,7 @@ Return ONLY the question text, nothing else.`,
           const convergenceResult = await runPostSynthesisCoherenceAudit({
             synthesizedOutput: synthResult.synthesizedOutput,
             decisionState: postValidationState,
-            aiRaw: convergenceAI,
+            aiRaw: convergenceAI as unknown as Record<string, unknown>,
             sequentialMode: true,
           });
           await patchAdaptiveIntelligence(sessionId, { decisionConvergence: convergenceResult });
@@ -7001,7 +7001,7 @@ Return ONLY the question text, nothing else.`,
 
     const refereeMod = await import("./cross-phase-contradiction-referee");
     const idmMod = await import("./inevitable-decision-mode");
-    const idm = idmMod.createActiveModeFromAI(deliveryAI);
+    const idm = idmMod.createActiveModeFromAI(deliveryAI as unknown as Record<string, unknown>);
     const allowedFamilies = (deliveryAI.allowedPhaseFamilies as string[] | undefined);
     const allowedSet = allowedFamilies && allowedFamilies.length > 0
       ? new Set(allowedFamilies as Array<import("./decision-route-authority").PhaseFamily>)
@@ -8773,7 +8773,7 @@ Return ONLY the question text, nothing else.`,
   // Task #998: certificationBlocked is sourced from the locked
   // shouldForceDegraded predicate (Task #995), not the broader
   // cognitiveTrustAssessment.certificationBlocked signal.
-  const trustInputsForDowngrade = normalizerAI ? extractTrustInputsFromAI(normalizerAI) : null;
+  const trustInputsForDowngrade = normalizerAI ? extractTrustInputsFromAI(normalizerAI as unknown as Record<string, unknown>) : null;
   const forceDegradedForDowngrade = trustInputsForDowngrade
     ? shouldForceDegraded(trustInputsForDowngrade)
     : { force: false, reasons: [] };
@@ -9822,7 +9822,7 @@ async function runTerminalConvergence(
       unrecoverableCorruption: integrity.unrecoverableCorruption,
       corruptionDetected: integrity.corruptionDetected,
       recoverySucceeded: integrity.recoverySucceeded,
-    }, createActiveModeFromAI(ai));
+    }, createActiveModeFromAI(ai as unknown as Record<string, unknown>));
 
     await patchAdaptiveIntelligence(sessionId, {
       terminalState: resolution.terminalState,
@@ -9838,7 +9838,7 @@ async function runTerminalConvergence(
           unrecoverableCorruption: integrity.unrecoverableCorruption,
           corruptionDetected: integrity.corruptionDetected,
           recoverySucceeded: integrity.recoverySucceeded,
-        }, { decisionInevitable: createActiveModeFromAI(ai).active, userInput: convergenceUserInput });
+        }, { decisionInevitable: createActiveModeFromAI(ai as unknown as Record<string, unknown>).active, userInput: convergenceUserInput });
         await patchAdaptiveIntelligence(sessionId, {
           publicDecisionOutput: enforcedOutput,
           terminalConvergence: {
@@ -9918,7 +9918,7 @@ async function runTerminalConvergence(
     }
   }
 
-  const inevitableMode = createActiveModeFromAI(ai);
+  const inevitableMode = createActiveModeFromAI(ai as unknown as Record<string, unknown>);
 
   const { serializePublicDecisionOutputStrict } = await import("./decision-serializers");
   const { validateDecisionCompletionTruth } = await import("./decision-validators");
@@ -10131,7 +10131,7 @@ async function runTerminalConvergence(
         unrecoverableCorruption: integrity.unrecoverableCorruption,
         corruptionDetected: integrity.corruptionDetected,
         recoverySucceeded: integrity.recoverySucceeded,
-      }, createActiveModeFromAI(ai)).terminalState
+      }, createActiveModeFromAI(ai as unknown as Record<string, unknown>)).terminalState
     : DecisionTerminalState.VALID_DECISION;
 
   await patchAdaptiveIntelligence(sessionId, {
@@ -10974,7 +10974,7 @@ async function advanceSessionInner(
     (session as Record<string, unknown>).routeExecutionGeneration as number ?? 0;
 
   const pcSessionAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-  const inevitableMode = createActiveModeFromAI(pcSessionAI);
+  const inevitableMode = createActiveModeFromAI(pcSessionAI as unknown as Record<string, unknown>);
   const decisionInevitableActive = inevitableMode.active;
 
   // ── TASK #836: TONE-CODE CLASSIFICATION (TC1–TC8) ─────────────────────────
@@ -13129,7 +13129,7 @@ async function advanceSessionInner(
   // once here from the in-memory session AI. Flag OFF ⇒ null ⇒ the runtime hard
   // block below is byte-identical.
   const _activeCompositionView = featureFlags.additiveCapabilityCompositionV1
-    ? readActiveCompositionView(sessionAIForDomain)
+    ? readActiveCompositionView(sessionAIForDomain as unknown as Record<string, unknown>)
     : null;
 
   // Task #1325E — per-phase retrieval-aware context assembly.

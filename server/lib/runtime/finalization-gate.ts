@@ -658,7 +658,7 @@ export async function persistCanonicalTerminalState(
       // userInput is a runtime-added field on session rows (not on the
       // formal Drizzle schema); cast through the row to access it.
       const userInput = ((session as Record<string, unknown>).userInput as string | undefined) || "";
-      const fpa = _readV2FinalAnswer(ai);
+      const fpa = _readV2FinalAnswer(ai as unknown as Record<string, unknown>);
       // Task #1359 — read synthesisStatus for downstream gate bypass decisions.
       // Passed to checkOutputIntegrityGate so the gate can bypass the 750-char
       // absolute minimum when synthesis did not complete (not_reached) or
@@ -1853,7 +1853,7 @@ export async function persistCanonicalTerminalState(
         // business questions because phases timed out produces unnecessary full
         // withholds on routine prompts (e.g., vendor-selection, employee-promotion).
         forcedTerminalWithhold:
-          v2Pub === "withheld" && callerReason === "hard_withhold" && !hasSubstantivePublicCandidate({ synthesizedOutput: session.synthesizedOutput as string | null | undefined, adaptiveIntelligence: ai }) && !ai.artifactGateTimeoutCausedWithhold
+          v2Pub === "withheld" && callerReason === "hard_withhold" && !hasSubstantivePublicCandidate({ synthesizedOutput: session.synthesizedOutput as string | null | undefined, adaptiveIntelligence: ai as unknown as Record<string, unknown> }) && !ai.artifactGateTimeoutCausedWithhold
             ? {
                 reason: "hard_withhold",
                 cause: "empty_or_invalid_output",
@@ -2535,7 +2535,7 @@ export async function persistCanonicalTerminalState(
     const existingSession = await storage.getSession(sessionId);
     const existingAi = (existingSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
     const existingTerminal = existingAi.terminalState as InternalTerminalState | null | undefined;
-    const existingPublic = _readV2PublicationState(existingAi);
+    const existingPublic = _readV2PublicationState(existingAi as unknown as Record<string, unknown>);
     const existingLocked = existingAi.terminalStateLocked === true;
     if (existingLocked) {
       // Even on locked sessions we MUST revalidate the incoming tuple
@@ -3811,7 +3811,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     ? (evidenceAlignment.verdict === "pass" || evidenceAlignment.passed === true)
     : null;
 
-  const { passed: epistemicGroundingPassed, grounding: epistemicGrounding } = extractEpistemicGroundingFromAI(ai);
+  const { passed: epistemicGroundingPassed, grounding: epistemicGrounding } = extractEpistemicGroundingFromAI(ai as unknown as Record<string, unknown>);
   // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Grounding gate is route-aware. For
   // non-empirical prompts (personal advisory, career/financial decisions, business strategy),
   // claims are user-provided facts — external verification is structurally inappropriate. Only
@@ -3851,7 +3851,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
   // lone-family sessions are a no-op (active families never appear in their own
   // DOMAIN_HARD_EXCLUSIONS list).
   const _finalizeGateActiveView = featureFlags.additiveCapabilityCompositionV1
-    ? readActiveCompositionView(ai)
+    ? readActiveCompositionView(ai as unknown as Record<string, unknown>)
     : null;
   const _hardExcludedRoutePhases = new Set<string>();
   if (_sessionDomainFamilyForExclusion) {
@@ -3909,7 +3909,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     (await computeAndPersistExecutionCoverage(sessionId, {
       session,
       phaseExecs,
-      ai,
+      ai: ai as unknown as Record<string, unknown>,
     })) ??
     computeExecutionCoverage(
       phaseRoute,
@@ -3920,7 +3920,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
       (ai.degradedGroundingPhaseIds as string[] | undefined) ?? [],
       fallbackDomainExcludedRequiredIds,
     );
-  const trustInputs = extractTrustInputsFromAI(ai);
+  const trustInputs = extractTrustInputsFromAI(ai as unknown as Record<string, unknown>);
 
   // Task #1932 Fix D: Do NOT propagate executionCoverage.route_required_enforcement_skipped
   // directly to trustInputs. That field is set for ALL required phase skips — including
@@ -4770,7 +4770,7 @@ export async function applyFinalizationGate(
   // If the v2 resolver determined the answer must be withheld, honor that regardless
   // of what computeFinalizationGate returns. This prevents a "delivered" outputStatus
   // from overriding a resolver-withheld session on subsequent finalization-gate runs.
-  const finalPublicAnswerSource = _readV2FinalAnswerSource(sessionAI) ?? undefined;
+  const finalPublicAnswerSource = _readV2FinalAnswerSource(sessionAI as unknown as Record<string, unknown>) ?? undefined;
   const resolverForcedWithhold = finalPublicAnswerSource === "withhold_message";
 
   // Task #1398 Step 3: Safety net — if the resolver forced withhold AND the session's
@@ -5112,8 +5112,8 @@ export async function applyFinalizationGate(
     try {
       const tracker = await import("./phase-degradation-tracker");
       const phaseClass = await import("./phase-classification");
-      const requiredDeg = tracker.hasRequiredPhaseDegradation(sessionAI);
-      const localTrustInputs = extractTrustInputsFromAI(sessionAI);
+      const requiredDeg = tracker.hasRequiredPhaseDegradation(sessionAI as unknown as Record<string, unknown>);
+      const localTrustInputs = extractTrustInputsFromAI(sessionAI as unknown as Record<string, unknown>);
       const localCoverage =
         (sessionAI.executionCoverage as ExecutionCoverage | null | undefined) ??
         result.details.executionCoverage ??
@@ -5163,7 +5163,7 @@ export async function applyFinalizationGate(
     // withheld tuple). Structural failures fall through unchanged.
     if (extractionFailed && !isStructural) {
       const finalAnswerText =
-        (_readV2FinalAnswer(sessionAI) ??
+        (_readV2FinalAnswer(sessionAI as unknown as Record<string, unknown>) ??
           session?.synthesizedOutput ??
           "") || "";
       const substantive = isSubstantivePublicationOutput(finalAnswerText);
@@ -5289,7 +5289,7 @@ export async function applyFinalizationGate(
       // All three must pass. If any fails, the upgrade is denied and the session stays failed.
       const _l7HasSubstance = hasSubstantivePublicCandidate({
         synthesizedOutput: session?.synthesizedOutput as string | null | undefined,
-        adaptiveIntelligence: sessionAI,
+        adaptiveIntelligence: sessionAI as unknown as Record<string, unknown>,
       });
 
       // For format + constraint checks, use the best available candidate text.

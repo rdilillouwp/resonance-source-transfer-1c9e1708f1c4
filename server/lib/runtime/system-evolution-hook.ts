@@ -45,14 +45,14 @@ export function registerSystemEvolutionHook(): void {
         // chain remains as a non-V1 backstop for benchmark harvest only;
         // V1 mirror reads happen exclusively inside the accessor.
         const finalPublicAnswer =
-          getCanonicalFinalAnswer(ai) ||
+          getCanonicalFinalAnswer(ai as unknown as Record<string, unknown>) ||
           (deliveredPayload?.synthesizedOutput as string) ||
           (deliveredPayload?.publicDecisionOutput as string) ||
           (session?.synthesizedOutput as string) ||
           (ai.publicDecisionOutput as string) ||
           "";
 
-        await runBenchmarkHarvest(sessionId, snapshot, routeType, input, finalPublicAnswer, ai);
+        await runBenchmarkHarvest(sessionId, snapshot, routeType, input, finalPublicAnswer, ai as unknown as Record<string, unknown>);
         await runAnomalyClusterUpdate(sessionId, snapshot, routeType);
         await captureSessionReplayData(sessionId, snapshot, input, routeType);
       } catch (err) {

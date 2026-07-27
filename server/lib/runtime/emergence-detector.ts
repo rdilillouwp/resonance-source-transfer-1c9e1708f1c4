@@ -19,7 +19,7 @@ import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-sh
  */
 function resolveEffectiveRouteProfile(session: Session): string | null {
   const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? null;
-  const effectiveFamily = ai ? resolveEffectiveRouteFamily(ai) : null;
+  const effectiveFamily = ai ? resolveEffectiveRouteFamily(ai as unknown as Record<string, unknown>) : null;
   if (effectiveFamily === "symbolic_creative_platform") {
     return "creative";
   }

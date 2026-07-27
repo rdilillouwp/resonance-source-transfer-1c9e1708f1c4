@@ -342,7 +342,7 @@ export function resolveMergedCapabilityDocumentForSynthesis(
   }
 
   const activeSet = readActiveSetForMerge(
-    (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined) ?? null,
+    (session.adaptiveIntelligence as unknown as Record<string, unknown> | null | undefined) ?? null,
   );
   if (!activeSet || !activeSet.isComposite) return null;
   if (seamEquivalentOutputs.length === 0) return null;

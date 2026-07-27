@@ -255,7 +255,7 @@ export async function generateProofCertificate(
         const promptResult = promptRaw ? truncateReportCardText(promptRaw) : null;
 
         const aiData = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-        const answerRaw = getCanonicalFinalAnswer(aiData) || session.synthesizedOutput || null;
+        const answerRaw = getCanonicalFinalAnswer(aiData as unknown as Record<string, unknown>) || session.synthesizedOutput || null;
         const answerResult = answerRaw ? truncateReportCardText(answerRaw) : null;
 
         const objectiveScores = (session.objectiveScores as ObjectiveScoresData | null) ?? null;

@@ -503,7 +503,7 @@ export async function scoreEvidence(evidenceId: number): Promise<CredibilityRepo
   if (featureFlags.additiveCapabilityCompositionV1 && evidence.sessionId) {
     const scoringSession = await storage.getSession(evidence.sessionId);
     activeView = readActiveCompositionView(
-      (scoringSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) ?? null,
+      (scoringSession?.adaptiveIntelligence as unknown as Record<string, unknown> | undefined) ?? null,
     );
   }
 

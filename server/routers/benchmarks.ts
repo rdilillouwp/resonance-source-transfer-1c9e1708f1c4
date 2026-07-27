@@ -2025,7 +2025,7 @@ router.post("/api/admin/validation/evidence-strength", async (req, res) => {
     const result = classifyEvidenceStrength(
       sanitizedActions,
       typeof adaptiveIntelligence === "object" && adaptiveIntelligence !== null
-        ? (adaptiveIntelligence as AdaptiveIntelligenceShape)
+        ? (adaptiveIntelligence as unknown as Record<string, unknown>)
         : null,
     );
     res.json({ evidenceStrength: result });
@@ -2056,7 +2056,7 @@ router.post("/api/admin/validation/decision-trace-completeness", async (req, res
     const result = computeDecisionTraceCompleteness(
       auditLogs,
       typeof adaptiveIntelligence === "object" && adaptiveIntelligence !== null
-        ? (adaptiveIntelligence as AdaptiveIntelligenceShape)
+        ? (adaptiveIntelligence as unknown as Record<string, unknown>)
         : null,
       typeof output === "string" ? output : null,
     );
@@ -2256,8 +2256,8 @@ router.post("/api/admin/validation/root-cause-summary", async (req, res) => {
       import("../lib/benchmark/root-cause-summary"),
     ]);
 
-    const evidenceResult = classifyEvidenceStrength(auditLogEntries, ai);
-    const dtcResult = computeDecisionTraceCompleteness(auditLogEntries, ai, output ?? null);
+    const evidenceResult = classifyEvidenceStrength(auditLogEntries, ai as unknown as Record<string, unknown>);
+    const dtcResult = computeDecisionTraceCompleteness(auditLogEntries, ai as unknown as Record<string, unknown>, output ?? null);
     const fingerprintResult = computeRegressionFingerprint({
       fixtureId,
       governanceFailureType: failureType ?? null,
