@@ -3512,11 +3512,21 @@ function _resolveFinalPublicAnswerImpl(
     !strictWithholdReasonCode
   ) {
     candidatesEvaluated++;
+    // Task #2545 — use the 4-tier canonical resolver instead of the OR-widening
+    // `lockedRouteFamily ?? routeProfile` pattern. `resolveCanonicalRouteAuthority`
+    // treats empty strings as absent (unlike `??`) and correctly applies the
+    // authority order: lockedRouteFamily → domainFamily → routeProfile → null.
+    const _rescueRouteAuth = resolveCanonicalRouteAuthority({
+      lockedRouteFamily,
+      isDecisionSession: false,
+      routeProfile,
+      consumerName: "final-answer-resolver_verifiedPhaseRescue",
+    });
     const validatedPhase = validateVerifiedPhaseRecoveryArtifact(
       lastVerifiedPhaseOutput,
       {
         originalUserInput: userInput || "",
-        routeFamily: resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile),
+        routeFamily: _rescueRouteAuth.effectiveFamily,
         minimumLength: RESCUE_ATTEMPT_FLOOR,
       },
     );

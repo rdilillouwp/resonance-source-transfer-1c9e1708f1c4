@@ -2289,31 +2289,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3519,
-    "column": 71,
-    "name": "routeProfile",
-    "bucket": "guarded",
-    "context": "routeFamily: resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile),"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3545,
-    "column": 9,
-    "name": "routeProfile",
-    "bucket": "guarded",
-    "context": "routeProfile,"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3650,
-    "column": 121,
-    "name": "routeProfile",
-    "bucket": "guarded",
-    "context": "const assembled = assembleCanonicalShellFromNormalized(co, resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile));"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3808,
+    "line": 3522,
     "column": 7,
     "name": "routeProfile",
     "bucket": "construction",
@@ -2321,7 +2297,31 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3878,
+    "line": 3555,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 3660,
+    "column": 121,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const assembled = assembleCanonicalShellFromNormalized(co, resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile));"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 3818,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 3888,
     "column": 41,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -2329,7 +2329,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 3911,
+    "line": 3921,
     "column": 5,
     "name": "routeProfile",
     "bucket": "construction",

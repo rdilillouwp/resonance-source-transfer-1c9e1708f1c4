@@ -639,7 +639,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      3705
+      3715
     ],
     "authority": "substantive-synth-contract-failure path \u2014 reads synthesizedOutput.trim() for advisory recovery input",
     "classification": "not-applicable",
@@ -648,7 +648,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      3923
+      3933
     ],
     "authority": "final fallback withhold at end of _resolveFinalPublicAnswerImpl \u2014 returns PLAIN_LANGUAGE_WITHHOLD_MESSAGE when no candidate passed",
     "classification": "not-applicable",
@@ -657,7 +657,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      4000
+      4010
     ],
     "authority": "Task #1256 invariant-violation fail-closed \u2014 rewrites result to PLAIN_LANGUAGE_WITHHOLD_MESSAGE on withhold_message_on_non_withheld_status or provisional_baseline_over_substantive_synth",
     "classification": "not-applicable",
