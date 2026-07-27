@@ -4872,11 +4872,10 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
     : `KEY ANALYSIS FINDINGS:\n${phaseContent.slice(0, 20000)}`;
   // Task #2368: carry PAR obligation block through reduced synthesis so the obligation
   // contract remains active even when the primary synthesis ladder rung failed.
-  // Use lockedRouteFamily || routeProfile precedence, matching the synthesizeFinalAnswer
-  // isAdvisoryRoute guard pattern used throughout this file.
+  // Task #2552: use canonical resolveRouteProfilePrecedence helper (lockedRouteFamily wins,
+  // routeProfile is the fallback) instead of a hand-rolled two-part boolean.
   const _redIsParRoute =
-    (input.lockedRouteFamily || "").toLowerCase() === "personal_advisory_reflection" ||
-    (!(input.lockedRouteFamily) && (input.routeProfile || "").toLowerCase() === "personal_advisory_reflection");
+    resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) === "personal_advisory_reflection";
   const _redParObligation =
     _redIsParRoute && input.advisoryPromptObligations
       ? `\n${renderAdvisoryObligations(input.advisoryPromptObligations)}\n`
@@ -4942,11 +4941,10 @@ function buildFallbackPrompt(input: SynthesisInput): string {
     ? `${buildSupportingEvidenceBlock(_fbAss1576)}`
     : `ANALYSIS FINDINGS (selected for highest analytical signal):\n${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}`;
   // Task #2368: carry PAR obligation block through fallback synthesis.
-  // Use lockedRouteFamily || routeProfile precedence, matching the synthesizeFinalAnswer
-  // isAdvisoryRoute guard pattern used throughout this file.
+  // Task #2552: use canonical resolveRouteProfilePrecedence helper (lockedRouteFamily wins,
+  // routeProfile is the fallback) instead of a hand-rolled two-part boolean.
   const _fbIsParRoute =
-    (input.lockedRouteFamily || "").toLowerCase() === "personal_advisory_reflection" ||
-    (!(input.lockedRouteFamily) && (input.routeProfile || "").toLowerCase() === "personal_advisory_reflection");
+    resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) === "personal_advisory_reflection";
   const _fbParObligation =
     _fbIsParRoute && input.advisoryPromptObligations
       ? `\n${renderAdvisoryObligations(input.advisoryPromptObligations)}\n`

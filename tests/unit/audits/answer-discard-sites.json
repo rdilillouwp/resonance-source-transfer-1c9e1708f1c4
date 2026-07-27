@@ -15,7 +15,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11493
+      11491
     ],
     "authority": "applySynthesisCandidateContract — boilerplate_abstain_generated verdict discard (newly identified 5th independent discard authority, found during this task's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -997,7 +997,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11575
+      11573
     ],
     "authority": "defensive hard-withhold guard — synthesizedOutput:'' when session carries hard-withhold signal",
     "classification": "not-applicable (defensive early-exit guard, no candidate discarded)",
