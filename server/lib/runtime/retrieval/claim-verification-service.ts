@@ -419,6 +419,32 @@ function demoteToUnverified(entry: ClaimRegistryEntry): ClaimRegistryEntry {
   };
 }
 
+/**
+ * Task #2239 (WS4 outer-catch extension): When the outer verifyClaimsAgainstSources
+ * call throws before any per-claim result is available, this function applies the same
+ * WS4 fail-toward-caution invariant at the boundary level. Every claim whose
+ * grounding_class is "user_stated" is demoted to grounding_class="unknown",
+ * grounding_type="SPECULATIVE", verification_status="unverified". All other claims
+ * (inferred, verified, assumed, unknown) are returned unchanged. This mirrors the
+ * per-claim catch inside verifyClaimsAgainstSources without re-running LLM calls.
+ * Pure and synchronous — no side effects.
+ */
+export function demoteUserStatedClaims(registry: ClaimRegistry): ClaimRegistry {
+  return {
+    ...registry,
+    claims: registry.claims.map(claim =>
+      claim.grounding_class === "user_stated"
+        ? {
+            ...claim,
+            grounding_class: "unknown" as const,
+            grounding_type: "SPECULATIVE" as const,
+            verification_status: "unverified" as const,
+          }
+        : claim,
+    ),
+  };
+}
+
 export async function verifyClaimsAgainstSources(
   registry: ClaimRegistry,
   sessionId: number,

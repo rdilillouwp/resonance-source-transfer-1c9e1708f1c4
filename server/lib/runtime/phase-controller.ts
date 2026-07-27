@@ -11960,13 +11960,25 @@ async function advanceSessionInner(
         // automatically treating them as VERIFIED_FACT just because the user said them.
         let preVerifiedRegistry: import("./evidence-grounding").ClaimRegistry | undefined;
         if (featureFlags.claimVerificationV1 && !cogToken.timedOut) {
+          let rawRegistry: import("./evidence-grounding").ClaimRegistry | undefined;
           try {
             const { verifyClaimsAgainstSources } = await import("./retrieval/claim-verification-service");
-            const rawRegistry = buildClaimRegistry(userInput, problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
+            rawRegistry = buildClaimRegistry(userInput, problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
             const { registry: verifiedRegistry } = await verifyClaimsAgainstSources(rawRegistry, sessionId);
             preVerifiedRegistry = verifiedRegistry;
           } catch (_cvErr) {
-            console.warn(`[CLAIM-VERIFY] Session ${sessionId}: verification block failed (non-blocking) — grounding gate will use unverified registry:`, _cvErr instanceof Error ? _cvErr.message : String(_cvErr));
+            // Task #2239 (WS4 outer-catch extension): When the verifier throws, apply
+            // fail-toward-caution — demote all user_stated claims to unknown/SPECULATIVE
+            // so the grounding gate does not treat them as grounded (WS4 invariant:
+            // "a verifier error is an errored retrieval, not a pass"). Flag-gated for
+            // reversibility; if flag is off, falls back to the original non-blocking behavior.
+            if (featureFlags.failedChecksConsequencesV1 && rawRegistry) {
+              const { demoteUserStatedClaims } = await import("./retrieval/claim-verification-service");
+              preVerifiedRegistry = demoteUserStatedClaims(rawRegistry);
+              console.warn(`[CLAIM-VERIFY] Session ${sessionId}: verification block threw — user_stated claims demoted (fail-toward-caution):`, _cvErr instanceof Error ? _cvErr.message : String(_cvErr));
+            } else {
+              console.warn(`[CLAIM-VERIFY] Session ${sessionId}: verification block failed (non-blocking) — grounding gate will use unverified registry:`, _cvErr instanceof Error ? _cvErr.message : String(_cvErr));
+            }
           }
         }
 
