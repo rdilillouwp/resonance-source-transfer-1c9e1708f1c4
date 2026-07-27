@@ -5642,7 +5642,7 @@ Return ONLY the question text, nothing else.`,
           });
           const specCount = synthesisClaims.filter(c => c.grounding_type === "SPECULATIVE").length;
           const assumCount = synthesisClaims.filter(c => c.grounding_type === "ASSUMPTION").length;
-          console.log(`[SYNTHESIS-CLAIMS] Session ${sessionId}: Classified ${synthesisClaims.length} synthesis claims — VERIFIED_FACT=${synthesisClaims.filter(c => c.grounding_type === "VERIFIED_FACT").length}, INFERRED=${synthesisClaims.filter(c => c.grounding_type === "INFERRED").length}, ASSUMPTION=${assumCount}, SPECULATIVE=${specCount}`);
+          console.log(`[SYNTHESIS-CLAIMS] Session ${sessionId}: Classified ${synthesisClaims.length} synthesis claims — VERIFIED_FACT=${synthesisClaims.filter(c => c.grounding_type === "VERIFIED_FACT").length}, CLAIMED_FACT=${synthesisClaims.filter(c => c.grounding_type === "CLAIMED_FACT").length}, INFERRED=${synthesisClaims.filter(c => c.grounding_type === "INFERRED").length}, ASSUMPTION=${assumCount}, SPECULATIVE=${specCount}`);
         }
       } catch (synthClaimErr: unknown) {
         console.warn(`[SYNTHESIS-CLAIMS] Session ${sessionId}: Claim classification failed:`, synthClaimErr instanceof Error ? synthClaimErr.message : String(synthClaimErr));

@@ -6,7 +6,17 @@ import { featureFlags } from "./feature-flags";
 
 export type GroundingClass = "verified" | "user_stated" | "inferred" | "assumed" | "unknown";
 
-export type FourLayerGroundingType = "VERIFIED_FACT" | "INFERRED" | "ASSUMPTION" | "SPECULATIVE";
+/**
+ * Four-layer grounding type for claim classification.
+ *
+ * `CLAIMED_FACT` is distinct from `INFERRED`: it represents a claim that the
+ * user themselves asserted but that the system has NOT independently verified.
+ * Unlike `INFERRED` (which is derived from available evidence by the reasoning
+ * engine), a `CLAIMED_FACT` is taken from user input and carries no external
+ * corroboration. The grounding gate treats `CLAIMED_FACT` as a blocker when
+ * all critical claims are user-stated and no verified evidence exists.
+ */
+export type FourLayerGroundingType = "VERIFIED_FACT" | "CLAIMED_FACT" | "INFERRED" | "ASSUMPTION" | "SPECULATIVE";
 
 export type ClaimType = "factual" | "causal" | "evaluative" | "predictive" | "prescriptive";
 
@@ -110,11 +120,17 @@ const INTERNAL_HYPOTHETICAL_PATTERNS: RegExp[] = [
 
 export function mapGroundingClassToType(gc: GroundingClass): FourLayerGroundingType {
   switch (gc) {
-    case "verified": return "VERIFIED_FACT";
-    case "user_stated": return "INFERRED";
-    case "inferred": return "INFERRED";
-    case "assumed": return "ASSUMPTION";
-    case "unknown": return "SPECULATIVE";
+    case "verified":    return "VERIFIED_FACT";
+    // `user_stated` maps to CLAIMED_FACT, not INFERRED. A user-stated claim is
+    // NOT equivalent to a system-derived inference — it is a self-reported
+    // assertion that requires independent verification before it can be treated
+    // as grounded evidence. Mapping it to INFERRED previously caused the
+    // grounding gate to treat user income/context claims as if they were derived
+    // from reasoning, bypassing the critical-claim verification requirement.
+    case "user_stated": return "CLAIMED_FACT";
+    case "inferred":    return "INFERRED";
+    case "assumed":     return "ASSUMPTION";
+    case "unknown":     return "SPECULATIVE";
   }
 }
 
@@ -556,6 +572,20 @@ export function evaluateEvidenceGroundingGate(
     );
   }
 
+  // CLAIMED_FACT gate: user-stated claims that were never independently
+  // verified must not be sufficient to pass the grounding gate when they are
+  // the only support for a critical claim. This is distinct from INFERRED
+  // (system-derived reasoning) — a user saying "I earn $200k/year" is a
+  // self-reported assertion, not evidence. When all critical claims are
+  // user-stated and no verified claim exists, block certification.
+  const criticalClaimed = criticalClaims.filter(c => c.grounding_type === "CLAIMED_FACT").length;
+  if (criticalClaimed > 0 && coverage.critical_verified_claims === 0) {
+    blockers.push(
+      `${criticalClaimed} critical claim(s) are user-stated (CLAIMED_FACT) with no independent verification — ` +
+      `certification requires at least one externally verified claim when critical evidence is self-reported`
+    );
+  }
+
   if (coverage.assumed_claims > coverage.total_decision_relevant_claims * 0.5 && coverage.total_decision_relevant_claims > 2) {
     warnings.push(
       `Over half of decision-relevant claims (${coverage.assumed_claims}/${coverage.total_decision_relevant_claims}) are assumed`
@@ -767,13 +797,13 @@ export function formatGroundingSummaryForOutput(
   claimRegistry: ClaimRegistry,
   groundingGateResult: EvidenceGroundingGateResult,
 ): string {
-  const typeCounts: Record<FourLayerGroundingType, number> = { VERIFIED_FACT: 0, INFERRED: 0, ASSUMPTION: 0, SPECULATIVE: 0 };
+  const typeCounts: Record<FourLayerGroundingType, number> = { VERIFIED_FACT: 0, CLAIMED_FACT: 0, INFERRED: 0, ASSUMPTION: 0, SPECULATIVE: 0 };
   for (const claim of claimRegistry.claims) {
     typeCounts[claim.grounding_type]++;
   }
 
   const criticalClaims = claimRegistry.claims.filter(c => c.decision_relevance === "critical");
-  const criticalByType: Record<FourLayerGroundingType, number> = { VERIFIED_FACT: 0, INFERRED: 0, ASSUMPTION: 0, SPECULATIVE: 0 };
+  const criticalByType: Record<FourLayerGroundingType, number> = { VERIFIED_FACT: 0, CLAIMED_FACT: 0, INFERRED: 0, ASSUMPTION: 0, SPECULATIVE: 0 };
   for (const c of criticalClaims) {
     criticalByType[c.grounding_type]++;
   }
@@ -783,12 +813,14 @@ export function formatGroundingSummaryForOutput(
     "",
     "Claim Classification:",
     `  VERIFIED_FACT: ${typeCounts.VERIFIED_FACT}`,
+    `  CLAIMED_FACT: ${typeCounts.CLAIMED_FACT}`,
     `  INFERRED: ${typeCounts.INFERRED}`,
     `  ASSUMPTION: ${typeCounts.ASSUMPTION}`,
     `  SPECULATIVE: ${typeCounts.SPECULATIVE}`,
     "",
     `Critical Claims: ${criticalClaims.length} total`,
     `  Critical VERIFIED_FACT: ${criticalByType.VERIFIED_FACT}`,
+    `  Critical CLAIMED_FACT: ${criticalByType.CLAIMED_FACT}`,
     `  Critical ASSUMPTION: ${criticalByType.ASSUMPTION}`,
     `  Critical SPECULATIVE: ${criticalByType.SPECULATIVE}`,
     "",
