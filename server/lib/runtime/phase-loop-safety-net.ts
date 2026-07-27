@@ -24,6 +24,7 @@ import {
 } from "./phase-loop-error-classifier";
 import { writeCanonicalTerminalStatus } from "./four-layer-contract";
 import type { AuditLogDetails } from "@shared/schema";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 /**
  * Minimal storage surface needed by the safety net. Defined locally so
@@ -168,7 +169,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
   // regardless of which call site invoked us.
   try {
     const existingSess = await storage.getSession(sessionId);
-    const existingAi = (existingSess?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+    const existingAi = (existingSess?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       ...existingAi,
       infraFailure: {

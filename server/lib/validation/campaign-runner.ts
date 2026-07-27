@@ -27,6 +27,7 @@ import type {
   TimingBreakdown,
   ValidationSuite,
 } from "./types";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 const PATENT_INVITE_CODE = "PATENT_FULL_VALIDATION";
 const TERMINAL_STATES = new Set([
@@ -357,7 +358,7 @@ async function gatherSessionFacts(sessionId: number): Promise<SessionFacts> {
   const cert = await storage.getDecisionCertificateBySession(sessionId).catch(() => undefined);
   const auditLogs = await storage.getAuditLogs(sessionId).catch(() => [] as Awaited<ReturnType<typeof storage.getAuditLogs>>);
 
-  const ai: Record<string, unknown> = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const ai: Record<string, unknown> = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const sessionRecord: Record<string, unknown> = (session as unknown as Record<string, unknown>) || {};
   const isHardWithheld = ai.isHardWithheld === true;
   const finalizationActions = auditLogs

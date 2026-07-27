@@ -152,6 +152,7 @@ import {
   deriveTerminalAssessmentFromSession,
   type TerminalAssessmentSourceRow,
 } from "./lib/runtime/terminal-assessment-helpers";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 /**
  * Performance Sweep Phase 2 (Task #1187, Step 2) — narrow allow-list.
@@ -1134,7 +1135,7 @@ export interface IStorage {
     data: Partial<Omit<InsertPsychHypothesis, "accountId" | "familyKey">>,
   ): Promise<PsychHypothesis | null>;
 
-  updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void>;
+  updateSessionAdaptiveIntelligence(sessionId: number, data: Partial<AdaptiveIntelligenceShape>): Promise<void>;
   /**
    * T004 (auto-resume safety): re-stamp a session's execution/protocol version
    * columns. Used only by the restart-fresh resume path, when a version-drifted
@@ -1783,7 +1784,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sessions.id, sessionId));
     const ai =
       row?.adaptiveIntelligence && typeof row.adaptiveIntelligence === "object"
-        ? row.adaptiveIntelligence as Record<string, unknown>
+        ? row.adaptiveIntelligence as AdaptiveIntelligenceShape
         : {};
     const compatibility =
       ai.canonicalPublicationCompatibility === "legacy_or_resumed_session" ||
@@ -2821,7 +2822,7 @@ export class DatabaseStorage implements IStorage {
         _rnps_prevStatus = (_rnps_session?.status as string | null | undefined) ?? null;
         const _rnps_ai =
           _rnps_session?.adaptiveIntelligence && typeof _rnps_session.adaptiveIntelligence === "object"
-            ? _rnps_session.adaptiveIntelligence as Record<string, unknown>
+            ? _rnps_session.adaptiveIntelligence as AdaptiveIntelligenceShape
             : {};
         const _rnps_cpaCompatibility =
           _rnps_ai.canonicalPublicationCompatibility === "legacy_or_resumed_session" ||
@@ -5072,7 +5073,7 @@ export class DatabaseStorage implements IStorage {
       }
       const existing =
         row.adaptiveIntelligence && typeof row.adaptiveIntelligence === "object"
-          ? (row.adaptiveIntelligence as Record<string, unknown>)
+          ? (row.adaptiveIntelligence as AdaptiveIntelligenceShape)
           : {};
       const merged = { ...existing, ...incoming };
       await tx
@@ -7387,11 +7388,11 @@ export class DatabaseStorage implements IStorage {
     return rows[0] ?? null;
   }
 
-  async updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void> {
+  async updateSessionAdaptiveIntelligence(sessionId: number, data: Partial<AdaptiveIntelligenceShape>): Promise<void> {
     const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
     if (!session) return;
     const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
-      ? session.adaptiveIntelligence as Record<string, unknown>
+      ? session.adaptiveIntelligence as AdaptiveIntelligenceShape
       : {};
     // Task #607: lockedRouteFamily is immutable once set — reject any attempt to overwrite an existing lock.
     // This enforces the route-family lock contract: once the pre-execution classifier persists the family,
@@ -7723,7 +7724,7 @@ export class DatabaseStorage implements IStorage {
       .for("update");
     if (!session) return;
     const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
-      ? session.adaptiveIntelligence as Record<string, unknown>
+      ? session.adaptiveIntelligence as AdaptiveIntelligenceShape
       : {};
     const merged = { ...existing, ...aiPatch };
     await tx.update(sessions)

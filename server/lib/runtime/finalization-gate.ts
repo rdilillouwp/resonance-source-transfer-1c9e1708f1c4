@@ -102,6 +102,7 @@ import {
 import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
 import { checkOutputIntegrityGate, ABSOLUTE_MIN_CHARS } from "./output/output-integrity-gate";
 import { hasAllRequiredSections } from "./synthesis-quality-utils";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 // synthesis-recovery-ladder and final-answer-synthesizer are intentionally NOT
 // imported here at module level. They pull in large AI SDK modules (OpenAI,
 // Anthropic, Gemini) which inflate finalization-gate.ts's load time significantly.
@@ -275,7 +276,7 @@ export async function persistCanonicalTerminalState(
       );
     }
     // _guardSession is guaranteed non-null here; enforcement runs unconditionally.
-    const _guardAi = (_guardSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const _guardAi = (_guardSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const _guardSynthMs = _guardAi.synthesisMs ?? _guardAi.synthesisDurationMs ?? null;
       const _guardRouteFamily = ((_guardAi.routeFamily ?? _guardAi.lockedRouteFamily ?? _guardSession.routeFamily) as string | null) ?? null;
 
@@ -604,7 +605,7 @@ export async function persistCanonicalTerminalState(
         `[FINALIZATION-GATE-V2] Pre-check session ${sessionId} not found — failing closed to prevent unvalidated terminal write.`
       );
     }
-    const _preCheckAi = (_preCheckRow.adaptiveIntelligence as Record<string, unknown> | null) || {};
+    const _preCheckAi = (_preCheckRow.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
     const _preLocked = _preCheckAi.terminalStateLocked === true;
     // L-6: Re-read synthesisMs from the V2 pre-check session snapshot (read after most guard
     // logic runs) to detect late-arriving stamps that raced the earlier guard read at line ~267.
@@ -642,7 +643,7 @@ export async function persistCanonicalTerminalState(
       const session = _preCheckRow;
       const synth = (session.synthesizedOutput || "") as string;
       const std = (session.standardOutput || "") as string;
-      const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
       // userInput is a runtime-added field on session rows (not on the
       // formal Drizzle schema); cast through the row to access it.
       const userInput = ((session as Record<string, unknown>).userInput as string | undefined) || "";
@@ -2515,7 +2516,7 @@ export async function persistCanonicalTerminalState(
   // also short-circuit here. This is the contract immutability guarantee.
   try {
     const existingSession = await storage.getSession(sessionId);
-    const existingAi = (existingSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+    const existingAi = (existingSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
     const existingTerminal = existingAi.terminalState as InternalTerminalState | null | undefined;
     const existingPublic = _readV2PublicationState(existingAi);
     const existingLocked = existingAi.terminalStateLocked === true;
@@ -3431,7 +3432,7 @@ export async function computeAndPersistExecutionCoverage(
     if (!session) return null;
     const ai =
       preloaded?.ai ??
-      ((session.adaptiveIntelligence as Record<string, unknown> | null) || {});
+      ((session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {});
 
     // Single-source semantics: if a canonical coverage record is already
     // persisted for this run, return it verbatim. Coverage is computed
@@ -3619,7 +3620,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
   // When terminalStateLocked=true, every persistCanonicalTerminalState call would detect
   // the lock and emit governance_contract_lock_violation. This guard prevents ALL of those
   // calls by returning early with the existing locked values before any write path is reached.
-  const _cgAi = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const _cgAi = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   if (_cgAi.terminalStateLocked === true) {
     console.info(
       `[FINALIZATION-GATE][TASK2313] computeFinalizationGate session=${sessionId}: ` +
@@ -3723,7 +3724,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
   const timedOutPhases = phaseExecs.filter(pe => pe.status === "timed_out").map(pe => pe.phaseId);
   const stuckRunningPhases = phaseExecs.filter(pe => pe.status === "executing" || pe.status === "retrying" || pe.status === "running").map(pe => pe.phaseId);
 
-  const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const hasPublicDecisionOutput = !!(
     ai.publicDecisionOutput &&
     typeof ai.publicDecisionOutput === "string" &&
@@ -4594,7 +4595,7 @@ export async function applyFinalizationGate(
   // the finalization gate must not suppress or downgrade the delivered answer.
   // It can still write metadata (coverage, trust, certification reasons) but must not
   // set outputStatus to "failed" or "degraded" for non-structural reasons.
-  const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown>) ?? {};
+  const sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) ?? {};
   const deliveryState = sessionAI.deliveryState as string | undefined;
   const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
     || deliveryState === "complete" || deliveryState === "complete_with_warnings";
@@ -5007,7 +5008,7 @@ export async function applyFinalizationGate(
   let isSafetyCriticalWiped = false;
   if (isDelivered && result.outputStatus === "withheld") {
     const freshSession = await storage.getSession(sessionId);
-    const freshAI = (freshSession?.adaptiveIntelligence as Record<string, unknown>) ?? {};
+    const freshAI = (freshSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) ?? {};
     isSafetyCriticalWiped =
       freshAI.deliveryState === "withheld_safety_critical" ||
       freshAI.adesPostDeliverySafetyCriticalWipe === true;

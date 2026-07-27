@@ -2,6 +2,7 @@ import { storage } from "../../storage";
 import type { AdaptiveMemoryEntry, InsertAdaptiveMemoryEntry, OutcomeFeedback } from "@shared/schema";
 import { processPsychHypotheses, assemblePsychHypothesisContext } from "./psych-hypothesis-engine";
 import type { PsychDomainFamily } from "@shared/schema";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 const MAX_MEMORY_ENTRIES = 10;
 const DECAY_RATE = 0.05;
@@ -218,7 +219,7 @@ async function getExistingTelemetry(sessionId: number): Promise<Record<string, u
   try {
     const session = await storage.getSession(sessionId);
     if (session?.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object") {
-      return session.adaptiveIntelligence as Record<string, unknown>;
+      return session.adaptiveIntelligence as AdaptiveIntelligenceShape;
     }
   } catch (e) { console.warn("[adaptive-memory] Failed to read adaptive intelligence:", e); }
   return {};

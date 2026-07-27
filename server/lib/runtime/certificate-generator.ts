@@ -10,6 +10,7 @@ import {
   CURRENT_PROOF_VERSION,
   PROOF_VERSION_LEGACY,
 } from "./proof/step-hash";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export interface ProofCertificateData {
   sessionId: number;
@@ -227,7 +228,7 @@ export async function generateProofCertificate(
   // enforcement_coverage_ratio below 1.0 ran fewer phases than the full route
   // plan — label that honestly as "PARTIAL".
   const executionMode = (() => {
-    const sessionAi = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+    const sessionAi = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
     const coverageData = sessionAi.executionCoverage as { enforcement_coverage_ratio?: number } | undefined;
     const skipRecords = (sessionAi.skipRecords as unknown[] | undefined) ?? [];
     if (
@@ -253,7 +254,7 @@ export async function generateProofCertificate(
         const promptRaw = logs.find(l => l.action === "session_input")?.prompt || null;
         const promptResult = promptRaw ? truncateReportCardText(promptRaw) : null;
 
-        const aiData = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+        const aiData = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const answerRaw = getCanonicalFinalAnswer(aiData) || session.synthesizedOutput || null;
         const answerResult = answerRaw ? truncateReportCardText(answerRaw) : null;
 

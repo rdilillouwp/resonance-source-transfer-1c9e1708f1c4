@@ -16,6 +16,7 @@
 
 import { storage } from "../../storage";
 import type { PhaseDegradation, PhaseDegradationSeverity } from "@shared/canonical-types";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 /**
  * Canonical identifiers for layers whose degradation alone forces a
@@ -97,7 +98,7 @@ export async function recordPhaseDegradation(
   try {
     const session = await storage.getSession(sessionId);
     if (!session) return;
-    const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+    const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
 
     const entry = buildPhaseDegradation({
       used: true,

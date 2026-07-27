@@ -76,6 +76,7 @@ import {
   type TerminalizationEligibilityEvidence,
   type SynthesisState,
 } from "../terminalization-eligibility";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 function isNoEligibleCandidateResult(
   result: SelectedAnswer | NoEligibleCandidateResult,
@@ -554,7 +555,7 @@ export async function persistTerminalOutcome(
     const _preWriteSession = await storage.getSession(outcome.sessionId);
     _preWriteStatus = (_preWriteSession?.status as string | null | undefined) ?? null;
     _preWritePublicationState = (_preWriteSession?.publicationState as string | null | undefined) ?? null;
-    _preWriteAi = ((_preWriteSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {}) as Record<string, unknown>;
+    _preWriteAi = ((_preWriteSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {}) as Record<string, unknown>;
   } catch (err: unknown) {
     console.warn('[PERSIST-TERMINAL-OUTCOME] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // non-blocking — audit event will record null for previous state fields

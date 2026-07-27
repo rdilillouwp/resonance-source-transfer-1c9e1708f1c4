@@ -31,6 +31,7 @@ import {
   type TypedRejectionReason,
 } from "./convergence-types";
 import type { DecisionState } from "./decision-state";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // ── Classify synthesized output into a DecisionClass ─────────────────────────
 
@@ -56,7 +57,7 @@ export function classifyOutputToDecisionClass(output: string): DecisionClass {
 
 function resolveDownsideRisk(decisionState: DecisionState, aiRaw: Record<string, unknown>): number {
   const riskProfile = (aiRaw.riskProfile as Record<string, unknown> | undefined) || {};
-  const ai = (aiRaw.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+  const ai = (aiRaw.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) || {};
   const aiRiskProfile = (ai.riskProfile as Record<string, unknown> | undefined) || {};
 
   if (typeof riskProfile.downsideRisk === "number") return clamp(riskProfile.downsideRisk);
@@ -73,7 +74,7 @@ function resolveDownsideRisk(decisionState: DecisionState, aiRaw: Record<string,
 }
 
 function resolveControl(decisionState: DecisionState, aiRaw: Record<string, unknown>): number {
-  const ai = (aiRaw.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+  const ai = (aiRaw.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) || {};
   if (typeof aiRaw.controlSignal === "number") return clamp(aiRaw.controlSignal);
   if (typeof ai.controlSignal === "number") return clamp(ai.controlSignal);
   if (decisionState.authority && typeof (decisionState.authority as Record<string, unknown>).decisionConfidence === "number") {
@@ -85,7 +86,7 @@ function resolveControl(decisionState: DecisionState, aiRaw: Record<string, unkn
 }
 
 function resolveFeasibility(decisionState: DecisionState, aiRaw: Record<string, unknown>): number {
-  const ai = (aiRaw.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+  const ai = (aiRaw.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) || {};
   if (typeof aiRaw.feasibilitySignal === "number") return clamp(aiRaw.feasibilitySignal);
   if (typeof ai.feasibilitySignal === "number") return clamp(ai.feasibilitySignal);
   const score = decisionState.execution?.executionReadinessScore;
@@ -94,7 +95,7 @@ function resolveFeasibility(decisionState: DecisionState, aiRaw: Record<string, 
 }
 
 function resolveUpsideOptional(decisionState: DecisionState, aiRaw: Record<string, unknown>): number {
-  const ai = (aiRaw.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+  const ai = (aiRaw.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) || {};
   if (typeof aiRaw.upsideSignal === "number") return clamp(aiRaw.upsideSignal);
   if (typeof ai.upsideSignal === "number") return clamp(ai.upsideSignal);
   if (decisionState.constraintSelection?.candidates) {

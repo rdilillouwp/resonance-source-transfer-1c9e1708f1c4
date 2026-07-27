@@ -11,6 +11,7 @@ import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { storage } from "../../storage";
 import { legacyWriteSessionStatusColumns } from "../runtime/terminal-outcome/legacy-fallback";
 import type { ProtocolDefinition } from "../runtime/types";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export interface BenchmarkModelConfig {
   baselineModel: string;
@@ -156,7 +157,7 @@ export async function runPipelineForBenchmark(input: string, model: string = OPE
   const output = dbOutput || lastSuccessfulOutput;
   const sessionReachedTerminal = refreshedSession?.status === "completed" || refreshedSession?.status === "hardlocked";
   const pipelineFailed = !output || completedCount === 0 || !sessionReachedTerminal;
-  const sessionAI = (refreshedSession?.adaptiveIntelligence as Record<string, unknown>) || null;
+  const sessionAI = (refreshedSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || null;
 
   return {
     output: output || "",

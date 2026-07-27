@@ -29,6 +29,7 @@ import {
   publicationStateToStatus,
   publicationStateToValidationResult,
 } from "../../../shared/terminal-outcome";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export interface TerminalTransitionResult {
   status: SessionStatus;
@@ -57,7 +58,7 @@ async function v2RouteTerminal(
   // overwrite the existing verdict. This mirrors the lock-honoring guard
   // in persistCanonicalTerminalState so v2RouteTerminal cannot regress
   // the immutability invariant the legacy path enforced.
-  const _ai0 = (session?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const _ai0 = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   if (_ai0.terminalStateLocked === true) {
     return;
   }

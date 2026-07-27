@@ -548,6 +548,7 @@ function buildUserPrompt(
 }
 
 import { withCallTimeout, PhaseTimeoutError } from "../retry-manager";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // HEARTBEAT-FIRST POLICY:
 // Liveness is owned by the controller-level phase_heartbeat (60s cadence) and the
@@ -706,7 +707,7 @@ export async function executePhase(
   // Route type and cognitive-enabled flag are derived from session
   // adaptive-intelligence state — both already loaded above.
   const routeTypeForTiming = (session?.routeProfile as string | undefined) ?? "standard";
-  const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown> | undefined) ?? {};
+  const sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) ?? {};
   const cognitiveEnabledForTiming = Boolean(sessionAI.cognitiveModelingResult);
   // Task #902 — structured per-phase timing contract. Snake-case field
   // names mirror `PhaseTimingRecord` in `scripts/benchmarks/types.ts` so

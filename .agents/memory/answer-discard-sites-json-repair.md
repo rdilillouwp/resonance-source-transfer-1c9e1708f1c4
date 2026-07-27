@@ -63,3 +63,16 @@ with open('tests/unit/audits/answer-discard-sites.json', 'w') as f:
 - You can fix test 3 (by adding a new entry) and STILL leave test 2 broken (the old entry at old line stays stale). Always grep for ALL existing entries first.
 
 **Why:** This exact failure pattern occurred in Task #2374 — three drift fixes were needed (1106→1155, 1388→1437, 1804→1853) but only the 1106 drift was initially identified. Adding duplicate entries at 1437/1853 fixed test 3 but left test 2 broken (old 1388 entry) and introduced a classification conflict on 1437.
+
+## Bulk import injection — uniform +1 remap across many files
+
+When adding an import line to many scanned files at once (e.g., adding `AdaptiveIntelligenceShape` import to 41 files), ALL entries in the affected files shift by exactly +1. The test is **exact match** — no window tolerance. Use a simple Python script to increment ALL `lines` entries for the drifted files:
+
+```python
+DRIFTED_FILES = {"server/lib/runtime/finalization-gate.ts", "server/routes.ts", ...}
+for entry in sites:
+    if entry["file"] in DRIFTED_FILES:
+        entry["lines"] = [ln + 1 for ln in entry["lines"]]
+```
+
+Also run `npx tsx scripts/audits/route-profile-precedence-scan.ts --write` to regenerate `route-profile-read-sites.json`, then remap `route-profile-reviewed-exceptions.json` line numbers by the same offset. All three files must be consistent for structural-proof-audits to pass.

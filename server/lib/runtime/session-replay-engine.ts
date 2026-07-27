@@ -29,6 +29,7 @@ import {
   type TerminalTruthFinalState,
 } from "./terminal-truth-snapshot";
 import { diffSnapshots, type SnapshotDiffResult } from "./snapshot-diff";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export async function captureSessionReplayData(
   sessionId: number,
@@ -54,7 +55,7 @@ export async function captureSessionReplayData(
       stepHash: pe.stepHash,
     }));
 
-    const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+    const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
     const completionTruthRecord = ai.completionTruth as Record<string, unknown> | undefined;
     const completionTruthVerdict = (completionTruthRecord?.verdict as string) || null;
 
@@ -105,7 +106,7 @@ export async function executeReplay(sessionId: number): Promise<ReplayResult> {
   const originalSnapshot = replayRecord.terminalTruthSnapshot as Record<string, unknown>;
 
   const session = await storage.getSession(sessionId);
-  const ai = session ? ((session.adaptiveIntelligence as Record<string, unknown>) || {}) : {};
+  const ai = session ? ((session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {}) : {};
   const completionTruthRecord = ai.completionTruth as Record<string, unknown> | undefined;
   const completionTruthVerdict = (completionTruthRecord?.verdict as string) || null;
 

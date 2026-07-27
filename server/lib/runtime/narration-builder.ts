@@ -3,6 +3,7 @@ import type { Session, AuditLog } from "@shared/schema";
 import type { DecisionState } from "./decision-state";
 import { sanitizeRecoveryReason } from "@shared/public-mappings";
 import { storage } from "../../storage";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 interface BuildOptions {
   admin?: boolean;
@@ -61,7 +62,7 @@ export async function recordRuntimeNarration(
     const session = await storage.getSession(sessionId);
     if (!session) return;
     const ai = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
-      ? { ...(session.adaptiveIntelligence as Record<string, unknown>) }
+      ? { ...(session.adaptiveIntelligence as AdaptiveIntelligenceShape) }
       : {};
     const dsSource: Record<string, unknown> = (ai.decisionState && typeof ai.decisionState === "object")
       ? { ...(ai.decisionState as Record<string, unknown>) }

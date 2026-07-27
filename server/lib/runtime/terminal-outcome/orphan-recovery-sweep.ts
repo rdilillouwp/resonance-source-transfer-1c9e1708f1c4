@@ -40,6 +40,7 @@ import {
 } from "./index";
 import { legacyOrphanRecoveryFailedColumns } from "./legacy-fallback";
 import { storage } from "../../../storage";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
@@ -120,7 +121,7 @@ export function hasEstablishedTerminalAuthority(candidate: OrphanCandidate): boo
   if (candidate.terminalTruthSnapshot !== null && candidate.terminalTruthSnapshot !== undefined) {
     return true;
   }
-  const ai = (candidate.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+  const ai = (candidate.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
   if (ai.terminalStateLocked === true) {
     return true;
   }

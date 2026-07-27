@@ -188,6 +188,7 @@ import {
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { buildFoqgRejectedCandidate } from "../../../shared/synthesis-candidate";
 import { deriveResponseObligations } from "@shared/response-obligations";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // Task #2238: derive the LayerPresence.layer1EvidenceVerified flag consumed by
 // evaluateTerminalCertificationContract's Layer 1 fail-on-false guard (added by
@@ -902,7 +903,7 @@ async function rerunPhaseForReferee(args: {
     "---",
     "ORIGINAL USER INPUT:",
   ].join("\n");
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) || {};
   const refereeUserInput = `${directiveBlock}\n${userInput}`;
   // Task #1325E: wire a ContextAssembly so the referee rerun is also traceable
   // to an assembly instance. No attachment context — chunks are empty.
@@ -1168,7 +1169,7 @@ export async function finalizeSession(
       const { recordTier: __recordTier } = await import("./attribution-recorder");
       const __cls = governorClassifyInput(userInput);
       const __session = await getCachedSession(sessionId);
-      const __ai = (__session?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const __ai = (__session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const __persistedTier = (__ai.governorTier as string | undefined) ?? __cls.tier;
       const __phaseRoute = Array.isArray(__session?.phaseRoute) ? __session!.phaseRoute as string[] : [];
       const __wordCount = userInput.trim().split(/\s+/).filter(Boolean).length;
@@ -1217,7 +1218,7 @@ export async function finalizeSession(
   try {
 
   const preFinalizeSession = await getCachedSession(sessionId);
-  const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const finalizeRouteProfile = preFinalizeSession?.routeProfile as string | null;
 
   const executedLogs = await storage.getAuditLogs(sessionId);
@@ -1318,7 +1319,7 @@ export async function finalizeSession(
   // ratio causes false hard-fail of sessions whose substantive route actually
   // succeeded. We subtract them up-front so the 70% gate evaluates only the
   // phases that were ever eligible to pass.
-  const _finalizeAdaptive = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const _finalizeAdaptive = (preFinalizeSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   // Task #2356: lockedRouteFamily takes authority over domainFamily/domainRouteFamily
   // in all enforcement contexts. Previous order (domainFamily first) could override a
   // PAR lock with a stale ethics domainFamily.
@@ -1516,7 +1517,7 @@ export async function finalizeSession(
       //     the canned hardlock path (preserves true-failure routing).
       const MAX_PHASE_GATE_RECOVERY_ATTEMPTS = 3;
 
-      const currentAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const currentAI = (preFinalizeSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
 
       // ── Task #2231 (R4): re-earn counter reset on genuinely fresh work ────
       // If real work happened AFTER the most recent phase-gate failure or
@@ -2699,7 +2700,7 @@ Return ONLY the question text, nothing else.`,
   }
 
   const finalizeSession_ = await getCachedSession(sessionId);
-  const finalizeAI = (finalizeSession_?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const finalizeAI = (finalizeSession_?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const finalizeMode = createActiveModeFromAI(finalizeAI);
 
   if (finalizeMode.active) {
@@ -2742,7 +2743,7 @@ Return ONLY the question text, nothing else.`,
       // outgoing answer, not the (often empty) baseline standardOutput. Spec:
       //   evaluate(synthesized_output?.standard_output || protocolOutput || standard_output)
       // Real-column mapping: synthesizedOutput || canonical-final-answer || standardOutput.
-      const _qgAi = (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const _qgAi = (currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
       const _qgEnv = (_qgAi as { terminalOutcome?: { finalAnswer?: string | null } | null }).terminalOutcome;
       const _qgFinalPublicAnswer =
         typeof _qgEnv?.finalAnswer === "string" && _qgEnv.finalAnswer.length > 0
@@ -2861,7 +2862,7 @@ Return ONLY the question text, nothing else.`,
 
     try {
       const cogFinalSession = await getCachedSession(sessionId);
-      const cogFinalAI = (cogFinalSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const cogFinalAI = (cogFinalSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const cogFinalResult = cogFinalAI.cognitiveModelingResult as Record<string, unknown> | undefined;
 
       if (cogFinalResult && cogFinalResult.cognitiveTier !== "bypass") {
@@ -3304,7 +3305,7 @@ Return ONLY the question text, nothing else.`,
     // diagnostic only; cascade-unreachable phases are intentionally excluded.
     const _parityLogs = await storage.getAuditLogs(sessionId);
     const _sealedPlanForParity = (
-      ((await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | null)
+      ((await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
         ?.executionPlan as SessionExecutionPlan | null | undefined
     ) ?? null;
     if (_sealedPlanForParity?.phaseEligibility?.length) {
@@ -3478,7 +3479,7 @@ Return ONLY the question text, nothing else.`,
     let _synthCompositePrimary: string | undefined;
     if (featureFlags.additiveCapabilityCompositionV1) {
       const _synthActiveView = readActiveCompositionView(
-        (synthSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? null,
+        (synthSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? null,
       );
       if (_synthActiveView && _synthActiveView.isComposite) {
         _synthCompositePrimary = _synthActiveView.primary;
@@ -3750,7 +3751,7 @@ Return ONLY the question text, nothing else.`,
     const synthPhaseRoute = synthSession?.phaseRoute || [];
     const interactionSignal = getInteractionSignal(sessionId);
 
-    const synthCurrentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const synthCurrentAI = (synthSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
     const synthInevitableMode = createActiveModeFromAI(synthCurrentAI);
     const synthAdversarialAssessment = synthCurrentAI.adversarialInputAssessment as AdversarialInputAssessment | undefined;
     let synthProgressiveState = synthCurrentAI.decisionState as DecisionState | undefined;
@@ -4228,7 +4229,7 @@ Return ONLY the question text, nothing else.`,
 
     if (!leanSynthesisUsed && !_synthSkippedMinimalContext && (synthPhaseOutputs.length > 0 || synthStandard.length > 0)) {
       const synthSessionForTier = await getCachedSession(sessionId);
-      const synthAIForTier = (synthSessionForTier?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const synthAIForTier = (synthSessionForTier?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const synthGovernorTier = synthAIForTier.governorTier as GovernorTier | undefined;
       const synthAdesRecovery = (synthAIForTier.adesRecovery as import("./absolute-decision-enforcer").AdesRecoverySignal | null) ?? null;
 
@@ -4327,7 +4328,7 @@ Return ONLY the question text, nothing else.`,
               const recompErrMsg = recompErr instanceof Error ? recompErr.message : String(recompErr);
               console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Recomputation failed — proceeding with degraded constraints:`, recompErrMsg);
               await logSessionEvent(sessionId, "pre_synthesis_recomputation_failed", { error: recompErrMsg, action: "proceeding_degraded" });
-              const currentAIForRecomp = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+              const currentAIForRecomp = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
               await patchAdaptiveIntelligence(sessionId, {
                 degradedSubsystems: {
                   ...(currentAIForRecomp.degradedSubsystems as Record<string, unknown> || {}),
@@ -5612,7 +5613,7 @@ Return ONLY the question text, nothing else.`,
       try {
         const { classifySynthesisClaims } = await import("./evidence-grounding");
         const synthClaimSession = await getCachedSession(sessionId);
-        const synthClaimAI = (synthClaimSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const synthClaimAI = (synthClaimSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const cogResult = synthClaimAI.cognitiveModelingResult as Record<string, unknown> | undefined;
         const existingGrounding = synthClaimAI.epistemicGrounding as { claimRegistry?: { claims?: Array<Record<string, unknown>> } } | undefined;
         const problemModelForClaims = cogResult?.problemModel as { knownFacts?: string[] } | undefined;
@@ -5660,7 +5661,7 @@ Return ONLY the question text, nothing else.`,
         const { runFourStageConstraintValidator, buildDominantConstraintLock } = await import("./constraint-synthesis-validator");
 
         const refreshedSynthSession = await getCachedSession(sessionId);
-        const currentAI = (refreshedSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const currentAI = (refreshedSynthSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = currentAI.decisionState as DecisionState | undefined;
         // Task #2318: extractDecisionStateFromSynthesis passes this value
@@ -5875,7 +5876,7 @@ Return ONLY the question text, nothing else.`,
         // ── Task #570: Decision Convergence Engine ─────────────────────────
         try {
           const { runPostSynthesisCoherenceAudit } = await import("./post-synthesis-coherence-audit");
-          const convergenceAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+          const convergenceAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
           const convergenceResult = await runPostSynthesisCoherenceAudit({
             synthesizedOutput: synthResult.synthesizedOutput,
             decisionState: postValidationState,
@@ -5985,7 +5986,7 @@ Return ONLY the question text, nothing else.`,
 
   // Baseline integrity check: raw baseline (standardOutput) must not be absent while processed
   // derivative (synthesizedOutput or publicDecisionOutput) exists. Detects source-field swap.
-  const postSynthAI = (postSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const postSynthAI = (postSynthSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const hasRawBaseline = typeof postSynthSession?.standardOutput === "string" && postSynthSession.standardOutput.length > 50;
   const hasFormattedOutput = (typeof postSynthAI.publicDecisionOutput === "string" && (postSynthAI.publicDecisionOutput as string).length > 50) ||
     (typeof postSynthSession?.synthesizedOutput === "string" && postSynthSession.synthesizedOutput.length > 50);
@@ -6023,7 +6024,7 @@ Return ONLY the question text, nothing else.`,
   ) {
     try {
       const { featureFlags: _r2Flags } = await import("./feature-flags");
-      const _r2AI = (postSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const _r2AI = (postSynthSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const _r2ReentryAfterAdvisory =
         typeof _r2AI.phaseGateAdvisoryCount === "number" && (_r2AI.phaseGateAdvisoryCount as number) > 0;
       const { isAnswerable: _r2IsAnswerable } = await import("@shared/answerability");
@@ -6412,7 +6413,7 @@ Return ONLY the question text, nothing else.`,
   let adesResult: import("./absolute-decision-enforcer").AdesEnforcementResult | null = null;
   {
     const preAdesSession = await getCachedSession(sessionId);
-    const preAdesAI = (preAdesSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const preAdesAI = (preAdesSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
     const isDecisionForAdes = resolveCanonicalRouteAuthority({
       lockedRouteFamily: preAdesAI.lockedRouteFamily as string | null | undefined,
       isDecisionSession: preAdesAI.isDecisionSession === true,
@@ -6882,7 +6883,7 @@ Return ONLY the question text, nothing else.`,
   // session AI envelope is what gets evaluated by the delivery gate and
   // delivered to the user. Bound as `let` for that reason (Task #835 fix).
   let deliverySession = await getCachedSession(sessionId);
-  let deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || {};
+  let deliveryAI = (deliverySession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const deliveryIsDecision = resolveCanonicalRouteAuthority({
     lockedRouteFamily: typeof deliveryAI.lockedRouteFamily === "string" ? deliveryAI.lockedRouteFamily : null,
     isDecisionSession: deliveryAI.isDecisionSession === true,
@@ -6930,7 +6931,7 @@ Return ONLY the question text, nothing else.`,
     if (deliveryAI.decisionState) {
       const { projectCertificateRequiredFields, CERTIFICATE_REQUIRED_FIELD_KEYS } = await import("./certificate-required-fields");
       const projected = projectCertificateRequiredFields(
-        deliveryAI.decisionState as import("./decision-state").DecisionState,
+        deliveryAI.decisionState as unknown as import("./decision-state").DecisionState,
       );
       const existing = (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? {};
       // Preserve any pre-existing keys (e.g. test fixtures, future upstream
@@ -7131,7 +7132,7 @@ Return ONLY the question text, nothing else.`,
   // this refresh the gate would still see the pre-repair payload and could
   // deliver stale content even after a successful repair (Task #835 fix).
   deliverySession = await getCachedSession(sessionId);
-  deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || deliveryAI;
+  deliveryAI = (deliverySession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || deliveryAI;
   deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
 
   // ── Task #1902: R6 TIMING FIX — Post-repair-cycle re-evaluation ────────────
@@ -7172,7 +7173,7 @@ Return ONLY the question text, nothing else.`,
         // (a) Re-project from the post-repair decisionState (same pipeline as
         //     the initial projection at the start of the referee block above).
         const freshProjected = projectCertificateRequiredFields(
-          deliveryAI.decisionState as import("./decision-state").DecisionState,
+          deliveryAI.decisionState as unknown as import("./decision-state").DecisionState,
         );
         const existingCertFields = (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? {};
         const freshMerged: Record<string, unknown> = { ...existingCertFields, ...freshProjected };
@@ -8100,7 +8101,7 @@ Return ONLY the question text, nothing else.`,
         rejectionReason: deliveryGateResult.structuralFailureReason || "structural delivery failure",
       } as import("./absolute-decision-enforcer").AdesEnforcementResult;
       const slflFailSession = await getCachedSession(sessionId);
-      const slflFailAI = (slflFailSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const slflFailAI = (slflFailSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const slflFailRuleTexts = (slflFailAI.hardeningRuleTexts as string[] | undefined) || [];
       await runPostRunHardening(sessionId, userInput || "", slflFallbackResult, slflFailRuleTexts);
     } catch (slflFailErr) {
@@ -8510,7 +8511,7 @@ Return ONLY the question text, nothing else.`,
         // admin-telemetry invariant holds even when the canonical
         // resolver is unavailable.
         const failClosedSession = await getCachedSession(sessionId);
-        const failClosedAI = (failClosedSession?.adaptiveIntelligence as Record<string, unknown> | undefined) ?? {};
+        const failClosedAI = (failClosedSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) ?? {};
         const failClosedAttribution = deriveMissingCoreOutputAttribution({
           publicationReasonCode: failClosedReceipt.publicationReasonCode,
           existingSynthesisFailureClass: (failClosedAI.synthesisFailureClass as string | null | undefined) ?? null,
@@ -8592,7 +8593,7 @@ Return ONLY the question text, nothing else.`,
         // the integrity gate produced no body), so the admin-telemetry
         // invariant holds across every entry path.
         const certifiedPathSession = await getCachedSession(sessionId);
-        const certifiedPathAI = (certifiedPathSession?.adaptiveIntelligence as Record<string, unknown> | undefined) ?? {};
+        const certifiedPathAI = (certifiedPathSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) ?? {};
         const certifiedPathAttribution = deriveMissingCoreOutputAttribution({
           publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
           existingSynthesisFailureClass: (certifiedPathAI.synthesisFailureClass as string | null | undefined) ?? null,
@@ -8709,7 +8710,7 @@ Return ONLY the question text, nothing else.`,
   // so that equivalent outcomes (hard withhold, certification block, clean
   // delivery) resolve to a consistent canonical sessions.status regardless of
   // which gate produced the outcome.
-  const normalizerAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+  const normalizerAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined;
   // Task #998: certificationBlocked is sourced from the locked
   // shouldForceDegraded predicate (Task #995), not the broader
   // cognitiveTrustAssessment.certificationBlocked signal.
@@ -9201,7 +9202,7 @@ Return ONLY the question text, nothing else.`,
         };
         // Read applied corrective rule texts from session AI for run log traceability
         const slflSession = await getCachedSession(sessionId);
-        const slflAI = (slflSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const slflAI = (slflSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const appliedRuleTexts = (slflAI.hardeningRuleTexts as string[] | undefined) || [];
         await runPostRunHardening(sessionId, userInput || "", slflAdesResult, appliedRuleTexts);
         console.log(`[SLFL] Session ${sessionId}: Post-delivery hardening complete (ades=${adesResult !== null})`);
@@ -9264,7 +9265,7 @@ Return ONLY the question text, nothing else.`,
       if (!featureFlags.prePublicationEvidenceAlignmentV1) {
         try {
           const evidenceGateSession = await getCachedSession(sessionId);
-          const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+          const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
           const isDecisionSessionForEvidence = resolveCanonicalRouteAuthority({
             lockedRouteFamily: evidenceGateAI.lockedRouteFamily as string | null | undefined,
             isDecisionSession: evidenceGateAI.isDecisionSession === true,
@@ -9346,7 +9347,7 @@ Return ONLY the question text, nothing else.`,
 
         if (terminalResult.converged) {
           const convergedSession = await getCachedSession(sessionId);
-          const convergedAI = (convergedSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+          const convergedAI = (convergedSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
           const isDecisionSession = resolveCanonicalRouteAuthority({
             lockedRouteFamily: convergedAI.lockedRouteFamily as string | null | undefined,
             isDecisionSession: convergedAI.isDecisionSession === true,
@@ -9404,7 +9405,7 @@ Return ONLY the question text, nothing else.`,
             const actualOutput = terminalResult.outputForTruth || "";
 
             const convergedSessionForDegraded = await getCachedSession(sessionId);
-            const convergedAIForDegraded = (convergedSessionForDegraded?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const convergedAIForDegraded = (convergedSessionForDegraded?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
             const degradedSubsystems = (convergedAIForDegraded.degradedSubsystems as Record<string, unknown>) || null;
 
             const certTruth = validateDecisionCompletionTruth(
@@ -9501,7 +9502,7 @@ Return ONLY the question text, nothing else.`,
 
       // Mark post-processing complete
       const finalPostSession = await getCachedSession(sessionId);
-      const finalPostAI = (finalPostSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const finalPostAI = (finalPostSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const currentDeliveryState = finalPostAI.deliveryState as DeliveryState | undefined;
       if (currentDeliveryState === "post_processing" || currentDeliveryState === "delivered") {
         // V2 owns deliveryState; only the post-processing audit timestamp flows.
@@ -9741,7 +9742,7 @@ async function runTerminalConvergence(
     return { converged: false, reason: "Session not found", missingFields: [] };
   }
 
-  const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
 
   // Post-delivery guard: read publicDecisionOutput from the frozen snapshot, not current AI.
   // If postDelivery is set, we MUST NOT overwrite publicDecisionOutput.
@@ -10218,7 +10219,7 @@ async function runSessionToCompletionInner(
   const { computeParallelGroups } = await import("./phase-dependency-map");
   const { getActiveLlmCallCount } = await import("./providers");
   const _sessionAtLoopStart = await getCachedSession(sessionId);
-  const _sealedPlan = ((_sessionAtLoopStart?.adaptiveIntelligence as Record<string, unknown> | null)
+  const _sealedPlan = ((_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
     ?.executionPlan as SessionExecutionPlan | null | undefined) ?? null;
   const _prerequisites = new Map(
     (_sealedPlan?.phaseEligibility ?? []).map(phase => [phase.phaseId, phase.prerequisitePhaseIds] as const),
@@ -10241,7 +10242,7 @@ async function runSessionToCompletionInner(
   // (not a transient runtime error) and must terminate the session cleanly
   // rather than burning calls until the governor mid-loop budget check fires.
   if (_sessionAtLoopStart && _basePhaseIndex === 0) {
-    const _preflightAI = (_sessionAtLoopStart.adaptiveIntelligence as Record<string, unknown>) ?? {};
+    const _preflightAI = (_sessionAtLoopStart.adaptiveIntelligence as AdaptiveIntelligenceShape) ?? {};
     const _preflightTier = (
       typeof _preflightAI.governorTier === "string" &&
       ["LOW", "MEDIUM", "HIGH"].includes(_preflightAI.governorTier)
@@ -10587,7 +10588,7 @@ async function runSessionToCompletionInner(
             }
 
             try {
-              const aiSnap = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | null | undefined;
+              const aiSnap = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined;
               const existing = (aiSnap?.parallelGroupsUsed as Array<{ group: string[]; durationMs: number; baseIndex: number; phases?: unknown[] }>) || [];
               await patchAdaptiveIntelligence(sessionId, {
                 parallelGroupsUsed: [
@@ -10911,7 +10912,7 @@ async function advanceSessionInner(
   const _capturedRouteGeneration: number =
     (session as Record<string, unknown>).routeExecutionGeneration as number ?? 0;
 
-  const pcSessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const pcSessionAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const inevitableMode = createActiveModeFromAI(pcSessionAI);
   const decisionInevitableActive = inevitableMode.active;
 
@@ -10951,7 +10952,7 @@ async function advanceSessionInner(
         // decision below) sees the fresh tone fields without a second DB read.
         Object.assign(pcSessionAI, tonePatch);
         if (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object") {
-          Object.assign(session.adaptiveIntelligence as Record<string, unknown>, tonePatch);
+          Object.assign(session.adaptiveIntelligence as AdaptiveIntelligenceShape, tonePatch);
         } else {
           (session as Record<string, unknown>).adaptiveIntelligence = { ...tonePatch };
         }
@@ -11496,7 +11497,7 @@ async function advanceSessionInner(
   }
 
   const phaseIds = phases.map((p: any) => p.id);
-  const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const currentStateForGov = sessionAI.decisionState as DecisionState | undefined;
   const persistedTier = sessionAI.governorTier as GovernorTier | undefined;
   const governorTier: GovernorTier = persistedTier ?? governorClassifyInput(userInput).tier;
@@ -11987,7 +11988,7 @@ async function advanceSessionInner(
         // The TerminalCertificationContract (applied at synthesis /
         // finalization / certification time) is what enforces the full
         // four-layer requirement before claiming "certified delivery".
-        const sessionAIForContract = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+        const sessionAIForContract = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined;
         const routeFamilyForContract = ((sessionAIForContract?.lockedRouteFamily as string | undefined)
           || (sessionAIForContract?.routeFamily as string | undefined)
           || "unclassified") as Parameters<typeof evaluatePhaseEntryContract>[0]["routeFamily"];
@@ -12280,7 +12281,7 @@ async function advanceSessionInner(
       });
     }
 
-    const latestAIAfterCog = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+    const latestAIAfterCog = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined;
     if (latestAIAfterCog?.fourLayerRunFailed === true) {
       const failedLayers = (latestAIAfterCog.fourLayerFailedLayers as string[]) || [];
       // Task #740 (4th-rejection fix): When the phase-entry contract reports
@@ -12422,7 +12423,7 @@ async function advanceSessionInner(
 
     try {
       const skipSession = await getCachedSession(sessionId);
-      const skipAI = (skipSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const skipAI = (skipSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const existingSkipRecords = (skipAI.skipRecords as PhaseSkipRecord[]) || [];
       await patchAdaptiveIntelligence(sessionId, {
         skipRecords: [...existingSkipRecords, skipRecord],
@@ -12449,7 +12450,7 @@ async function advanceSessionInner(
 
     if (isPsychSkip) {
       const skipSession = await getCachedSession(sessionId);
-      const executionPlan = ((skipSession?.adaptiveIntelligence as Record<string, unknown> | null)
+      const executionPlan = ((skipSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
         ?.executionPlan as SessionExecutionPlan | null | undefined) ?? null;
       if (executionPlan) {
         const removed = new Set<string>();
@@ -12504,7 +12505,7 @@ async function advanceSessionInner(
 
   if (currentPhaseIndex > 0 && currentPhase.id.startsWith("psych_")) {
     const prePsychSession = await getCachedSession(sessionId);
-    const prePsychAI = (prePsychSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const prePsychAI = (prePsychSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
     const prePsychState = prePsychAI.decisionState as DecisionState | undefined;
     const prePsychAdversarialAssessment = prePsychAI.adversarialInputAssessment as AdversarialInputAssessment | undefined;
 
@@ -12669,7 +12670,7 @@ async function advanceSessionInner(
 
   try {
     const cogSession = await getCachedSession(sessionId);
-    const cogAI = (cogSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const cogAI = (cogSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
     const cogResult = cogAI.cognitiveModelingResult as Record<string, unknown> | undefined;
     if (cogResult && cogResult.cognitiveTier !== "bypass") {
       const cogContextParts: string[] = [];
@@ -12772,7 +12773,7 @@ async function advanceSessionInner(
     const { isEmotionalContextRoute: _isEcRoute2378, buildEmotionalContext: _buildEc2378 } =
       await import("./emotional-context");
     const _ecPhaseSnap2378 = await getCachedSession(sessionId);
-    const _ecPhaseAI2378 = (_ecPhaseSnap2378?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const _ecPhaseAI2378 = (_ecPhaseSnap2378?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
     const _ecPhaseRouteFamily2378 = (_ecPhaseAI2378.lockedRouteFamily as string | null) ?? (_ecPhaseSnap2378?.routeFamily as string | null) ?? "unclassified";
     const _ecPhasePlan2378 = _ecPhaseAI2378.executionPlan as import("./types").SessionExecutionPlan | null | undefined;
     const _ecPhaseDomainSubtype2378 = _ecPhasePlan2378?.domainSubtype ?? null;
@@ -12822,7 +12823,7 @@ async function advanceSessionInner(
       // cogResult.problemModel read at line ~10835) instead of discarding it
       // as null — passing null here degrades evidence-requirement
       // classification for every session that reaches this trigger.
-      const _retrievalCogAI = (_retrievalSnap?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const _retrievalCogAI = (_retrievalSnap?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const _retrievalCogResult = _retrievalCogAI.cognitiveModelingResult as Record<string, unknown> | undefined;
       const _retrievalProblemModel = (_retrievalCogResult?.problemModel as ProblemModel | undefined) ?? null;
       // Resolve lockedRouteFamily: prefer adaptiveIntelligence field over session column
@@ -12984,7 +12985,7 @@ async function advanceSessionInner(
   // Task #1382 sweep: resolution delegated to resolveEffectiveRouteFamily() — the exported
   // single source of truth in phase-classification.ts — so tests assert against production logic.
   const sessionRouteProfileStr = (session.routeProfile as string) || undefined;
-  const sessionAIForDomain = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const sessionAIForDomain = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const lockedRouteFamilyFromAI = typeof sessionAIForDomain.lockedRouteFamily === "string" && sessionAIForDomain.lockedRouteFamily.length > 0
     ? sessionAIForDomain.lockedRouteFamily
     : null;
@@ -13210,7 +13211,7 @@ async function advanceSessionInner(
     // consistent with all other adaptiveIntelligence writes in this file.
     try {
       const skipSessionForDomain = await getCachedSession(sessionId);
-      const skipAIForDomain = (skipSessionForDomain?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const skipAIForDomain = (skipSessionForDomain?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const existingSkipRecords = (skipAIForDomain.skipRecords as PhaseSkipRecord[]) || [];
       await patchAdaptiveIntelligence(sessionId, {
         skipRecords: [...existingSkipRecords, skipRecordForExclusion],
@@ -14013,7 +14014,7 @@ async function advanceSessionInner(
   // Task #1957/#1984: PAR-aware authority resolved early — used by null-output guard
   // logging (below) AND empty-output guard (below). lockedRouteFamily is immutable after
   // governor initialization so reading from session (which may be slightly stale) is safe.
-  const _emptyOutputAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const _emptyOutputAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const _emptyOutputAuth = resolveCanonicalRouteAuthority({
     lockedRouteFamily: typeof _emptyOutputAI.lockedRouteFamily === "string" ? _emptyOutputAI.lockedRouteFamily : null,
     isDecisionSession: _emptyOutputAI.isDecisionSession === true,
@@ -14089,7 +14090,7 @@ async function advanceSessionInner(
         // Task #1397: fetch session once up-front so route family is available for
         // grounding-mode selection AND for spineIntegrityHistory persistence below.
         const spineSession = await getCachedSession(sessionId);
-        const spineAI = (spineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const spineAI = (spineSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         // Task #1957: PAR-aware phase classification — phase_21 must not hardlock PAR sessions.
         _spineCanonicalAuth = resolveCanonicalRouteAuthority({
           lockedRouteFamily: typeof spineAI.lockedRouteFamily === "string" ? spineAI.lockedRouteFamily : null,
@@ -14191,7 +14192,7 @@ async function advanceSessionInner(
           };
           try {
             const errSpineSession = await getCachedSession(sessionId);
-            const errSpineAI = (errSpineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const errSpineAI = (errSpineSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
             const errSpineHistory = (errSpineAI.spineIntegrityHistory as Array<Record<string, unknown>>) || [];
             await patchAdaptiveIntelligence(sessionId, {
               spineIntegrityResult: failRecord,
@@ -14213,7 +14214,7 @@ async function advanceSessionInner(
       // could race with the semantic enforcement decision.
       const _isParSynthSettlementPhase =
         PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id) &&
-        (session?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.lockedRouteFamily === "personal_advisory_reflection";
+        (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.lockedRouteFamily === "personal_advisory_reflection";
       let _settlementBarrierResolve: (() => void) | null = null;
       if (_isParSynthSettlementPhase) {
         let _barrierResolve!: () => void;
@@ -14262,7 +14263,7 @@ async function advanceSessionInner(
         // fresh-verification) AND at the phaseRequiredForSemantic check below.
         // lockedRouteFamily is immutable after governor initialization; reading from
         // session.adaptiveIntelligence here is safe.
-        const _verifyAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const _verifyAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const _verifyLockedFamily = typeof _verifyAI.lockedRouteFamily === "string" ? _verifyAI.lockedRouteFamily : null;
         const _isPARVerify = _verifyLockedFamily === "personal_advisory_reflection";
         const _isParSynthPhase = PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id);
@@ -14279,7 +14280,7 @@ async function advanceSessionInner(
         // Task #1984: PAR policy context for the rerun call — hoisted before the
         // durable idempotency if/else so it is in scope in the rerun block regardless
         // of which branch runs. lockedRouteFamily is stable (immutable post-governor).
-        const _hoistedVerifyAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const _hoistedVerifyAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const _hoistedLockedFamily = typeof _hoistedVerifyAI.lockedRouteFamily === "string" ? _hoistedVerifyAI.lockedRouteFamily : null;
         const _hoistedIsParSynthPhase = PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id);
         const _parPolicyCtxForRerun: import("./semantic-verifier").ParPolicyContext = {
@@ -14447,7 +14448,7 @@ async function advanceSessionInner(
               phaseRerunAttempted: true,
             },
           });
-          const currentAIForDegraded = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+          const currentAIForDegraded = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
           await patchAdaptiveIntelligence(sessionId, {
             degradedSubsystems: {
               ...(currentAIForDegraded.degradedSubsystems as Record<string, unknown> || {}),
@@ -14492,7 +14493,7 @@ async function advanceSessionInner(
           timestamp: Date.now(),
         };
         const semSession = await getCachedSession(sessionId);
-        const semAI = (semSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const semAI = (semSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const semHistory = (semAI.semanticValidationHistory as Array<Record<string, unknown>>) || [];
         await patchAdaptiveIntelligence(sessionId, {
           semanticValidationResult: semRecord,
@@ -14581,7 +14582,7 @@ async function advanceSessionInner(
           };
           try {
             const errSemSession = await getCachedSession(sessionId);
-            const errSemAI = (errSemSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const errSemAI = (errSemSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
             const errSemHistory = (errSemAI.semanticValidationHistory as Array<Record<string, unknown>>) || [];
             await patchAdaptiveIntelligence(sessionId, {
               semanticValidationResult: semFailRecord,
@@ -14649,12 +14650,12 @@ async function advanceSessionInner(
       storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       await patchAdaptiveIntelligence(sessionId, {
         enforcementGateFailures: [
-          ...((((await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown>)?.enforcementGateFailures as string[]) || []),
+          ...((((await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape)?.enforcementGateFailures as string[]) || []),
           currentPhase.id,
         ],
       }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: patchAdaptiveIntelligence failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     } else {
-      const pdAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const pdAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const pdIsDecision = resolveCanonicalRouteAuthority({
         lockedRouteFamily: pdAI.lockedRouteFamily as string | null | undefined,
         isDecisionSession: pdAI.isDecisionSession === true,
@@ -14681,7 +14682,7 @@ async function advanceSessionInner(
   if (result.status === "passed" && !phaseIsCorrupted && !phaseEnforcementFailed) {
     try {
       const postMergeSession = await getCachedSession(sessionId);
-      const postMergeAI = (postMergeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const postMergeAI = (postMergeSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
 
       // Write-then-read validation: confirm progressive state write persisted correctly.
       // Reuses the existing getSession call — no extra DB read.
@@ -14730,7 +14731,7 @@ async function advanceSessionInner(
           }));
           try {
             const termSession = await getCachedSession(sessionId);
-            const termAI = (termSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const termAI = (termSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
             const existingSkips = (termAI.skipRecords as Array<Record<string, unknown>>) || [];
             await patchAdaptiveIntelligence(sessionId, {
               skipRecords: [...existingSkips, ...terminalSkipRecords],
@@ -15045,8 +15046,8 @@ async function progressiveDecisionStateMerge(
     // written by a sibling phase that may have just released the lock.
     const latestSession = await getCachedSession(sessionId);
     const currentAI =
-      (latestSession?.adaptiveIntelligence as Record<string, unknown>) ||
-      (session?.adaptiveIntelligence as Record<string, unknown>) ||
+      (latestSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) ||
+      (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) ||
       {};
     let currentState = currentAI.decisionState as DecisionState | undefined;
 

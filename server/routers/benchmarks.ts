@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import { requireAdminToken, logApiError, getClientIp } from "../lib/http/helpers";
 import { featureFlags as runtimeFeatureFlags } from "../lib/runtime/feature-flags";
 import type { InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType } from "@shared/schema";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 const router = Router();
 
@@ -2024,7 +2025,7 @@ router.post("/api/admin/validation/evidence-strength", async (req, res) => {
     const result = classifyEvidenceStrength(
       sanitizedActions,
       typeof adaptiveIntelligence === "object" && adaptiveIntelligence !== null
-        ? (adaptiveIntelligence as Record<string, unknown>)
+        ? (adaptiveIntelligence as AdaptiveIntelligenceShape)
         : null,
     );
     res.json({ evidenceStrength: result });
@@ -2055,7 +2056,7 @@ router.post("/api/admin/validation/decision-trace-completeness", async (req, res
     const result = computeDecisionTraceCompleteness(
       auditLogs,
       typeof adaptiveIntelligence === "object" && adaptiveIntelligence !== null
-        ? (adaptiveIntelligence as Record<string, unknown>)
+        ? (adaptiveIntelligence as AdaptiveIntelligenceShape)
         : null,
       typeof output === "string" ? output : null,
     );
@@ -2236,7 +2237,7 @@ router.post("/api/admin/validation/root-cause-summary", async (req, res) => {
       : [];
 
     const ai = typeof adaptiveIntelligence === "object" && adaptiveIntelligence !== null
-      ? (adaptiveIntelligence as Record<string, unknown>)
+      ? (adaptiveIntelligence as AdaptiveIntelligenceShape)
       : null;
 
     const [

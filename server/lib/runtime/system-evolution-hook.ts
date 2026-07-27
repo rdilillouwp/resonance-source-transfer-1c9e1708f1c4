@@ -18,6 +18,7 @@ import { runAnomalyClusterUpdate } from "./anomaly-clustering";
 import { captureSessionReplayData } from "./session-replay-engine";
 import { storage } from "../../storage";
 import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 let _registered = false;
 
@@ -37,7 +38,7 @@ export function registerSystemEvolutionHook(): void {
         const inputLog = auditLogs.find(l => l.action === "session_input");
         const input = inputLog?.prompt || "";
 
-        const ai = (session?.adaptiveIntelligence as Record<string, unknown>) ?? {};
+        const ai = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) ?? {};
         const deliveredPayload = ai.deliveredPayloadSnapshot as Record<string, unknown> | undefined;
         // Task #1257 §7 — single authority accessor read. The legacy
         // delivered-payload + synthesizedOutput + publicDecisionOutput

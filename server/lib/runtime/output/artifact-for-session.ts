@@ -28,6 +28,7 @@ import {
   hasV2TerminalOutcome,
   getCanonicalPublicationState,
 } from "../../../../shared/v2-output-authority";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 function asString(v: unknown): string | null {
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : null;
@@ -83,7 +84,7 @@ export async function buildArtifactDocumentForSession(
     return persisted;
   }
 
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   // Task #1255 §5 — V2-first read. The V2 `terminalOutcome.finalAnswer` is
   // the canonical body; `finalPublicAnswer` is a compatibility mirror and
   // is consulted only for legacy_session_fallback paths.

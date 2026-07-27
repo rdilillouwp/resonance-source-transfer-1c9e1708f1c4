@@ -35,6 +35,7 @@ import { isTerminalOutcomeV2Enabled } from "./terminal-outcome";
 import { legacyWriteFinalizationStatusColumns } from "./terminal-outcome/legacy-fallback";
 import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
 import { featureFlags } from "./feature-flags";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export type TerminalVerdict = "certified" | "advisory" | "withheld" | "failed";
 
@@ -51,7 +52,7 @@ export interface TerminalAuthorityResult {
  */
 function hasCriticalFailure(session: Session): { critical: boolean; reasons: string[] } {
   const reasons: string[] = [];
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   const ta = (session.terminalAssessment as TerminalAssessment | null) || null;
 
   // 1. final_status / outputStatus indicate a non-passing finalization tuple.
@@ -234,7 +235,7 @@ export function assertAdvisoryInvariant(verdict: TerminalVerdict, body: string, 
  * Real columns: `synthesizedOutput || (adaptiveIntelligence.finalPublicAnswer) || standardOutput`.
  */
 export function selectCanonicalBody(session: Session): { body: string; source: string } {
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   const synth = (session.synthesizedOutput || "") as string;
   // Task #1250 (PUBLISH_MATRIX rule #3 — finalPublicAnswerSource leak):
   // The legacy V1 terminal-authority writer mirrors `source` into
@@ -295,7 +296,7 @@ export async function enforceTerminalAuthority(
   // unreachable in production. For V1 sessions: check that synthesis is not
   // in-progress before applying terminal authority enforcement writes.
   {
-    const _taAi = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const _taAi = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
     const _taSynthStatus = typeof _taAi.synthesisStatus === "string" ? _taAi.synthesisStatus : null;
     const _taSynthState: import("./terminalization-eligibility").SynthesisState =
       _taSynthStatus === "succeeded" || _taSynthStatus === "completed" ? "completed"
@@ -331,7 +332,7 @@ export async function enforceTerminalAuthority(
     }
   }
 
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   const ta = (session.terminalAssessment as TerminalAssessment | null) || null;
   const { body: canonicalBody, source: bodySource } = selectCanonicalBody(session);
 
@@ -441,7 +442,7 @@ async function forceAdvisoryMode(
   }
 
   // 3. Rewrite body to advisory framing
-  const _forceAdvisoryAi = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+  const _forceAdvisoryAi = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
   const _taRouteFamily =
     (_forceAdvisoryAi.lockedRouteFamily as string | null) ?? (_forceAdvisoryAi.routeFamily as string | null) ?? session.routeFamily ?? null;
 
@@ -540,7 +541,7 @@ async function normalizeCertifiedOutput(
   bodySource: string,
   changedFields: string[],
 ): Promise<TerminalAuthorityResult> {
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
 
   // 1. Canonical finalization status — ensure tuple is (certified, delivered).
   if (session.finalStatus !== "certified" || session.outputStatus !== "delivered") {

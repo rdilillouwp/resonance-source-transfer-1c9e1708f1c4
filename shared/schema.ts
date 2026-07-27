@@ -149,7 +149,7 @@ export const sessions = pgTable("sessions", {
   hasExpandableDeepView: boolean("has_expandable_deep_view"),
   decisiveReasoningElements: json("decisive_reasoning_elements"),
   compressionIntegrityPass: boolean("compression_integrity_pass"),
-  adaptiveIntelligence: json("adaptive_intelligence"),
+  adaptiveIntelligence: json("adaptive_intelligence").$type<import("./adaptive-intelligence-shape").AdaptiveIntelligenceShape>(),
   // Task #601: domain routing metadata — explicit schema-backed fields for admin/report queries
   routeFamily: text("route_family"),
   routeFamilyConfidence: real("route_family_confidence"),

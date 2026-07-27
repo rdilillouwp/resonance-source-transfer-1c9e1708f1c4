@@ -3,6 +3,7 @@ import { logSessionEvent } from "../audit-logger";
 import { resolvePhaseFamily, readActiveCompositionView, type ActiveCompositionView, type PhaseFamily } from "../decision-route-authority";
 import { featureFlags } from "../feature-flags";
 import type { EvidenceObject, ClaimObject, CredibilityScore, ReasoningWeight, EcpeSourceType, EcpeEvidenceType } from "@shared/schema";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 const CREDIBILITY_DIMENSION_WEIGHTS = {
   traceability: 0.10,
@@ -502,7 +503,7 @@ export async function scoreEvidence(evidenceId: number): Promise<CredibilityRepo
   if (featureFlags.additiveCapabilityCompositionV1 && evidence.sessionId) {
     const scoringSession = await storage.getSession(evidence.sessionId);
     activeView = readActiveCompositionView(
-      (scoringSession?.adaptiveIntelligence as Record<string, unknown> | undefined) ?? null,
+      (scoringSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) ?? null,
     );
   }
 

@@ -5,6 +5,7 @@ import type { DecisionCertificate } from "@shared/schema";
 import type { NarrationEntry } from "@shared/canonical-types";
 import { buildNarrationEntries } from "./narration-builder";
 import { sanitizeNarrationEntries } from "@shared/public-mappings";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export interface CertificateTimestampChain {
   sessionCreated: string;
@@ -104,7 +105,7 @@ export async function generateDecisionCertificate(
       return { certificate: null, skipCategory: "structural", skipCode: "SESSION_NOT_FOUND", skipReason: "Session not found" };
     }
 
-    const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+    const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
     const decisionState = ai.decisionState as DecisionState | undefined;
     const decisionValidation = ai.decisionValidation as { allPassed: boolean; results: Record<string, { valid: boolean; errorCount: number; warningCount: number }> } | undefined;
     const publicDecisionOutput = ai.publicDecisionOutput as string | undefined;

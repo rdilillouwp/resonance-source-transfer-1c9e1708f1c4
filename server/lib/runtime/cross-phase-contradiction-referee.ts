@@ -32,6 +32,7 @@ import { resolvePhaseFamily, PHASE_FAMILY_MARKERS as CANONICAL_PHASE_FAMILY_MARK
 import { TIER_ASSERTING_PHASE_IDS, resolveCanonicalRouteAuthority } from "./phase-classification";
 import { featureFlags } from "./feature-flags";
 import { type InevitableDecisionModeState } from "./inevitable-decision-mode";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 function isInevitableActive(mode: InevitableDecisionModeState | null | undefined): boolean {
   return !!mode && mode.active === true;
@@ -1507,7 +1508,7 @@ export async function buildSnapshotFromSession(
 ): Promise<CrossPhaseEvaluationContext> {
   const { sessionId } = input;
   const session = await storage.getSession(sessionId);
-  const ai = (session?.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+  const ai = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) || {};
 
   const phaseTierAssertions: PhaseAssertion[] = [];
   const phaseTierMap = (ai.phaseTierAssertions as Record<string, string> | undefined) || {};

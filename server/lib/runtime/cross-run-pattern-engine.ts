@@ -2,6 +2,7 @@ import { storage } from "../../storage";
 import { createHash } from "crypto";
 import type { CrossRunPattern, InsertCrossRunPattern } from "@shared/schema";
 import type { OutputBundle, LiteralObservation, SymbolicInterpretation, TagBlocks, IdentityStatus, LegalTier } from "@shared/canonical-types";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 interface EmotionalGeometryData {
   emotionalProjection: string;
@@ -424,7 +425,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
     if (memoryGate.status === "degraded") {
       try {
         const session = await storage.getSession(currentSessionId);
-        const ai = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const ai = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         await storage.updateSessionAdaptiveIntelligence(currentSessionId, {
           degradedSubsystems: {
             ...(ai.degradedSubsystems as Record<string, unknown> || {}),

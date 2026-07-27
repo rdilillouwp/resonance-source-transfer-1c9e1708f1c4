@@ -4,6 +4,7 @@ import { pool } from "../../db";
 import type { PhaseExecutionResult } from "./types";
 import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
 import { assembleOutputBundle } from "./output-bundle-assembler";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // ── Task #864 ─────────────────────────────────────────────────────────────
 // Soft per-body size cap for stored Gemini content-bound response bodies.
@@ -401,7 +402,7 @@ async function getToneAttachment(sessionId: number) {
   if (_toneAttachmentCache.has(sessionId)) return _toneAttachmentCache.get(sessionId)!;
   try {
     const session = await storage.getSession(sessionId);
-    const ai = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const ai = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
     const tc = ai.toneCodeSelected;
     const classification = ai.toneClassification;
     if (typeof tc === "string" && classification && typeof classification === "object") {

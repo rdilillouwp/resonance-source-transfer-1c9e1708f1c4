@@ -186,6 +186,7 @@ function redactId(id: string | number): string {
 }
 
 import { getPhaseTimingBudget } from "./phase-timing-budget";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export class PhaseTimeoutError extends Error {
   // Task #2345 — third parameter added so the provider abort error can be
@@ -602,7 +603,7 @@ export async function executeWithRetry(
       const _sessionSnap = await import("../../storage").then(m =>
         m.storage.getSession(ctx.sessionId!)
       );
-      const _ai = _sessionSnap?.adaptiveIntelligence as Record<string, unknown> | undefined;
+      const _ai = _sessionSnap?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined;
       const _assessment = _ai?.adversarialInputAssessment as
         | import("./types").AdversarialInputAssessment
         | undefined;
@@ -667,7 +668,7 @@ export async function executeWithRetry(
   //       tonePhaseWeightDeltas computed at ingress.
   try {
     const session = await storage.getSession(ctx.sessionId);
-    const ai = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const ai = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
     const toneCode = ai.toneCodeSelected as ToneCode | undefined;
     const appendices: Array<{ snippet: string; kind: string; meta: Record<string, unknown> }> = [];
 
@@ -724,7 +725,7 @@ export async function executeWithRetry(
   if (phase.id === "phase_1") {
     try {
       const p1Session = await storage.getSession(ctx.sessionId);
-      const p1AI = (p1Session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const p1AI = (p1Session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const sessionInputContentType = p1AI.inputContentType as string | undefined;
       // Dedup detection uses the directive phrases themselves — no sentinel string
       // is included in outbound messages so LLM providers never see internal labels.

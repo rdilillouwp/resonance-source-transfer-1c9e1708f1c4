@@ -23,7 +23,7 @@
  *       await storage.updateSessionAdaptiveIntelligence(sessionId, patch);
  *       const snap = getPhaseSnapshot();
  *       if (snap?.adaptiveIntelligence && typeof snap.adaptiveIntelligence === "object") {
- *         Object.assign(snap.adaptiveIntelligence as Record<string, unknown>, patch);
+ *         Object.assign(snap.adaptiveIntelligence as AdaptiveIntelligenceShape, patch);
  *       }
  *   - This matches the existing pattern at phase-controller.ts:5733 (tone
  *     classifier mirror).
@@ -44,6 +44,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { Session } from "@shared/schema";
 import { storage, ADAPTIVE_INTELLIGENCE_NARROW_FIELDS } from "../../storage";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // BUG-006: Per-process-instance unique ID for finalization claim tokens.
 // Using process.pid alone is unsafe in containerised/multi-replica environments
@@ -201,7 +202,7 @@ export async function patchAdaptiveIntelligence(
   if (ctx && ctx.sessionId === sessionId && ctx.snapshotRef.current) {
     const snap = ctx.snapshotRef.current;
     if (snap.adaptiveIntelligence && typeof snap.adaptiveIntelligence === "object") {
-      Object.assign(snap.adaptiveIntelligence as Record<string, unknown>, patch);
+      Object.assign(snap.adaptiveIntelligence as AdaptiveIntelligenceShape, patch);
     } else {
       (snap as unknown as { adaptiveIntelligence: Record<string, unknown> }).adaptiveIntelligence = { ...patch };
     }

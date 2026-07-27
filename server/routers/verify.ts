@@ -6,6 +6,7 @@ import { logRouteError } from "../lib/logging/route-logger";
 import { buildNarrationEntries } from "../lib/runtime/narration-builder";
 import { sanitizeNarrationEntries } from "@shared/public-mappings";
 import { z } from "zod";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export const verifyRouter: Router = Router();
 
@@ -43,7 +44,7 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
     // be served via the public verify endpoint. Plain-language body sourced
     // from PUBLICATION_TRUST_COPY (locked, sanitized).
     const matchedAiForGate =
-      (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      (matchedSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
     const verifyPublicationState =
       (matchedSession as { publicationState?: string | null }).publicationState
       ?? (typeof matchedAiForGate.publicationState === "string"
@@ -117,7 +118,7 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
     const integrityScore = Math.max(0, baseScore - retryPenalty);
 
     const matchedAi =
-      (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || null;
+      (matchedSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || null;
 
     const certTerminalSnapshot = (await storage
       .getTerminalTruthSnapshot(matchedSession.id)

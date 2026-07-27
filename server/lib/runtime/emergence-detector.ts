@@ -2,6 +2,7 @@ import { storage } from "../../storage";
 import { createHash } from "crypto";
 import type { Session, PhaseExecution, AuditLog, SymbolExtraction, EmergentFunction } from "@shared/schema";
 import { resolveEffectiveRouteFamily } from "./phase-classification";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 /**
  * Task #2304 — precedence-safe legacy `routeProfile` reader for emergence
@@ -17,7 +18,7 @@ import { resolveEffectiveRouteFamily } from "./phase-classification";
  * `session.routeProfile` remains the fallback signal for those cases.
  */
 function resolveEffectiveRouteProfile(session: Session): string | null {
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? null;
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? null;
   const effectiveFamily = ai ? resolveEffectiveRouteFamily(ai) : null;
   if (effectiveFamily === "symbolic_creative_platform") {
     return "creative";

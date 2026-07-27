@@ -196,6 +196,7 @@ import { computeBaselineComparison } from "./lib/runtime/baseline-comparison";
 
 import type { Request, Response } from "express";
 import { OPENAI_MINI_MODEL } from "./lib/runtime/providers/model-defaults";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 /** Maximum character length for session subject input — enforced at the Zod layer
  *  (shared/routes.ts) and again as a defense-in-depth truncation in storage and
@@ -848,7 +849,7 @@ async function runSequentialLoop(
 
   const startIndex = session?.currentPhaseIndex ?? 0;
 
-  const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const persistedGovernorTier = sessionAI.governorTier as GovernorTier | undefined;
   let governorTier: GovernorTier = persistedGovernorTier ?? governorClassifyInput(input).tier;
   let governorLoopStartMs = Date.now();
@@ -998,7 +999,7 @@ async function runSequentialLoop(
         continue;
       }
 
-      const loopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const loopAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       if (loopAI.isDecisionSession) {
         const { validateNoForbiddenPhaseFamily, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
         const loopPhaseDef = protocolDef.definition.phases.find((p: any) => p.id === currentPhaseId);
@@ -1315,7 +1316,7 @@ async function runSequentialLoop(
       // early internal finalizeSession call that causes the sequencing bug is
       // suppressed entirely on this execution path.
       if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && routePhases.length <= 3) {
-        const preSynthAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const preSynthAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         if (!preSynthAI.escalation_recovery_attempted) {
           // Task #1721: narrow to protected-category signals ONLY (not UNCERTAINTY_SIGNALS
           // from evaluateFailSafeEscalation) to avoid over-escalation on generic ambiguity.
@@ -1546,7 +1547,7 @@ async function runSequentialLoop(
                   const abortInputLog = abortSynthLogs.find(l => l.action === "session_input");
                   const abortOriginalInput = abortInputLog?.prompt || input;
                   const abortRouteProfile = (currentStatus?.routeProfile as string) || "standard";
-                  const abortLockedRouteFamily = ((currentStatus?.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily as string | null) || null;
+                  const abortLockedRouteFamily = ((currentStatus?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)?.lockedRouteFamily as string | null) || null;
 
                   // Task #2215 (Slice 3/4): carrier for the abort rescue path.
                   // Prefer the persisted column; if absent (the main seam never
@@ -1660,7 +1661,7 @@ async function runSequentialLoop(
                 const timeoutOriginalInput = timeoutInputLog?.prompt || input;
                 const timeoutSession = await storage.getSession(sessionId);
                 const timeoutRouteProfile = (timeoutSession?.routeProfile as string) || "standard";
-                const timeoutLockedRouteFamily = ((timeoutSession?.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily as string | null) || null;
+                const timeoutLockedRouteFamily = ((timeoutSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)?.lockedRouteFamily as string | null) || null;
 
                 // Task #2215 (Slice 3/4): carrier for the timeout rescue path.
                 let _mcdTimeout2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
@@ -1770,7 +1771,7 @@ async function runSequentialLoop(
 
       if (phaseResult.success && currentPhaseId && i <= 3) {
         const currentSession = await storage.getSession(sessionId);
-        const aiState = (currentSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const aiState = (currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const decisionState = aiState.decisionState as import("./lib/runtime/decision-state").DecisionState | undefined;
         const runtimeSuff = checkRuntimeSufficiency(sessionId, decisionState, governorTier, i);
         if (runtimeSuff.shouldEscalate && runtimeSuff.escalationTarget) {
@@ -1792,7 +1793,7 @@ async function runSequentialLoop(
         }
       }
 
-      const budgetLoopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const budgetLoopAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       // Task #1995 (H15 fix): use lockedRouteFamily as the authoritative route source for DG budget
       // resolution. The session routeProfile column is stamped pre-governor and can be stale
       // (e.g. "decision_ethics_tradeoff") even when the governor locked to personal_advisory_reflection.
@@ -1988,7 +1989,7 @@ async function runSequentialLoop(
 
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
         lastSuccessfulPhaseOutput = phaseResult.result.output;
-        const loopAIAdapt = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const loopAIAdapt = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
 
         // Task #1721: when the second synthesis completes during recovery (escalation_recovery_attempted
         // is set AND this is a closing phase), emit synthesis_replaced_by_recovery so the audit trail
@@ -2023,7 +2024,7 @@ async function runSequentialLoop(
         const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null, activePhaseFamilies: _loopAdaptView?.activePhaseFamilies, isComposite: _loopAdaptView?.isComposite });
         if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
           try {
-            const skipAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const skipAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
             const existingSkips = (skipAI.skipRecords as Array<Record<string, unknown>>) || [];
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               skipRecords: [...existingSkips, ...govAdapt.preSkipRecords],
@@ -2136,7 +2137,7 @@ async function runSequentialLoop(
             // in_progress so the injected phases can execute.  The anti-loop guard
             // (escalation_recovery_attempted) prevents repeated recovery and infinite loops.
             if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && govAdapt.adaptation.added.length > 0) {
-              const recoveryAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+              const recoveryAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
               if (!recoveryAI.escalation_recovery_attempted) {
                 const recoverySession = await storage.getSession(sessionId);
                 const RECOVERY_ELIGIBLE = new Set(["completed", "completed_with_errors", "finalizing"]);
@@ -2319,7 +2320,7 @@ async function runSequentialLoop(
     // and the constraint engine will be triggered correctly from within advanceSessionInner.
     if (!_deferredToAutoRun) try {
       const csSession = await storage.getSession(sessionId);
-      const csAI = (csSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const csAI = (csSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       let csState = csAI.decisionState as import("./lib/runtime/decision-state").DecisionState | undefined;
 
       if (!csState || !csState.sessionId) {
@@ -2545,7 +2546,7 @@ async function runSequentialLoop(
     try {
       const gateCheckSession = await storage.getSession(sessionId);
       if (gateCheckSession && (gateCheckSession.status === "completed" || gateCheckSession.status === "completed_with_errors")) {
-        const _gateCheckAI = (gateCheckSession.adaptiveIntelligence as Record<string, unknown>) || {};
+        const _gateCheckAI = (gateCheckSession.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         // Task #1973/1972 Step 2: use canonical route authority resolver (prefer lockedRouteFamily).
         // resolveCanonicalRouteAuthority handles PAR vs. decision-session conflicts authoritatively.
         const { resolveCanonicalRouteAuthority: _resolveRouteAuthGate } = await import("./lib/runtime/phase-classification");
@@ -2765,7 +2766,7 @@ async function runSequentialLoop(
           .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
         const { resolveRouteProfilePrecedence } = await import("./lib/runtime/phase-classification");
         const synthStandard = preSynthSession.standardOutput || "";
-        const _preSynthAI = (preSynthSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
+        const _preSynthAI = (preSynthSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
         const synthRouteProfile = resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || "standard";
         const synthPhaseRoute = preSynthSession.phaseRoute || [];
         const interactionSignal = getInteractionSignal(sessionId);
@@ -2778,7 +2779,7 @@ async function runSequentialLoop(
           try {
             const { runPreSynthesisEnforcementSequence } = await import("./lib/runtime/constraint-selection-engine");
             const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
-            const fallbackAI = (preSynthSession.adaptiveIntelligence as Record<string, unknown>) || {};
+            const fallbackAI = (preSynthSession.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
             const fallbackDecisionState = extractDecisionStateFromSynthesis(synthStandard, sessionId, synthOriginalInput, synthRouteProfile, synthPhaseOutputs.length, fallbackAI.confidenceLevel as string | undefined, fallbackAI);
             if (fallbackDecisionState.constraintSelection && fallbackDecisionState.constraintSelection.candidates.length > 0) {
               const fallbackMode = createActiveModeFromAI(fallbackAI);
@@ -2804,7 +2805,7 @@ async function runSequentialLoop(
             phaseOutputs: synthPhaseOutputsForSynth,
             standardOutput: synthStandard,
             routeProfile: synthRouteProfile,
-            lockedRouteFamily: ((preSynthSession.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily as string | null) || null,
+            lockedRouteFamily: ((preSynthSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null)?.lockedRouteFamily as string | null) || null,
             integrityScore: 0,
             totalRetries: 0,
             completionStatus: preSynthSession.status || "completed",
@@ -2974,7 +2975,7 @@ async function runSequentialLoop(
             // ── Task #570: Decision Convergence Engine (admin sequential path) ──
             try {
               const { runPostSynthesisCoherenceAudit } = await import("./lib/runtime/post-synthesis-coherence-audit");
-              const routeConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+              const routeConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
               const routeConvergenceResult = await runPostSynthesisCoherenceAudit({
                 synthesizedOutput: synthResult.synthesizedOutput,
                 decisionState: routePostState,
@@ -3115,7 +3116,7 @@ async function runSequentialLoop(
           .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
         const { resolveRouteProfilePrecedence } = await import("./lib/runtime/phase-classification");
         const safetyStandard = freshSession.standardOutput || "";
-        const _freshSessionAI = (freshSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
+        const _freshSessionAI = (freshSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
         const safetyRouteProfile = resolveRouteProfilePrecedence(_freshSessionAI.lockedRouteFamily, freshSession.routeProfile) || "standard";
         const interactionSignal = getInteractionSignal(sessionId);
 
@@ -3127,7 +3128,7 @@ async function runSequentialLoop(
           try {
             const { runPreSynthesisEnforcementSequence } = await import("./lib/runtime/constraint-selection-engine");
             const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
-            const safetyAI = (freshSession.adaptiveIntelligence as Record<string, unknown>) || {};
+            const safetyAI = (freshSession.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
             const safetyMode = createActiveModeFromAI(safetyAI);
             const safetyDecisionState = extractDecisionStateFromSynthesis(safetyStandard, sessionId, safetyInput, safetyRouteProfile, safetyPhaseOutputs.length, safetyAI.confidenceLevel as string | undefined, safetyAI);
             if (safetyDecisionState.constraintSelection && safetyDecisionState.constraintSelection.candidates.length > 0) {
@@ -3153,7 +3154,7 @@ async function runSequentialLoop(
             phaseOutputs: safetyPhaseOutputsForSynth,
             standardOutput: safetyStandard,
             routeProfile: safetyRouteProfile,
-            lockedRouteFamily: ((freshSession.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily as string | null) || null,
+            lockedRouteFamily: ((freshSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null)?.lockedRouteFamily as string | null) || null,
             integrityScore: 0,
             totalRetries: 0,
             completionStatus: "completed",
@@ -3316,7 +3317,7 @@ async function runSequentialLoop(
             // ── Task #570: Decision Convergence Engine (safety-net path) ──────
             try {
               const { runPostSynthesisCoherenceAudit: runSafetyConvergence } = await import("./lib/runtime/post-synthesis-coherence-audit");
-              const safetyConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+              const safetyConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
               const safetyConvergenceResult = await runSafetyConvergence({
                 synthesizedOutput: synthResult.synthesizedOutput,
                 decisionState: safetyPostState,
@@ -3381,7 +3382,7 @@ async function runSequentialLoop(
 
     if (postSynthFresh && (postSynthFresh.status === "completed" || postSynthFresh.status === "completed_with_errors" || postSynthFresh.status === "finalizing")) {
       try {
-        const completionTruthAI = (postSynthFresh.adaptiveIntelligence as Record<string, unknown>) || {};
+        const completionTruthAI = (postSynthFresh.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         if (completionTruthAI.isDecisionSession) {
           const { validateCompletionTruth } = await import("./lib/runtime/decision-route-authority");
           const publicOutput = completionTruthAI.publicDecisionOutput as string | null | undefined;
@@ -3461,7 +3462,7 @@ async function runSequentialLoop(
           }
         }
       } catch (ctErr) {
-        const failAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+        const failAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined;
         if (failAI?.isDecisionSession) {
           console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during decision completion check — marking FAILED:`, ctErr);
           await storage.createAuditLog({
@@ -3635,7 +3636,7 @@ async function runSequentialLoop(
           const synthInputLog = synthLogs.find(l => l.action === "session_input");
           const synthOriginalInput = synthInputLog?.prompt || input;
           const synthRouteProfile = (errSession?.routeProfile as string) || "standard";
-          const _errAI = (errSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+          const _errAI = (errSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
 
           // Task #2215 (Slice 3/4): carrier for the init/error rescue path.
           let _mcdInitErr2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
@@ -4654,7 +4655,7 @@ export async function registerRoutes(
             updatedAt: orphan.updatedAt instanceof Date ? orphan.updatedAt : new Date(String(orphan.updatedAt)),
             publicationState: (orphan.publicationState as string | null) ?? null,
             terminalTruthSnapshot: (orphan.terminalTruthSnapshot as Record<string, unknown> | null) ?? null,
-            adaptiveIntelligence: (orphan.adaptiveIntelligence as Record<string, unknown> | null) ?? null,
+            adaptiveIntelligence: (orphan.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? null,
           }]);
           if (_sweepResult2361.recovered === 0) {
             const _reason2361 = _sweepResult2361.casRejected > 0
@@ -5824,7 +5825,7 @@ export async function registerRoutes(
           // in flight for this session; the watchdog must not race-write over it.
           // We check the snapshot already in memory (s.adaptiveIntelligence) as a
           // first-pass guard — if true, the write would be a concurrent duplicate.
-          const _ai1830 = (s.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+          const _ai1830 = (s.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
           if (_ai1830.terminalStateLocked === true) {
             console.log(
               `[WATCHDOG-RECOVERY] Session ${s.id}: terminalStateLocked=true — skipping (finalization in flight)`,
@@ -6044,7 +6045,7 @@ export async function registerRoutes(
             // synthesis begins. Integration-test sessions that seed phase outputs directly (without
             // going through recordSessionInput) legitimately have has_user_input=false, but they
             // are NOT ghosts — they are actively being finalized.
-            const _ghostCheckAI = (s.adaptiveIntelligence as Record<string, unknown>) || {};
+            const _ghostCheckAI = (s.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
             if (_ghostCheckAI.deliveryState === "processing") {
               console.log(`[GHOST-WATCHDOG] Session ${s.id}: Skipping no_input_recorded — deliveryState=processing (actively finalizing, not a ghost).`);
             } else {
@@ -6688,7 +6689,7 @@ export async function registerRoutes(
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
-      const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const inSessionTrace = Array.isArray(ai.auditTrace) ? (ai.auditTrace as unknown[]) : [];
       const persistedLogs = await storage.getAuditLogs(sessionId);
       const { translateToPublic, isInternalTerminalState, SYSTEM_VERSION } = await import("@shared/governance-contract");
@@ -7117,7 +7118,7 @@ export async function registerRoutes(
       const userInput = req.body.input || "Proceed with phase execution. Apply all protocol requirements.";
       const provider = req.body.provider || "openai";
 
-      const sessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+      const sessionAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       if (sessionAI.isDecisionSession) {
         const nextPhaseIndex = session.currentPhaseIndex ?? 0;
         const nextPhaseId = session.phaseRoute?.[nextPhaseIndex];
@@ -8122,7 +8123,7 @@ export async function registerRoutes(
         });
       }
       for (const r of rows) {
-        const ai = (r.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        const ai = (r.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
         const tc = ai.toneCodeSelected as string | undefined;
         if (typeof tc === "string" && tc in counts) {
           counts[tc] += 1;
@@ -8757,7 +8758,7 @@ export async function registerRoutes(
         auditTrailLength: auditTrail.length,
       };
 
-      const ai = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const ai = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const ds = ai.decisionState as Record<string, unknown> | undefined;
       const constraintSelection = ds?.constraintSelection ?? null;
       // Task #1696 — expose decision stack detail (Phases 3–5 output) to admins.
@@ -8816,7 +8817,7 @@ export async function registerRoutes(
       const session = await storage.getSession(sessionId);
       if (!session) return res.status(404).json({ message: "Session not found" });
 
-      const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+      const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const ds = ai.decisionState as Record<string, unknown> | undefined;
       const constraintSelection = ds?.constraintSelection ?? null;
 
@@ -10394,7 +10395,7 @@ export async function registerRoutes(
       // summary (Task #835). Sourced from `adaptiveIntelligence.crossPhaseRefereeAdminMetrics`,
       // which the referee writes after each post-repair evaluation. Read-only —
       // no schema mutation required.
-      const aiBag = (session.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+      const aiBag = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) || {};
       const crossPhaseReferee = aiBag.crossPhaseRefereeAdminMetrics ?? null;
       const crossPhaseRefereeOutcome = aiBag.crossPhaseRefereeOutcome ?? null;
 
@@ -10411,7 +10412,7 @@ export async function registerRoutes(
         toneClassification?: { decisionPath?: unknown[] } | null;
       }
       const buildToneBlock = (): Record<string, unknown> | null => {
-        const aiUnknown = session.adaptiveIntelligence as Record<string, unknown> | null;
+        const aiUnknown = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
         if (!aiUnknown || !aiUnknown.toneCodeSelected) return null;
         const ai = aiUnknown as PersistedToneAdaptiveFields;
         const decisionPath = Array.isArray(ai.toneClassification?.decisionPath)
@@ -13312,12 +13313,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             (s.finalStatus as string | null) || null,
             (s.outputStatus as string | null) || null,
             integrityScoreForDepth,
-            s.adaptiveIntelligence as Record<string, unknown> | null,
+            s.adaptiveIntelligence as AdaptiveIntelligenceShape | null,
             (s.snapshotStatus as string | null) || null,
           );
           const certDepth = deriveCertificationDepth(
             historyReportState,
-            s.adaptiveIntelligence as Record<string, unknown> | null,
+            s.adaptiveIntelligence as AdaptiveIntelligenceShape | null,
           );
 
           const phaseExecMap = new Map(phaseExecs.map(pe => [pe.phaseId, pe]));
@@ -13456,7 +13457,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         });
       const phasesIsAdmin = await checkAdminToken(req);
 
-      const phaseAiData = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+      const phaseAiData = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const phaseHasPublicDecision = !!(phaseAiData.publicDecisionOutput && typeof phaseAiData.publicDecisionOutput === "string" && phaseAiData.publicDecisionOutput.length > 30);
 
       const sanitizedPhaseOutputs = phasesIsAdmin
@@ -16238,7 +16239,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let effectiveAnalysisType = analysisType;
       let activePhaseRoute = phaseRoute;
 
-      const sessionSetupAI = ((await storage.getSession(session.id))?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const sessionSetupAI = ((await storage.getSession(session.id))?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const sessionInevitableMode = decisionInevitableLock
         ? createActiveModeFromAI({ ...sessionSetupAI, decisionInevitable: true })
         : createActiveModeFromAI(sessionSetupAI);
@@ -16895,7 +16896,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                             if ((_govAdapt.adaptation.added.length > 0 || _govAdapt.adaptation.removed.length > 0) && _govAdapt.approved && _govAdapt.newRoute) {
                               // Task #2398 — feasibility guard before mutating liveRoute (IIFE parallel-dispatch path).
                               // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
-                              const _parPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
+                              const _parPlanAlloc = ((currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
                               let _parAdaptFeasible = true;
                               // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
                               if (_parPlanAlloc && _govAdapt.adaptation.added.length > 0) {
@@ -16947,7 +16948,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                       // drop entries when multiple groups complete close together.
                       const _groupDurationMs = Date.now() - _groupDispatchStart;
                       try {
-                        const _aiSnap = (await storage.getSession(session.id))?.adaptiveIntelligence as Record<string, unknown> | null | undefined;
+                        const _aiSnap = (await storage.getSession(session.id))?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined;
                         const _existingGroups = (_aiSnap?.parallelGroupsUsed as Array<{ group: string[]; durationMs: number; baseIndex: number }>) ?? [];
                         await storage.updateSessionAdaptiveIntelligence(session.id, {
                           parallelGroupsUsed: [
@@ -17057,7 +17058,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
                   try {
                     const pskSess = await storage.getSession(session.id);
-                    const pskAI = (pskSess?.adaptiveIntelligence as Record<string, unknown>) || {};
+                    const pskAI = (pskSess?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
                     const pskExisting = (pskAI.skipRecords as Array<Record<string, unknown>>) || [];
                     await storage.updateSessionAdaptiveIntelligence(session.id, {
                       skipRecords: [...pskExisting, ...govAdapt.preSkipRecords],
@@ -17073,7 +17074,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   if (govAdapt.approved && govAdapt.newRoute) {
                     // Task #2398 — feasibility guard before mutating liveRoute (IIFE main-run sequential path).
                     // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
-                    const _mainPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
+                    const _mainPlanAlloc = ((currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
                     let _mainAdaptFeasible = true;
                     // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
                     if (_mainPlanAlloc && govAdapt.adaptation.added.length > 0) {
@@ -18022,13 +18023,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   // in this slice, so today the view is null (no-op); the call site is
                   // threaded for forward-consistency. Flag OFF ⇒ view null ⇒ identical.
                   const _compAdaptView = runtimeFeatureFlags.additiveCapabilityCompositionV1
-                    ? readActiveCompositionView(currentSession.adaptiveIntelligence as Record<string, unknown> | null)
+                    ? readActiveCompositionView(currentSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
                     : null;
                   const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput, isDecisionSession: compIsDecisionSession, domainFamily: govDomainFamily, activePhaseFamilies: _compAdaptView?.activePhaseFamilies, isComposite: _compAdaptView?.isComposite });
                   if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
                     try {
                       const pskCS = await storage.getSession(currentSid);
-                      const pskCSAI = (pskCS?.adaptiveIntelligence as Record<string, unknown>) || {};
+                      const pskCSAI = (pskCS?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
                       const pskCSExisting = (pskCSAI.skipRecords as Array<Record<string, unknown>>) || [];
                       await storage.updateSessionAdaptiveIntelligence(currentSid, {
                         skipRecords: [...pskCSExisting, ...govAdapt.preSkipRecords],
@@ -18044,7 +18045,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     if (govAdapt.approved && govAdapt.newRoute) {
                       // Task #2398 — feasibility guard before mutating liveRoute (IIFE comparison-run path).
                       // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
-                      const _compPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
+                      const _compPlanAlloc = ((currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
                       let _compAdaptFeasible = true;
                       // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
                       if (_compPlanAlloc && govAdapt.adaptation.added.length > 0) {
@@ -18854,7 +18855,7 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #1380: detect ethics/tradeoff sessions that failed QG_MISSING_DECISION_BOUNDARY.
         // These are valid questions — the synthesis couldn't reach a single definitive answer,
         // not because the prompt is incoherent but because the topic involves genuine tradeoffs.
-        const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+        const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
         const foqgWithholdReason = (ai.finalOutputQualityGateWithholdReason as string | null) || "";
         const isEthicsDecisionBoundary =
           /qg_missing_decision_boundary/i.test(foqgWithholdReason) &&
@@ -18910,7 +18911,7 @@ Be specific about content differences, not process details. Do not mention inter
         derivedFinalStatus || null,
         derivedOutputStatus,
         integrityScore,
-        session.adaptiveIntelligence as Record<string, unknown> | null,
+        session.adaptiveIntelligence as AdaptiveIntelligenceShape | null,
         (session.snapshotStatus as string | null) || null,
       );
       // Apply truth rule: proof.validationResult must never say "VALIDATED" when answerQuality failed
@@ -19001,7 +19002,7 @@ Be specific about content differences, not process details. Do not mention inter
         // this run; fallenBackLayers / degradationSummary surface which
         // layers were affected so the user can calibrate trust.
         ...((): Record<string, unknown> => {
-          const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+          const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
           const isDegraded = hasRequiredPhaseDegradation(ai);
           return {
             trustClass: isDegraded ? "degraded" : "certified",
@@ -19013,7 +19014,7 @@ Be specific about content differences, not process details. Do not mention inter
         // certified" from "preliminary — deeper review pending" so users can
         // calibrate trust when L3/L4 cognition layers were legitimately deferred.
         ...((): Record<string, unknown> => {
-          const d = deriveCertificationDepth(statusReportState, session.adaptiveIntelligence as Record<string, unknown> | null);
+          const d = deriveCertificationDepth(statusReportState, session.adaptiveIntelligence as AdaptiveIntelligenceShape | null);
           return {
             certificationDepth: d.depth,
             certificationStatusLabel: d.label,
@@ -19037,7 +19038,7 @@ Be specific about content differences, not process details. Do not mention inter
               // persisted, then write through best-effort.
               const stored = coerceTerminalAssessment(session.terminalAssessment);
               if (stored) return stored;
-              const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+              const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
               const computed = assessDeliveryTier({
                 resolvedOutputStatus: derivedOutputStatus,
                 finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
@@ -19113,7 +19114,7 @@ Be specific about content differences, not process details. Do not mention inter
           if (status !== "failed") return null;
           // Prefer adaptiveIntelligence.publicDecisionOutput — the canonical emergency
           // fallback field populated by the runtime's graceful-degradation path.
-          const aiData = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const aiData = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           const publicDecisionOutput = aiData?.publicDecisionOutput;
           if (typeof publicDecisionOutput === "string" && publicDecisionOutput.length > 50) {
             return publicDecisionOutput.slice(0, 8000);
@@ -19132,7 +19133,7 @@ Be specific about content differences, not process details. Do not mention inter
         // "Fallback Output"          — any other recovered artifact
         emergencyFallbackLabel: (() => {
           if (status !== "failed") return null;
-          const aiData = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const aiData = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           const publicDecisionOutput = aiData?.publicDecisionOutput;
           // If we're serving from publicDecisionOutput, label it "Emergency Summary"
           if (typeof publicDecisionOutput === "string" && publicDecisionOutput.length > 50) {
@@ -19195,11 +19196,11 @@ Be specific about content differences, not process details. Do not mention inter
         // isHardWithheld is computed server-side as the authoritative canonical value so no
         // client layer needs to re-derive it. All downstream layers trust this field directly.
         terminalClass: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.terminalClass as string | null) ?? null;
         })(),
         isHardWithheld: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           const hwState = getHardWithholdState({
             passedPhaseCount: (ai?.passedPhaseCount as number | null) ?? 0,
             totalRoutePhases: (ai?.totalRoutePhases as number | null) ?? 0,
@@ -19210,17 +19211,17 @@ Be specific about content differences, not process details. Do not mention inter
           return hwState.isHardWithheld || !!(ai?.isHardWithheld as boolean | null);
         })(),
         withholdReasonCode: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.withholdReasonCode as string | null) ?? null;
         })(),
         withholdReasonDetail: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.withholdReasonDetail as string | null) ?? null;
         })(),
         // Task #1380: expose the FOQG withhold reason so the client can detect
         // ethics/tradeoff sessions that failed QG_MISSING_DECISION_BOUNDARY.
         finalOutputQualityGateWithholdReason: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.finalOutputQualityGateWithholdReason as string | null) ?? null;
         })(),
         // Task #1178 — suppressed-candidate COUNT only (no token list, no
@@ -19234,7 +19235,7 @@ Be specific about content differences, not process details. Do not mention inter
         // attached suppressed candidates; `>0` when policy-withhold paths
         // recorded one or more suppressed candidates.
         suppressedCandidatesCount: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           if (!ai) return null;
           const sc = (ai as { suppressedCandidates?: unknown }).suppressedCandidates;
           if (Array.isArray(sc)) return sc.length;
@@ -19250,15 +19251,15 @@ Be specific about content differences, not process details. Do not mention inter
           return null;
         })(),
         phaseCompletionRatio: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.phaseCompletionRatio as number | null) ?? null;
         })(),
         passedPhaseCount: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.passedPhaseCount as number | null) ?? null;
         })(),
         totalRoutePhases: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.totalRoutePhases as number | null) ?? null;
         })(),
         // Task #834: surface the required-sections gap signal on the public
@@ -19268,7 +19269,7 @@ Be specific about content differences, not process details. Do not mention inter
         //     missing_sections: string[], present_sections: string[],
         //     total_required: number }
         partialOutput: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.partialOutput as Record<string, unknown> | null) ?? null;
         })(),
         // Task #888: server-side scrub for upstream-injected strings
@@ -19278,7 +19279,7 @@ Be specific about content differences, not process details. Do not mention inter
         // Fail-closed prevents the resolver / synthesis layer from ever
         // smuggling internal vocabulary through these new fields.
         ...((): Record<string, unknown> => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           // Lazily import to avoid a hot-path require cycle.
           const pub = pubContractModule;
           const FORBIDDEN_RX = /\b(VALID_DECISION|DEGRADED_DECISION|HARDLOCK|breachType|ruleId|phaseId|phaseName|executionHash|terminalState|reasonCode|ades_[a-z_]+|decision_space_contradiction[a-z_]*|cross_phase_contradiction[a-z_]*|delivery_gate_[a-z_]+|ethics_contract_failure|missing_required_phases|structural_validators_failed|infrastructure_failure)\b/;
@@ -19336,7 +19337,7 @@ Be specific about content differences, not process details. Do not mention inter
         // Fail-closed: any inconsistency yields null and the UI renders
         // the withheld-safe card.
         publicState: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           const internal = ai?.terminalState as string | undefined;
           if (!internal) return null;
           try {
@@ -19356,18 +19357,18 @@ Be specific about content differences, not process details. Do not mention inter
           }
         })(),
         runId: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           const proof = ai?.publicProof as Record<string, unknown> | null;
           return (proof?.runId as string | null) ?? null;
         })(),
         verificationId: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           const proof = ai?.publicProof as Record<string, unknown> | null;
           const hash = proof?.executionHash as string | null | undefined;
           return hash ? hash.slice(0, 16) : null;
         })(),
         confidenceScore: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           const v = ai?.confidenceScore;
           return typeof v === "number" ? v : null;
         })(),
@@ -19471,7 +19472,7 @@ Be specific about content differences, not process details. Do not mention inter
       // now surface as status="hardlocked" going forward (see phase-controller FAILED_PHASE_GATE
       // branch). This back-compat check keeps historical rows with status="failed" viewable so
       // the UI can still render the HardFailurePanel for them.
-      const aiForView = (session.adaptiveIntelligence as Record<string, unknown>) ?? {};
+      const aiForView = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) ?? {};
       const isHardWithheldFailed = session.status === "failed" && !!(
         aiForView.isHardWithheld
         || aiForView.terminalClass === "FAILED_PHASE_GATE"
@@ -19942,7 +19943,7 @@ Be specific about content differences, not process details. Do not mention inter
           session.finalStatus || null,
           viewNormalizedOutputStatus,
           integrityScore,
-          (session.adaptiveIntelligence as Record<string, unknown> | null) || null,
+          (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || null,
           viewSessionSnapshotStatus,
         );
       })();
@@ -20118,7 +20119,7 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #746: plain-language certification depth — surfaces whether
         // deeper cognition layers actually ran on this delivery.
         ...((): Record<string, unknown> => {
-          const d = deriveCertificationDepth(viewReportState, session.adaptiveIntelligence as Record<string, unknown> | null);
+          const d = deriveCertificationDepth(viewReportState, session.adaptiveIntelligence as AdaptiveIntelligenceShape | null);
           return {
             certificationDepth: d.depth,
             certificationStatusLabel: d.label,
@@ -20341,7 +20342,7 @@ Be specific about content differences, not process details. Do not mention inter
             synthesizedOutput: (session.synthesizedOutput as string | null) ?? null,
             standardOutput: (session.standardOutput as string | null) ?? null,
             protocolOutput: protocolOutput ?? null,
-            adaptiveIntelligence: session.adaptiveIntelligence as Record<string, unknown> | null,
+            adaptiveIntelligence: session.adaptiveIntelligence as AdaptiveIntelligenceShape | null,
             integrityScore,
             routePhaseCount,
             routeProfile: (session.routeProfile as string | null) ?? null,
@@ -20794,7 +20795,7 @@ Be specific about content differences, not process details. Do not mention inter
       const routePhaseCount = sessionPhaseRoute.length;
       const completedCount = passedPhases.length;
 
-      const aiData = (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const aiData = (matchedSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
       // Task #1255 §4: V2-first canonical read for the public verification share.
       const finalPublicAnswerNative = getCanonicalFinalAnswer(aiData);
 
@@ -21008,7 +21009,7 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(200).send(generic);
       }
 
-      const aiData = (sess.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const aiData = (sess.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
       // Task #2233 step 4: the OG verdict is the CANONICAL publication label
       // (locked publication_state → trust-copy badge), not an independent
       // computation. Legacy fallback chain applies only when the session
@@ -21134,7 +21135,7 @@ Be specific about content differences, not process details. Do not mention inter
         || "https://resonance.app";
       const verificationUrl = `${origin}/r/${recordId}`;
 
-      const aiData = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const aiData = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const pubState = (session.publicationState as string | null) ?? "unknown";
       const certTs = new Date().toISOString();
       const proofRootHash = (aiData.proofRootHash as string | null) ?? null;
@@ -21190,7 +21191,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       // Fetch the parent session for any additional public fields.
       const session = await storage.getSession(record.sessionId);
-      const aiData = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const aiData = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const runId = session ? `RUN-${String(session.id).padStart(5, "0")}` : null;
 
       // Task #2233 step 4: the shared record must reflect the CANONICAL live
@@ -21281,7 +21282,7 @@ Be specific about content differences, not process details. Do not mention inter
       if (!record || !record.isActive) return res.status(404).json({ message: "Record not found" });
 
       const session = await storage.getSession(record.sessionId);
-      const aiData = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const aiData = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const runId = session ? `RUN-${String(session.id).padStart(5, "0")}` : "—";
       const rawOutput = (session?.synthesizedOutput as string | null) ?? (session?.standardOutput as string | null) ?? "";
       const integrityScore = typeof aiData.integrityScore === "number" ? aiData.integrityScore : null;
@@ -22074,7 +22075,7 @@ Rules:
 
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const proofIntegrityScore = computeIntegrityScore(normalizedStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries, tier);
-      const proofPayloadAI = (session.adaptiveIntelligence as Record<string, unknown>) || null;
+      const proofPayloadAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || null;
       const proofPayloadQuality = deriveAnswerQuality(proofPayloadAI, proofIntegrityScore);
       const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions, undefined, proofPayloadQuality, (session as { publicationState?: string | null }).publicationState ?? null);
 

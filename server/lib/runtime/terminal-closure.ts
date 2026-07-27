@@ -20,6 +20,7 @@ import {
   buildFailureEnvelopeOutcome,
 } from "./terminal-outcome";
 import { evaluateTerminalizationEligibility } from "./terminalization-eligibility";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export type TerminalClosureReason =
   | "phase_loop_safety_net"
@@ -92,7 +93,7 @@ function isAlreadyTerminalCoherent(sess: {
   if (typeof sess.publicationState === "string" && sess.publicationState.length > 0) {
     return { closed: true, reason: "publication_state_non_null" };
   }
-  const ai = (sess.adaptiveIntelligence as Record<string, unknown> | null | undefined) ?? {};
+  const ai = (sess.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined) ?? {};
   if (ai.terminalStateLocked === true) {
     return { closed: true, reason: "terminal_state_locked" };
   }
@@ -232,7 +233,7 @@ export async function ensureCanonicalTerminalClosure(
     // All other synthesis states (completed, failed, cancelled, not_scheduled)
     // are always eligible to terminate — no check is needed.
     {
-      const _tcAi = (sess?.adaptiveIntelligence as Record<string, unknown> | null | undefined) ?? {};
+      const _tcAi = (sess?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined) ?? {};
       const _tcSynthStatus = typeof _tcAi.synthesisStatus === "string" ? _tcAi.synthesisStatus : null;
       if (_tcSynthStatus === "scheduled" || _tcSynthStatus === "running") {
         const _tcSynthState: import("./terminalization-eligibility").SynthesisState = _tcSynthStatus;

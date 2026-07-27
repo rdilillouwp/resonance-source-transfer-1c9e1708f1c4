@@ -6,6 +6,7 @@ import type { Session } from "@shared/schema";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "../lib/runtime/efdl-stress-test";
 import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2 } from "../lib/runtime/final-answer-resolver";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 const router = Router();
 
@@ -383,7 +384,7 @@ router.post("/api/admin/final-answer/backfill", async (req, res) => {
     const candidates = allSessions.filter(s => {
       // Task #1257 §7 — canonical accessor: skip when either the V1
       // mirror or the V2 envelope already has a final answer body.
-      const existing = getCanonicalFinalAnswer(s.adaptiveIntelligence as Record<string, unknown> | null);
+      const existing = getCanonicalFinalAnswer(s.adaptiveIntelligence as AdaptiveIntelligenceShape | null);
       return (s.status === "completed" || s.status === "hardlocked") &&
         !(typeof existing === "string" && existing.length > 0);
     }).slice(0, limitParam);
@@ -407,7 +408,7 @@ router.post("/api/admin/final-answer/backfill", async (req, res) => {
           // envelope counts as "already populated" too.
           const currentSession = await storage.getSession(session.id);
           const currentFpa = getCanonicalFinalAnswer(
-            (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? null,
+            (currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? null,
           );
           if (typeof currentFpa === "string" && currentFpa.length > 0) {
             continue;
@@ -418,7 +419,7 @@ router.post("/api/admin/final-answer/backfill", async (req, res) => {
           // V1-empty row that reaches this backfill is itself an
           // invariant violation. Refuse to write — the chokepoint is
           // the only sanctioned writer once V2 exists.
-          const _aiObj = (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+          const _aiObj = (currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
           const _existingV2 = (_aiObj as { terminalOutcome?: { finalAnswer?: string | null } }).terminalOutcome;
           if (_existingV2 && typeof _existingV2 === "object") {
             logRoute("error", 

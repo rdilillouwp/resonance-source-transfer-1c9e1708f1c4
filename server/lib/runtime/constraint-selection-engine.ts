@@ -22,6 +22,7 @@ import {
   PROTECTED_SYSTEM_OVERRIDE_TARGETS,
   confidenceLabelToScore,
 } from "./decision-state";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 const MAX_TOURNAMENT_CANDIDATES = 7;
 const MAX_EXTRACTION_CANDIDATES = 7;
@@ -1068,7 +1069,7 @@ export async function runConstraintSelectionEngine(
   try {
     const session = await storage.getSession(sessionId);
     if (session?.adaptiveIntelligence) {
-      const _cseAI = session.adaptiveIntelligence as Record<string, unknown>;
+      const _cseAI = session.adaptiveIntelligence as AdaptiveIntelligenceShape;
       const _cseAuth = resolveCanonicalRouteAuthority({
         lockedRouteFamily: typeof _cseAI.lockedRouteFamily === "string" ? _cseAI.lockedRouteFamily : null,
         isDecisionSession: _cseAI.isDecisionSession === true,

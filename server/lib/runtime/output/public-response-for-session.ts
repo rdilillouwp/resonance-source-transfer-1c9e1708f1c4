@@ -61,6 +61,7 @@ import type {
   ConfidenceResolutionResult,
 } from "@shared/confidence-resolution";
 import type { CertificateRequiredFieldKey } from "@shared/publication-contract";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // ── Task #1769: Synthesis-loss accounting trace ───────────────────────────────
 // Fire-and-forget emit after every truth-integrity gate run. Zero latency
@@ -221,7 +222,7 @@ export async function buildPublicResponseForSession(
   const session = await storage.getSession(sessionId);
   if (!session) return null;
 
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   const synthesized = (session.synthesizedOutput as string | null) || null;
 
   const sessionLogs = await storage.getAuditLogs(sessionId);

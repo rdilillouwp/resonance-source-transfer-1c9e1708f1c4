@@ -19,6 +19,7 @@ import {
   type EvidenceCompositionRatios,
 } from "@shared/calibration-contract";
 import type { EvidenceCategory, ReversibilityClass } from "@shared/canonical-types";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 interface SessionLike {
   routeFamily?: string | null;
@@ -40,7 +41,7 @@ export function deriveContextInputsFromSession(session: SessionLike): {
   reversibility: ReversibilityClass | null;
   hadMaterialDisagreement: boolean;
 } {
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   const evidence = readEvidenceComposition(ai);
   const reversibility = readReversibility(ai);
   const hadMaterialDisagreement = readHadMaterialDisagreement(ai);

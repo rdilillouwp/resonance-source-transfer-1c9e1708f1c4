@@ -17,6 +17,7 @@ import { featureFlags } from "./lib/runtime/feature-flags";
 import { validateProductionReadiness } from "./lib/runtime/production-readiness";
 import fs from "fs";
 import { execSync as _gitExecSync } from "child_process";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // Task #1554 — all HTTP timeout and watchdog values resolved from env-configurable
 // helpers in server/lib/config/infra-timeouts.ts (exported, unit-tested).
@@ -1317,7 +1318,7 @@ app.use((req, res, next) => {
       // routePhaseCount proxy: currentPhaseIndex (number of phases advanced through so far).
       const activeSessions = await storage.getSessionsByStatuses(["running", "in_progress", "finalizing"]);
       for (const s of activeSessions) {
-        const ai = (s.adaptiveIntelligence as Record<string, unknown>) || {};
+        const ai = (s.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         const isDecisionSession = ai.isDecisionSession === true;
         const trackedPhases = (ai.progressiveStatePhases as string[] | undefined) || [];
         // currentPhaseIndex is the routePhaseCount proxy: it reflects how many phases the session

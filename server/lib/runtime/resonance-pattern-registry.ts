@@ -1,5 +1,6 @@
 import { storage } from "../../storage";
 import type { ResonancePattern } from "@shared/schema";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 interface BehaviorSignature {
   hover_time?: string;
@@ -278,7 +279,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
     if (memoryGate.status === "degraded") {
       try {
         const session = await storage.getSession(sessionId);
-        const ai = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const ai = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           degradedSubsystems: {
             ...(ai.degradedSubsystems as Record<string, unknown> || {}),

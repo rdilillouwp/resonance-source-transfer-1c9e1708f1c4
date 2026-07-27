@@ -16,6 +16,7 @@ import {
   getCanonicalFinalAnswer,
   getCanonicalFinalAnswerSource,
 } from "@shared/v2-output-authority";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export function deriveSessionDeliveryTier(session: Session): TerminalAssessment | null {
   // Only completed/terminal runs have a meaningful tier.
@@ -30,7 +31,7 @@ export function deriveSessionDeliveryTier(session: Session): TerminalAssessment 
     return null;
   }
 
-  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
   const terminalClass = (ai.terminalClass as string | null) ?? null;
   const outputStatus = (session.outputStatus as string | null)
     ?? (ai.outputStatus as string | null)

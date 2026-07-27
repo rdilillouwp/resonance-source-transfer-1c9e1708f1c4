@@ -19,6 +19,7 @@ import { sessionReceipts, type SessionReceiptDetail } from "@shared/schema";
 import { snapshotEvents } from "./snapshot-events";
 import { getHardWithholdState } from "./hard-withhold-utils";
 import { getCanonicalFinalAnswer, getCanonicalFinalAnswerSource } from "@shared/v2-output-authority";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // ── Terminal class enum ──────────────────────────────────────────────────────
 
@@ -808,7 +809,7 @@ export async function buildTerminalTruthSnapshot(
     };
   }
 
-  const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const seed = options.seedValues ?? {};
 
   // ── Gather all truth inputs ──────────────────────────────────────────────

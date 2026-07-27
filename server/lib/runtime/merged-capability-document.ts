@@ -31,6 +31,7 @@ import {
 } from "./route-families";
 import { isEthicsPhase } from "./ethics-phase-graph";
 import { hashStructuredData } from "./proof/step-hash";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 /** Synthetic seam entry prepended by the pre-synthesis constraint-discard step. */
 export const CONSTRAINT_DISCARD_PHASE_ID = "constraint_discard_enforcement";
@@ -341,7 +342,7 @@ export function resolveMergedCapabilityDocumentForSynthesis(
   }
 
   const activeSet = readActiveSetForMerge(
-    (session.adaptiveIntelligence as Record<string, unknown> | null | undefined) ?? null,
+    (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined) ?? null,
   );
   if (!activeSet || !activeSet.isComposite) return null;
   if (seamEquivalentOutputs.length === 0) return null;

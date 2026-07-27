@@ -14,6 +14,7 @@ import {
 } from "@shared/public-outcome";
 import type { PublicationState } from "@shared/publication-contract";
 import { readBestDecisionPayloadFromUnknown, recoverFromSnapshot } from "@shared/best-decision-payload";
+import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 export interface DerivePublicOutcomeArgs {
   session: Session;
@@ -64,7 +65,7 @@ function inferSnapshotProvenance(args: DerivePublicOutcomeArgs): {
   bestDecisionPayloadUsed: boolean;
   finalAnswerWouldBeAbsentWithoutPayload: boolean;
 } {
-  const ai = (args.session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ai = (args.session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   const payload = readBestDecisionPayloadFromUnknown(ai.bestDecisionPayload);
   const recovery = recoverFromSnapshot(payload);
   if (!recovery.recoverable || !recovery.answer || !args.finalAnswerBody) {
