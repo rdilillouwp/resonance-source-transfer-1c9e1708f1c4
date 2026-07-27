@@ -1444,3 +1444,57 @@ export async function runCanonicalPublicationForSession(
   const persisted = await persistCanonicalPublicationDecision(storage, decision, { sessionId });
   return { decision, persisted };
 }
+
+/**
+ * Emergency canonical terminal write for sessions that cannot be closed via
+ * runCanonicalPublicationForSession (e.g. terminalization_evidence_incomplete
+ * or any unexpected throw). Bypasses all eligibility checks — call ONLY from
+ * the finalization-stall watchdog force_failed branch as a last resort.
+ *
+ * Under CPA-V1, _v2Persist is blocked without a canonicalPublicationDecisionId,
+ * so this function is the only safe fallback when the normal CPA path throws.
+ *
+ * Never throws. Returns { persisted: true, decisionId } on success,
+ * or { persisted: false, error } on failure so the caller can decide whether
+ * to fall through to a legacy path.
+ */
+export async function forceCanonicalRuntimeFailureForSession(
+  storage: IStorage,
+  sessionId: number,
+  options?: { userInput?: string | null; reasonCode?: string },
+): Promise<{ persisted: true; decisionId: string } | { persisted: false; error: string }> {
+  try {
+    const minimalEvidence: TerminalDecisionEvidence = {
+      candidateInventory: [],
+      verifiedPhaseArtifactIds: [],
+      quantitativeArtifactIds: [],
+      quantitativeArtifacts: [],
+      decisionArtifactIds: [],
+      synthesisAttempted: false,
+      synthesisStatus: null,
+      providerAvailable: true,
+      hardSafetyBlock: false,
+      missingCriticalInputs: [],
+      boundedAnswerPossible: false,
+      clarificationPossible: false,
+      knowledgeGapSignals: [],
+      userInput: options?.userInput ?? "",
+      sessionId,
+    };
+    const emergencyDecision: CanonicalPublicationDecision = {
+      publicationClass: "runtime_failure",
+      publicationState: "failed",
+      selectedArtifactId: null,
+      selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
+      reasonCode: options?.reasonCode ?? "EMERGENCY_CANONICAL_FAILURE_WATCHDOG",
+      terminalStatus: "failed",
+      evidence: minimalEvidence,
+      boundedBody: null,
+      decidedAt: new Date().toISOString(),
+    };
+    const result = await persistCanonicalPublicationDecision(storage, emergencyDecision, { sessionId });
+    return { persisted: true, decisionId: result.canonicalPublicationDecisionId };
+  } catch (e) {
+    return { persisted: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}

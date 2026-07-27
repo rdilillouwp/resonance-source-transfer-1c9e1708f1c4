@@ -1218,56 +1218,83 @@ app.use((req, res, next) => {
                   }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
                   continue;
                 } catch (rcpErr) {
-                  // runCanonicalPublicationForSession threw terminalization_evidence_incomplete —
-                  // session has zero eligible artifacts and cannot be closed via the canonical
-                  // path. Fall through to the _v2Failure path which writes a hard failure
-                  // unconditionally.
+                  // runCanonicalPublicationForSession threw — may be
+                  // terminalization_evidence_incomplete (eligibility check failed) or any
+                  // other unexpected error. Under CPA-V1 the _v2Persist fallback is
+                  // permanently blocked (no canonicalPublicationDecisionId), so falling
+                  // through to it would loop forever. Instead, attempt a direct emergency
+                  // canonical write that bypasses the eligibility check and persists a
+                  // runtime_failure decision.
                   const _rcpErrMsg = rcpErr instanceof Error ? rcpErr.message : String(rcpErr);
                   console.warn(
                     `[FINALIZATION-WATCHDOG] Session ${s.id}: runCanonicalPublicationForSession failed ` +
-                    `(${_rcpErrMsg}) — falling through to v2 failure path`,
+                    `(${_rcpErrMsg}) — attempting emergency canonical write`,
                   );
-                  // Task #2505 — defense-in-depth: if the canonical path still throws for a
-                  // past-hard-cutoff session (forceClose should have handled it), emit a
-                  // structured audit event so the gap remains observable in audit_logs.
-                  if (
-                    _rcpErrMsg.includes("terminalization_evidence_incomplete") &&
-                    (now - lastActivity) > WATCHDOG_STUCK_THRESHOLD_MS * 3
-                  ) {
-                    storage.createAuditLog({
-                      sessionId: s.id,
-                      action: "force_terminate_watchdog_fallback_blocked",
-                      details: {
-                        previousStatus: "finalizing",
-                        trigger: "periodic_watchdog",
-                        msSinceLastActivity: now - lastActivity,
-                        errorMessage: _rcpErrMsg,
-                        site: "finalizationStallSweep:force_failed:canonical_path_threw",
-                      },
-                    }).catch(() => {});
+                  const { forceCanonicalRuntimeFailureForSession } =
+                    await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
+                  const _emergencyResult = await forceCanonicalRuntimeFailureForSession(storage, s.id, {
+                    userInput,
+                    reasonCode: "EMERGENCY_CANONICAL_FAILURE_WATCHDOG_FORCE_FAILED",
+                  });
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "force_terminate_watchdog_fallback_blocked",
+                    details: {
+                      previousStatus: "finalizing",
+                      trigger: "periodic_watchdog",
+                      msSinceLastActivity: now - lastActivity,
+                      errorMessage: _rcpErrMsg,
+                      site: "finalizationStallSweep:force_failed:canonical_path_threw",
+                      emergencyWritePersisted: _emergencyResult.persisted,
+                      ...(_emergencyResult.persisted
+                        ? { emergencyDecisionId: _emergencyResult.decisionId }
+                        : { emergencyWriteError: _emergencyResult.error }),
+                    },
+                  }).catch(() => {});
+                  if (_emergencyResult.persisted) {
+                    continue;
                   }
+                  // Emergency write also failed — fall through. Under CPA-V1 _v2Persist
+                  // will be blocked; the session will be retried on the next watchdog tick.
+                  console.error(
+                    `[FINALIZATION-WATCHDOG][CRITICAL] Session ${s.id}: emergency canonical write ` +
+                    `also failed (${_emergencyResult.error}); falling through to legacy path`,
+                  );
                 }
               }
-              const failureOutcome = _v2Failure({
-                sessionId: s.id,
-                errorMessage: `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
-                errorClass: "finalization_stall_no_synth",
-              });
-              await _v2Persist(storage, failureOutcome);
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "session_recovery_failed",
-                details: {
-                  previousStatus: "finalizing",
-                  trigger: "periodic_watchdog",
-                  reason: "finalization_stall_no_synth",
-                  msSinceLastActivity: now - lastActivity,
-                  recoveredAt: new Date().toISOString(),
-                  severity: "critical",
-                  via: "persistTerminalOutcome",
-                  v2: true,
-                },
-              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+              if (!featureFlags.canonicalPublicationAuthorityV1) {
+                // CPA-V1 is OFF — legacy path is safe (no canonicalPublicationDecisionId
+                // required by persistTerminalTruthAtomic in this mode).
+                const failureOutcome = _v2Failure({
+                  sessionId: s.id,
+                  errorMessage: `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
+                  errorClass: "finalization_stall_no_synth",
+                });
+                await _v2Persist(storage, failureOutcome);
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_failed",
+                  details: {
+                    previousStatus: "finalizing",
+                    trigger: "periodic_watchdog",
+                    reason: "finalization_stall_no_synth",
+                    msSinceLastActivity: now - lastActivity,
+                    recoveredAt: new Date().toISOString(),
+                    severity: "critical",
+                    via: "persistTerminalOutcome",
+                    v2: true,
+                  },
+                }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+                continue;
+              }
+              // CPA-V1 is ON and both canonical paths failed — log and skip.
+              // The session will be retried on the next watchdog tick once the
+              // underlying issue resolves. Must `continue` here so execution does
+              // NOT fall through to legacyWriteSessionStatusColumns below.
+              console.error(
+                `[FINALIZATION-WATCHDOG][CRITICAL] Session ${s.id}: all canonical close paths ` +
+                `failed under CPA-V1; skipping this tick — will retry on next watchdog cycle`,
+              );
               continue;
             }
             await legacyWriteSessionStatusColumns(s.id, "failed", s.currentPhaseIndex);
