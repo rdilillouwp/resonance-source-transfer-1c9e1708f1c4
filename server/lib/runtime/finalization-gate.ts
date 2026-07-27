@@ -111,6 +111,17 @@ import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-sh
 // rare production path and never occurs during normal test execution.
 
 /**
+ * Task #2550 — Module-level floor constant shared between the audit-log rescue
+ * entry gate inside `persistCanonicalTerminalState` (~line 941) and
+ * `evaluateAuditLogRescueCandidate`. Keeping both sites on the same named
+ * constant ensures they stay in sync and avoids a bare falsy check at the
+ * inner gate allowing short (e.g. 50-char) bodies to enter the
+ * sharpening/refusal/integrity pipeline before being rejected at the 500-char
+ * post-sanitization floor.
+ */
+export const RESCUE_ATTEMPT_FLOOR = 200;
+
+/**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
  * finalization result, run the run-state consistency validator as a
  * non-throwing diagnostic, and persist the canonical record to
@@ -938,7 +949,13 @@ export async function persistCanonicalTerminalState(
               );
               _lastBody = _byTime[_byTime.length - 1].output;
             }
-            if (_lastBody) {
+            // Task #2550 — Replace bare falsy check with an explicit floor guard so
+            // short but non-empty bodies (e.g. 50-char degraded stubs) are blocked at
+            // the inner entry gate rather than flowing through the full
+            // sharpening/refusal/integrity pipeline before being rejected at the
+            // 500-char post-sanitization floor. Uses the same RESCUE_ATTEMPT_FLOOR = 200
+            // constant as evaluateAuditLogRescueCandidate and PATH A's resolveFinalPublicAnswer.
+            if (_lastBody && _lastBody.trim().length >= RESCUE_ATTEMPT_FLOOR) {
               const _rescued = sanitizePublicOutput(_lastBody);
               if (_rescued.length >= 500 && containsNonDeliverableArtifact(_rescued) === null) {
                 // BUG-16 / BUG-20: The rescue path promotes the last phase_passed body directly,
@@ -2992,14 +3009,15 @@ export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefin
   isSubstantive: boolean;
   rejectionReason?: string;
 } {
-  // Task #2546 — PATH B parity: use a named floor constant (matching PATH A's
-  // RESCUE_ATTEMPT_FLOOR in final-answer-resolver.ts) instead of a bare falsy
-  // check. A short but non-empty body (e.g. a 50-char degraded synthesis stub)
-  // would pass `!rawBody` and reach the 300-char post-sanitization floor, but
-  // the intent is to make the entry gate explicit and keep both rescue paths
-  // in sync. The 300-char post-sanitization floor below remains as an
-  // additional defense for bodies that shrink after sanitization.
-  const RESCUE_ATTEMPT_FLOOR = 200;
+  // Task #2546 — PATH B parity: use the module-level RESCUE_ATTEMPT_FLOOR (200)
+  // constant (matching PATH A's RESCUE_ATTEMPT_FLOOR in final-answer-resolver.ts)
+  // instead of a bare falsy check. A short but non-empty body (e.g. a 50-char
+  // degraded synthesis stub) would pass `!rawBody` and reach the 300-char
+  // post-sanitization floor, but the intent is to make the entry gate explicit
+  // and keep all rescue paths in sync. The 300-char post-sanitization floor
+  // below remains as an additional defense for bodies that shrink after sanitization.
+  // Task #2550 — same constant now also guards the inner audit-log rescue entry
+  // gate in persistCanonicalTerminalState so both sites share one source of truth.
   if (!rawBody || rawBody.trim().length < RESCUE_ATTEMPT_FLOOR) return { rescued: "", isSubstantive: false };
   const rescued = sanitizePublicOutput(rawBody);
   // Task #1968: Lowered from 500 to 300 chars. Phase outputs in the decision_ethics route

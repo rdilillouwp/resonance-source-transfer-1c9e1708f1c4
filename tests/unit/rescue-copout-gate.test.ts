@@ -19,6 +19,7 @@ import { resolveFinalPublicAnswer } from "../../server/lib/runtime/final-answer-
 import {
   evaluateAuditLogRescueCandidate,
   computeV2PubWithRescue,
+  RESCUE_ATTEMPT_FLOOR,
 } from "../../server/lib/runtime/finalization-gate";
 
 vi.mock("../../server/lib/admin-access-control/validators", () => ({
@@ -503,5 +504,62 @@ describe("Task #1895 — PATH B: evaluateAuditLogRescueCandidate — true positi
       auditLogRescueIsSubstantive: isSubstantive,
     });
     expect(pub).toBe("failed");
+  });
+});
+
+// ─── Task #2550: inner entry gate invariant ───────────────────────────────────
+// The audit-log rescue block inside `persistCanonicalTerminalState` (~line 941)
+// was previously guarded by `if (_lastBody)` — a bare falsy check. Task #2550
+// replaced it with `if (_lastBody && _lastBody.trim().length >= RESCUE_ATTEMPT_FLOOR)`.
+//
+// These tests confirm:
+//   (a) RESCUE_ATTEMPT_FLOOR is exported at the correct value (200) so both the
+//       inner gate and evaluateAuditLogRescueCandidate share one source of truth.
+//   (b) A short body that would have passed the old falsy check is now explicitly
+//       blocked by evaluateAuditLogRescueCandidate (the same constant and logic
+//       mirrors the inner gate predicate).
+//   (c) A body at exactly the floor length passes the entry gate (but may still
+//       be rejected downstream by the post-sanitization floor — consistent with
+//       the existing Task #2546 tests above).
+
+describe("Task #2550 — inner audit-log rescue entry gate (persistCanonicalTerminalState) invariant", () => {
+  test("RESCUE_ATTEMPT_FLOOR is exported and equals 200", () => {
+    expect(RESCUE_ATTEMPT_FLOOR).toBe(200);
+  });
+
+  test("50-char body (formerly passed bare falsy check) is now blocked by the floor guard", () => {
+    // Before Task #2550, `if (_lastBody)` would have admitted this body into the
+    // sharpening/refusal/integrity pipeline, where it would only be rejected at
+    // the 500-char post-sanitization floor.  The inner gate now mirrors
+    // evaluateAuditLogRescueCandidate's RESCUE_ATTEMPT_FLOOR check, so the body
+    // is rejected immediately.
+    const shortBody = "A".repeat(50);
+    // Verify the predicate that the inner gate now applies:
+    expect(shortBody.trim().length >= RESCUE_ATTEMPT_FLOOR).toBe(false);
+    // And confirm evaluateAuditLogRescueCandidate (which shares the same constant
+    // and floor logic) blocks it too.
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(shortBody);
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("199-char body is still blocked (one below the floor)", () => {
+    const body199 = "B".repeat(199);
+    expect(body199.trim().length >= RESCUE_ATTEMPT_FLOOR).toBe(false);
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(body199);
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("200-char body passes the inner entry gate predicate (RESCUE_ATTEMPT_FLOOR boundary)", () => {
+    // A body of exactly 200 chars satisfies the inner gate condition.
+    // It may still be rejected downstream — this test only confirms the gate itself.
+    const body200 = "C".repeat(200);
+    expect(body200.trim().length >= RESCUE_ATTEMPT_FLOOR).toBe(true);
+  });
+
+  test("null body is blocked (null guard precedes floor check)", () => {
+    // The inner gate is `_lastBody && _lastBody.trim().length >= RESCUE_ATTEMPT_FLOOR`.
+    // null short-circuits at the first operand.
+    const nullBody: string | null = null;
+    expect(!nullBody || (nullBody as string).trim().length < RESCUE_ATTEMPT_FLOOR).toBe(true);
   });
 });
