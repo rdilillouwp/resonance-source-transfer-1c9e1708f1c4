@@ -3889,10 +3889,12 @@ async function classifyPersonalAdvisoryDomainViaLLM(
       },
       { role: "user", content: userInput },
     ];
-    const abortController = new AbortController();
-    const timeoutHandle = setTimeout(() => abortController.abort(), 8_000);
+    // Task #2516 — use buildSynthesisCallSignal so the enclosing runLadderRung
+    // wall-clock kill (synthesisAbortStorage) is composed with the 8s local
+    // timeout. Either source cancels the in-flight fetch.
+    const _domainCallSig = buildSynthesisCallSignal(8_000);
     try {
-      const result = await callOpenAI(messages, OPENAI_MINI_MODEL, 20, abortController.signal);
+      const result = await callOpenAI(messages, OPENAI_MINI_MODEL, 20, _domainCallSig.signal);
       const raw = result.output
         .trim()
         .toLowerCase()
@@ -3905,7 +3907,7 @@ async function classifyPersonalAdvisoryDomainViaLLM(
         `[PAR-DOMAIN-LLM] Unexpected label "${result.output.trim()}" — falling back to regex`,
       );
     } finally {
-      clearTimeout(timeoutHandle);
+      _domainCallSig.dispose();
     }
   } catch (err) {
     console.log(

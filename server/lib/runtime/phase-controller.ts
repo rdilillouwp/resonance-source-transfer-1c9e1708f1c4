@@ -1116,7 +1116,7 @@ export async function finalizeSession(
   // attempt (an LLM call) out of all background/maintenance paths per
   // constitution rule #14 and prevents re-entry loops (sids 11863/11866
   // precedent).
-  finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string; foregroundCaller?: boolean; capturedGeneration?: number },
+  finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string; foregroundCaller?: boolean; capturedGeneration?: number; externalSignal?: AbortSignal },
 ): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
   clearSessionAnthropicFailoverBudget(sessionId);
   // ── TASK #521: DECOUPLED DELIVERY ARCHITECTURE ────────────────────────────
@@ -4398,7 +4398,7 @@ Return ONLY the question text, nothing else.`,
         // Produce the artifact only when the sealed plan identifies a quantitative grounding need.
         if (_ep2377 && _ep2377.level !== "none") {
           const _profileFacts2377 = (synthAIForTier.quantitativeProfileFacts as Record<string, number> | null | undefined) ?? undefined;
-          _qgArtifact2377 = await _runQG2377({ prompt: synthOriginalInput, plan: _ep2377, profileFacts: _profileFacts2377 });
+          _qgArtifact2377 = await _runQG2377({ prompt: synthOriginalInput, plan: _ep2377, profileFacts: _profileFacts2377, externalSignal: finalizeCtx?.externalSignal });
           storage.createAuditLog({
             sessionId,
             action: "quantitative_grounding_phase_completed",
@@ -5845,6 +5845,7 @@ Return ONLY the question text, nothing else.`,
             postPublicOutput = await _compress1702(postPublicOutput, userInput || "", {
               sessionId,
               skipLlm: !_ff1702.decisionCompressionV1,
+              externalSignal: finalizeCtx?.externalSignal,
             });
           } catch (comprErr: unknown) {
             console.warn(`[DECISION-COMPRESSION] Session ${sessionId}: compression error — using uncompressed output: ${comprErr instanceof Error ? comprErr.message : String(comprErr)}`);
@@ -11308,7 +11309,7 @@ async function advanceSessionInner(
   }
 
   if (currentPhaseIndex >= phases.length) {
-    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, capturedGeneration: _capturedRouteGeneration });
+    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, capturedGeneration: _capturedRouteGeneration, externalSignal: signal });
     if (integrityBreached) {
       return {
         success: false,
@@ -15027,7 +15028,7 @@ async function advanceSessionInner(
 
   let ecpeSummary: Record<string, unknown> | null = null;
   if (isComplete) {
-    const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, capturedGeneration: _capturedRouteGeneration });
+    const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, capturedGeneration: _capturedRouteGeneration, externalSignal: signal });
     ecpeSummary = finResult.ecpeSummary;
     if (finResult.integrityBreached) {
       return {

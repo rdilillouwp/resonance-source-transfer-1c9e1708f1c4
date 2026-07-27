@@ -118,7 +118,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4595,
+    "line": 4597,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -127,7 +127,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4595,
+    "line": 4597,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -334,7 +334,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4727,
+    "line": 4729,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -523,7 +523,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11062,
+    "line": 11064,
     "column": 37,
     "name": "routeProfile",
     "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();",
@@ -532,7 +532,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11205,
+    "line": 11207,
     "column": 52,
     "name": "routeProfile",
     "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();",
@@ -541,7 +541,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11459,
+    "line": 11461,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
@@ -550,7 +550,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11512,
+    "line": 11514,
     "column": 12,
     "name": "routeProfile",
     "context": "switch ((routeProfile || \"\").toLowerCase()) {",
@@ -559,7 +559,7 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 10321,
+    "line": 10322,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",
@@ -576,7 +576,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 9455,
+    "line": 9457,
     "column": 35,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
@@ -584,7 +584,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11602,
+    "line": 11604,
     "column": 14,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
@@ -592,7 +592,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11803,
+    "line": 11805,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
@@ -600,7 +600,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11962,
+    "line": 11964,
     "column": 127,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
@@ -608,7 +608,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12084,
+    "line": 12086,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
@@ -616,7 +616,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12238,
+    "line": 12240,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
@@ -624,7 +624,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12341,
+    "line": 12343,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
@@ -632,7 +632,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12416,
+    "line": 12418,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",

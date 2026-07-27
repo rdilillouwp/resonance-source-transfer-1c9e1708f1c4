@@ -21,17 +21,49 @@ actually supplies the new parameter with a real, non-null-by-default value. If z
 the wiring is dead code regardless of how correct the internal logic is or how many audit tests
 reference it structurally.
 
-## externalSignal — resolved case (QGE) and intentional exceptions
+## externalSignal — fully wired (Task #2516)
 
-**QGE (resolved):** `quantitative-grounding-engine.ts:892` — `callOpenAI` now receives
-`externalSignal` threaded from `runQuantitativeGroundingPhase`'s args. This was the only site
-with NO abort signal at all.
+All direct provider call sites now receive an AbortSignal:
 
-**Intentional exceptions (own internal AbortController):**
-- `decision-compression.ts:347` — creates its own `AbortController` for a timeout-based abort.
-  Does not need the client-disconnect `externalSignal` since this is a bounded sub-call.
-- `final-answer-synthesizer.ts:3891` — same pattern; internal abort for timeout control.
+**`providers/index.ts`** — central dispatch; always passed `signal` from callers ✓
 
-**Already wired (session-level signals):**
-- `final-answer-synthesizer.ts:5171` — passes `openaiCallSignal.signal` (combines timeout + external).
-- `final-answer-synthesizer.ts:5203` — passes `anthropicCallSignal.signal` (same pattern).
+**`final-answer-synthesizer.ts` (synthesis rungs)** — `callSynthesis` uses `buildSynthesisCallSignal`
+  which reads from `synthesisAbortStorage` (set by `runLadderRung`) and composes with per-call
+  timeout ✓ (lines ~5154, ~5175, ~5207)
+
+**`final-answer-synthesizer.ts:3895` (PAR domain classifier)** — `classifyPersonalAdvisoryDomainViaLLM`
+  now uses `buildSynthesisCallSignal(8_000)` instead of a bare local AbortController.
+  Picks up the enclosing `runLadderRung` wall-clock signal from `synthesisAbortStorage` ✓
+
+**`decision-compression.ts:347`** — `compressDecisionOutput` now accepts
+  `options.externalSignal?: AbortSignal` and composes it with the 30s local timeout.
+  Wired from `finalizeSession`'s `finalizeCtx.externalSignal` ✓
+
+**`quantitative-grounding-engine.ts:892`** — `_runStructuredModelLLM` passes `externalSignal`
+  to `callOpenAI`. `runQuantitativeGroundingPhase` args now include `externalSignal` threaded from
+  `finalizeSession`'s `finalizeCtx.externalSignal` ✓
+
+## End-to-end abort path (advanceSession flow)
+
+```
+HTTP handler (has client signal)
+  → advanceSession(signal)
+  → advanceSessionInner(signal)
+  → finalizeSession(finalizeCtx={ externalSignal: signal })
+      → runQuantitativeGroundingPhase({ externalSignal })
+          → _runStructuredModelLLM(externalSignal)
+              → callOpenAI(..., externalSignal) ✓
+      → compressDecisionOutput(..., { externalSignal })
+          → callOpenAI(..., abortController.signal [composed with externalSignal]) ✓
+      → synthesizeFinalAnswer → runLadderRung [sets synthesisAbortStorage with wallController]
+          → classifyPersonalAdvisoryDomainViaLLM
+              → buildSynthesisCallSignal(8_000) [reads synthesisAbortStorage] ✓
+          → callSynthesis → buildSynthesisCallSignal → callOpenAI/callAnthropic ✓
+```
+
+## Remaining gap (not in scope of Task #2516)
+
+`runSessionToCompletionInner` (PC:10261) has no signal parameter — it calls `finalizeSession`
+with no `externalSignal`. This path is used for full-protocol batch sessions, not the interactive
+`advanceSession` flow that drives real-time sessions. A follow-up task should thread the signal
+through `runSessionToCompletion` for completeness.

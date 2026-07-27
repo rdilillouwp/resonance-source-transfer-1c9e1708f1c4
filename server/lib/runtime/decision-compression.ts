@@ -302,7 +302,7 @@ const COMPRESSION_SYSTEM_PROMPT =
 export async function compressDecisionOutput(
   output: string,
   userInput: string,
-  options?: { sessionId?: number | null; skipLlm?: boolean },
+  options?: { sessionId?: number | null; skipLlm?: boolean; externalSignal?: AbortSignal },
 ): Promise<string> {
   if (!output || output.trim().length === 0) return output;
 
@@ -342,6 +342,16 @@ export async function compressDecisionOutput(
 
     const abortController = new AbortController();
     const timeoutId = setTimeout(() => abortController.abort(), 30_000);
+    // Task #2516 — compose the external session-abort signal with the local 30s
+    // timeout so a client disconnect or session force-close cancels this call.
+    const { externalSignal } = options ?? {};
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        abortController.abort();
+      } else {
+        externalSignal.addEventListener("abort", () => abortController.abort(), { once: true });
+      }
+    }
 
     try {
       const result = await callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, abortController.signal);
