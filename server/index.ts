@@ -1178,6 +1178,19 @@ app.use((req, res, next) => {
           try {
             if (_watchdogV2) {
               if (featureFlags.canonicalPublicationAuthorityV1) {
+                // Task #2505 — clear any stale finalization claim before the canonical
+                // publication path runs.  Without this, a stale persistTerminalOutcome
+                // claim from a previous failed _v2Persist attempt blocks
+                // persistTerminalTruthAtomic even when canonicalPublicationDecisionId is
+                // supplied (because the claim system is separate from CPA authority).
+                try {
+                  await _reclaimStale(s.id, storage);
+                } catch (reclaimErrFf) {
+                  console.warn(
+                    `[FINALIZATION-WATCHDOG][BUG-006] Stale-claim reclaim failed for session ${s.id} (force_failed branch):`,
+                    reclaimErrFf instanceof Error ? reclaimErrFf.message : String(reclaimErrFf),
+                  );
+                }
                 const { runCanonicalPublicationForSession } =
                   await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
                 const userInput =
@@ -1208,10 +1221,30 @@ app.use((req, res, next) => {
                   // session has zero eligible artifacts and cannot be closed via the canonical
                   // path. Fall through to the _v2Failure path which writes a hard failure
                   // unconditionally.
+                  const _rcpErrMsg = rcpErr instanceof Error ? rcpErr.message : String(rcpErr);
                   console.warn(
                     `[FINALIZATION-WATCHDOG] Session ${s.id}: runCanonicalPublicationForSession failed ` +
-                    `(${rcpErr instanceof Error ? rcpErr.message : String(rcpErr)}) — falling through to v2 failure path`,
+                    `(${_rcpErrMsg}) — falling through to v2 failure path`,
                   );
+                  // Task #2505 — defense-in-depth: if the canonical path still throws for a
+                  // past-hard-cutoff session (forceClose should have handled it), emit a
+                  // structured audit event so the gap remains observable in audit_logs.
+                  if (
+                    _rcpErrMsg.includes("terminalization_evidence_incomplete") &&
+                    (now - lastActivity) > WATCHDOG_STUCK_THRESHOLD_MS * 3
+                  ) {
+                    storage.createAuditLog({
+                      sessionId: s.id,
+                      action: "force_terminate_watchdog_fallback_blocked",
+                      details: {
+                        previousStatus: "finalizing",
+                        trigger: "periodic_watchdog",
+                        msSinceLastActivity: now - lastActivity,
+                        errorMessage: _rcpErrMsg,
+                        site: "finalizationStallSweep:force_failed:canonical_path_threw",
+                      },
+                    }).catch(() => {});
+                  }
                 }
               }
               const failureOutcome = _v2Failure({

@@ -1379,6 +1379,14 @@ export async function runCanonicalPublicationForSession(
       phaseAttemptId: null as null,
       reason: r.reason,
     }));
+    // Task #2505 — pass sessionCreatedAt so the hard-cutoff force-close path
+    // fires for sessions that are past ZERO_ARTIFACT_HARD_CUTOFF_MS with zero
+    // eligible artifacts.  The session object is already loaded at this site.
+    const _rcpSessionCreatedAt: Date | undefined = (() => {
+      const raw = (session as Record<string, unknown> | null)?.createdAt;
+      if (!raw) return undefined;
+      return raw instanceof Date ? raw : new Date(String(raw));
+    })();
     const _rcpElig = evaluateTerminalizationEligibility({
       sessionId,
       reachablePlannedPhaseIds: [],
@@ -1391,8 +1399,35 @@ export async function runCanonicalPublicationForSession(
       providerExhausted: evidence.providerAvailable === false,
       userCancelled: false,
       hardSafetyBlocked: evidence.hardSafetyBlock,
+      sessionCreatedAt: _rcpSessionCreatedAt,
     });
     if (!_rcpElig.eligible) {
+      // Task #2505 — force-close path: session is past the hard cutoff with
+      // zero eligible artifacts and no explicit terminal blocker.  Persist a
+      // canonical runtime_failure decision instead of throwing so the watchdog
+      // sweep does not loop indefinitely on this session.
+      if (_rcpElig.forceClose) {
+        await logSessionEvent(sessionId, "force_terminated_past_cutoff", {
+          site: "runCanonicalPublicationForSession",
+          reason: _rcpElig.reason,
+          ageMs: _rcpElig.details?.ageMs ?? null,
+          synthesisState: _rcpElig.details?.synthesisState ?? null,
+          details: _rcpElig.details ?? {},
+        }).catch(() => {});
+        const _forceDecision: CanonicalPublicationDecision = {
+          publicationClass: "runtime_failure",
+          publicationState: "failed",
+          selectedArtifactId: null,
+          selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
+          reasonCode: "FORCE_TERMINATED_PAST_CUTOFF_ZERO_ARTIFACTS",
+          terminalStatus: "failed",
+          evidence,
+          boundedBody: null,
+          decidedAt: new Date().toISOString(),
+        };
+        const persisted = await persistCanonicalPublicationDecision(storage, _forceDecision, { sessionId });
+        return { decision: _forceDecision, persisted };
+      }
       await logSessionEvent(sessionId, "terminalization_evidence_incomplete", {
         site: "runCanonicalPublicationForSession",
         action: _rcpElig.action,

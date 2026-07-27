@@ -36,6 +36,17 @@
 
 export const TERMINALIZATION_ELIGIBILITY_VERSION = "1.0.0";
 
+/**
+ * Hard age threshold after which a zero-eligible-artifact session may be
+ * force-closed by the watchdog via the canonical persistence path.
+ *
+ * Matches the 3× multiplier used by finalizationStallSweep
+ * (WATCHDOG_STUCK_THRESHOLD_MS * 3, default stuckThresholdMs = 240 s → 720 s).
+ * Kept local so evaluateTerminalizationEligibility remains a pure, import-free
+ * function with no server-config dependency.
+ */
+export const ZERO_ARTIFACT_HARD_CUTOFF_MS = 720_000; // 12 minutes
+
 // ── Synthesis state ───────────────────────────────────────────────────────────
 
 /**
@@ -129,6 +140,17 @@ export interface TerminalizationEligibilityEvidence {
    * Default: false.
    */
   phaseSettlementOnly?: boolean;
+  /**
+   * Task #2505 — when provided, enables the hard-cutoff force-close path at
+   * step 5c.  A session whose creation time is more than
+   * ZERO_ARTIFACT_HARD_CUTOFF_MS ago and that has zero eligible artifacts
+   * returns forceClose:true instead of the plain "defer" result, so the
+   * watchdog can terminate it via the canonical path rather than looping
+   * indefinitely.  Omit at call sites that do not have session age readily
+   * available — they are not on the watchdog hot path and the plain defer
+   * behavior is correct for them.
+   */
+  sessionCreatedAt?: Date;
 }
 
 // ── Result ────────────────────────────────────────────────────────────────────
@@ -145,6 +167,14 @@ export interface TerminalizationEligibilityResult {
   reason: string;
   blockerType?: string;
   details?: Record<string, unknown>;
+  /**
+   * Task #2505 — when true, the session is past the hard watchdog cutoff and
+   * has zero eligible artifacts with no explicit terminal blocker.  The caller
+   * MUST terminate the session via the canonical persistence path
+   * (publicationState=failed, status=failed) rather than deferring again.
+   * Only set alongside eligible=false; never set for the eligible=true paths.
+   */
+  forceClose?: true;
 }
 
 // ── Eligibility predicate ─────────────────────────────────────────────────────
@@ -319,7 +349,32 @@ export function evaluateTerminalizationEligibility(
   // evidence (step 5b). Regardless of synthesisRequired, zero eligible artifacts
   // with no clear terminal authority is not a basis to terminalize as failed.
   // Defer rather than failing prematurely.
+  //
+  // Task #2505 — hard-cutoff force-close path:
+  // When the caller provides sessionCreatedAt AND the session is older than
+  // ZERO_ARTIFACT_HARD_CUTOFF_MS, return forceClose:true instead of plain defer
+  // so the watchdog terminates the session via the canonical persistence path
+  // (failed/failed) rather than looping indefinitely.  This path is intentionally
+  // narrower than the existing defer: it only fires when the session is provably
+  // past the hard cutoff and has survived all earlier steps without a clean exit.
   if (ev.canonicalEligibleArtifactIds.length === 0) {
+    if (ev.sessionCreatedAt !== undefined) {
+      const _ageMs = Date.now() - ev.sessionCreatedAt.getTime();
+      if (_ageMs > ZERO_ARTIFACT_HARD_CUTOFF_MS) {
+        return {
+          eligible: false,
+          forceClose: true,
+          action: "defer",
+          reason: "past_cutoff_zero_artifacts",
+          details: {
+            ageMs: _ageMs,
+            synthesisState: ev.synthesisState as string,
+            synthesisRequired: ev.synthesisRequired,
+            rejectedCount: ev.rejectedArtifacts.length,
+          },
+        };
+      }
+    }
     return {
       eligible: false,
       action: "defer",

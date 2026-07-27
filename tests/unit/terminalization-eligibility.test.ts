@@ -21,6 +21,7 @@ import { describe, it, expect } from "vitest";
 import {
   evaluateTerminalizationEligibility,
   TERMINALIZATION_ELIGIBILITY_VERSION,
+  ZERO_ARTIFACT_HARD_CUTOFF_MS,
   type TerminalizationEligibilityEvidence,
 } from "../../server/lib/runtime/terminalization-eligibility";
 
@@ -334,6 +335,75 @@ describe("evaluateTerminalizationEligibility", () => {
     expect(withoutKnowledgeGap.eligible).toBe(false);
     expect(withoutKnowledgeGap.action).toBe("defer");
     expect(withoutKnowledgeGap.reason).toBe("unsettled_reachable_phases");
+  });
+
+  // ── Task #2505: hard-cutoff force-close path (step 5c) ────────────────────
+  // Case 12b: zero eligible artifacts + sessionCreatedAt past hard cutoff → forceClose=true
+  it("Case 12b: zero eligible artifacts + past hard cutoff → forceClose=true (step 5c)", () => {
+    const pastCutoffDate = new Date(Date.now() - (ZERO_ARTIFACT_HARD_CUTOFF_MS + 60_000));
+    const ev = baseEvidence({
+      synthesisRequired: false,
+      synthesisState: "not_scheduled",
+      canonicalEligibleArtifactIds: [],
+      unsettledPhaseIds: [],
+      sessionCreatedAt: pastCutoffDate,
+    });
+    const result = evaluateTerminalizationEligibility(ev);
+    expect(result.eligible).toBe(false);
+    expect(result.forceClose).toBe(true);
+    expect(result.action).toBe("defer");
+    expect(result.reason).toBe("past_cutoff_zero_artifacts");
+    expect(result.details?.ageMs).toBeGreaterThan(ZERO_ARTIFACT_HARD_CUTOFF_MS);
+  });
+
+  // Case 12c: zero eligible artifacts + sessionCreatedAt under hard cutoff → plain defer (no forceClose)
+  it("Case 12c: zero eligible artifacts + under hard cutoff → defer (no forceClose)", () => {
+    const underCutoffDate = new Date(Date.now() - (ZERO_ARTIFACT_HARD_CUTOFF_MS - 60_000));
+    const ev = baseEvidence({
+      synthesisRequired: false,
+      synthesisState: "not_scheduled",
+      canonicalEligibleArtifactIds: [],
+      unsettledPhaseIds: [],
+      sessionCreatedAt: underCutoffDate,
+    });
+    const result = evaluateTerminalizationEligibility(ev);
+    expect(result.eligible).toBe(false);
+    expect(result.forceClose).toBeUndefined();
+    expect(result.action).toBe("defer");
+    expect(result.reason).toBe("zero_eligible_artifacts_no_explicit_terminal_blocker");
+  });
+
+  // Case 12d: zero eligible artifacts + no sessionCreatedAt → plain defer (unchanged behavior)
+  it("Case 12d: zero eligible artifacts + no sessionCreatedAt → defer (forceClose path not activated)", () => {
+    const ev = baseEvidence({
+      synthesisRequired: false,
+      synthesisState: "not_scheduled",
+      canonicalEligibleArtifactIds: [],
+      unsettledPhaseIds: [],
+      // No sessionCreatedAt — forceClose path must not activate without it
+    });
+    const result = evaluateTerminalizationEligibility(ev);
+    expect(result.eligible).toBe(false);
+    expect(result.forceClose).toBeUndefined();
+    expect(result.action).toBe("defer");
+    expect(result.reason).toBe("zero_eligible_artifacts_no_explicit_terminal_blocker");
+  });
+
+  // Case 12e: forceClose does NOT fire when there are unsettled phases (step 2 wins first)
+  it("Case 12e: unsettled phases + past cutoff → step 2 wins, forceClose never fires", () => {
+    const pastCutoffDate = new Date(Date.now() - (ZERO_ARTIFACT_HARD_CUTOFF_MS + 60_000));
+    const ev = baseEvidence({
+      synthesisRequired: false,
+      synthesisState: "not_scheduled",
+      canonicalEligibleArtifactIds: [],
+      unsettledPhaseIds: ["phase_3"],
+      sessionCreatedAt: pastCutoffDate,
+    });
+    const result = evaluateTerminalizationEligibility(ev);
+    expect(result.eligible).toBe(false);
+    expect(result.forceClose).toBeUndefined();
+    expect(result.action).toBe("defer");
+    expect(result.reason).toBe("unsettled_reachable_phases");
   });
 });
 
