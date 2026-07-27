@@ -7,6 +7,7 @@ import {
   serializeSessionStatusForPublic,
   serializeSessionViewForPublic,
 } from "../../server/lib/admin-access-control/public-serializers";
+import { extractTrustInputsFromAI } from "../../server/lib/runtime/finalization-gate";
 
 const certifiedReleased: ReportStateFields = {
   runStatus: "completed",
@@ -294,5 +295,110 @@ describe("Public serializer exposes Task #746 certification fields to non-admin 
     expect(out.certificationPendingChecks).toEqual(["Adversarial review"]);
     expect(out.isAdmin).toBe(false);
     expect(out.adaptiveIntelligence).toBeUndefined();
+  });
+});
+
+// ── extractTrustInputsFromAI — fail-closed extraction defaults (Task #2514) ──
+// These tests exercise the extraction layer directly. The existing gate tests
+// (isCertificationForbidden) use buildTrustInputs with explicitly constructed
+// inputs, so they would still pass even if the fail-closed defaults in
+// extractTrustInputsFromAI were reverted to true. These tests pin the defaults
+// at the extraction layer itself.
+describe("extractTrustInputsFromAI — fail-closed defaults", () => {
+  // A completely empty blob is not cognition-grade (no deterministicCognition /
+  // selectionRecord / cognitiveTrustAssessment), so the function must return null
+  // rather than silently producing trust inputs with optimistic defaults.
+  it("returns null for a completely empty AI blob (not cognition-grade)", () => {
+    expect(extractTrustInputsFromAI({})).toBeNull();
+  });
+
+  // A minimal cognition-grade blob (cognitiveTrustAssessment present but all
+  // signal sub-fields absent) must produce fail-closed defaults for all three
+  // certification signals. Before the conservative-defaults change these
+  // defaulted to true, which would grant certification on absent evidence.
+  it("minimal cognition-grade blob with all signals absent → all three signals fail-closed", () => {
+    const result = extractTrustInputsFromAI({ cognitiveTrustAssessment: {} });
+    expect(result).not.toBeNull();
+    // semanticValidationPassed absent → false
+    expect(result!.semantic_validation_passed).toBe(false);
+    // spineIntegrityPassed absent → false
+    expect(result!.spine_integrity_passed).toBe(false);
+    // fourLayerAllPassed absent → false → four_layer_enforcement_failed=true
+    expect(result!.four_layer_enforcement_failed).toBe(true);
+  });
+
+  // cognitiveTrustAssessment is present (signals the session ran the trust
+  // pipeline) but semanticValidationResult was never written to the blob.
+  // Absent signal must not grant certification — semantic_validation_passed
+  // must be false so isCertificationForbidden can enforce the gate.
+  it("cognitiveTrustAssessment present but semanticValidationResult absent → semantic_validation_passed=false", () => {
+    const result = extractTrustInputsFromAI({
+      cognitiveTrustAssessment: {
+        fourLayerEnforcement: {
+          groundingPassed: true,
+          knowledgeConfidencePassed: true,
+          consequenceSimComplete: true,
+          adversarialHardModePassed: true,
+          allLayersPassed: true,
+        },
+      },
+      // semanticValidationResult deliberately absent
+    });
+    expect(result).not.toBeNull();
+    expect(result!.semantic_validation_passed).toBe(false);
+  });
+
+  // Positive path: fourLayerEnforcement.allLayersPassed=true must flow through
+  // as four_layer_enforcement_failed=false so fully-enforced sessions can certify.
+  it("fourLayerEnforcement.allLayersPassed=true → four_layer_enforcement_failed=false (positive path)", () => {
+    const result = extractTrustInputsFromAI({
+      cognitiveTrustAssessment: {
+        fourLayerEnforcement: {
+          groundingPassed: true,
+          knowledgeConfidencePassed: true,
+          consequenceSimComplete: true,
+          adversarialHardModePassed: true,
+          allLayersPassed: true,
+        },
+      },
+    });
+    expect(result).not.toBeNull();
+    expect(result!.four_layer_enforcement_failed).toBe(false);
+  });
+
+  // A hard-fail entry in spineIntegrityHistory (enforcement_verdict="fail") must
+  // produce spine_integrity_passed=false regardless of any top-level
+  // spineIntegrityResult field — the history is the authoritative record.
+  it("spineIntegrityHistory with a hard-fail entry → spine_integrity_passed=false", () => {
+    const result = extractTrustInputsFromAI({
+      cognitiveTrustAssessment: {},
+      spineIntegrityHistory: [
+        { passed: false, enforcement_verdict: "fail" },
+      ],
+    });
+    expect(result).not.toBeNull();
+    expect(result!.spine_integrity_passed).toBe(false);
+  });
+
+  // Regression guard: a degraded (soft-fail) spine entry must NOT collapse into
+  // spine_integrity_passed=false — degraded-coverage is usable and must not
+  // block certification on its own (Task #1397).
+  it("spineIntegrityHistory with only a degraded entry → spine_integrity_passed is not hard-blocked", () => {
+    // A degraded-only history means anySpineHardFailed=false and anySpineDegraded=true.
+    // With no spineIntegrityResult present, spineIntegrityPassed falls back to false
+    // (fail-closed for absent spineIntegrityResult). But the important invariant is
+    // that the degraded entry does NOT trigger the anySpineHardFailed path.
+    const result = extractTrustInputsFromAI({
+      cognitiveTrustAssessment: {},
+      spineIntegrityHistory: [
+        { passed: false, enforcement_verdict: "degraded" },
+      ],
+      // Provide a spineIntegrityResult that explicitly says degraded-but-usable
+      spineIntegrityResult: { passed: false, enforcement_verdict: "degraded" },
+    });
+    expect(result).not.toBeNull();
+    // enforcement_verdict="degraded" on spineIntegrityResult is treated as passed
+    // (degraded-but-usable, not a hard fail) per the Task #1397 logic.
+    expect(result!.spine_integrity_passed).toBe(true);
   });
 });
