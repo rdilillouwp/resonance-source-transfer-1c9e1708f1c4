@@ -52,7 +52,27 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..", "..");
 const SCAN_DIRS = ["server", "shared"];
-const TARGET_NAMES = new Set(["routeProfile", "_routeProfile", "_routeProfileU"]);
+const TARGET_NAMES = new Set([
+  "routeProfile",
+  "_routeProfile",
+  "_routeProfileU",
+  // Task #2553 — local aliases that carry the same stale-session-column value.
+  // A bypass using `synthRouteProfile`, `effectiveRouteProfile`, or
+  // `preSynthRouteProfile` in an enforcement read without a lockedRouteFamily
+  // guard is structurally identical to the original defect and must be caught.
+  "synthRouteProfile",
+  "effectiveRouteProfile",
+  "preSynthRouteProfile",
+]);
+
+/**
+ * Task #2553 — fast-skip pattern derived from TARGET_NAMES so it stays in
+ * sync automatically when new aliases are added. The original single-string
+ * `/routeProfile/` check missed aliases like `synthRouteProfile` (capital R),
+ * so it was possible to scan a file that contained only aliased reads and
+ * classify zero sites — a silent miss.
+ */
+const TARGET_NAMES_FAST_RE = new RegExp([...TARGET_NAMES].join("|"));
 const EXCLUDE_PATTERNS = [/\.test\.ts$/, /__tests__/, /node_modules/];
 
 // Call targets known to branch/gate enforcement behavior on a routeProfile
@@ -341,15 +361,24 @@ function isGuardedRead(scopeText: string): boolean {
   if (!hasLockSignal && !hasResolverSignal) return false;
 
   const precedencePatterns = [
-    /lockedRouteFamily\s*(\?\?|\|\|)\s*[\w.]*routeProfile/,
-    /lockedRouteFamily\s*!=\s*null\s*\?[\s\S]*?routeProfile/,
-    /if\s*\([^)]*lockedRouteFamily[^)]*\)[\s\S]*?routeProfile/,
+    // Task #2553: two extensions over the original patterns —
+    //   (a) `[Ll]ockedRouteFamily` so that camelCase-prefixed variables like
+    //       `synthLockedRouteFamily` (capital L after prefix) are also
+    //       recognised as the authoritative lock signal.
+    //   (b) `[\w.]*[Rr]outeProfile` so that aliased forms like
+    //       `synthRouteProfile` / `effectiveRouteProfile` (capital R) are
+    //       also recognised as the fallback profile signal.
+    /[Ll]ockedRouteFamily\s*(\?\?|\|\|)\s*[\w.]*[Rr]outeProfile/,
+    /[Ll]ockedRouteFamily\s*!=\s*null\s*\?[\s\S]*?[Rr]outeProfile/,
+    /if\s*\([^)]*[Ll]ockedRouteFamily[^)]*\)[\s\S]*?[Rr]outeProfile/,
     /effectiveRouteFamily\s*===?\s*["'][\w]+["'][\s\S]{0,200}return/,
-    /resolveEffectiveRouteFamily\([^)]*\)[\s\S]{0,400}routeProfile/,
+    /resolveEffectiveRouteFamily\([^)]*\)[\s\S]{0,400}[Rr]outeProfile/,
   ];
   if (precedencePatterns.some((p) => p.test(scopeText))) return true;
 
-  const antiPattern = /routeProfile\s*(\?\?|\|\|)\s*[\w.]*lockedRouteFamily/;
+  // Task #2553: extended to catch aliased backwards precedence expressions
+  // like `synthRouteProfile ?? synthLockedRouteFamily`.
+  const antiPattern = /[\w.]*[Rr]outeProfile\s*(\?\?|\|\|)\s*[\w.]*[Ll]ockedRouteFamily/;
   if (antiPattern.test(scopeText)) return false;
 
   return false;
@@ -735,7 +764,7 @@ export function scan(): ScanSite[] {
 
   for (const file of files) {
     const text = fs.readFileSync(file, "utf8");
-    if (!/routeProfile/.test(text)) continue;
+    if (!TARGET_NAMES_FAST_RE.test(text)) continue;
 
     const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     const rel = path.relative(ROOT, file);

@@ -661,5 +661,21 @@
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
     "note": "buildReducedSynthesisPrompt: `input.routeProfile !== \"decision_ethics_tradeoff\"` is a downstream contract-formatting exclusion only (HIGH_STAKES_DECISION_CONTRACT injection). It excludes the ethics route from a boilerplate format block, not a routing dispatch or enforcement decision; lockedRouteFamily governs routing at an outer layer before this point. Same pattern as the exception registered at line 3478 in buildSynthesisPrompt. Task #2552: surfaced by --write regen that expanded the scan window."
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2783,
+    "column": 123,
+    "name": "synthRouteProfile",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2553 \u2014 aliased routeProfile variable. `synthRouteProfile` was constructed ~13 lines earlier via `resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || 'standard'`, so it already holds the authority-resolved signal at point of use. The scanner cannot statically trace that the alias variable was built through the canonical resolver rather than reading the stale session column directly \u2014 the precedence is enforced at construction, not at this call site. `extractDecisionStateFromSynthesis` is not an enforcement gate (it reconstructs a DecisionState from synthesized output for post-synthesis contract checks); reading a pre-resolved value here cannot cause a routing mismatch."
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2893,
+    "column": 15,
+    "name": "synthRouteProfile",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2553 \u2014 aliased routeProfile variable. Same `synthRouteProfile` as the construction at line 2770 (`resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || 'standard'`). This is the main-path `extractDecisionStateFromSynthesis` call (the fallback-path equivalent is at line 2783). Both calls receive the already-resolved signal. The scanner cannot statically trace the construction-site precedence to this use site because the resolver call is ~123 lines away \u2014 outside the bounded 650-char window of `isNearCanonicalResolverCall`. The precedence contract is enforced at construction, not here."
   }
 ]

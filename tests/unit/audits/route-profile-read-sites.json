@@ -130,10 +130,26 @@
   {
     "file": "server/routes.ts",
     "line": 2770,
+    "column": 15,
+    "name": "synthRouteProfile",
+    "bucket": "construction",
+    "context": "const synthRouteProfile = resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2770,
     "column": 112,
     "name": "routeProfile",
     "bucket": "guarded",
     "context": "const synthRouteProfile = resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2783,
+    "column": 123,
+    "name": "synthRouteProfile",
+    "bucket": "unguarded",
+    "context": "const fallbackDecisionState = extractDecisionStateFromSynthesis(synthStandard, sessionId, synthOriginalInput, synthRouteProfile, synthPhaseOutputs.length, fallb"
   },
   {
     "file": "server/routes.ts",
@@ -142,6 +158,22 @@
     "name": "routeProfile",
     "bucket": "construction",
     "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2807,
+    "column": 27,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2893,
+    "column": 15,
+    "name": "synthRouteProfile",
+    "bucket": "unguarded",
+    "context": "synthRouteProfile,"
   },
   {
     "file": "server/routes.ts",
@@ -162,6 +194,14 @@
   {
     "file": "server/routes.ts",
     "line": 3638,
+    "column": 17,
+    "name": "synthRouteProfile",
+    "bucket": "construction",
+    "context": "const synthRouteProfile = (errSession?.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 3638,
     "column": 50,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -173,6 +213,14 @@
     "column": 13,
     "name": "routeProfile",
     "bucket": "construction",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 3658,
+    "column": 27,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
     "context": "routeProfile: synthRouteProfile,"
   },
   {
@@ -3258,6 +3306,14 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "line": 3771,
+    "column": 11,
+    "name": "synthRouteProfile",
+    "bucket": "construction",
+    "context": "const synthRouteProfile = (synthSession?.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 3771,
     "column": 46,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -3265,10 +3321,42 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
+    "line": 3999,
+    "column": 73,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "resolveRouteProfilePrecedence(synthCurrentAI.lockedRouteFamily, synthRouteProfile) ?? synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 3999,
+    "column": 95,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "resolveRouteProfilePrecedence(synthCurrentAI.lockedRouteFamily, synthRouteProfile) ?? synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 4650,
+    "column": 39,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "synthLockedRouteFamily ?? synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
     "line": 4747,
     "column": 11,
     "name": "routeProfile",
     "bucket": "construction",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 4747,
+    "column": 25,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
     "context": "routeProfile: synthRouteProfile,"
   },
   {
@@ -3281,11 +3369,59 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
+    "line": 4854,
+    "column": 31,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 4956,
+    "column": 76,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "? _extractObl2393(_rawInput2393, synthLockedRouteFamily ?? synthRouteProfile ?? \"\")"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 4974,
+    "column": 15,
+    "name": "synthRouteProfile",
+    "bucket": "construction",
+    "context": "synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
     "line": 5036,
     "column": 25,
     "name": "routeProfile",
     "bucket": "construction",
     "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5036,
+    "column": 39,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5699,
+    "column": 70,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "resolveRouteProfilePrecedence(currentAI.lockedRouteFamily, synthRouteProfile) ?? synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5699,
+    "column": 92,
+    "name": "synthRouteProfile",
+    "bucket": "guarded",
+    "context": "resolveRouteProfilePrecedence(currentAI.lockedRouteFamily, synthRouteProfile) ?? synthRouteProfile,"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
@@ -4050,10 +4186,34 @@
   {
     "file": "server/lib/runtime/executors/phase-executor.ts",
     "line": 318,
+    "column": 9,
+    "name": "effectiveRouteProfile",
+    "bucket": "construction",
+    "context": "const effectiveRouteProfile = resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/executors/phase-executor.ts",
+    "line": 318,
     "column": 82,
     "name": "routeProfile",
     "bucket": "guarded",
     "context": "const effectiveRouteProfile = resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/executors/phase-executor.ts",
+    "line": 319,
+    "column": 7,
+    "name": "effectiveRouteProfile",
+    "bucket": "guarded",
+    "context": "if (effectiveRouteProfile === \"decision_override\") {"
+  },
+  {
+    "file": "server/lib/runtime/executors/phase-executor.ts",
+    "line": 323,
+    "column": 7,
+    "name": "effectiveRouteProfile",
+    "bucket": "guarded",
+    "context": "if (effectiveRouteProfile === \"decision_ethics_tradeoff\") {"
   },
   {
     "file": "server/lib/runtime/executors/phase-executor.ts",
