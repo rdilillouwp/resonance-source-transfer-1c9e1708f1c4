@@ -179,3 +179,39 @@ Known audit events (do not rename):
 - `ecpe_pipeline_exception`
 - Trust extraction events
 - Finalization claim events
+
+---
+
+## Task Triage Classification
+
+The authoritative five-tier classification for all proposed tasks. The planning agent **must** load `resonance-058-task-triage` before proposing any task. These tier definitions are the canonical authority; the skill provides full handling rules and the mandatory search procedure.
+
+### Tier Definitions (Authoritative)
+
+| Tier | Name | Applies When |
+|------|------|-------------|
+| 1 | Runtime Correctness Bugs | A code path crashes or throws uncaught; production output is wrong; a trust or certification integrity guarantee is violated (fail-open gate, wrong badge, canned-withhold classified as failed); a declared type union or delivery branch is unreachable |
+| 2 | Regression Coverage | Test or integration coverage that directly prevents re-emergence of a specific Tier 1 bug fixed in the same or immediately preceding task |
+| 3 | Observability / Validation Runs | Telemetry queries, QA harness runs, governance baseline measurements — confirms rather than fixes |
+| 4 | Infrastructure / Developer Experience | TypeScript strictness flags, admin health panel improvements, provider health surfacing, developer tooling |
+| 5 | UI / Cosmetic / Patent / Non-Runtime | Badges, nav links, button highlighting, patent PDFs, visual polish with no runtime logic change |
+
+### Mandatory Handling Rules Per Tier
+
+**Tier 1:** Surface immediately via `surfaceProjectTasks`. Never batch with lower tiers. Flag explicitly as critical in the task description. If a Tier 1 task has been in PROPOSED for more than one session without user acknowledgment, re-surface it at the top of the next planning response before doing anything else.
+
+**Tier 2:** Propose in the same planning session as the companion Tier 1 fix. Do not defer to a later session without explicit user acknowledgment. Explicitly state the deferral consequence ("this bug could reappear without it") if deferring.
+
+**Tier 3:** Batch together into 1–2 tasks per session rather than one task per query. Cap at 2 Tier 3 proposals per session. Do not propose alongside a Tier 1 task in the same session.
+
+**Tier 4:** Propose only when the Tier 1–2 PROPOSED queue for the touched subsystem is empty. Never propose in the same session as a Tier 1 task.
+
+**Tier 5:** Propose only when explicitly requested by the user or when the session is clearly focused on UI/product work rather than runtime correctness.
+
+### Session-Level Prohibition
+
+**A planning session that surfaces a Tier 1 task must not simultaneously propose new Tier 4–5 tasks.** The user's attention is the scarce resource.
+
+### Relationship to Rule #16
+
+Rule #16 in `replit.md` is the floor for all tiers: before proposing any task at any tier, the planning agent must confirm that "something breaks, degrades, or remains incomplete for users if this task is never done." The triage tiers add priority ordering on top of this existing bar — they do not lower it. Tier 4–5 tasks that clear the triage criteria but fail Rule #16 are still prohibited.

@@ -145,6 +145,13 @@ Skills 001–050 were created in Engineering OS v2. Skills 051–056 were added 
 | 055 | output-integrity | Load when modifying the output integrity gate, advisory vocabulary enforcement, or any post-synthesis enforcement in server/lib/runtime/output/. |
 | 056 | web-grounding | Load when modifying web grounding logic, the grounded_certified post-finalization promotion, or anything that affects the grounded_certified terminal state. |
 
+### Tier 7 — Planning & Task Governance Skills (058)
+*Load these for task triage, priority classification, and planning session discipline.*
+
+| ID | Name | Description |
+|----|------|-------------|
+| 058 | task-triage | Load before proposing any task — defines five priority tiers, mandatory handling rules per tier, and the prohibition against mixing Tier 1 and Tier 4–5 in the same session. |
+
 ---
 
 ## Quick-Reference: Skill Selection By Task Type
@@ -233,7 +240,7 @@ All markers have been resolved as of the June 2026 forensic remediation. The tab
 | `03_ARCHITECTURE_HANDBOOK.md` | Full architecture, layer diagram, data flow, trust boundaries |
 | `04_CODEBASE_INDEX.md` | Verified directory tree and key file purposes |
 | `05_MASTER_AGENT_BOOT_SEQUENCE.md` | Exact ordered sequence every agent follows before any code edit |
-| `06_SKILLS_LIBRARY_INDEX.md` | This file — index of all 50 skills + schema description |
+| `06_SKILLS_LIBRARY_INDEX.md` | This file — index of all 51 skills + schema description |
 | `07_GOVERNANCE_MANUAL.md` | SSOT rules, terminology authority, interface contracts, doc sync |
 | `08_TESTING_AND_BENCHMARKING_MANUAL.md` | Testing standards, benchmark collection procedure, scorer config |
 | `09_RELEASE_AND_DEPLOYMENT_MANUAL.md` | Deployment sequence, production data rules, migration process |
@@ -242,7 +249,7 @@ All markers have been resolved as of the June 2026 forensic remediation. The tab
 
 ### Skill Files (`.agents/skills/`)
 
-All 50 SKILL.md files at `.agents/skills/resonance-NNN-name/SKILL.md` — see index above.
+All 51 SKILL.md files at `.agents/skills/resonance-NNN-name/SKILL.md` — see index above.
 
 All skills updated to **schema v2** (File Ownership Classification + Downstream Consumers + Required Search Procedure + Verification Hierarchy + Common Wrong Fixes ❌).
 
