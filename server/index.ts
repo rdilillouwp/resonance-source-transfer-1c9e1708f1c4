@@ -1182,26 +1182,37 @@ app.use((req, res, next) => {
                   await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
                 const userInput =
                   ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
-                const { decision, persisted } = await runCanonicalPublicationForSession(storage, s.id, {
-                  userInput,
-                });
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_failed",
-                  details: {
-                    previousStatus: "finalizing",
-                    trigger: "periodic_watchdog",
-                    reason: "finalization_stall_no_synth",
-                    msSinceLastActivity: now - lastActivity,
-                    recoveredAt: new Date().toISOString(),
-                    severity: "critical",
-                    via: "canonical_publication_authority_v1",
-                    publicationState: decision.publicationState,
-                    publicationClass: decision.publicationClass,
-                    canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
-                  },
-                }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-                continue;
+                try {
+                  const { decision, persisted } = await runCanonicalPublicationForSession(storage, s.id, {
+                    userInput,
+                  });
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "session_recovery_failed",
+                    details: {
+                      previousStatus: "finalizing",
+                      trigger: "periodic_watchdog",
+                      reason: "finalization_stall_no_synth",
+                      msSinceLastActivity: now - lastActivity,
+                      recoveredAt: new Date().toISOString(),
+                      severity: "critical",
+                      via: "canonical_publication_authority_v1",
+                      publicationState: decision.publicationState,
+                      publicationClass: decision.publicationClass,
+                      canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
+                    },
+                  }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+                  continue;
+                } catch (rcpErr) {
+                  // runCanonicalPublicationForSession threw terminalization_evidence_incomplete —
+                  // session has zero eligible artifacts and cannot be closed via the canonical
+                  // path. Fall through to the _v2Failure path which writes a hard failure
+                  // unconditionally.
+                  console.warn(
+                    `[FINALIZATION-WATCHDOG] Session ${s.id}: runCanonicalPublicationForSession failed ` +
+                    `(${rcpErr instanceof Error ? rcpErr.message : String(rcpErr)}) — falling through to v2 failure path`,
+                  );
+                }
               }
               const failureOutcome = _v2Failure({
                 sessionId: s.id,

@@ -3495,7 +3495,7 @@ function _resolveFinalPublicAnswerImpl(
   //       fired upstream
   const _synthIsEmpty =
     !synthesizedOutput ||
-    synthesizedOutput.trim().length === 0 ||
+    synthesizedOutput.trim().length < 200 ||
     isCannedNoUsableAnswerEnvelope(synthesizedOutput);
   if (
     _synthIsEmpty &&

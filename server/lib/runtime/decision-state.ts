@@ -993,7 +993,8 @@ export function extractDecisionStateFromSynthesis(
     }
   }
 
-  state.finalDecision = extractSection(synthesizedOutput, "DECISION");
+  state.finalDecision = extractSection(synthesizedOutput, "DECISION")
+    || (state.constraintSelection?.dominant ?? null);
   state.primaryRisk = extractSection(synthesizedOutput, "PRIMARY RISK") ||
     extractSection(synthesizedOutput, "PRIMARY FAILURE CONDITION") ||
     extractSection(synthesizedOutput, "SINGLE POINT OF FAILURE");

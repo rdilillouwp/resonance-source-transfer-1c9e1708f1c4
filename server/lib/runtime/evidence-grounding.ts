@@ -111,7 +111,7 @@ const INTERNAL_HYPOTHETICAL_PATTERNS: RegExp[] = [
 export function mapGroundingClassToType(gc: GroundingClass): FourLayerGroundingType {
   switch (gc) {
     case "verified": return "VERIFIED_FACT";
-    case "user_stated": return "VERIFIED_FACT";
+    case "user_stated": return "INFERRED";
     case "inferred": return "INFERRED";
     case "assumed": return "ASSUMPTION";
     case "unknown": return "SPECULATIVE";

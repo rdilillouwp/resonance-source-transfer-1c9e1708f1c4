@@ -1675,8 +1675,8 @@ export async function finalizeSession(
       // decision shape must still enter the advisory-recovery block. This flag
       // is declared outside the try block so it is also visible to the
       // cap-exhaustion path below.
-      const _isParRouteForPhaseGate = (_finalizeAdaptive.lockedRouteFamily as string | null) === "personal_advisory_reflection"
-        || finalizeRouteProfile === "personal_advisory_reflection";
+      const _effectiveRouteForPhaseGate = (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile;
+      const _isParRouteForPhaseGate = _effectiveRouteForPhaseGate === "personal_advisory_reflection";
       try {
         const shape = detectDecisionShape(userInput || "");
         if (shape || _isParRouteForPhaseGate || phaseGateSelectedCandidate) {
@@ -2340,9 +2340,8 @@ export async function finalizeSession(
             finalizePassedPhaseCount > 0,
             _capExhSalvageFns,
           );
-          const _isParRouteForCapExh =
-            ((_finalizeAdaptive.lockedRouteFamily as string | null) ?? null) === "personal_advisory_reflection" ||
-            finalizeRouteProfile === "personal_advisory_reflection";
+          const _effectiveRouteForCapExh = (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile;
+          const _isParRouteForCapExh = _effectiveRouteForCapExh === "personal_advisory_reflection";
           const capExhOutcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
             ...(capExhShape ? { decisionShape: capExhShape } : {}),

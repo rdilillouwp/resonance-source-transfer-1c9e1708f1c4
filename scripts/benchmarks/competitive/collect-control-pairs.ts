@@ -566,9 +566,13 @@ async function collectControlledRun(
       }
 
       const terminalStates = ["certified", "advisory", "withheld", "failed"];
+      const terminalSessionStatuses = new Set([
+        "completed", "completed_with_errors", "degraded",
+        "hardlocked", "hardlocked_reviewable", "knowledge_gap",
+        "failed", "interrupted",
+      ]);
       const sessionDone = terminalStates.some((s) => publicationState.includes(s)) ||
-        pollData.status === "completed" || pollData.status === "failed" ||
-        pollData.status === "knowledge_gap";
+        (typeof pollData.status === "string" && terminalSessionStatuses.has(pollData.status));
 
       if (sessionDone) {
         // publication.content is the delivery authority; fall back to publicResponse.answer
