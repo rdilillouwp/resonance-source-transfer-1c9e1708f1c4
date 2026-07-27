@@ -10249,13 +10249,14 @@ export async function runSessionToCompletion(
   provider: string,
   phaseRoute: string[],
   userApiKey?: string,
-  inputContentType?: "interpretive" | "factual"
+  inputContentType?: "interpretive" | "factual",
+  signal?: AbortSignal
 ): Promise<RunSessionToCompletionResult> {
   // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
   // so concurrent sessions never contaminate each other's LLM-call tallies.
   const { runWithLlmCallCounter } = await import("./providers");
   return runWithLlmCallCounter(() => runSessionToCompletionInner(
-    sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType,
+    sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal,
   ));
 }
 
@@ -10266,7 +10267,8 @@ async function runSessionToCompletionInner(
   provider: string,
   phaseRoute: string[],
   userApiKey?: string,
-  inputContentType?: "interpretive" | "factual"
+  inputContentType?: "interpretive" | "factual",
+  signal?: AbortSignal
 ): Promise<RunSessionToCompletionResult> {
   const phaseEvents: RunSessionToCompletionPhaseEvent[] = [];
 
@@ -10444,7 +10446,7 @@ async function runSessionToCompletionInner(
     const runOneSingle = async (phaseId: string) => {
       const startTs = Date.now();
       const llmCallsBefore = getActiveLlmCallCount();
-      const result = await advanceSession(sessionId, protocol, userInput, provider, userApiKey, inputContentType);
+      const result = await advanceSession(sessionId, protocol, userInput, provider, userApiKey, inputContentType, undefined, undefined, signal);
       const llmCallsAfter = getActiveLlmCallCount();
       return {
         phaseId,
@@ -10461,7 +10463,7 @@ async function runSessionToCompletionInner(
       const llmCallsBefore = getActiveLlmCallCount();
       const result = await advanceSession(
         sessionId, protocol, userInput, provider, userApiKey, inputContentType,
-        undefined, undefined, undefined, undefined, undefined, undefined,
+        undefined, undefined, signal, undefined, undefined, undefined,
         phaseIdx, true, _effectiveGroupStart,
       );
       const llmCallsAfter = getActiveLlmCallCount();
@@ -10770,7 +10772,7 @@ async function runSessionToCompletionInner(
     return { finalized: false, hardlocked: false, unexpectedStatus: finalSession.status, phaseEvents };
   }
 
-  const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true });
+  const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, externalSignal: signal });
 
   if (finResult.integrityBreached) {
     return {

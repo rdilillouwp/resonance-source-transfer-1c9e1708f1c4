@@ -1550,12 +1550,12 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10349,
-      10350
+      10351,
+      10352
     ],
     "authority": "withheld terminal-outcome object — standardOutput: null and protocolOutput: null are honest-absence fields",
     "classification": "not-applicable (honest absence in terminal-outcome construction, no viable output was produced)",
-    "justification": "Task #2546 sweep. Lines 10348-10349 are standardOutput: null and protocolOutput: null inside const _withheldOutcome: TerminalOutcome = {...} on the DG-budget-insufficient withheld path in runDGBudgetPreflightCheck. No output was produced because the session was withheld before synthesis started (budget_insufficient_for_route). These fields are null because they were never populated, not because an existing candidate was discarded. Matches the accepted pattern for line 10062-10063 (another _withheldOutcome assembly site).",
+    "justification": "Task #2546 sweep. Lines 10348-10349 are standardOutput: null and protocolOutput: null inside const _withheldOutcome: TerminalOutcome = {...} on the DG-budget-insufficient withheld path in runDGBudgetPreflightCheck. No output was produced because the session was withheld before synthesis started (budget_insufficient_for_route). These fields are null because they were never populated, not because an existing candidate was discarded. Matches the accepted pattern for line 10062-10063 (another _withheldOutcome assembly site). [+2 signal param drift task #2561]",
     "contexts": [
       "standardOutput: null,",
       "protocolOutput: null,"
