@@ -7310,9 +7310,46 @@ Return ONLY the question text, nothing else.`,
     }
   }
 
+  // Task #1791 — Design note: why the filter below only passes "withhold" and "escalate".
+  //
+  // The crossPhaseRefereeHold parameter accepted by runDeliveryGate (delivery-gate.ts)
+  // declares a four-value union:  "withhold" | "escalate" | "rerun" | "proceed".
+  // The delivery gate has explicit documented branches for all four values.
+  //
+  // However, at THIS call-site the only values that can ever appear in the persisted
+  // crossPhaseRefereeOutcome blob are "withhold", "escalate", and "proceed":
+  //
+  //   • "rerun" is handled above (lines ~7007–7070) via a real repair cycle.  The
+  //     cycle reassigns `refereeOutcome = cycle.postRepairResult`, which is always
+  //     "withhold", "escalate", or "proceed" — the referee never emits a second
+  //     "rerun".  The post-repair call to recordRefereeOutcome (line ~7061) then
+  //     persists the settled outcome into crossPhaseRefereeOutcome, and the session
+  //     re-read at lines ~7134–7135 picks up that settled value.  By the time this
+  //     IIFE runs, actionKind === "rerun" is therefore structurally unreachable.
+  //
+  //   • "proceed" means the referee found no contradiction.  The gate must receive
+  //     null (no hold) in that case so the standard structural checks run normally —
+  //     passing an explicit "proceed" object would be redundant and could confuse
+  //     future callers.  Returning null here achieves the same semantics.
+  //
+  // The "rerun"/"proceed" branches in runDeliveryGate exist for:
+  //   (a) external callers of the delivery gate that may supply a cross-phase hold
+  //       directly (e.g. integration tests, future callers that skip the full repair
+  //       cycle), and
+  //   (b) forward-declaration completeness so the type contract is exhaustive and
+  //       TypeScript can enforce that no future actionKind addition escapes handling.
+  //
+  // If a future code path needs to surface an unresolved "rerun" outcome to the gate
+  // (e.g. repair cycle disabled by a kill switch), this IIFE should be updated to
+  // pass `actionKind: "rerun"` through so the gate's fall-through-to-structural-checks
+  // semantics apply.
   const refereeHoldForGate = (() => {
     const oc = (deliveryAI.crossPhaseRefereeOutcome as { actionKind?: string; skipCode?: string | null; blockingRules?: string[] } | undefined);
     if (!oc) return null;
+    // Only "withhold" and "escalate" represent unresolved contradictions that must
+    // block delivery.  "proceed" and "rerun" both resolve to null here (no gate hold):
+    // "proceed" because the referee cleared the session; "rerun" because the repair
+    // cycle above always resolves it to another actionKind before this point is reached.
     if (oc.actionKind !== "withhold" && oc.actionKind !== "escalate") return null;
     return {
       actionKind: oc.actionKind as "withhold" | "escalate",
