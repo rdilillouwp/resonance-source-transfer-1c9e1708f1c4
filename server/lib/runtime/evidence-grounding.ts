@@ -807,6 +807,12 @@ export function computeOutputFramingGuidance(
         `CONDITIONAL: Make conclusion conditional on assumption: "${claim.claim_text.slice(0, 80)}"`
       );
     }
+    if (assumedCritical.length > 3) {
+      const omitted = assumedCritical.length - 3;
+      guidance.push(
+        `CONDITIONAL: ${omitted} additional assumed/unknown critical claim(s) were omitted — treat all assumption-dependent conclusions as explicitly conditional`
+      );
+    }
   }
 
   if (gateResult.external_evidence.required && gateResult.external_evidence.missing_evidence_domains.length > 0) {

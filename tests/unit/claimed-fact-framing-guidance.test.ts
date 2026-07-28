@@ -282,3 +282,125 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     expect(claimedFactConditional).toBeUndefined();
   });
 });
+
+// ─── helpers for assumed/unknown critical claim tests ─────────────────────────
+
+function makeAssumedCriticalClaim(overrides: Partial<ClaimRegistryEntry> = {}): ClaimRegistryEntry {
+  return {
+    claim_id: "a1",
+    claim_text: "The market will remain stable",
+    claim_type: "evaluative",
+    grounding_class: "assumed",
+    grounding_type: "ASSUMPTION",
+    grounding_source: "problem_model.assumptions",
+    dependency_chain: [],
+    source_refs: [],
+    depends_on_claim_ids: [],
+    decision_relevance: "critical",
+    verification_status: "unverified",
+    if_wrong_impact: "high",
+    ...overrides,
+  };
+}
+
+describe("computeOutputFramingGuidance — assumed/unknown critical claim rollup", () => {
+  it("appends a rollup entry when more than 3 assumed critical claims are present", () => {
+    const registry = makeRegistry([
+      makeAssumedCriticalClaim({ claim_id: "a1", claim_text: "Market will remain stable" }),
+      makeAssumedCriticalClaim({ claim_id: "a2", claim_text: "Competitor will not respond" }),
+      makeAssumedCriticalClaim({ claim_id: "a3", claim_text: "Demand holds at current levels" }),
+      makeAssumedCriticalClaim({ claim_id: "a4", claim_text: "Regulatory environment unchanged" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    // Exactly 3 individual CONDITIONAL entries for assumed claims
+    const individualConditionals = guidance.filter(
+      g => g.startsWith("CONDITIONAL:") && g.includes("Make conclusion conditional on assumption:")
+    );
+    expect(individualConditionals.length).toBe(3);
+
+    // Plus one rollup entry for the omitted claim
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional assumed/unknown critical claim") && g.includes("treat all assumption-dependent conclusions as explicitly conditional")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("1 additional");
+  });
+
+  it("rollup count reflects all claims beyond the cap of 3", () => {
+    const registry = makeRegistry([
+      makeAssumedCriticalClaim({ claim_id: "a1", claim_text: "Assumption one" }),
+      makeAssumedCriticalClaim({ claim_id: "a2", claim_text: "Assumption two" }),
+      makeAssumedCriticalClaim({ claim_id: "a3", claim_text: "Assumption three" }),
+      makeAssumedCriticalClaim({ claim_id: "a4", claim_text: "Assumption four" }),
+      makeAssumedCriticalClaim({ claim_id: "a5", claim_text: "Assumption five" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional assumed/unknown critical claim")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("2 additional");
+  });
+
+  it("does not emit a rollup entry when exactly 3 assumed critical claims are present", () => {
+    const registry = makeRegistry([
+      makeAssumedCriticalClaim({ claim_id: "a1", claim_text: "Assumption one" }),
+      makeAssumedCriticalClaim({ claim_id: "a2", claim_text: "Assumption two" }),
+      makeAssumedCriticalClaim({ claim_id: "a3", claim_text: "Assumption three" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional assumed/unknown critical claim")
+    );
+    expect(rollupEntry).toBeUndefined();
+  });
+
+  it("unknown grounding_class claims also trigger the rollup when count exceeds 3", () => {
+    const registry = makeRegistry([
+      makeAssumedCriticalClaim({ claim_id: "a1", grounding_class: "unknown", grounding_type: "SPECULATIVE", claim_text: "Unknown factor one" }),
+      makeAssumedCriticalClaim({ claim_id: "a2", grounding_class: "unknown", grounding_type: "SPECULATIVE", claim_text: "Unknown factor two" }),
+      makeAssumedCriticalClaim({ claim_id: "a3", grounding_class: "unknown", grounding_type: "SPECULATIVE", claim_text: "Unknown factor three" }),
+      makeAssumedCriticalClaim({ claim_id: "a4", grounding_class: "unknown", grounding_type: "SPECULATIVE", claim_text: "Unknown factor four" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional assumed/unknown critical claim")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("1 additional");
+  });
+
+  it("does not emit assumed rollup for non-critical assumed claims", () => {
+    const registry = makeRegistry([
+      makeAssumedCriticalClaim({ claim_id: "a1", decision_relevance: "important", claim_text: "Assumption one" }),
+      makeAssumedCriticalClaim({ claim_id: "a2", decision_relevance: "important", claim_text: "Assumption two" }),
+      makeAssumedCriticalClaim({ claim_id: "a3", decision_relevance: "important", claim_text: "Assumption three" }),
+      makeAssumedCriticalClaim({ claim_id: "a4", decision_relevance: "important", claim_text: "Assumption four" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional assumed/unknown critical claim")
+    );
+    expect(rollupEntry).toBeUndefined();
+  });
+});
