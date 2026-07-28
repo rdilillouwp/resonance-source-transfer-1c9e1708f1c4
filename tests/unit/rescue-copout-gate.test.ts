@@ -14,13 +14,55 @@
  *   - 5 known-bad rescued outputs (refusals, AI cop-outs) → must be caught.
  */
 
-import { describe, test, expect, vi } from "vitest";
+import { describe, test, expect, vi, beforeEach } from "vitest";
 import { resolveFinalPublicAnswer } from "../../server/lib/runtime/final-answer-resolver";
 import {
   evaluateAuditLogRescueCandidate,
   computeV2PubWithRescue,
   RESCUE_ATTEMPT_FLOOR,
+  persistCanonicalTerminalState,
 } from "../../server/lib/runtime/finalization-gate";
+
+// ─── Storage mock (required by persistCanonicalTerminalState) ─────────────────
+vi.mock("../../server/storage", () => ({
+  storage: {
+    getSession: vi.fn(),
+    getAuditLogs: vi.fn(),
+    updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue({}),
+    updateSessionSynthesizedOutput: vi.fn().mockResolvedValue({}),
+    createAuditLog: vi.fn().mockResolvedValue({}),
+  },
+}));
+
+// ─── terminal-outcome mock ───────────────────────────────────────────────────
+vi.mock("../../server/lib/runtime/terminal-outcome", () => ({
+  isTerminalOutcomeV2Enabled: vi.fn().mockReturnValue(true),
+  resolveTerminalOutcome: vi.fn(),
+  persistTerminalOutcome: vi.fn(),
+}));
+
+// ─── publication-lifecycle-audit mock (spy on emitRescuePathPromoted) ─────────
+vi.mock("../../server/lib/runtime/publication-lifecycle-audit", () => ({
+  emitPublicationStateTransition: vi.fn(),
+  emitRescuePathPromoted: vi.fn(),
+  emitRescuePathManifest: vi.fn(),
+  emitSanitizerApplied: vi.fn(),
+  emitInvariantViolationCaught: vi.fn(),
+  PUBLICATION_LIFECYCLE: "PUBLICATION_LIFECYCLE",
+}));
+
+// ─── persist-terminal-outcome mock ──────────────────────────────────────────
+vi.mock("../../server/lib/runtime/terminal-outcome/persist-terminal-outcome", () => ({
+  checkPublicationStateInvariants: vi.fn().mockReturnValue([]),
+}));
+
+// ─── Lazy imports for mocked module exports (resolved after vi.mock hoisting) ─
+import { storage } from "../../server/storage";
+import { emitRescuePathPromoted } from "../../server/lib/runtime/publication-lifecycle-audit";
+import {
+  resolveTerminalOutcome,
+  persistTerminalOutcome,
+} from "../../server/lib/runtime/terminal-outcome";
 
 vi.mock("../../server/lib/admin-access-control/validators", () => ({
   validateNoAdminLeak: () => {},
@@ -561,5 +603,152 @@ describe("Task #2550 — inner audit-log rescue entry gate (persistCanonicalTerm
     // null short-circuits at the first operand.
     const nullBody: string | null = null;
     expect(!nullBody || (nullBody as string).trim().length < RESCUE_ATTEMPT_FLOOR).toBe(true);
+  });
+});
+
+// ─── Task #2571: persistCanonicalTerminalState short-body integration test ────
+//
+// Confirms that when `_lastBody` is non-null but shorter than RESCUE_ATTEMPT_FLOOR
+// (the inner audit-log rescue entry gate in persistCanonicalTerminalState at
+// ~line 958), the function:
+//   (a) Returns publicationState="failed" (not "advisory") — the rescue did not promote.
+//   (b) Does NOT call emitRescuePathPromoted — no rescue event leaks into telemetry.
+//
+// The test stubs the storage layer so that:
+//   • getSession returns a minimal session shaped to clear the terminalization guard
+//     (synthesisStatus="skipped_with_reason", routeFamilyUnavailableReason set,
+//     no synthesizedOutput / standardOutput, terminalStateLocked=false).
+//   • getAuditLogs returns a single phase_passed log whose body is 50 chars —
+//     well below the 200-char RESCUE_ATTEMPT_FLOOR.
+//
+// emitRescuePathPromoted is only called when _v2PubBase="failed" AND v2Pub is
+// promoted to "advisory".  Because the short body is rejected at the inner
+// entry gate, _auditLogRescueIsSubstantive stays false, v2Pub stays "failed",
+// and the emit call must never fire.
+
+describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short body → failed, no rescue event", () => {
+  const SESSION_ID = 29710001;
+
+  // Minimal AI blob that satisfies all terminalization-guard conditions for a
+  // non-positive (failed) outcome without any synthesis path.
+  const MOCK_AI = {
+    synthesisStatus: "skipped_with_reason",
+    synthesisSkippedReason: "provider_error_test",
+    routeFamilyUnavailableReason: "provider_error_test",
+    terminalStateLocked: false,
+    terminalizationGuardEnforced: false,
+  };
+
+  // Minimal session row that passes all terminalization guard checks:
+  //  • synthesisMs guard: bypassed because synthesisStatus="skipped_with_reason"
+  //  • routeFamily guard: bypassed because routeFamilyUnavailableReason is set
+  //  • promptHash guard: skipped for non-positive outcomes
+  //  • Non-decision advisory cert guard: not a certified call
+  const MOCK_SESSION = {
+    id: SESSION_ID,
+    synthesizedOutput: null,
+    standardOutput: null,
+    routeFamily: null,
+    routeProfile: "decision_clear_action",
+    currentPhaseIndex: 3,
+    failureReason: "provider_error_test",
+    phaseRoute: null,
+    adaptiveIntelligence: MOCK_AI,
+    userInput: "",
+  };
+
+  // A 50-char audit-log body — non-null and truthy, but well below RESCUE_ATTEMPT_FLOOR.
+  // The old bare-falsy check `if (_lastBody)` would have admitted this body into the
+  // sharpening pipeline; the RESCUE_ATTEMPT_FLOOR guard must block it.
+  const SHORT_BODY = "A".repeat(50);
+
+  // Minimal outcome from the mocked resolveTerminalOutcome.
+  const FAILED_OUTCOME = {
+    publicationState: "failed" as const,
+    finalAnswer: null,
+    sourceAnswerType: "none" as const,
+    withheldCauses: ["provider_error_test"],
+    advisoryCauses: [],
+    certificationBlockers: [],
+    status: "failed",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    // Storage stubs
+    vi.mocked(storage.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 1,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: SHORT_BODY,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+    vi.mocked(storage.updateSessionAdaptiveIntelligence).mockResolvedValue({} as never);
+    vi.mocked(storage.createAuditLog).mockResolvedValue({} as never);
+
+    // Terminal-outcome stubs
+    vi.mocked(resolveTerminalOutcome).mockReturnValue(FAILED_OUTCOME as never);
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "failed" } as never);
+  });
+
+  test("50-char body is blocked: publicationState is 'failed', not 'advisory'", async () => {
+    // Confirm the short body would fail the inner gate predicate.
+    expect(SHORT_BODY.trim().length < RESCUE_ATTEMPT_FLOOR).toBe(true);
+
+    const result = await persistCanonicalTerminalState(
+      SESSION_ID,
+      "failed",    // status (legacy)
+      "failed",    // finalStatus
+      "failed",    // outputStatus
+    );
+
+    // The rescue did not promote: publication state must stay "failed".
+    expect(result.publicationState).toBe("failed");
+    expect(result.publicationState).not.toBe("advisory");
+  });
+
+  test("50-char body is blocked: emitRescuePathPromoted is never called", async () => {
+    await persistCanonicalTerminalState(
+      SESSION_ID,
+      "failed",
+      "failed",
+      "failed",
+    );
+
+    // emitRescuePathPromoted fires only when _v2PubBase="failed" AND v2Pub is
+    // promoted to "advisory".  A short body keeps _auditLogRescueIsSubstantive=false
+    // and v2Pub="failed", so the emit call must not fire.
+    expect(vi.mocked(emitRescuePathPromoted)).not.toHaveBeenCalled();
+  });
+
+  test("null body from audit log is also blocked: publicationState stays 'failed'", async () => {
+    // Confirm null body also never reaches the rescue pipeline.
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 2,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: null,
+        details: { phaseId: "phase_2" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+
+    const result = await persistCanonicalTerminalState(
+      SESSION_ID,
+      "failed",
+      "failed",
+      "failed",
+    );
+
+    expect(result.publicationState).toBe("failed");
+    expect(vi.mocked(emitRescuePathPromoted)).not.toHaveBeenCalled();
   });
 });
