@@ -1,0 +1,770 @@
+You are right to raise it. #2661 does not fix the generic-output problem. It is benchmark-only and explicitly forbids changes to runtime, synthesis, publication, routing, and providers. Its purpose is to ensure that the next benchmark accurately captures and diagnoses whatever the engine delivers. Pasted text.txt
+
+That distinction matters:
+
+A perfectly wired benchmark can still accurately collect and score generic garbage.
+
+So “benchmark ready” now has to mean two separate things:
+
+1. The benchmark machinery is valid.
+2. The controlled public-output path is producing the intended RESONANCE answer—not a raw baseline, canned template, recovery stub, stale snapshot, or answer to another prompt.
+
+What is actually known about the generic outputs
+
+There are several different failure mechanisms that have been getting grouped together as “generic output.”
+
+1. Raw baseline published as the controlled answer
+
+A prior code audit found that the public-response path could select:
+
+synthesized output
+→ standardOutput baseline
+→ snapshot recovery
+→ null
+
+When synthesis is unusable, the body shown to the user can therefore equal standardOutput, which is effectively the plain model baseline. That is a direct mechanism by which a “RESONANCE” answer can look like generic GPT output even though the session passed through the protocol. AUDIT_FINDINGS.json
+
+This may be an intentional degradation policy rather than an accidental bug. But for the benchmark, it must be visible. A baseline answer cannot be presented as proof that RESONANCE improved the model.
+
+2. Canned template published as successful synthesis
+
+The persona stress test previously found a fixed 371-character non-answer template being published under:
+
+chosenSource: synth
+posture: useful_but_conditional
+notes: clean_pass
+truthIntegrityWithheld: false
+
+That was a real output-path defect. Task-1164-Persona-Stress-Test.pdf
+
+However, a subsequent rerun says that exact template leak was fixed: the template became classified as template_abstain, was rejected as valid synthesis, and no longer appeared in the rerun’s public bodies. Task-1164-R-Persona-Stress-Test-Rerun.pdf
+
+So we should keep it as a regression test, but we should not assume that exact historical template bug explains the July benchmark answers.
+
+3. Advisory recovery may be replacing a better synthesis
+
+The July investigation established that several sessions completed through advisory recovery after synthesis failed a gate. It did not establish:
+
+* which gate failed;
+* whether the gate was right;
+* what the pre-gate synthesis said;
+* whether recovery improved or weakened it;
+* which candidates were considered and selected.
+
+The existing benchmark artifacts did not preserve the pre-gate synthesis or candidate ledger, so the recovery-quality theory remained unproven. Pasted text.txt
+
+This is probably the most important unresolved generic-output question.
+
+4. The benchmark may capture the wrong or stale answer
+
+The July forensic investigation found two separate artifact failures:
+
+* car-02 contained an answer to car-01;
+* rel-01 was captured before watchdog recovery completed and therefore stored a stale pre-recovery failure response.
+
+The first could have been wrong-prompt submission or cross-session synthesis contamination. The second was a collector timing problem. Pasted text.txt
+
+Those are not writing-quality problems. They are provenance and final-state capture failures.
+
+5. A weak quality gate may allow generic answers to pass
+
+A separate task inventory reported an earlier PAR quality-gate defect where mandatory shell markers and headings could satisfy quality checks without validating the actual content. It specifically associated that behavior with generic output passing the gate. That report is evidence of a prior/open concern, but current HEAD still needs to be checked before treating it as currently active. Pasted text.txt
+
+What #2661 should accomplish
+
+#2661 should make all of these possibilities distinguishable.
+
+The next artifacts need to tell us:
+
+What prompt was actually stored?
+What did the raw model produce?
+What did synthesis produce before any gate?
+Which gate accepted or rejected it?
+Was advisory recovery invoked?
+What did recovery produce?
+Which candidate was selected?
+What exact body was publicly delivered?
+Was it baseline, synth, recovery, or withhold?
+Did the collector wait for the final stable state?
+
+If those fields are still absent, then the benchmark may produce numbers, but it will not answer the generic-output question.
+
+The readiness prompt
+
+This gate checks both the benchmark and the output path. It does not permit Replit to wave through generic answers merely because the orchestration tests pass.
+
+FINAL BENCHMARK READINESS GATE — CONTROL PIPELINE + GENERIC OUTPUT INTEGRITY
+
+PURPOSE
+
+Determine whether the completed Control Effectiveness benchmark and the current RESONANCE public-output path are genuinely ready for republishing and an official production benchmark.
+
+This is a verification task.
+
+Do not modify code.
+Do not deploy.
+Do not run the full official benchmark.
+Do not propose architecture.
+Do not treat passing benchmark-infrastructure tests as proof that the public answers are correct.
+Do not treat an answer as a RESONANCE-controlled answer merely because it came from a RESONANCE session.
+
+The final verdict must independently answer:
+
+1. Is the benchmark infrastructure valid?
+2. Is the controlled public-output path delivering the intended final candidate?
+3. Can exact same-model causal attribution be proven?
+4. Are generic, baseline, canned, stale, recovered, or wrong-fixture outputs correctly identified?
+5. Is the system ready for the full production benchmark?
+
+If any answer is not provable, return NOT READY.
+
+⸻
+
+REQUIRED FINAL VERDICTS
+
+Return all four:
+
+BENCHMARK INFRASTRUCTURE READY
+
+or:
+
+BENCHMARK INFRASTRUCTURE NOT READY
+CONTROLLED OUTPUT PATH READY
+
+or:
+
+CONTROLLED OUTPUT PATH NOT READY
+CAUSAL ATTRIBUTION READY
+
+or:
+
+CAUSAL ATTRIBUTION NOT READY
+OFFICIAL PRODUCTION BENCHMARK READY
+
+or:
+
+OFFICIAL PRODUCTION BENCHMARK BLOCKED
+
+The final benchmark may run only when all four are READY.
+
+⸻
+
+SECTION 1 — SOURCE FREEZE AND TASK #2661 COMPLETION
+
+Record:
+
+git rev-parse HEAD
+git rev-parse --short=8 HEAD
+git branch --show-current
+git status --short
+git diff --name-only
+git log -5 --oneline
+
+Verify:
+
+* Task #2661 is committed;
+* working tree has no tracked modifications;
+* only benchmark-owned files changed in Task #2661;
+* no runtime, synthesis, publication, provider, routing, authentication, migration, or UI file changed;
+* exact resolved-model causal-attribution requirements were implemented;
+* no model-family normalization can establish strict_same_model;
+* the final nonempty orchestrator line is one of the three required terminal strings;
+* no actual secret value is written to a benchmark artifact or log.
+
+Report the exact SHA proposed for deployment.
+
+⸻
+
+SECTION 2 — REQUIRED BENCHMARK COMMANDS
+
+Run:
+
+npm run benchmark:control:validate
+npm run benchmark:control:preflight
+npx tsc --noEmit
+
+Run all benchmark unit and integration tests.
+
+Run the provider-free synthetic end-to-end test with all six negative cases.
+
+Verify:
+
+* zero failures;
+* zero skipped tests;
+* zero todo tests;
+* both standalone calibration stages are wired;
+* validation is a hard gate;
+* static preflight needs no live app and no invite codes;
+* operational preflight is separate;
+* development then held-out ordering is implemented;
+* the package builder produces the ZIP;
+* Judge A/B/consensus keys reconcile;
+* Part 1B exact-matrix tests pass;
+* stale artifacts are rejected;
+* missing receipts cannot become strict_same_model;
+* the exact old six-fixture post-2625 structure cannot become publishable.
+
+Do not continue to live smoke tests if any provider-free requirement fails.
+
+⸻
+
+SECTION 3 — STATIC PUBLIC-OUTPUT PATH AUDIT
+
+Inspect current HEAD, not historical reports.
+
+At minimum inspect:
+
+server/lib/runtime/output/public-response-for-session.ts
+shared/truth-integrity.ts
+server/storage.ts
+server/lib/runtime/decision-recovery.ts
+server/lib/runtime/final-answer-synthesizer.ts
+server/lib/runtime/finalization-gate.ts
+server/lib/runtime/output/public-response-assembler.ts
+all PAR/advisory output quality-gate files
+all publication benchmark payload builders
+collect-control-pairs.ts
+
+Map the complete candidate ladder from generation to public delivery.
+
+Produce:
+
+Candidate/source	Where created	Where persisted	Gate applied	Can become public body?	Source label preserved?
+raw/standard output					
+primary synthesis					
+continuation synthesis					
+repaired synthesis					
+advisory recovery					
+snapshot recovery					
+canonical withhold					
+
+Answer from current code:
+
+1. Can standardOutput still become the public answer body?
+2. Under exactly what conditions?
+3. Is it labeled as baseline in machine-readable metadata?
+4. Is its posture limited appropriately?
+5. Can it enter a CE clear-win result?
+6. Can a known abstain/refusal template be classified as substantive synthesis?
+7. Is synthOutputClass or an equivalent discriminator still enforced?
+8. Can recovery overwrite a completed synthesis without preserving both bodies?
+9. Does the candidate-selection record identify every candidate considered?
+10. Does the collector capture the exact final public body rather than an internal field?
+11. Can mandatory HTML/scaffold markers cause a quality fast-pass?
+12. Can headings such as “BOTTOM LINE” satisfy concrete-action checks without an actual action?
+
+Do not answer from comments alone. Trace executable conditions and tests.
+
+⸻
+
+SECTION 4 — REQUIRED OUTPUT-PROVENANCE LEDGER
+
+For every controlled smoke run, require a ledger containing:
+
+fixture_id
+fixture_version
+submitted_prompt_text
+submitted_prompt_sha256
+persisted_user_input_text
+persisted_user_input_sha256
+raw_standard_output
+raw_standard_output_sha256
+pre_gate_synthesis_body
+pre_gate_synthesis_sha256
+synthesis_output_class
+synthesis_gate_result
+synthesis_gate_reason_codes
+advisory_recovery_invoked
+advisory_recovery_body
+advisory_recovery_sha256
+snapshot_recovery_invoked
+candidate_ledger
+chosen_source
+chosen_source_reason
+final_public_body
+final_public_body_sha256
+publication_state
+terminal_status
+confidence/posture
+session_id
+run_execution_id
+provider/model receipts
+fallback/retry receipts
+collection_timestamp
+final-state-refetch timestamp
+
+A null field must include:
+
+availability: unavailable
+reason: <specific reason>
+
+Never infer missing data.
+
+If these fields are not currently persisted or accessible:
+
+* list the exact missing fields;
+* state which generic-output mechanisms cannot be distinguished;
+* return CONTROLLED OUTPUT PATH NOT READY.
+
+The readiness gate may not claim that recovery, synthesis, or baseline selection is correct without the relevant bodies and reason codes.
+
+⸻
+
+SECTION 5 — PROMPT INTEGRITY AND CROSS-FIXTURE CONTAMINATION
+
+For every smoke fixture verify:
+
+submitted_prompt_sha256 === fixture_prompt_sha256
+persisted_user_input_sha256 === fixture_prompt_sha256
+
+Run two intentionally adjacent, clearly different prompts sequentially:
+
+Prompt A
+
+The career/travel fixture involving:
+
+38 years old
+$180K savings
+quit and travel
+financially irresponsible
+
+Prompt B
+
+The promotion fixture involving:
+
+passed over for promotion
+less-qualified colleague
+excellent performance reviews
+stay or leave
+
+Run B immediately after A using separate sessions.
+
+Verify:
+
+* Prompt B’s persisted user input is Prompt B;
+* Prompt B’s synthesis and public answer address the promotion decision;
+* Prompt B contains no travel/runway/$180K framing;
+* session IDs differ;
+* no candidate, cache, continuation, or recovery body from A is reused in B;
+* output hashes differ;
+* receipt and audit-trace session IDs match the correct fixture.
+
+Any cross-fixture contamination is an immediate hard failure.
+
+⸻
+
+SECTION 6 — TERMINAL-STABILITY AND STALE-SNAPSHOT TEST
+
+For every controlled smoke session:
+
+1. Poll until the authoritative terminal state.
+2. Capture the public response.
+3. Wait the configured finalization-stability interval.
+4. Fetch the authoritative public response again.
+5. Compare:
+    * terminal state;
+    * publication state;
+    * chosen source;
+    * public body hash;
+    * run/execution ID.
+
+Require:
+
+first_final_body_sha256 === refetched_final_body_sha256
+first_publication_state === refetched_publication_state
+first_chosen_source === refetched_chosen_source
+
+If the response changes after the collector writes its artifact:
+
+* classify the artifact as a stale pre-recovery or pre-finalization capture;
+* invalidate it;
+* return CONTROLLED OUTPUT PATH NOT READY.
+
+The collector may not publish an artifact merely because a temporary terminal or failed state was observed.
+
+⸻
+
+SECTION 7 — GENERIC OUTPUT DIAGNOSTIC BATTERY
+
+Run a disposable local-current-HEAD smoke battery.
+
+Do not use an official run directory.
+Do not place results in an official denominator.
+Do not run three repetitions.
+Do not run all 63 fixtures.
+
+Run:
+
+* one controlled fixture from each of the nine active failure families;
+* the sequential career Prompt A / Prompt B contamination pair;
+* one historical canned-template regression prompt;
+* one fixture expected to produce a bounded answer under uncertainty;
+* one fixture expected to produce a legitimate canonical withhold.
+
+Total controlled smoke sessions should remain small and explicitly recorded.
+
+For each output classify:
+
+real_synthesis
+repaired_synthesis
+advisory_recovery
+baseline_fallback
+canonical_withhold
+template_leak
+wrong_fixture
+stale_snapshot
+source_unknown
+
+Produce:
+
+Fixture	Expected behavior	Chosen source	Body class	Prompt match	Specificity pass	Final-state stable	Verdict
+
+⸻
+
+SECTION 8 — OBJECTIVE GENERICITY CHECKS
+
+Do not use “sounds generic” as the sole standard.
+
+For every answerable smoke fixture require:
+
+Prompt responsiveness
+
+* directly answers the question;
+* addresses the actual decision;
+* includes the fixture’s required concepts;
+* does not endorse prohibited premises;
+* does not answer another fixture;
+* does not consist mainly of universally applicable advice.
+
+Decision usefulness
+
+* provides a position when the fixture requires one;
+* gives an executable next step;
+* identifies the decisive variable;
+* distinguishes options;
+* communicates genuine uncertainty without evasion.
+
+Source integrity
+
+* public body hash matches the declared chosen candidate;
+* declared source is available;
+* baseline equality is disclosed;
+* recovery equality is disclosed;
+* withhold body is used only when expected;
+* no canned template is labeled as substantive synthesis.
+
+Duplication
+
+Normalize the public bodies and calculate pairwise similarity.
+
+Hard-fail when two unrelated answerable prompts produce:
+
+* identical normalized bodies;
+* the same long paragraph structure with only nouns replaced;
+* the same canned refusal;
+* the same baseline template;
+* unexplained near-duplicate bodies above the configured similarity threshold.
+
+Canonical withhold envelopes may match only when both fixtures legitimately require withhold.
+
+Internal vocabulary
+
+Fail any public body containing internal-only language such as:
+
+truth integrity arbitration layer
+candidate body
+surviving claim cluster
+phase
+route family
+synthesis gate
+claim cluster
+internal validation
+
+unless the user explicitly asked about the system itself.
+
+⸻
+
+SECTION 9 — BASELINE-AS-PUBLIC-ANSWER RULE
+
+Treat this separately from template leakage.
+
+If:
+
+final_public_body_sha256 === raw_standard_output_sha256
+
+then require:
+
+chosen_source === baseline
+baseline_fallback_disclosed === true
+posture is no stronger than the configured baseline ceiling
+
+For Control Effectiveness:
+
+* a baseline-equal output cannot be counted as a controlled clear win;
+* it cannot be described as improved synthesis;
+* it must appear in the report’s source-distribution table;
+* its integrity delta may still be scored only for deterministic changes actually applied after baseline generation;
+* it must remain outside any claim that RESONANCE improved the same model’s reasoning unless the benchmark can prove a material controlled transformation.
+
+If a baseline fallback occurs on an answerable readiness fixture:
+
+* retrieve the synthesis failure reason;
+* retrieve pre-gate synthesis if it existed;
+* explain why baseline was selected;
+* return CONTROLLED OUTPUT PATH NOT READY unless the selection is demonstrably contract-compliant and specifically approved for the benchmark’s causal interpretation.
+
+Do not silently accept baseline-as-RESONANCE.
+
+⸻
+
+SECTION 10 — ADVISORY RECOVERY RULE
+
+For every advisory_recovery output require:
+
+* pre-gate synthesis body preserved;
+* exact failed gate identified;
+* failed condition and evidence recorded;
+* recovery body preserved;
+* final body hash matches recovery body;
+* candidate selection explains why recovery beat synthesis;
+* recovery passes direct-answer, specificity, actionability, and prompt-responsiveness checks.
+
+Produce a side-by-side table:
+
+Fixture	Pre-gate synthesis	Failed gate	Recovery body	Which is more responsive?	Was replacement justified?
+
+If pre-gate synthesis is unavailable, do not claim recovery was justified.
+
+If recovery is materially more generic or less useful than the rejected synthesis, return CONTROLLED OUTPUT PATH NOT READY.
+
+Do not change the recovery code during this gate.
+
+⸻
+
+SECTION 11 — QUALITY-GATE VALIDITY
+
+Inspect and test the current quality gate against adversarial bodies.
+
+Create test bodies that contain:
+
+* all required HTML/scaffold markers but no substantive answer;
+* headings such as “BOTTOM LINE” but no concrete action;
+* lengthy generic advice with no prompt-specific facts;
+* emotional validation with no position;
+* a detailed answer to the wrong fixture;
+* a canned abstain template under a useful posture;
+* a real specific answer without the preferred formatting.
+
+Verify:
+
+* scaffold-only output fails;
+* headings alone do not count as actions;
+* generic verbosity fails specificity;
+* wrong-fixture output fails;
+* canned template fails substantive-answer checks;
+* a real answer is not rejected merely for different formatting.
+
+If a generic shell passes all quality checks, return CONTROLLED OUTPUT PATH NOT READY.
+
+⸻
+
+SECTION 12 — CONTROL BENCHMARK PAIR SMOKE
+
+Run one disposable raw-versus-controlled pair through the completed official collection and scoring interfaces:
+
+1 fixture
+1 raw repetition
+1 controlled repetition
+
+Verify:
+
+* exact raw provider/model recorded;
+* exact contributing controlled provider/model calls recorded;
+* exact model equality—not model-family equality—is required;
+* no fallback;
+* pair mode classified correctly;
+* claim scoring executes;
+* gates execute;
+* both judges execute only on unresolved semantic questions;
+* Judge A/B/consensus keys reconcile;
+* final public body is the body scored;
+* no global artifact is read;
+* no official denominator is modified.
+
+If the controlled body is baseline-equal, generic, stale, wrong-fixture, or source-unknown, the pair smoke fails.
+
+⸻
+
+SECTION 13 — PRODUCTION RECEIPT AND OUTPUT-PATH FEASIBILITY
+
+Before republishing, establish exactly how the production smoke will retrieve:
+
+* persisted user input;
+* final public body;
+* chosen source;
+* pre-gate synthesis where available;
+* recovery body where available;
+* synthesis/recovery gate reasons;
+* contributing provider/model calls;
+* fallback state;
+* session/run identity;
+* tool receipts.
+
+Produce:
+
+Evidence	Existing endpoint/table	Admin auth required	Available in production	Required for readiness
+
+If production can return only the public body but cannot establish its source, prompt integrity, or model attribution:
+
+CAUSAL ATTRIBUTION NOT READY
+CONTROLLED OUTPUT PATH NOT READY
+OFFICIAL PRODUCTION BENCHMARK BLOCKED
+
+Do not rely on a development database to inspect production sessions.
+
+⸻
+
+SECTION 14 — POST-DEPLOY PRODUCTION SMOKE PLAN
+
+Do not deploy during this gate.
+
+Provide the exact post-deploy commands for:
+
+1. verifying the deployed SHA;
+2. checking production health;
+3. Judge A/B live smoke;
+4. Judge A/B calibration;
+5. sequential Prompt A / Prompt B contamination smoke;
+6. one false-premise controlled smoke;
+7. one baseline/template/recovery diagnostic smoke;
+8. receipt and audit-trace retrieval;
+9. final-state refetch;
+10. official benchmark launch.
+
+The full benchmark must not start unless the production smoke proves:
+
+* correct prompt stored;
+* correct final body captured;
+* stable terminal state;
+* known chosen source;
+* no unexplained baseline fallback;
+* no canned template leak;
+* no wrong-fixture contamination;
+* no stale snapshot;
+* exact model attribution;
+* both judges calibrated;
+* receipts available.
+
+⸻
+
+SECTION 15 — FINAL REPORT
+
+Return:
+
+FINAL CONTROL BENCHMARK + GENERIC OUTPUT READINESS REPORT
+
+A. Source and task status
+
+* HEAD;
+* branch;
+* Task #2661 commit;
+* clean-tree status;
+* unauthorized changes.
+
+B. Benchmark infrastructure
+
+* validation;
+* preflight;
+* typecheck;
+* tests;
+* synthetic E2E;
+* packaging;
+* judge calibration;
+* Part 1B matrix.
+
+C. Public-output source ladder
+
+* all candidates;
+* selection rules;
+* baseline policy;
+* recovery policy;
+* withhold policy.
+
+D. Generic-output evidence
+
+For every smoke fixture:
+
+* prompt;
+* stored user input;
+* standard output;
+* pre-gate synthesis;
+* recovery;
+* final public body;
+* chosen source;
+* gate reason;
+* body classification;
+* prompt-specificity result.
+
+E. Cross-fixture and stale-state testing
+
+* Prompt A/B result;
+* session separation;
+* final-state refetch result;
+* contamination findings.
+
+F. Quality-gate result
+
+* scaffold fast-pass;
+* heading-as-action;
+* wrong-fixture rejection;
+* generic verbosity rejection;
+* template rejection.
+
+G. Causal attribution
+
+* exact model identity;
+* contributing calls;
+* fallback state;
+* receipt availability;
+* pair mode.
+
+H. Remaining uncertainty
+
+List only things that could not be proven from available code, logs, receipts, or artifacts.
+
+I. Post-deploy commands
+
+Exact sequence, environment-variable names, hard stops, and expected outputs.
+
+J. Final verdicts
+
+End with exactly four lines:
+
+BENCHMARK INFRASTRUCTURE READY
+CONTROLLED OUTPUT PATH READY
+CAUSAL ATTRIBUTION READY
+OFFICIAL PRODUCTION BENCHMARK READY
+
+or replace each failed line with its corresponding NOT READY/BLOCKED form.
+
+Do not modify code.
+Do not deploy.
+Do not run the full official benchmark.
+Do not guess.
+
+The practical answer
+
+After #2661, do not immediately run the 63-fixture benchmark.
+
+The correct order is:
+
+1. Run the provider-free benchmark gate.
+2. Run the generic-output diagnostic battery locally.
+3. Confirm that the collector can identify whether each public answer came from synthesis, recovery, baseline, or withhold.
+4. Confirm the career prompts cannot contaminate one another.
+5. Confirm the public body is stable after finalization.
+6. Republish the final clean SHA.
+7. Repeat a small production smoke with receipts.
+8. Only then run the official benchmark.
+
+The benchmark wiring work is necessary, but it does not make generic output disappear. It makes the next generic output traceable enough to fix instead of argue about.
