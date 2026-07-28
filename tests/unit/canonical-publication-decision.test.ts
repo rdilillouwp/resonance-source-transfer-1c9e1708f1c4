@@ -553,6 +553,129 @@ describe("Task #1017 — resolveCanonicalPublication canonical decision table", 
   });
 });
 
+// ─── Audit coverage: individual field-guard isolation tests ──────────────────
+// canonical-publication-decision.ts guards six ai-field access points with
+// separate try/catch blocks. Fixture #11 and the throwingAi() proxy cover the
+// full-extraction-failure path (every property throws at once). The tests
+// below exercise each remaining guard in isolation — one throwing getter, all
+// others intact — so a future refactor that removes an individual guard will
+// be caught even if the full-throw tests still pass.
+
+describe("fail-closed: executionCoverage getter throws in isolation", () => {
+  it("falls back to FAIL_CLOSED_COVERAGE (coverageUnknown=true) and does not crash", () => {
+    // Proxy that throws ONLY on executionCoverage access. All other trust-
+    // extraction properties resolve normally so the extraction path succeeds
+    // and we isolate the specific coverage guard at lines 241–249.
+    const baseAi = cleanTrustAi();
+    const partialThrowAi = new Proxy(baseAi, {
+      get(target: Record<string, unknown>, prop: string | symbol) {
+        if (prop === "executionCoverage") {
+          throw new Error("simulated executionCoverage getter failure");
+        }
+        return Reflect.get(target, prop);
+      },
+    }) as Record<string, unknown>;
+
+    let out: ReturnType<typeof resolveCanonicalPublication> | undefined;
+    expect(() => {
+      out = resolveCanonicalPublication({
+        ai: partialThrowAi,
+        synthesizedOutput: SUBSTANTIVE_OUTPUT,
+        finalPublicAnswerSource: "synthesizer",
+        resolverFiredIntegrityGate: false,
+        // executionCoverage intentionally omitted — forces the ai.executionCoverage
+        // read path, which is then caught and replaced by FAIL_CLOSED_COVERAGE.
+      });
+    }).not.toThrow();
+
+    // Coverage fell back → coverageUnknown must be true.
+    expect(out?.trustSignals.coverageUnknown).toBe(true);
+
+    // Trust extraction itself succeeded (only executionCoverage threw).
+    expect(out?.trustSignals.trustExtractionFailed).toBe(false);
+
+    // Jun 2026 audit-approved Fix G-v2 removed the coverage axis from
+    // isCertificationForbidden: unknown coverage no longer hard-blocks
+    // certification when all other trust signals are clean.
+    expect(out?.decision.state).toBe("certified");
+  });
+});
+
+describe("fail-closed: phaseDegradations getter throws → hasRequiredPhaseDegradation guard fires", () => {
+  it("sets trustExtractionFailed=true and forces all three trust signals closed", () => {
+    // hasRequiredPhaseDegradation(ai) calls getPhaseDegradations(ai) which
+    // reads ai.phaseDegradations. A throwing getter there propagates back to
+    // the try/catch at lines 308–317 in canonical-publication-decision.ts,
+    // setting trustExtractionFailed and forcing all three trust booleans to
+    // true. extractTrustInputsFromAI succeeds (it does not read phaseDegradations)
+    // so isCertificationForbidden/shouldForceDegraded also complete normally;
+    // only the hasRequiredPhaseDegradation call fails.
+    const baseAi = cleanTrustAi();
+    const partialThrowAi = new Proxy(baseAi, {
+      get(target: Record<string, unknown>, prop: string | symbol) {
+        if (prop === "phaseDegradations") {
+          throw new Error("simulated phaseDegradations getter failure");
+        }
+        return Reflect.get(target, prop);
+      },
+    }) as Record<string, unknown>;
+
+    let out: ReturnType<typeof resolveCanonicalPublication> | undefined;
+    expect(() => {
+      out = resolveCanonicalPublication({
+        ai: partialThrowAi,
+        synthesizedOutput: SUBSTANTIVE_OUTPUT,
+        finalPublicAnswerSource: "synthesizer",
+        resolverFiredIntegrityGate: false,
+        executionCoverage: FULL_COVERAGE,
+      });
+    }).not.toThrow();
+
+    // hasRequiredPhaseDegradation threw → trustExtractionFailed must be set.
+    expect(out?.trustSignals.trustExtractionFailed).toBe(true);
+    expect(out?.trustSignals.trustExtractionError).toMatch(
+      /simulated phaseDegradations getter failure/,
+    );
+
+    // Fail-closed: all three trust booleans forced true.
+    expect(out?.trustSignals.certificationForbidden).toBe(true);
+    expect(out?.trustSignals.forceDegraded).toBe(true);
+    expect(out?.trustSignals.requiredPhaseDegradationPresent).toBe(true);
+
+    // With substantive output the fail-closed path resolves to advisory
+    // (ADVISORY_TRUST_DEGRADED), never certified.
+    expect(out?.decision.state).toBe("advisory");
+    expect(out?.decision.reasonCode).toBe("ADVISORY_TRUST_DEGRADED");
+    expect(out?.finalStatus).toBe("degraded");
+    expect(out?.outputStatus).toBe("delivered");
+  });
+
+  it("phaseDegradations getter throws with no substantive output → withheld tuple", () => {
+    const baseAi = cleanTrustAi();
+    const partialThrowAi = new Proxy(baseAi, {
+      get(target: Record<string, unknown>, prop: string | symbol) {
+        if (prop === "phaseDegradations") {
+          throw new Error("simulated phaseDegradations getter failure");
+        }
+        return Reflect.get(target, prop);
+      },
+    }) as Record<string, unknown>;
+
+    const out = resolveCanonicalPublication({
+      ai: partialThrowAi,
+      synthesizedOutput: SHORT_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    });
+
+    // No substantive output + fail-closed trust → withheld.
+    expect(out.decision.state).toBe("withheld");
+    expect(out.finalStatus).toBe("certified");
+    expect(out.outputStatus).toBe("withheld");
+  });
+});
+
 // ─── Regression: lockedRouteFamily throwing getter ───────────────────────────
 // Previously the three reads of ai.lockedRouteFamily at the
 // decidePublicationState(...) call site sat outside every try/catch, so a
