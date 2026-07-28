@@ -65,9 +65,18 @@ export const SYNTHESIS_FAILURE_CLASSES: readonly SynthesisFailureClass[] = [
  * forwarded to downstream gates. The resolver's normal fall-through to
  * the canonical withhold envelope still happens — but with an explicit
  * upstream attribution recorded in admin telemetry.
+ *
+ * SCOPE NOTE — "cannot be fully resolved" was intentionally removed from
+ * this list. As a bare substring match it caused false positives on
+ * legitimate relationship-advisory prose (e.g. "trust between them cannot
+ * be fully resolved overnight", "the question of disclosure cannot be
+ * fully resolved here"). The original intent — catching the model
+ * regenerating the public withhold message verbatim — is satisfied by the
+ * remaining phrases, which are more specific to that failure mode. Prompts
+ * in the relationship_interpersonal domain must not be blocked by a
+ * fragment that appears naturally in substantive advisory output.
  */
 export const SYNTHESIS_BANNED_PHRASES: readonly string[] = [
-  "cannot be fully resolved",
   "providing a confident answer here would require certainty",
   "please clarify the key constraints",
   "need clearer information about the specific constraints",

@@ -328,6 +328,7 @@ describe("Task #1227 — validateSynthesisCandidate failure-class coverage", () 
       "boilerplate_abstain_generated",
       "structural_candidate_invalid",
       "sentence_count_advisory_degradation",
+      "bullet_count_advisory_degradation",
     ]);
     for (const cls of SYNTHESIS_FAILURE_CLASSES) {
       expect(isSynthesisFailureClass(cls)).toBe(true);
