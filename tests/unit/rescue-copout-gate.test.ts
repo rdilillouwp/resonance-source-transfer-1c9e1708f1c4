@@ -56,6 +56,15 @@ vi.mock("../../server/lib/runtime/terminal-outcome/persist-terminal-outcome", ()
   checkPublicationStateInvariants: vi.fn().mockReturnValue([]),
 }));
 
+// ─── final-output-quality-gate mock (spy on validateAndGateOutput only) ───────
+vi.mock("../../server/lib/runtime/final-output-quality-gate", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../server/lib/runtime/final-output-quality-gate")>();
+  return {
+    ...actual,
+    validateAndGateOutput: vi.fn().mockResolvedValue({ action: "pass" }),
+  };
+});
+
 // ─── Lazy imports for mocked module exports (resolved after vi.mock hoisting) ─
 import { storage } from "../../server/storage";
 import {
@@ -66,6 +75,7 @@ import {
   resolveTerminalOutcome,
   persistTerminalOutcome,
 } from "../../server/lib/runtime/terminal-outcome";
+import { validateAndGateOutput } from "../../server/lib/runtime/final-output-quality-gate";
 
 vi.mock("../../server/lib/admin-access-control/validators", () => ({
   validateNoAdminLeak: () => {},
@@ -698,6 +708,9 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
     // Terminal-outcome stubs
     vi.mocked(resolveTerminalOutcome).mockReturnValue(FAILED_OUTCOME as never);
     vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "failed" } as never);
+
+    // Quality-gate default: pass (so existing tests are unaffected)
+    vi.mocked(validateAndGateOutput).mockResolvedValue({ action: "pass" } as never);
   });
 
   test("50-char body is blocked: publicationState is 'failed', not 'advisory'", async () => {
@@ -820,5 +833,101 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
     // emitRescuePathPromoted fires at finalization-gate.ts ~line 1226 when
     // _v2PubBase="failed" AND v2Pub has been promoted to "advisory".
     expect(vi.mocked(emitRescuePathPromoted)).toHaveBeenCalled();
+  });
+
+  // ── Task #2610: quality-gate revert blocks a weak rescue promotion ───────────
+  // When validateAndGateOutput returns action="withhold" on the failed→advisory
+  // rescue path (finalization-gate.ts ~lines 1187–1203), v2Pub must be reverted
+  // back to "failed" and emitRescuePathPromoted must NOT be called.
+  //
+  // Setup:
+  //   • Session has non-empty userInput so the quality-gate branch executes
+  //     (the `else if (userInput.trim().length > 0)` guard at ~line 1177).
+  //   • getAuditLogs returns GOOD_ADVISORY_1 (≥ 600 chars of clean prose) so
+  //     _auditLogRescueIsSubstantive=true and v2Pub is initially promoted to
+  //     "advisory" by computeV2PubWithRescue — making this a genuine revert test,
+  //     not a test that simply never promotes.
+  //   • validateAndGateOutput is mocked to return { action: "withhold" }, simulating
+  //     a quality gate rejection of the rescue body.
+  //
+  // Expected: v2Pub is reverted to "failed"; emitRescuePathPromoted never fires.
+
+  const MOCK_SESSION_WITH_INPUT = {
+    ...MOCK_SESSION,
+    userInput: "Should I accept the new contract terms?",
+  };
+
+  test("quality-gate withhold reverts advisory promotion: publicationState stays 'failed'", async () => {
+    // Override session to have non-empty userInput so the quality-gate branch runs.
+    vi.mocked(storage.getSession).mockResolvedValue(MOCK_SESSION_WITH_INPUT as never);
+
+    // Provide a substantive audit-log body so _auditLogRescueIsSubstantive=true and
+    // v2Pub is first promoted to "advisory" (making the subsequent revert meaningful).
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 5,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: GOOD_ADVISORY_1,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+
+    // Quality gate rejects the rescue body — triggers the revert at ~line 1187–1189.
+    vi.mocked(validateAndGateOutput).mockResolvedValue({
+      action: "withhold",
+      reason: "test_revert",
+      failedChecks: ["test"],
+    } as never);
+
+    // persistTerminalOutcome reflects the reverted state.
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "failed" } as never);
+
+    const result = await persistCanonicalTerminalState(
+      SESSION_ID,
+      "failed",
+      "failed",
+      "failed",
+    );
+
+    // v2Pub was reverted from "advisory" back to "failed" by the quality-gate block.
+    expect(result.publicationState).toBe("failed");
+    expect(result.publicationState).not.toBe("advisory");
+  });
+
+  test("quality-gate withhold reverts advisory promotion: emitRescuePathPromoted is NOT called", async () => {
+    vi.mocked(storage.getSession).mockResolvedValue(MOCK_SESSION_WITH_INPUT as never);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 6,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: GOOD_ADVISORY_1,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+    vi.mocked(validateAndGateOutput).mockResolvedValue({
+      action: "withhold",
+      reason: "test_revert",
+      failedChecks: ["test"],
+    } as never);
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "failed" } as never);
+
+    await persistCanonicalTerminalState(
+      SESSION_ID,
+      "failed",
+      "failed",
+      "failed",
+    );
+
+    // emitRescuePathPromoted fires only when v2Pub stays "advisory" after the quality
+    // gate.  Since the gate reverted v2Pub to "failed", the emit must not fire.
+    expect(vi.mocked(emitRescuePathPromoted)).not.toHaveBeenCalled();
+    // emitRescuePathManifest is in the same conditional block and must also be silent.
+    expect(vi.mocked(emitRescuePathManifest)).not.toHaveBeenCalled();
   });
 });
