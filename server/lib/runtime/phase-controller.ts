@@ -12019,6 +12019,10 @@ async function advanceSessionInner(
             groundingGateResult: evidenceGroundingResult.groundingGateResult,
             outputFramingGuidance: evidenceGroundingResult.outputFramingGuidance,
             epistemicGroundingPassed: evidenceGroundingResult.epistemicGroundingPassed,
+            // Task #2568: claimBuildFailed is persisted in the epistemicGrounding blob
+            // (not just the audit log) so downstream readers of adaptiveIntelligence can
+            // detect the WS4 gap without querying audit_logs.
+            ...(claimBuildFailed ? { claimBuildFailed: true } : {}),
           };
           epistemicGroundingAuditAction = evidenceGroundingResult.epistemicGroundingPassed ? "epistemic_grounding_passed" : "epistemic_grounding_failed";
           epistemicGroundingAuditDetails = {

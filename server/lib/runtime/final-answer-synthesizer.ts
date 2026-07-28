@@ -2858,15 +2858,21 @@ function _assHasGoverningFields(ass: unknown): ass is AuthoritativeSynthesisStat
  * Augments a fully-normalized AuthoritativeSynthesisState with composition data
  * derived from a merged capability document.
  *
- * Precondition: `ass.evidence` must already be a defined object. All callers must
- * go through `_resolveAssState`, which normalizes stale DB-deserialized objects
- * (evidence === undefined) before reaching this function. Task #2525 moved that
- * protection upstream; the old evidence-guard that was here has been removed.
+ * Primary path: callers go through `_resolveAssState`, which normalizes stale
+ * DB-deserialized objects (evidence === undefined) before reaching this function.
+ * Task #2525 moved that protection upstream. The local guard below is belt-and-
+ * suspenders: if `ass.evidence` is absent at the call site (direct test callers,
+ * future refactors), returning `ass` unchanged is always safe — a half-baked
+ * evidence object with only compositionHighTensions and no original fields is worse
+ * than no augmentation at all.
  */
 export function _augmentAssWithCompositionData(
   ass: AuthoritativeSynthesisState,
   mergedDoc: Pick<MergedCapabilityDocument, "capabilities" | "tensions">,
 ): AuthoritativeSynthesisState {
+  // Guard: if evidence is absent, spread-augmenting would produce a partial object
+  // that silently drops all original evidence fields. Return unchanged instead.
+  if (!ass.evidence || typeof ass.evidence !== "object") return ass;
   const _aug2216 = deriveCompositionAugmentation(mergedDoc);
   if (_aug2216.compositionAngleExcerpts.length > 0 || _aug2216.compositionHighTensions.length > 0) {
     return {
