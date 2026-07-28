@@ -28,6 +28,21 @@
  *  3. DEGRADED MODE — when epistemicGroundingData is undefined (ECPE did not
  *     run or failed), the injection block falls through to the [MISSING]
  *     fallback and does NOT silently produce an empty string.
+ *
+ * Task #2611 — Confirm CLAIMED_FACT framing is not stripped by synthesis
+ * prompt builders.
+ *
+ *  4. PROMPT BUILDER SURVIVAL — selectAndBuildSynthesisPrompt (the exported
+ *     dispatcher) does NOT strip __epistemic_grounding content from
+ *     phaseOutputs.  The framing guidance ("OUTPUT FRAMING REQUIREMENTS" +
+ *     "- CONDITIONAL:" lines) survives through collectPhaseContentForRoutePrompt
+ *     and _stripPhaseContentForSynthesis into the final prompt string sent to
+ *     the model.
+ *
+ *     Tested on three builder paths:
+ *       (a) generic builder (buildSynthesisPrompt — default/fallback route)
+ *       (b) PAR builder (personal_advisory_reflection)
+ *       (c) DET builder (decision_ethics_tradeoff)
  */
 
 import { describe, it, expect } from "vitest";
@@ -38,6 +53,10 @@ import {
   type EvidenceGroundingGateResult,
 } from "../../server/lib/runtime/evidence-grounding";
 import type { ProblemModel } from "../../server/lib/runtime/cognitive-model-builder";
+import {
+  selectAndBuildSynthesisPrompt,
+  type SynthesisInput,
+} from "../../server/lib/runtime/final-answer-synthesizer";
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -305,5 +324,150 @@ describe("CLAIMED_FACT framing — full injection pipeline (Task #2605)", () => 
     if (injected !== undefined) {
       expect(injected).not.toContain("[MISSING");
     }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #2611 — Synthesis prompt builder survival
+//
+// Confirms that __epistemic_grounding content placed in phaseOutputs by the
+// phase-controller is NOT stripped by:
+//   - collectPhaseContentForRoutePrompt (length ≤ 20 filter, containsInvalidPhaseArtifactText)
+//   - _stripPhaseContentForSynthesis (_PHASE_CONTENT_SCAFFOLD_PATTERNS)
+//
+// and DOES appear verbatim in the final prompt string returned by
+// selectAndBuildSynthesisPrompt for every builder path that the runtime uses.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The string that the phase-controller injection block writes as the
+ * __epistemic_grounding phaseOutputs entry (replicated from
+ * simulateEpistemicGroundingInjection above, using a concrete CONDITIONAL line).
+ *
+ * Must satisfy:
+ *   - length > 20 (avoids the short-output filter in collectPhaseContentForRoutePrompt)
+ *   - no sentinel strings from containsInvalidPhaseArtifactText
+ *   - none of _PHASE_CONTENT_SCAFFOLD_PATTERNS match it
+ */
+const CLAIMED_FACT_GROUNDING_OUTPUT = [
+  "EPISTEMIC GROUNDING STATUS:",
+  "Verdict: ungrounded",
+  "",
+  "OUTPUT FRAMING REQUIREMENTS:",
+  "- CONDITIONAL_CLAIMED_FACT: The claim \"I currently earn $200k per year\" (CLAIMED_FACT) is unverified. Qualify any conclusions that depend on this figure.",
+  "",
+].join("\n");
+
+/** Minimal SynthesisInput sufficient to exercise the prompt builders. */
+function makeMinimalSynthesisInput(overrides?: Partial<SynthesisInput>): SynthesisInput {
+  return {
+    originalUserInput: "Should I leave my $200k job to start a company?",
+    phaseOutputs: [
+      {
+        phaseId: "__epistemic_grounding",
+        output: CLAIMED_FACT_GROUNDING_OUTPUT,
+      },
+      {
+        // A substantive phase output so the phase content section is non-trivial.
+        phaseId: "phase_1",
+        output:
+          "Detailed analysis of career transition risks and financial runway requirements. " +
+          "The user states a $200k salary but this is unverified. Primary risk: income continuity.",
+      },
+    ],
+    standardOutput:
+      "A generic AI response about startup risks and career transitions.",
+    routeProfile: "full",
+    integrityScore: 0.9,
+    totalRetries: 0,
+    completionStatus: "complete",
+    phaseCount: 2,
+    ...overrides,
+  };
+}
+
+describe("CLAIMED_FACT framing — synthesis prompt builder survival (Task #2611)", () => {
+  // ── (a) Generic builder (buildSynthesisPrompt — default route) ─────────────
+
+  it("generic builder: OUTPUT FRAMING REQUIREMENTS survives into the final prompt", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("generic builder: a - CONDITIONAL_CLAIMED_FACT: line survives into the final prompt", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    const lines = prompt.split("\n");
+    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL_CLAIMED_FACT:"));
+    expect(conditionalLine).toBeDefined();
+  });
+
+  it("generic builder: CLAIMED_FACT label itself is not stripped by scaffold patterns", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("CLAIMED_FACT");
+  });
+
+  // ── (b) PAR builder (personal_advisory_reflection) ────────────────────────
+
+  it("PAR builder: OUTPUT FRAMING REQUIREMENTS survives into the final prompt", () => {
+    const input = makeMinimalSynthesisInput({ lockedRouteFamily: "personal_advisory_reflection" });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("PAR builder: a - CONDITIONAL_CLAIMED_FACT: line survives into the final prompt", () => {
+    const input = makeMinimalSynthesisInput({ lockedRouteFamily: "personal_advisory_reflection" });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    const lines = prompt.split("\n");
+    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL_CLAIMED_FACT:"));
+    expect(conditionalLine).toBeDefined();
+  });
+
+  it("PAR builder: EPISTEMIC GROUNDING STATUS header survives into the final prompt", () => {
+    const input = makeMinimalSynthesisInput({ lockedRouteFamily: "personal_advisory_reflection" });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("EPISTEMIC GROUNDING STATUS");
+  });
+
+  // ── (c) DET builder (decision_ethics_tradeoff) ────────────────────────────
+
+  it("decision_ethics_tradeoff builder: OUTPUT FRAMING REQUIREMENTS survives into the final prompt", () => {
+    const input = makeMinimalSynthesisInput({ lockedRouteFamily: "decision_ethics_tradeoff" });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("decision_ethics_tradeoff builder: a - CONDITIONAL_CLAIMED_FACT: line survives into the final prompt", () => {
+    const input = makeMinimalSynthesisInput({ lockedRouteFamily: "decision_ethics_tradeoff" });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    const lines = prompt.split("\n");
+    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL_CLAIMED_FACT:"));
+    expect(conditionalLine).toBeDefined();
+  });
+
+  it("decision_ethics_tradeoff builder: EPISTEMIC GROUNDING STATUS header survives into the final prompt", () => {
+    const input = makeMinimalSynthesisInput({ lockedRouteFamily: "decision_ethics_tradeoff" });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("EPISTEMIC GROUNDING STATUS");
+  });
+
+  // ── Negative: framing absent when __epistemic_grounding is not in phaseOutputs ──
+
+  it("OUTPUT FRAMING REQUIREMENTS is absent when no __epistemic_grounding entry is in phaseOutputs", () => {
+    // Guards against a false positive where the string appears in a static
+    // template constant embedded in the prompt rather than from phaseOutputs.
+    const input = makeMinimalSynthesisInput({
+      phaseOutputs: [
+        {
+          phaseId: "phase_1",
+          output:
+            "Detailed analysis of career transition risks and financial runway requirements.",
+        },
+      ],
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
   });
 });
