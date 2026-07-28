@@ -51,6 +51,8 @@ const summaryPath =
 const outputPath =
   getArg("--output") ??
   "benchmarks/competitive/control/CONTROL-EFFECTIVENESS-REPORT.md";
+// Task #2653 — optional run-scope binding for official run provenance.
+const officialRunId = getArg("--run-id") ?? null;
 
 if (!fs.existsSync(summaryPath)) {
   console.error(`[ERROR] Summary not found: ${summaryPath}. Run score-control-effectiveness first.`);
@@ -105,9 +107,15 @@ function section1ValidityHeader(): string {
   const lines: string[] = [];
   lines.push(heading(1, "RESONANCE Control Effectiveness Report"));
   lines.push(`**Generated:** ${summary.generated_at_iso}\n`);
+  if (officialRunId) {
+    lines.push(`**Official Run ID:** \`${officialRunId}\`\n`);
+  }
   lines.push(heading(2, "1. Benchmark Validity Header"));
   lines.push(`| Field | Value |`);
   lines.push(`| --- | --- |`);
+  if (officialRunId) {
+    lines.push(`| Official run ID | \`${officialRunId}\` |`);
+  }
   lines.push(`| Fixture schema version | ${summary.fixture_schema_version} |`);
   lines.push(`| Dev manifest hash | \`${summary.dev_manifest_hash.slice(0, 16)}…\` |`);
   lines.push(`| Calibration manifest hash | \`${CALIBRATION_MANIFEST_HASH.slice(0, 16)}…\` |`);

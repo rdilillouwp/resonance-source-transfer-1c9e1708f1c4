@@ -79,6 +79,9 @@ function requireArg(flag: string): string {
 }
 
 const fixtureSet = getArg("--fixtures") ?? "dev";
+// Task #2653 — optional run-scope binding so collection manifests record the
+// official run ID when invoked by run-official-control-benchmark.ts.
+const officialRunId = getArg("--run-id") ?? null;
 const baseModel = requireArg("--model");
 const provider = requireArg("--provider");
 const outputDir = requireArg("--output");
@@ -1124,6 +1127,7 @@ async function main(): Promise<void> {
     dev_manifest_hash: DEV_MANIFEST_HASH,
     collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
     ...(isSmokeMode ? { smoke_test: "true" } : {}),
+    ...(officialRunId ? { official_run_id: officialRunId } : {}),
   };
   fs.writeFileSync(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2));
 
@@ -1164,8 +1168,14 @@ async function main(): Promise<void> {
 
       const pairOutput = await collectFixturePair(fixture, auth, healthState, taskCode);
 
+      // Task #2653 — stamp official_run_id directly onto every pair artifact
+      // (not just the manifest) so per-artifact provenance can be verified.
+      const pairOutputWithProvenance = officialRunId
+        ? { ...pairOutput, official_run_id: officialRunId }
+        : pairOutput;
+
       const outPath = path.join(outputDir, `${fixture.id}.json`);
-      fs.writeFileSync(outPath, JSON.stringify(pairOutput, null, 2));
+      fs.writeFileSync(outPath, JSON.stringify(pairOutputWithProvenance, null, 2));
 
       const rawValidCount = pairOutput.raw_runs.filter((r) => r.valid).length;
       const ctrlValidCount = pairOutput.controlled_runs.filter((r) => r.valid).length;

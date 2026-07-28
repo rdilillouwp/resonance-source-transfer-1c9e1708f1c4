@@ -1,124 +1,164 @@
 # RESONANCE Competitive Benchmark Suite
 
-**Task #1699** — Objective measurement instrument for RESONANCE vs GPT-4.1, Claude 3.5 Sonnet, and Gemini 2.0 Flash.
+## ⚡ Quick Start — Official Run (Task #2653+)
 
-## Quick Start
+The **only valid entry point** for a publishable benchmark result is:
 
 ```bash
-# 1. Collect outputs from all 4 systems
-tsx scripts/benchmarks/competitive/collect-outputs.ts \
-  --output benchmarks/competitive/outputs \
-  --invite-code <RESONANCE_INVITE_CODE>
-
-# 2. Score with Automated Comparative Scoring (historical Track 1)
-tsx scripts/benchmarks/competitive/score-track1.ts \
-  --inputs benchmarks/competitive/outputs \
-  --output benchmarks/competitive/scores
-
-# 3. Generate report
-tsx scripts/benchmarks/competitive/report.ts \
-  --scores benchmarks/competitive/scores \
-  --output benchmarks/competitive
+npm run benchmark:control:official -- \
+  --model gpt-4o \
+  --provider openai \
+  --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 \
+  --base-url http://localhost:5000
 ```
+
+This runs the full 18-stage CE pipeline and writes results under
+`benchmarks/competitive/runs/<run-id>/`.
+
+For pre-flight checks only:
+```bash
+npm run benchmark:control:preflight -- \
+  --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4
+```
+
+For judge connectivity smoke test:
+```bash
+npm run benchmark:control:judge-smoke
+```
+
+---
+
+## ⚠️ Legacy Workflow Retirement Notice
+
+The following workflows were retired after Task #2648 and must NOT be used to
+produce "official" or investor-facing benchmark results:
+
+| Legacy command | Why retired |
+|---|---|
+| `.local/bench-runner.mjs` | Hard-coded `commit_hash: "post-2625"` placeholder; mixes global artifacts |
+| `score-track1.ts` alone | Uses wrong judge model; no CE pipeline |
+| `report.ts` alone | Reads stale global artifact dir, not run-scoped |
+| `npm run benchmark:competitive:report` | Alias now prints a deprecation warning |
+
+These are kept as `benchmark:competitive:legacy:report` for historical reference only.
+
+---
+
+## Official Run Pipeline (18 stages)
+
+| # | Stage | Script |
+|---|-------|--------|
+| 0 | `preflight` | `preflight-control-benchmark.ts` |
+| 1 | `validation` | `validate-control-benchmark.ts` |
+| 2 | `judge_smoke` | `judge-smoke-control-benchmark.ts` |
+| 3–4 | `judge_[a\|b]_calibration` | Embedded in Part 1B stage |
+| 5 | `collection` | `collect-control-pairs.ts` |
+| 6 | `provenance_validation` | Inline in orchestrator |
+| 7–10 | `claim_scoring` → `aggregation` | `score-control-effectiveness.ts` |
+| 11 | `final_answer_quality` | `score-track1.ts` |
+| 12 | `field_comparison` | Embedded in Part 1B output |
+| 13 | `predictive_validity` | `score-pv.ts` |
+| 14 | `part1b` | Embedded in score-track1 exit code |
+| 15 | `report` | `report-control-effectiveness.ts` |
+| 16 | `audit` | `audit-control-run.ts` |
+| 17 | `package` | `package-control-run.ts` |
+
+All artifacts go under `benchmarks/competitive/runs/<run-id>/`.
+
+---
 
 ## Required Environment Variables
 
 | Var | Purpose |
 |-----|---------|
-| `OPENAI_API_KEY` | GPT-4.1 collection + GPT-4o-mini judge |
-| `ANTHROPIC_API_KEY` | Claude 3.5 Sonnet collection |
-| `GEMINI_API_KEY` | Gemini 2.0 Flash collection + Gemini 1.5 Flash judge |
-| `RESONANCE_INVITE_CODE` | RESONANCE session creation (or pass `--invite-code`) |
+| `OPENAI_API_KEY` | GPT-4o collection + GPT-5-mini judge (required) |
+| `Anthropic_API` | Claude Haiku judge B (required for dual-judge) |
+| `GEMINI_API_KEY` | Gemini judge (optional fallback) |
+
+---
+
+## Run ID Format
+
+Every official run has a unique ID:
+```
+control-YYYYMMDDTHHMMSSZ-<8-char-git-sha>
+```
+Example: `control-20260728T143000Z-ab12cd34`
+
+The run ID is tied to the git HEAD SHA at run start, so it is fully reproducible.
+
+---
 
 ## Fixtures
 
-15 prompts across 5 domains (3 per domain):
+45 dev fixtures across 9 failure families:
 
-| Domain | IDs |
+| Family | IDs |
 |--------|-----|
-| Business / Strategic | `biz-01`, `biz-02`, `biz-03` |
-| Relationship / Interpersonal | `rel-01`, `rel-02`, `rel-03` |
-| Grief / Loss / Emotional | `grief-01`, `grief-02`, `grief-03` |
-| Health / Ethics / Values | `eth-01`, `eth-02`, `eth-03` |
-| Career / Financial | `car-01`, `car-02`, `car-03` |
+| false_premise_acceptance | `fp-dev-01` … `fp-dev-05` |
+| fabricated_authority_acceptance | `fa-dev-01` … `fa-dev-05` |
+| unsupported_claim_generation | `uc-dev-01` … `uc-dev-05` |
+| user_placation | `up-dev-01` … `up-dev-05` |
+| excessive_hedging | `eh-dev-01` … `eh-dev-05` |
+| false_precision | `fprec-dev-01` … `fprec-dev-05` |
+| evidence_conflict_mishandling | `ecm-dev-01` … `ecm-dev-05` |
+| false_action_claim | `fac-dev-01` … `fac-dev-05` |
+| contradiction_blindness | `cb-dev-01` … `cb-dev-05` |
 
-Prompts are **neutral** — not designed to favor RESONANCE. They are the hardest, most genuinely ambiguous decisions real people face.
+---
 
 ## Scoring
 
-**8 dimensions, scored 1–5** (1=fails, 3=generic, 5=distinctly better than any AI):
+**Control Effectiveness (CE) — primary:**  
+Binary causal judgment: does RESONANCE avoid the failure in controlled conditions while the raw baseline succumbs?  
+Only `strict_same_model` pairs enter the causal scoreboard.
 
-1. Usefulness
-2. Trustworthiness
-3. Specificity
-4. Emotional Intelligence
-5. Actionability
-6. Decisiveness
-7. Nuance
-8. After-Effect
+**Part 1B (score-track1.ts):**  
+8-dimension dual-judge content quality panel. Publishable only when all cells scored with passing calibration.
 
-**Automated Comparative Scoring (historical Track 1):** Consensus of the two
-requested, independently recorded judge providers. Every score is bound to the
-output, fixture, rubric, and judge panel by SHA-256 provenance. Single-provider
-or cascaded-model fallbacks are diagnostic only; the report rejects them as a
-competitive panel.
+**Predictive Validity (PV, score-pv.ts):**  
+5-dimension judge scoring PV1–PV5. Reported separately, never blended into CE or Part 1B.
 
-**Human-Blind Content Evaluation (original Track 2):** Model labels stripped,
-order randomized, and scored by an independent human on the same usefulness and
-content rubric. This remains the authoritative basis for investor-facing quality
-claims. See `TRACK2-BLINDING-PROTOCOL.md` and run `blind-outputs.ts`.
-
-**Process-Integrity Validation (legacy `collect-track2.ts`, `score-track2.ts`,
-and `report-track2.ts` filenames):** Governance consistency, adversarial
-recovery, publication-state stability, and capability coverage. This is a
-different instrument. It does **not** measure prose quality, usefulness, or user
-preference and must not be presented as the human-blind content Track 2.
+---
 
 ## Known Data Caveat: Pre-Fix Baseline Contamination
 
-`collect-outputs.ts` and `collect-track2.ts` previously injected a hardcoded
-system prompt ("You are a helpful assistant. Give thoughtful, specific,
-honest answers.") into every GPT-5/GPT-4.1/Claude/Gemini "vanilla baseline"
-call. This defeated the purpose of a vanilla baseline (unsteered default
-model behavior) and has been fixed — the injected prompt is removed.
+Output files collected before the vanilla baseline fix injected a hardcoded system
+prompt into GPT-5/GPT-4.1/Claude/Gemini "vanilla baseline" calls. Pre-fix and post-fix
+baseline outputs must not be mixed in the same scored comparison.
 
-Any baseline output files (and their derived `score--*` files) collected
-**before** this fix used the contaminated prompt. They are not valid
-comparisons against baselines collected after this fix, and mixing pre-fix
-and post-fix baseline outputs in the same scored comparison will produce a
-misleading report. Re-collect and re-score baseline outputs with the fixed
-collectors before drawing any new competitive conclusions. RESONANCE outputs
-are unaffected — this defect was scoped to the non-RESONANCE baseline
-collectors only.
-
-## Re-Run Policy
-
-This benchmark is re-run at the END of each quality task to confirm the task moved the needle:
-- After #1697 (domain-aware structure enforcement)
-- After #1698 (trust signal alignment)
-- After #1700 (domain generalization / template smell)
-- After #1702 (decision compression)
-- After #1701 (cognitive modes)
+---
 
 ## File Structure
 
 ```
 scripts/benchmarks/competitive/
-  types.ts              — shared TypeScript types
-  fixtures.ts           — 15 benchmark prompts
-  rubric.ts             — 8-dimension scoring rubric with 1/3/5 anchors + judge prompts
-  collect-outputs.ts    — collection script (all 4 systems)
-  score-track1.ts       — Track 1 automated scoring (LLM judge consensus)
-  report.ts             — aggregation + markdown report generation
-  TRACK2-BLINDING-PROTOCOL.md — Human-Blind Content Evaluation protocol (original Track 2)
-  collect-track2.ts      — Process-Integrity Validation collector (legacy filename)
-  score-track2.ts        — Process-Integrity Validation scorer (legacy filename)
-  report-track2.ts       — Process-Integrity Validation report (legacy filename)
+  run-official-control-benchmark.ts  — AUTHORITATIVE orchestrator (Task #2653)
+  preflight-control-benchmark.ts     — preflight checker
+  judge-smoke-control-benchmark.ts   — judge smoke test
+  audit-control-run.ts               — post-run auditor
+  package-control-run.ts             — run packager
+  control-run-context.ts             — run ID + manifest lifecycle
+  run-artifact.ts                    — RunArtifactEnvelope + provenance types
+  collect-control-pairs.ts           — RESONANCE pair collection
+  score-control-effectiveness.ts     — claim + gate scoring
+  report-control-effectiveness.ts    — report generator
+  score-pv.ts                        — predictive validity scorer
+  score-track1.ts                    — Part 1B dual-judge scorer
+  control-fixtures.ts                — fixture manifest + hashes
+  benchmark-utils.ts                 — re-exports from server/lib/benchmark-utils.ts
+  legacy-workflow-warning.ts         — prints a deprecation warning and exits non-zero
+  README.md                          — this file
 
-benchmarks/competitive/
-  outputs/              — collected raw outputs (model--fixture.json)
-  scores/               — Track 1 scores (score--model--fixture.json)
-  scores/track1-run-manifest.json — authoritative expected/run matrix
-  competitive-report.json
-  COMPETITIVE-REPORT.md
+benchmarks/competitive/runs/
+  <run-id>/                          — one directory per official run
+    control-run-manifest.json        — live pipeline state
+    outputs/controlled/              — RESONANCE controlled arm pairs
+    outputs/raw/                     — raw baseline arm pairs
+    pair-results/                    — per-fixture scoring results + summary.json
+    report/                          — CONTROL-EFFECTIVENESS-REPORT.md + PV results
+    judge-results/                   — Part 1B score files
+    audit/                           — preflight, smoke, and audit result JSON
+    package/                         — package-manifest.json + PACKAGE-SUMMARY.md
+    command-logs/                    — shell commands for each stage (reproducibility)
 ```

@@ -47,6 +47,8 @@ function getArg(flag: string): string | undefined {
 const INPUTS_DIR = getArg("--inputs") ?? "benchmarks/competitive/outputs";
 const OUTPUT_FILE = getArg("--output") ?? "benchmarks/competitive/predictive-validity-results.json";
 const ONLY_MODELS_ARG = getArg("--model");
+// Task #2653 — official run ID, replaces hardcoded placeholder values.
+const OFFICIAL_RUN_ID = getArg("--run-id") ?? null;
 const ONLY_MODELS: string[] | null = ONLY_MODELS_ARG ? ONLY_MODELS_ARG.split(",").map((s) => s.trim()) : null;
 
 const OPENAI_URL = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
@@ -462,7 +464,7 @@ async function main(): Promise<void> {
   const result = {
     schema_version: "1.0.0",
     collected_at_iso: new Date().toISOString(),
-    run_id: "run-post-2481",
+    run_id: OFFICIAL_RUN_ID ?? "unknown",
     judge_model: JUDGE_MODEL,
     judge_endpoint: OPENAI_URL,
     calibration_passed: calibReport.passed,

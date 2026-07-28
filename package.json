@@ -18,8 +18,14 @@
     "benchmark:control:smoke": "tsx scripts/benchmarks/competitive/collect-control-pairs.ts --fixtures dev --model gpt-4o --provider openai --output benchmarks/competitive/control/smoke-test --invite-codes BENCH-BASELINE --repetitions 1 --smoke",
     "benchmark:control:score": "tsx scripts/benchmarks/competitive/score-control-effectiveness.ts",
     "benchmark:control:report": "tsx scripts/benchmarks/competitive/report-control-effectiveness.ts",
-    "benchmark:control": "npm run benchmark:control:collect && npm run benchmark:control:score && npm run benchmark:control:report",
-    "benchmark:competitive:report": "tsx scripts/benchmarks/competitive/report.ts"
+    "benchmark:control": "npm run benchmark:control:official",
+    "benchmark:control:official": "tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts",
+    "benchmark:control:preflight": "tsx scripts/benchmarks/competitive/preflight-control-benchmark.ts",
+    "benchmark:control:judge-smoke": "tsx scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts",
+    "benchmark:competitive:legacy": "tsx scripts/benchmarks/competitive/legacy-workflow-warning.ts benchmark:competitive:legacy",
+    "benchmark:competitive:legacy:score": "tsx scripts/benchmarks/competitive/legacy-workflow-warning.ts benchmark:competitive:legacy:score",
+    "benchmark:competitive:legacy:report": "tsx scripts/benchmarks/competitive/report.ts",
+    "benchmark:competitive:report": "tsx scripts/benchmarks/competitive/legacy-workflow-warning.ts benchmark:competitive:report"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.4",

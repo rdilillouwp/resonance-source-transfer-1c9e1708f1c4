@@ -193,6 +193,8 @@ function getArg(flag: string): string | undefined {
 
 const pairsDir = getArg("--pairs") ?? "benchmarks/competitive/control/pairs";
 const outputDir = getArg("--output") ?? "benchmarks/competitive/control";
+// Task #2653 — optional run-scope binding for official run provenance.
+const officialRunId = getArg("--run-id") ?? null;
 
 if (!fs.existsSync(pairsDir)) {
   console.error(`[ERROR] Pairs directory not found: ${pairsDir}`);
@@ -479,9 +481,13 @@ async function main(): Promise<void> {
       nonComparableDimensions: pair.non_comparable_dimensions,
     });
 
-    // Write pair result
+    // Write pair result — stamp official_run_id so every pair artifact carries
+    // run-scoped provenance (required by audit-control-run.ts Stage 16 check).
+    const pairResultWithProvenance = officialRunId
+      ? { ...groupResult, official_run_id: officialRunId }
+      : groupResult;
     const pairResultPath = path.join(pairResultsDir, `${pair.fixture_id}.json`);
-    fs.writeFileSync(pairResultPath, JSON.stringify(groupResult, null, 2));
+    fs.writeFileSync(pairResultPath, JSON.stringify(pairResultWithProvenance, null, 2));
 
     // Route to causal vs supplemental scoreboard
     if (groupResult.causal_scoreboard_eligible) {
@@ -519,6 +525,7 @@ async function main(): Promise<void> {
     generated_at_iso: new Date().toISOString(),
     fixture_schema_version: FIXTURE_SCHEMA_VERSION,
     dev_manifest_hash: DEV_MANIFEST_HASH,
+    ...(officialRunId ? { official_run_id: officialRunId } : {}),
     total_fixture_pairs: pairs.length,
     valid_pairs: causalScoreboard.length + supplementalRecord.length,
     invalid_pairs: invalidPairReasons.length,
