@@ -1126,17 +1126,96 @@ export async function persistCanonicalTerminalState(
       // canned body; the rescue content is the only substantive signal available.
       if (v2Pub === "withheld" && _auditLogRescueIsSubstantive) {
         v2Pub = "advisory";
-        // Task #2609: emit RESCUE_PATH_PROMOTED for withheld→advisory via audit-log rescue,
-        // parallel to the failed→advisory emit at line ~1226. Without this, the promotion
-        // is invisible to telemetry and cannot be detected by integration tests.
-        emitRescuePathPromoted(storage, {
-          rescueType: "audit-log-rescue",
-          fromState: "withheld",
-          toState: "advisory",
-          sessionId,
-          detail: `withheld→advisory via audit-log rescue: auditLogRescue=${_auditLogRescueIsSubstantive}`,
-        });
-        emitRescuePathManifest(storage, sessionId);
+        // Task #2621: BLOCKING quality gate for withheld→advisory rescue path.
+        // Mirrors the failed→advisory gate at ~line 1191. A rescue body that passed
+        // the entry length floor and refusal check is not automatically publication-ready;
+        // validateAndGateOutput runs the full FOQG suite and reverts v2Pub to "withheld"
+        // if the body does not pass. Empty userInput skips the gate (same behaviour as
+        // the failed path) because the gate is prompt-aware.
+        const _rescueBodyForFoqgWithheld = await (async () => {
+          const _sps = (await import("./output-sanitizer")).stripPublicBodyScaffold;
+          if (_auditLogRescueBody) {
+            const _r = _sps(_auditLogRescueBody);
+            if (_r !== null && _r.length >= 200) return _r;
+          }
+          return null;
+        })();
+        if (!_rescueBodyForFoqgWithheld) {
+          v2Pub = "withheld";
+          // Clear rescue sentinel so the downstream resolver cannot re-use the blocked body.
+          _auditLogRescueBody = null;
+          _auditLogRescueIsSubstantive = false;
+          storage.createAuditLog({
+            sessionId,
+            action: "rescue_quality_gate_blocked",
+            details: { rescuePath: "withheld_to_advisory", blockReason: "no_sanitized_rescue_body" },
+          }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
+        } else if (userInput.trim().length > 0) {
+          try {
+            const { validateAndGateOutput: _foqgWithheldFn } = await import("./final-output-quality-gate");
+            const _foqgWithheldResult = await _foqgWithheldFn({
+              synthesizedOutput: _rescueBodyForFoqgWithheld,
+              publicDecisionOutput: null,
+              userInput,
+              routeFamily: (ai.lockedRouteFamily as string | null) ?? (session?.routeFamily as string | null) ?? (ai.domainFamily as string | null) ?? null,
+              sessionId,
+            });
+            if (_foqgWithheldResult.action === "withhold") {
+              // Blocking: revert the withheld→advisory promotion when quality gate rejects the rescue body.
+              // Also clear rescue sentinel so the downstream resolver cannot re-promote via _auditLogRescueBody.
+              v2Pub = "withheld";
+              _auditLogRescueBody = null;
+              _auditLogRescueIsSubstantive = false;
+              console.warn(
+                `[RESCUE-QUALITY-GATE][BLOCKED] session=${sessionId}: withheld→advisory rescue body did not ` +
+                `pass quality gate — reverting to withheld. ` +
+                `reason=${_foqgWithheldResult.reason} failedChecks=[${_foqgWithheldResult.failedChecks.join(",")}]`,
+              );
+              storage.createAuditLog({
+                sessionId,
+                action: "rescue_quality_gate_blocked",
+                details: {
+                  rescuePath: "withheld_to_advisory",
+                  blockReason: _foqgWithheldResult.reason,
+                  failedChecks: _foqgWithheldResult.failedChecks,
+                },
+              }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
+            }
+          } catch (_foqgWithheldErr) {
+            // Blocking: revert the withheld→advisory promotion when quality gate throws.
+            // Also clear rescue sentinel so the downstream resolver cannot re-promote via _auditLogRescueBody.
+            v2Pub = "withheld";
+            _auditLogRescueBody = null;
+            _auditLogRescueIsSubstantive = false;
+            console.error(
+              `[RESCUE-QUALITY-GATE][BLOCKED] session=${sessionId}: quality gate threw during ` +
+              `withheld→advisory rescue — reverting to withheld:`,
+              _foqgWithheldErr instanceof Error ? _foqgWithheldErr.message : String(_foqgWithheldErr),
+            );
+            storage.createAuditLog({
+              sessionId,
+              action: "rescue_quality_gate_blocked",
+              details: {
+                rescuePath: "withheld_to_advisory",
+                blockReason: "quality_gate_threw",
+                errorMessage: _foqgWithheldErr instanceof Error ? _foqgWithheldErr.message : String(_foqgWithheldErr),
+              },
+            }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
+          }
+        }
+        if (v2Pub === "advisory") {
+          // Task #2609: emit RESCUE_PATH_PROMOTED for withheld→advisory via audit-log rescue,
+          // parallel to the failed→advisory emit at line ~1226. Without this, the promotion
+          // is invisible to telemetry and cannot be detected by integration tests.
+          emitRescuePathPromoted(storage, {
+            rescueType: "audit-log-rescue",
+            fromState: "withheld",
+            toState: "advisory",
+            sessionId,
+            detail: `withheld→advisory via audit-log rescue: auditLogRescue=${_auditLogRescueIsSubstantive}`,
+          });
+          emitRescuePathManifest(storage, sessionId);
+        }
       }
       // Task #1826 — ECPE credibility-gate exception cap.
       // If the ECPE pipeline threw during phase_8 (the evidence credibility gate),

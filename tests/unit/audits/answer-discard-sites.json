@@ -45,16 +45,16 @@
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
       726,
-      3051,
-      3067
+      3130,
+      3146
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
     "justification": "The canned-envelope null-out and the audit-log rescue path's own independent length/refusal-language filters now call authorizeAnswerDiscard before discarding a candidate. This closes the gap where finalization-gate.ts could veto a body that final-answer-synthesizer.ts and truth-integrity.ts both already accepted. (Lines drifted from the originally recorded 700/2529/2545 to 671/2471/2487 due to unrelated intervening edits; re-verified against current source \u2014 each line is a live authorizeAnswerDiscard( call.) (Task #2335: re-drifted from 671/2471/2487 to 672/2601/2617 due to intervening edits; re-verified against current source \u2014 each line is a live authorizeAnswerDiscard( call.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546] (Task #2555 merge: lines drifted [709,3010,3026]->[730,3036,3052] due to task #2546 RESCUE_ATTEMPT_FLOOR insertion; re-verified against current source \u2014 each line is at/after a live authorizeAnswerDiscard call.) (Task #2609 withheld-rescue extension: lines drifted [730,3036,3052]->[726,3051,3067] due to rescue-block comment expansion (+3 lines) and emitRescuePathPromoted insertion (+11 lines) in the withheld\u2192advisory if block; re-verified against current source \u2014 each line is at/after a live authorizeAnswerDiscard call.)",
     "contexts": [
-      ");",
-      "// check) is unchanged and remains the input signal.",
-      "// input signal."
+      "authorizeAnswerDiscard(",
+      "validationPassed: boolean | null;",
+      ""
     ]
   },
   {
@@ -67,8 +67,8 @@
     "classification": "not-applicable (honest absence, not a discard)",
     "justification": "Task #2322 sweep addition. Both sites build a rescue/candidate input object for the FOQG recovery path and set publicDecisionOutput: null because no decision-route output was ever produced upstream on this branch \u2014 there is no existing publicDecisionOutput value being wiped. This mirrors the already-accepted phase-controller.ts 'resolver inputs, not discard decisions' pattern for the same field. (Task #2335: line drifted 1100->1102; re-verified against current source.) (Task #2335: line drifted 1773->1903; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const _whyCheckFailed = _checkWhyFailed(_rescueBodyForFoqgFailed);",
-      "rescuePath: \"withheld_to_advisory\","
+      "userInput,",
+      "// stays `[]`. `assertValidPublicationOutcome` throws WITHHELD_WITHOUT_CAUSE."
     ]
   },
   {
@@ -81,8 +81,8 @@
     "classification": "not-applicable (mirrors an already-authorized decision)",
     "justification": "Task #2322 sweep addition. Both sites assign publicDecisionOutput: null onto a result/mirror object *after* selectPublishableBodyViaTruthIntegrityGate (shared/truth-integrity.ts) has already run and authorized the underlying withhold/selection via authorizeAnswerDiscard. These lines do not make an independent discard decision \u2014 they propagate the already-authorized outcome into a differently-shaped object, the same non-independent-discard pattern already accepted for persist-terminal-outcome.ts's invariant-reroute mirror (line 1794 below). (Task #2335: line drifted 3554->3684; re-verified against current source.) (Task #2335: line drifted 3642->3772; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "// Task #1376 Fix-C \u2014 TASK521 delivery-freeze guard:",
-      "session.status,"
+      "// gate (slot mapping: synthesizedOutput \u2192 `synth`,",
+      "// pre-overwrite finalOutputText / output-presence booleans and"
     ]
   },
   {
@@ -518,7 +518,7 @@
     "classification": "not-applicable (input-assembly fallback ladder, not a discard)",
     "justification": "Task #2322 broadened-detection sweep (ternary pattern). This line builds the synthesizedOutput field of the input object passed into resolveTerminalOutcome() by falling through an ordered list of already-computed candidate sources, ending in `null` only when none of them are usable. It is a resolver *input* construction (matching the already-accepted phase-controller.ts resolver-input pattern), not an independent decision to null an existing persisted field. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// that case the synth body is NOT structurally corrupt \u2014 the A2 concern"
+      "},"
     ]
   },
   {
@@ -530,7 +530,7 @@
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
     "justification": "Task #2322 broadened-detection sweep (ternary pattern). `pdoValue = typeof ai.publicDecisionOutput === \"string\" ? ai.publicDecisionOutput : null` narrows the field into a local variable purely to check its length against substanceFloor; it does not write back to ai.publicDecisionOutput. (Task #2335: line drifted 2539->2669; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "*/"
+      "},"
     ]
   },
   {
@@ -1226,7 +1226,7 @@
     "classification": "not-applicable (type-narrowing read for substance check, not a discard)",
     "justification": "Task #2240 rebase sweep. Line 3052 is: const pdoValue = typeof ai.publicDecisionOutput === 'string' ? ai.publicDecisionOutput : null. This creates a local variable for checking output substance (used in a subsequent length/trim check); it does not write to publicDecisionOutput and does not discard a candidate. The null here is the fallback value when the field is not a string, for use as a guard condition only. [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "* evaluating all candidates in priority order:"
+      "patterns: [/CONSEQUENCE\\s*SIMULATION/i, /FORWARD\\s*SIMULATION/i, /CONSEQUENCE\\s*(RESULT|ANALYSIS)/i],"
     ]
   },
   {
@@ -1238,7 +1238,7 @@
     "classification": "not-applicable (mirrors upstream delivery-gate rejection; discard decision belongs to the gate)",
     "justification": "Task #2240 rebase sweep. Line 4119 is publicDecisionOutput: null inside const atomicPatch = {publicDecisionOutput: null, deliveryGateRejected: true, ...} passed to updateSessionWithholdTransactional(). The withhold decision was already made by the delivery gate (Task #1376 Fix-C); this call only persists that decision atomically. The gate \u2014 not this line \u2014 is the answer-discard authority. [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "// Task #1376 Fix-C \u2014 TASK521 delivery-freeze guard:"
+      "// gate (slot mapping: synthesizedOutput \u2192 `synth`,"
     ]
   },
   {
@@ -1250,7 +1250,7 @@
     "classification": "not-applicable (clears publicDecisionOutput after upstream gate selected a different artifact; gate is the discard authority)",
     "justification": "Task #2240 rebase sweep. Line 4207 is publicDecisionOutput: null inside updateSessionAdaptiveIntelligence(sessionId, {publicDecisionOutput: null, hierarchySelectedSource: ...}) after the ADES delivery gate selected a non-primary artifact body. The gate's body-selection decision already determined the correct output; clearing publicDecisionOutput here propagates that decision. The gate is the authority, not this propagation write. [+1 AdaptiveIntelligenceShape import drift task #2510] (Task #898: line drift applied \u2014 +22 lines due to Task #898 dvcNotCertified insertion in finalization-gate.ts; re-verified context unchanged.) [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "session.status,"
+      "// pre-overwrite finalOutputText / output-presence booleans and"
     ]
   },
   {
@@ -1580,7 +1580,7 @@
     "classification": "not-applicable",
     "authority": "finalization-gate.ts",
     "contexts": [
-      "publicDecisionOutput: null,"
+      "}).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));"
     ]
   },
   {
@@ -1592,7 +1592,7 @@
     "classification": "not-applicable",
     "authority": "finalization-gate.ts",
     "contexts": [
-      "publicDecisionOutput: null,"
+      "// and leaving P12/P14 withheld despite the resolver producing a publishable result."
     ]
   },
   {
@@ -1604,7 +1604,7 @@
     "classification": "not-applicable",
     "authority": "finalization-gate.ts",
     "contexts": [
-      "const pdoValue = typeof ai.publicDecisionOutput === \"string\" ? ai.publicDecisionOutput : null;"
+      "*/"
     ]
   },
   {
@@ -1616,7 +1616,7 @@
     "classification": "not-applicable",
     "authority": "finalization-gate.ts",
     "contexts": [
-      "publicDecisionOutput: null,"
+      "{ mergedCapabilityDocument: session.mergedCapabilityDocument, adaptiveIntelligence: ai },"
     ]
   },
   {
@@ -1628,67 +1628,67 @@
     "classification": "not-applicable",
     "authority": "finalization-gate.ts",
     "contexts": [
-      "publicDecisionOutput: null,"
+      "// Task #1376 Fix-C (sub-fix 1): Use deriveSafetyCriticalWipePatchFields as"
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1196
+      1275
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
     "justification": "publicDecisionOutput: null is a function-call argument to validateAndGateOutput inside the failed\u2192advisory rescue quality gate (Task #1972). It is not an answer-discard site \u2014 no candidate body is being nulled or discarded here; the null is the PDO input parameter to the quality gate function call.",
     "contexts": [
-      "publicDecisionOutput: null,"
+      "sessionId,"
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2253
+      2332
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
     "justification": "publicDecisionOutput: null is a function-call argument to validateAndGateOutput inside the withheld\u2192advisory rescue quality gate (Task #1972 observational pass). It is not an answer-discard site \u2014 no candidate body is being nulled or discarded; the null is the PDO input parameter to the quality gate function call.",
     "contexts": [
-      "publicDecisionOutput: null,"
+      "// rescue-path outputs bypass the integrity gate (which only fires at line"
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3119
+      3198
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
     "justification": "This line reads ai.publicDecisionOutput from the AI blob to check substance in hasSubstantiveContent(). It is not an answer-discard site \u2014 it is a read of the field to evaluate whether there is an existing answer, not a write that nulls or discards any candidate.",
     "contexts": [
-      "const pdoValue = typeof ai.publicDecisionOutput === \"string\" ? ai.publicDecisionOutput : null;"
+      "// gate in persistCanonicalTerminalState so both sites share one source of truth."
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4237
+      4316
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
     "justification": "publicDecisionOutput: null is set inside the atomicPatch object for updateSessionWithholdTransactional \u2014 this is a withhold-path column clear that executes after the withhold decision has already been made and recorded. It is not an answer-discard site under the audit (the discard decision is made upstream at the ADES delivery gate; this is the persistence step).",
     "contexts": [
-      "publicDecisionOutput: null,"
+      ");"
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4325
+      4404
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
     "justification": "publicDecisionOutput: null is set inside updateSessionAdaptiveIntelligence when the truth-integrity gate has selected a non-primary body. This is a consistency write after the delivery gate has already chosen the body to surface \u2014 not an answer-discard site. The gate decision itself is recorded upstream by the ADES delivery gate logic.",
     "contexts": [
-      "publicDecisionOutput: null,"
+      "`committed withheld message; cleared all candidate outputs atomically ` +"
     ]
   }
 ]
