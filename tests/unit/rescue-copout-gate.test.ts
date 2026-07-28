@@ -58,7 +58,10 @@ vi.mock("../../server/lib/runtime/terminal-outcome/persist-terminal-outcome", ()
 
 // ─── Lazy imports for mocked module exports (resolved after vi.mock hoisting) ─
 import { storage } from "../../server/storage";
-import { emitRescuePathPromoted } from "../../server/lib/runtime/publication-lifecycle-audit";
+import {
+  emitRescuePathPromoted,
+  emitRescuePathManifest,
+} from "../../server/lib/runtime/publication-lifecycle-audit";
 import {
   resolveTerminalOutcome,
   persistTerminalOutcome,
@@ -725,6 +728,9 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
     // promoted to "advisory".  A short body keeps _auditLogRescueIsSubstantive=false
     // and v2Pub="failed", so the emit call must not fire.
     expect(vi.mocked(emitRescuePathPromoted)).not.toHaveBeenCalled();
+    // emitRescuePathManifest is called immediately after emitRescuePathPromoted in
+    // the same conditional block — it must also be silent when the gate blocks.
+    expect(vi.mocked(emitRescuePathManifest)).not.toHaveBeenCalled();
   });
 
   test("null body from audit log is also blocked: publicationState stays 'failed'", async () => {
@@ -750,5 +756,8 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
 
     expect(result.publicationState).toBe("failed");
     expect(vi.mocked(emitRescuePathPromoted)).not.toHaveBeenCalled();
+    // emitRescuePathManifest is in the same conditional block as emitRescuePathPromoted
+    // and must also be silent when the null body is rejected at the floor gate.
+    expect(vi.mocked(emitRescuePathManifest)).not.toHaveBeenCalled();
   });
 });

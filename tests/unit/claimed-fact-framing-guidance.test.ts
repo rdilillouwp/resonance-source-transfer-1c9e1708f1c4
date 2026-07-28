@@ -84,18 +84,18 @@ const noExternalEvidence: ExternalEvidenceRequirement = {
 // ─── tests ───────────────────────────────────────────────────────────────────
 
 describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", () => {
-  it("emits a CONDITIONAL entry when registry has a critical CLAIMED_FACT claim", () => {
+  it("emits a CONDITIONAL_CLAIMED_FACT entry when registry has a critical CLAIMED_FACT claim", () => {
     const registry = makeRegistry([makeClaimedFactClaim()]);
     const coverage = computeGroundingCoverage(registry);
     const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
 
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
-    const conditionals = guidance.filter(g => g.startsWith("CONDITIONAL:"));
+    const conditionals = guidance.filter(g => g.startsWith("CONDITIONAL_CLAIMED_FACT:"));
     expect(conditionals.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("CONDITIONAL entry reason mentions CLAIMED_FACT", () => {
+  it("CONDITIONAL_CLAIMED_FACT entry reason mentions CLAIMED_FACT", () => {
     const registry = makeRegistry([makeClaimedFactClaim()]);
     const coverage = computeGroundingCoverage(registry);
     const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
@@ -103,12 +103,12 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const claimedFactConditional = guidance.find(
-      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes("CLAIMED_FACT")
     );
     expect(claimedFactConditional).toBeDefined();
   });
 
-  it("CONDITIONAL entry reason mentions self-reported", () => {
+  it("CONDITIONAL_CLAIMED_FACT entry reason mentions self-reported", () => {
     const registry = makeRegistry([makeClaimedFactClaim()]);
     const coverage = computeGroundingCoverage(registry);
     const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
@@ -116,12 +116,12 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const selfReportedConditional = guidance.find(
-      g => g.startsWith("CONDITIONAL:") && g.includes("self-reported")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes("self-reported")
     );
     expect(selfReportedConditional).toBeDefined();
   });
 
-  it("CONDITIONAL entry includes the claim text as a substring", () => {
+  it("CONDITIONAL_CLAIMED_FACT entry includes the claim text as a substring", () => {
     const claimText = "I earn $200k per year";
     const registry = makeRegistry([makeClaimedFactClaim({ claim_text: claimText })]);
     const coverage = computeGroundingCoverage(registry);
@@ -130,15 +130,15 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const matchingEntry = guidance.find(
-      g => g.startsWith("CONDITIONAL:") && g.includes(claimText.slice(0, 40))
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes(claimText.slice(0, 40))
     );
     expect(matchingEntry).toBeDefined();
   });
 
-  it("emits CONDITIONAL even when grounding verdict is 'grounded' (mixed verified + user-stated)", () => {
+  it("emits CONDITIONAL_CLAIMED_FACT even when grounding verdict is 'grounded' (mixed verified + user-stated)", () => {
     // With one verified critical claim, the CLAIMED_FACT blocker does not fire,
     // coverage is high, and the gate may return verdict "grounded". The
-    // CONDITIONAL framing for the user-stated claim must still be emitted.
+    // CONDITIONAL_CLAIMED_FACT framing for the user-stated claim must still be emitted.
     const registry = makeRegistry([
       makeVerifiedClaim({ claim_id: "cv1" }),
       makeClaimedFactClaim({ claim_id: "c1" }),
@@ -152,12 +152,12 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const claimedFactConditional = guidance.find(
-      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT") && g.includes("self-reported")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes("CLAIMED_FACT") && g.includes("self-reported")
     );
     expect(claimedFactConditional).toBeDefined();
   });
 
-  it("does not emit CLAIMED_FACT CONDITIONAL for non-critical user-stated claims", () => {
+  it("does not emit CONDITIONAL_CLAIMED_FACT for non-critical user-stated claims", () => {
     const supportingClaim = makeClaimedFactClaim({
       claim_id: "c_supporting",
       decision_relevance: "supporting",
@@ -169,14 +169,14 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
 
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
-    // No CONDITIONAL entries should reference CLAIMED_FACT for non-critical claims
+    // No CONDITIONAL_CLAIMED_FACT entries for non-critical claims
     const claimedFactConditional = guidance.find(
-      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:")
     );
     expect(claimedFactConditional).toBeUndefined();
   });
 
-  it("emits one CONDITIONAL per critical CLAIMED_FACT claim (multiple claims)", () => {
+  it("emits one CONDITIONAL_CLAIMED_FACT per critical CLAIMED_FACT claim (multiple claims)", () => {
     const registry = makeRegistry([
       makeClaimedFactClaim({ claim_id: "c1", claim_text: "I earn $200k per year" }),
       makeClaimedFactClaim({ claim_id: "c2", claim_text: "My monthly expenses are $5k" }),
@@ -187,12 +187,12 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const claimedFactConditionals = guidance.filter(
-      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:")
     );
     expect(claimedFactConditionals.length).toBe(2);
   });
 
-  it("does not emit CLAIMED_FACT CONDITIONAL for INFERRED claims (system-derived reasoning)", () => {
+  it("does not emit CONDITIONAL_CLAIMED_FACT for INFERRED claims (system-derived reasoning)", () => {
     const inferredClaim: ClaimRegistryEntry = {
       claim_id: "ci1",
       claim_text: "Based on market dynamics, demand will grow",
@@ -214,7 +214,7 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const claimedFactConditional = guidance.find(
-      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:")
     );
     expect(claimedFactConditional).toBeUndefined();
   });
