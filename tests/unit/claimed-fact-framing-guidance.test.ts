@@ -169,7 +169,7 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
 
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
-    // No CONDITIONAL_CLAIMED_FACT entries for non-critical claims
+    // No CONDITIONAL_CLAIMED_FACT entries should reference non-critical claims
     const claimedFactConditional = guidance.find(
       g => g.startsWith("CONDITIONAL_CLAIMED_FACT:")
     );
