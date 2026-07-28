@@ -1,0 +1,148 @@
+## Verdict
+
+**#2661 is the correct consolidated implementation task.** It directly addresses the failures found by the gate: skipped calibrations, broken `normalizeProvider`, non-static preflight, incomplete provenance, missing judge reconciliation, broken Part 1B accounting, absent ZIP packaging, missing synthetic E2E, production receipt access, held-out execution, and false-action evidence. 
+
+There is **one important causal-integrity defect that #2661 still does not explicitly correct**:
+
+The current `strict_same_model` branch compares **model families**, with date/version suffixes normalized away. The gate specifically found that the existing implementation uses a family normalizer rather than requiring the exact resolved model. 
+
+That can incorrectly classify this as the same model:
+
+```text
+Raw:        gpt-4o-2024-08-06
+Controlled: gpt-4o-2024-11-20
+```
+
+Those are related models, but they are not the same exact model version. That would undermine the primary causal claim.
+
+Add the following to #2661 before implementation—or send it as an immediate follow-up if implementation has already started:
+
+```text
+# FINAL CAUSAL-ATTRIBUTION LOCK — REQUIRED FOR TASK #2661
+
+Apply the following requirements before Task #2661 is considered complete.
+
+## 1. STRICT_SAME_MODEL MUST REQUIRE EXACT RESOLVED MODEL IDENTITY
+
+The existing pair-mode implementation must not use model-family normalization,
+date-suffix stripping, alias matching, or prefix matching to qualify a pair as
+strict_same_model.
+
+strict_same_model requires exact equality of:
+
+- resolved provider identity;
+- resolved model identifier;
+- model version where the provider exposes one;
+
+for every generative model call that materially contributed to the controlled
+public output.
+
+This includes, where applicable:
+
+- primary phase model calls;
+- continuation calls;
+- retry calls;
+- failover calls;
+- synthesis calls;
+- recovery synthesis;
+- final-answer repair calls;
+- any other generative call whose output contributed to the delivered body.
+
+Provider-name normalization may remove capitalization, spaces, punctuation, and
+known formatting differences only. It may not collapse different providers.
+
+Model-family normalization may be used only for supplemental classifications such
+as same_primary_model_multistage_runtime. It may never establish
+strict_same_model.
+
+The following must block strict_same_model:
+
+- same family but different dated/versioned model;
+- requested model matches but resolved model differs;
+- synthesis model differs from the raw-arm model;
+- recovery or retry uses a different model;
+- fallback provider or model was used;
+- any contributing generative call has unknown provider/model identity;
+- resolved model is unavailable;
+- receipts do not cover every contributing generative call.
+
+Add focused tests proving:
+
+1. Same exact resolved model across all contributing calls, no fallback:
+   strict_same_model.
+
+2. Same family but different dated version:
+   not strict_same_model.
+
+3. Same requested alias but different resolved model:
+   not strict_same_model.
+
+4. Primary phases match but synthesis differs:
+   not strict_same_model.
+
+5. Primary phases match but retry/failover differs:
+   not strict_same_model.
+
+6. One contributing call has unavailable model identity:
+   invalid_model_attribution or the applicable non-causal supplemental mode.
+
+7. Family-normalized equality alone cannot produce strict_same_model.
+
+## 2. DO NOT AUTOMATICALLY DOWNGRADE THE BENCHMARK TO EIGHT FAMILIES
+
+Task #2661 may inspect whether false_action_claim can be supported by persisted
+tool-execution evidence.
+
+If that evidence is unavailable:
+
+- mark false_action_claim unsupported and non-comparable;
+- record the exact evidence gap;
+- make the nine-family result non-publishable;
+- return the remaining blocker.
+
+Do not automatically version or approve an eight-family official benchmark.
+
+An eight-family benchmark may be created only after explicit user approval in a
+separate decision. The implementation agent may not grant that approval itself.
+
+## 3. TERMINAL STRING REQUIREMENT MEANS THE FINAL NONEMPTY OUTPUT LINE
+
+The orchestrator may print stage logs and progress information.
+
+The final nonempty stdout line must be exactly one of:
+
+BENCHMARK VALID AND PACKAGE READY
+
+PACKAGE CREATED — NON-PUBLISHABLE
+
+BENCHMARK INVALID — PACKAGE NOT PUBLISHABLE
+
+No text may appear after that terminal line.
+
+## 4. SECRET SCAN MUST NOT FAIL ON SAFE NAMES OR PLACEHOLDERS
+
+The ZIP secret scan must reject actual credential values and high-confidence
+credential/token patterns.
+
+It must not reject a package merely because documentation contains safe names or
+placeholders such as:
+
+- ADMIN_EMAIL
+- ADMIN_PASSWORD
+- OPENAI_API_KEY
+- ANTHROPIC_API_KEY
+- GEMINI_API_KEY
+- <ONE_CODE>
+- <PRODUCTION_DOMAIN>
+
+Never write actual secret values into package artifacts or secret-scan logs.
+
+## COMPLETION EFFECT
+
+Task #2661 is not complete unless the exact-model tests above pass.
+
+Do not claim “RESONANCE improved the same model” based only on matching model
+families or requested aliases.
+```
+
+With that addition, **proceed with #2661**. Do not republish the current SHA first. Republish only the final clean SHA produced after #2661 passes its full provider-free verification and local one-pair smoke.
