@@ -908,7 +908,10 @@ export async function persistCanonicalTerminalState(
       // logic so provider-error sessions publish as advisory instead of failed.
       //
       // Gates (ALL must hold to attempt rescue):
-      //   (a) _v2PubBase === "failed" — only rescue failing sessions
+      //   (a) _v2PubBase === "failed" OR "withheld" — rescue failing or withheld
+      //       sessions. Task #2609 extends coverage to withheld: a session withheld
+      //       because synthesis produced a canned "no answer" envelope (Task #1968)
+      //       may still have substantive content in a phase_passed audit-log body.
       //   (b) No primary content channel is substantive
       //   (c) terminalizationGuardEnforced !== true — explicit hard-exception
       //       exclusion: sessions where the terminalization guard enforced a
@@ -929,7 +932,7 @@ export async function persistCanonicalTerminalState(
       const _isTerminalizationGuardEnforced = ai.terminalizationGuardEnforced === true;
       let _auditLogRescueBody: string | null = null;
       let _auditLogRescueIsSubstantive = false;
-      if (_v2PubBase === "failed" && !_isTerminalizationGuardEnforced && !_synthIsSubstantive && !_stdIsSubstantive && !_pdoOnlySubstantive && !fpa) {
+      if ((_v2PubBase === "failed" || _v2PubBase === "withheld") && !_isTerminalizationGuardEnforced && !_synthIsSubstantive && !_stdIsSubstantive && !_pdoOnlySubstantive && !fpa) {
         try {
           const _phaseLogs = await storage.getAuditLogs(sessionId);
           const _passedLogs = _phaseLogs.filter((l: AuditLog) => l.action === "phase_passed" && l.output);
@@ -1123,6 +1126,17 @@ export async function persistCanonicalTerminalState(
       // canned body; the rescue content is the only substantive signal available.
       if (v2Pub === "withheld" && _auditLogRescueIsSubstantive) {
         v2Pub = "advisory";
+        // Task #2609: emit RESCUE_PATH_PROMOTED for withheld→advisory via audit-log rescue,
+        // parallel to the failed→advisory emit at line ~1226. Without this, the promotion
+        // is invisible to telemetry and cannot be detected by integration tests.
+        emitRescuePathPromoted(storage, {
+          rescueType: "audit-log-rescue",
+          fromState: "withheld",
+          toState: "advisory",
+          sessionId,
+          detail: `withheld→advisory via audit-log rescue: auditLogRescue=${_auditLogRescueIsSubstantive}`,
+        });
+        emitRescuePathManifest(storage, sessionId);
       }
       // Task #1826 — ECPE credibility-gate exception cap.
       // If the ECPE pipeline threw during phase_8 (the evidence credibility gate),

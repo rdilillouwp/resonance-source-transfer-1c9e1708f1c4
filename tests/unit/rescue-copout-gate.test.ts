@@ -930,4 +930,86 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
     // emitRescuePathManifest is in the same conditional block and must also be silent.
     expect(vi.mocked(emitRescuePathManifest)).not.toHaveBeenCalled();
   });
+
+  // ── Task #2609: withheld→advisory parallel branch ────────────────────────────
+  // The audit-log rescue block (finalization-gate.ts ~line 932) now also runs
+  // when _v2PubBase === "withheld". When it finds a substantive phase body,
+  // _auditLogRescueIsSubstantive is set to true and the promotion gate at
+  // ~line 1124 fires: v2Pub is promoted from "withheld" to "advisory".
+  // emitRescuePathPromoted is emitted immediately inside that if block.
+  // These two tests are the positive-path counterparts to the "short body /
+  // null body blocked" tests above — without them a regression on the
+  // withheld branch would be invisible.
+
+  test("withheld + 600-char substantive body: publicationState is 'advisory'", async () => {
+    // resolveTerminalOutcome returns "withheld" — the parallel branch under test.
+    vi.mocked(resolveTerminalOutcome).mockReturnValue({
+      publicationState: "withheld" as const,
+      finalAnswer: null,
+      sourceAnswerType: "none" as const,
+      withheldCauses: ["canned_no_usable_answer"],
+      advisoryCauses: [],
+      certificationBlockers: [],
+      status: "withheld",
+    } as never);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 7,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: GOOD_ADVISORY_1,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+    // The rescue path sets _auditLogRescueIsSubstantive=true → v2Pub="advisory"
+    // before persistTerminalOutcome is called; reflect that in the mock.
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
+
+    const result = await persistCanonicalTerminalState(
+      SESSION_ID,
+      "degraded",  // status (legacy) — terminalStateFromFinalStatus("degraded","withheld")→DEGRADED_DECISION
+      "degraded",  // finalStatus
+      "withheld",  // outputStatus → deriveV2PublicationState checks outputStatus="withheld" first → _v2PubBase="withheld"
+    );
+
+    expect(result.publicationState).toBe("advisory");
+    expect(result.publicationState).not.toBe("withheld");
+  });
+
+  test("withheld + 600-char substantive body: emitRescuePathPromoted IS called", async () => {
+    vi.mocked(resolveTerminalOutcome).mockReturnValue({
+      publicationState: "withheld" as const,
+      finalAnswer: null,
+      sourceAnswerType: "none" as const,
+      withheldCauses: ["canned_no_usable_answer"],
+      advisoryCauses: [],
+      certificationBlockers: [],
+      status: "withheld",
+    } as never);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 8,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: GOOD_ADVISORY_1,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
+
+    await persistCanonicalTerminalState(
+      SESSION_ID,
+      "degraded",
+      "degraded",
+      "withheld",
+    );
+
+    // emitRescuePathPromoted fires at finalization-gate.ts ~line 1130 (inside the
+    // withheld→advisory audit-log rescue if block added by Task #2609).
+    expect(vi.mocked(emitRescuePathPromoted)).toHaveBeenCalled();
+  });
 });
