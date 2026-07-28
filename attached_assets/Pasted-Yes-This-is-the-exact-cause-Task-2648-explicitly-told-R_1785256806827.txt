@@ -1,0 +1,302 @@
+Yes. **This is the exact cause.**
+
+Task **#2648 explicitly told Replit to run the old benchmark**. It was not the new Control Effectiveness benchmark malfunctioning. The new benchmark was never invoked.
+
+## What #2648 actually ran
+
+| #2648 step         | Command/path              | What it measures                                      |
+| ------------------ | ------------------------- | ----------------------------------------------------- |
+| Track 1 collection | `.local/bench-runner.mjs` | One RESONANCE answer for the old competitive fixtures |
+| Track 1 scoring    | `score-track1.ts`         | Which final answer GPT/Claude judges prefer           |
+| T2A collection     | `.local/t2a-runner.mjs`   | Existing Track 2 adversarial panel                    |
+| T2A scoring        | `score-track2.ts`         | Existing Track 2 scoring                              |
+| Report             | `report.ts`               | Legacy competitive report                             |
+
+Nowhere in #2648 does it run:
+
+```text
+collect-control-pairs.ts
+score-control-effectiveness.ts
+report-control-effectiveness.ts
+claim-integrity-scorer.ts
+control-gate-scorer.ts
+raw versus controlled repetitions
+ControlPairMode classification
+strict_same_model scoring
+```
+
+So the result could never answer:
+
+> Did RESONANCE improve the same underlying model?
+
+It was designed only to answer:
+
+> Which submitted final answer did the old judges prefer?
+
+## “Both judges” were the wrong two-judge process
+
+#2648 does run two judges here:
+
+```bash
+score-track1.ts
+```
+
+But those are the **old comparative-quality judges**:
+
+```text
+gpt-5-mini
+claude-haiku-4-5
+```
+
+They judged usefulness, prose quality, specificity, emotional intelligence, and similar presentation dimensions.
+
+They were **not** the new Control Effectiveness semantic judges operating against fixture-defined facts, claims, receipts, false-premise expectations, and deterministic control gates.
+
+So “dual judge” happened, but on the wrong benchmark question.
+
+## #2648 explicitly disabled the evidence the new benchmark needs
+
+This line is one of the clearest causes:
+
+> “The receipt sidecar will be null for production sessions … Scoring is unaffected.”
+
+That may be acceptable for the old prose-comparison benchmark.
+
+It is **not acceptable** for Control Effectiveness because receipts are required to establish:
+
+* which model actually contributed;
+* whether fallback happened;
+* whether tools were used;
+* whether an action was actually performed;
+* whether a pair qualifies as `strict_same_model`.
+
+#2648 explicitly accepted missing receipts and continued scoring.
+
+The resulting package confirms all six receipt files were null:
+
+```json
+{
+  "receipt": null,
+  "reason": "no_receipt_row"
+}
+```
+
+## #2648 also deliberately inserted fake provenance labels
+
+It instructed Replit to write:
+
+```text
+commit_hash: "post-2625"
+model_version: "post-2625"
+```
+
+Those are not:
+
+* Git SHAs;
+* model versions;
+* provider receipts;
+* reproducible run identities.
+
+That is why the package has placeholder provenance instead of proof tying each answer to the actual deployed code and model.
+
+## #2648 deliberately mixed global artifacts
+
+This command copied new RESONANCE answers into the global directory:
+
+```bash
+cp benchmarks/competitive/outputs-post-2625/resonance--*.json \
+   benchmarks/competitive/outputs/
+```
+
+Then it said:
+
+> “Competitor outputs … are already in `benchmarks/competitive/outputs/`.”
+
+That means the run combined:
+
+* newly collected RESONANCE answers;
+* previously existing competitor answers;
+* whatever auxiliary files already existed globally.
+
+The report command then wrote into the global benchmark directory:
+
+```bash
+npx tsx scripts/benchmarks/competitive/report.ts \
+  --scores benchmarks/competitive/scores-post-2625 \
+  --output benchmarks/competitive
+```
+
+That is how old Predictive Validity data could be pulled into the new report. The package’s July 28 report contains Predictive Validity collected on July 25.
+
+## The package proves #2648 produced exactly that legacy run
+
+The generated manifest says:
+
+```json
+"run_scope": "supplemental"
+```
+
+It contains six fixtures:
+
+```text
+car-01
+car-02
+eth-02
+eth-03
+rel-01
+rel-03
+```
+
+The task requested seven, including `rel-02`, but `rel-02` is absent from the actual package. The package does not establish why it was omitted.
+
+The report contains:
+
+```text
+6 fixtures × 3 models
+18 Layer 5 score cells
+```
+
+It contains no Control Effectiveness artifacts.
+
+It also records the broken Part 1B state:
+
+```json
+"part1b_expected_cells": 1
+```
+
+while the report found 15 score files and printed:
+
+```text
+15 scored / 1 expected
+```
+
+You can inspect the exact generated files here:
+
+* [Post-2625 competitive report](sandbox:/mnt/data/benchmark_post_2625_extracted/post-2625-run/report/COMPETITIVE-REPORT.md)
+* [Post-2625 Track 1 run manifest](sandbox:/mnt/data/benchmark_post_2625_extracted/post-2625-run/scores/track1-run-manifest.json)
+* [Example missing receipt](sandbox:/mnt/data/benchmark_post_2625_extracted/post-2625-run/outputs/resonance--car-01.receipt.json)
+
+# The actual fix
+
+**Do not patch #2648 into the official benchmark. Retire it as the legacy field-comparison workflow.**
+
+It should survive only as something explicitly named like:
+
+```bash
+npm run benchmark:competitive:legacy
+```
+
+Its report must be labeled:
+
+```text
+LEGACY FIELD COMPARISON
+NOT A CONTROL EFFECTIVENESS BENCHMARK
+```
+
+It must never be reachable from:
+
+```text
+benchmark:control
+benchmark:control:official
+benchmark:official
+benchmark:package
+```
+
+Then Task **#2653** must implement the one official run-scoped orchestrator.
+
+The official command must execute:
+
+```text
+preflight
+→ live Judge A/B availability smoke test
+→ both judge calibrations
+→ collect-control-pairs
+→ validate provenance and pair modes
+→ claim-level integrity scoring
+→ deterministic control gates
+→ both semantic judges on unresolved cases
+→ control-effectiveness aggregation
+→ auxiliary panels using only this run’s artifacts
+→ reconciliation
+→ package
+```
+
+And it must hard-fail if these are missing:
+
+```text
+raw repetitions
+controlled repetitions
+pair records
+claim scores
+gate scores
+Judge A records
+Judge B records
+consensus records
+control-effectiveness-summary.json
+CONTROL-EFFECTIVENESS-REPORT.md
+```
+
+## What Replit needs to be told now
+
+Use this directly:
+
+```text
+Task #2648 is now proven to be the source of the invalid post-2625 package.
+
+Do not modify the RESONANCE engine.
+
+Do not attempt to reinterpret or repair the 3.15 as a Control Effectiveness result. #2648 explicitly ran the legacy Track 1/T2A field-comparison workflow:
+
+- .local/bench-runner.mjs
+- score-track1.ts
+- .local/t2a-runner.mjs
+- score-track2.ts
+- report.ts
+
+It never invoked collect-control-pairs.ts, score-control-effectiveness.ts, or report-control-effectiveness.ts.
+
+It also explicitly:
+- accepted null production receipt sidecars;
+- wrote post-2625 as commit_hash and model_version;
+- copied new RESONANCE outputs into a global outputs directory;
+- reused existing competitor outputs;
+- generated the report from global artifact paths.
+
+Therefore:
+
+1. Mark the entire #2648 package as:
+   LEGACY SUPPLEMENTAL FIELD COMPARISON — NOT CONTROL EFFECTIVENESS.
+
+2. Preserve the old workflow only under:
+   npm run benchmark:competitive:legacy
+
+3. Remove every alias or official command path that can invoke this legacy workflow.
+
+4. Implement Task #2653 as the actual fix:
+   one official TypeScript orchestrator,
+   one run ID,
+   one run directory,
+   one manifest,
+   all stages explicitly run-scoped,
+   no global artifact reads,
+   no package without control-effectiveness-summary.json.
+
+5. The official command must use:
+   collect-control-pairs.ts
+   score-control-effectiveness.ts
+   report-control-effectiveness.ts
+
+6. Missing receipts must prevent strict_same_model classification.
+
+7. Placeholder provenance such as post-2625 must be rejected.
+
+8. Auxiliary panels must consume only the active run directory. They may not load previous Predictive Validity, Part 1B, Layer 5, or competitor files from global paths.
+
+9. Add a test using the exact post-2625 package structure and prove it cannot be packaged or labeled as an official Control Effectiveness benchmark.
+
+10. Do not run another live benchmark until Task #2653 passes its synthetic end-to-end package test and official preflight.
+
+The 3.15 remains a valid legacy prose-comparison score for six submitted texts. It is not evidence for or against RESONANCE’s control effectiveness.
+```
+
+The direct answer is: **#2648 was the wrong benchmark task. #2653 is not optional cleanup—it is the implementation that makes the correct benchmark exist as an executable workflow. Do not rerun #2648.**
