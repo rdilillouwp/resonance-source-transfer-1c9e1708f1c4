@@ -761,8 +761,14 @@ export function computeOutputFramingGuidance(
     const claim = registry.claims.find(c => c.claim_id === fa.claim_id);
     return fa.adjustment_type === "conditional" && claim?.grounding_type === "CLAIMED_FACT";
   });
-  for (const adj of claimedFactFraming) {
-    guidance.push(`CONDITIONAL_CLAIMED_FACT: ${adj.reason}`);
+  for (const adj of claimedFactFraming.slice(0, 3)) {
+    guidance.push(`CONDITIONAL: ${adj.reason}`);
+  }
+  if (claimedFactFraming.length > 3) {
+    const omitted = claimedFactFraming.length - 3;
+    guidance.push(
+      `CONDITIONAL: ${omitted} additional self-reported critical claim(s) were omitted from individual framing — treat all user-stated context as unverified`
+    );
   }
 
   if (gateResult.verdict === "grounded") {

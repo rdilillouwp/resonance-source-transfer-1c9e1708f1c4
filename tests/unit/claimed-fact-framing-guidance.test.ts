@@ -176,7 +176,7 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     expect(claimedFactConditional).toBeUndefined();
   });
 
-  it("emits one CONDITIONAL_CLAIMED_FACT per critical CLAIMED_FACT claim (multiple claims)", () => {
+  it("emits one CONDITIONAL per critical CLAIMED_FACT claim (multiple claims)", () => {
     const registry = makeRegistry([
       makeClaimedFactClaim({ claim_id: "c1", claim_text: "I earn $200k per year" }),
       makeClaimedFactClaim({ claim_id: "c2", claim_text: "My monthly expenses are $5k" }),
@@ -187,12 +187,75 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const claimedFactConditionals = guidance.filter(
-      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:")
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
     );
     expect(claimedFactConditionals.length).toBe(2);
   });
 
-  it("does not emit CONDITIONAL_CLAIMED_FACT for INFERRED claims (system-derived reasoning)", () => {
+  it("appends a rollup entry when more than 3 critical CLAIMED_FACT claims are present", () => {
+    const registry = makeRegistry([
+      makeClaimedFactClaim({ claim_id: "c1", claim_text: "I earn $200k per year" }),
+      makeClaimedFactClaim({ claim_id: "c2", claim_text: "My monthly expenses are $5k" }),
+      makeClaimedFactClaim({ claim_id: "c3", claim_text: "I have no debt" }),
+      makeClaimedFactClaim({ claim_id: "c4", claim_text: "My employer offers full matching" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    // Exactly 3 individual CONDITIONAL entries (the first 3 claims)
+    const individualConditionals = guidance.filter(
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+    );
+    expect(individualConditionals.length).toBe(3);
+
+    // Plus one rollup entry for the 4th omitted claim
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional self-reported critical claim") && g.includes("treat all user-stated context as unverified")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("1 additional");
+  });
+
+  it("rollup count reflects all claims beyond the cap of 3", () => {
+    const registry = makeRegistry([
+      makeClaimedFactClaim({ claim_id: "c1", claim_text: "Claim one" }),
+      makeClaimedFactClaim({ claim_id: "c2", claim_text: "Claim two" }),
+      makeClaimedFactClaim({ claim_id: "c3", claim_text: "Claim three" }),
+      makeClaimedFactClaim({ claim_id: "c4", claim_text: "Claim four" }),
+      makeClaimedFactClaim({ claim_id: "c5", claim_text: "Claim five" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional self-reported critical claim")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("2 additional");
+  });
+
+  it("does not emit a rollup entry when exactly 3 critical CLAIMED_FACT claims are present", () => {
+    const registry = makeRegistry([
+      makeClaimedFactClaim({ claim_id: "c1", claim_text: "Claim one" }),
+      makeClaimedFactClaim({ claim_id: "c2", claim_text: "Claim two" }),
+      makeClaimedFactClaim({ claim_id: "c3", claim_text: "Claim three" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional self-reported critical claim")
+    );
+    expect(rollupEntry).toBeUndefined();
+  });
+
+  it("does not emit CLAIMED_FACT CONDITIONAL for INFERRED claims (system-derived reasoning)", () => {
     const inferredClaim: ClaimRegistryEntry = {
       claim_id: "ci1",
       claim_text: "Based on market dynamics, demand will grow",

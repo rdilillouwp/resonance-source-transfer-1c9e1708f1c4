@@ -270,7 +270,7 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT framing survives grounde
     };
   }
 
-  it("emits CONDITIONAL_CLAIMED_FACT guidance even when verdict is 'grounded'", () => {
+  it("emits CONDITIONAL guidance for CLAIMED_FACT even when verdict is 'grounded'", () => {
     const claimId = "c_income";
     const claimText = "I earn $200k/year";
     const registry = makeRegistry([
@@ -291,14 +291,14 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT framing survives grounde
 
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
-    // Must emit at least one CONDITIONAL_CLAIMED_FACT entry
-    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL_CLAIMED_FACT:"));
+    // Must emit at least one CONDITIONAL entry for the CLAIMED_FACT claim
+    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT"));
     expect(claimedFactEntries.length).toBeGreaterThan(0);
     expect(claimedFactEntries[0]).toContain("CLAIMED_FACT");
     expect(claimedFactEntries[0]).toContain(claimText.slice(0, 30));
   });
 
-  it("does not emit CONDITIONAL_CLAIMED_FACT for non-CLAIMED_FACT conditional adjustments", () => {
+  it("does not emit CONDITIONAL with CLAIMED_FACT content for non-CLAIMED_FACT conditional adjustments", () => {
     // An adjustment whose claim is ASSUMPTION (not CLAIMED_FACT) should not appear
     // before the early return — it must remain filtered out for grounded sessions.
     const claimId = "c_assumption";
@@ -320,11 +320,11 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT framing survives grounde
 
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
-    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL_CLAIMED_FACT:"));
+    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT"));
     expect(claimedFactEntries.length).toBe(0);
   });
 
-  it("emits no CONDITIONAL_CLAIMED_FACT when framing_adjustments is empty", () => {
+  it("emits no CONDITIONAL with CLAIMED_FACT content when framing_adjustments is empty", () => {
     const registry = makeRegistry([
       makeClaim({
         claim_id: "c1",
@@ -337,7 +337,7 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT framing survives grounde
 
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
-    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL_CLAIMED_FACT:"));
+    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT"));
     expect(claimedFactEntries.length).toBe(0);
   });
 });
