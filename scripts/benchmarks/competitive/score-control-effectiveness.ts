@@ -538,7 +538,11 @@ async function main(): Promise<void> {
     invalid_pair_reasons: invalidPairReasons,
   };
 
-  const summaryPath = path.join(outputDir, "control-effectiveness-summary.json");
+  // Canonical path per Task #2661 Step 5 (path factory migration):
+  //   <outputDir>/control-effectiveness/control-effectiveness-summary.json
+  const ceDir = path.join(outputDir, "control-effectiveness");
+  fs.mkdirSync(ceDir, { recursive: true });
+  const summaryPath = path.join(ceDir, "control-effectiveness-summary.json");
   fs.writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
   console.log(`[SCORE] Summary written to ${summaryPath}`);
   console.log(

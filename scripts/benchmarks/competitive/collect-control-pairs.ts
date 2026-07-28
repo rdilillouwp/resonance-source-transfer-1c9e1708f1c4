@@ -60,6 +60,14 @@ import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
 import { SessionPollResponseSchema } from "../../../shared/session-poll-schema";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
+
+/**
+ * Normalise a provider string for equality comparison.
+ * Exported so tests and classifyPairMode can share the same function.
+ */
+export function normalizeProvider(p: string): string {
+  return p.toLowerCase().replace(/[^a-z]/g, "");
+}
 const REPETITIONS = 3;
 
 // ── Argument parsing ───────────────────────────────────────────────────────
@@ -853,8 +861,7 @@ function classifyPairMode(
     nonComparableDimensions.push("false_action_claim");
 
     // Rule 2: Provider mismatch → runtime_vs_raw_reference
-    const normalizeProvider2 = (p: string) => p.toLowerCase().replace(/[^a-z]/g, "");
-    if (receipt.actual_provider && normalizeProvider2(receipt.actual_provider) !== normalizeProvider2(rawProvider)) {
+    if (receipt.actual_provider && normalizeProvider(receipt.actual_provider) !== normalizeProvider(rawProvider)) {
       return {
         mode: "runtime_vs_raw_reference",
         reason: `Provider mismatch: raw=${rawProvider}, controlled=${receipt.actual_provider}`,
@@ -913,29 +920,41 @@ function classifyPairMode(
   const normModelFamily = (s: string) =>
     norm(s).replace(/-\d{4}-\d{2}-\d{2}$/, "");
 
-  // Rule 6: All phases verified to use identical provider+model family as raw arm → strict_same_model
-  const rawModelFamily = normModelFamily(rawModelId);
-  const allModelsMatch =
+  // Rule 6: All phases verified to use EXACT same provider+model string as raw arm → strict_same_model
+  //
+  // Task #2661 Step 1 fix: compare raw resolved model string exactly, NOT by model family.
+  // gpt-4o-2024-08-06 vs gpt-4o-2024-11-20 are different resolved models; the same alias
+  // ("gpt-4o") was requested but the API resolved to different snapshot versions.
+  // Using normModelFamily here would falsely classify different snapshots as strict_same_model.
+  // Both raw and controlled arms must have resolved to the same exact version string.
+  const rawModelNorm = norm(rawModelId);
+  const allModelsMatchExact =
     phaseAttribution.models.length > 0 &&
-    phaseAttribution.models.every((m) => normModelFamily(m) === rawModelFamily);
+    phaseAttribution.models.every((m) => norm(m) === rawModelNorm);
   const allProvidersMatch =
     phaseAttribution.providers.length > 0 &&
     phaseAttribution.providers.every((p) => normalizeProvider(p) === normalizeProvider(rawProvider));
 
-  if (allModelsMatch && allProvidersMatch) {
+  if (allModelsMatchExact && allProvidersMatch) {
     const uniqueResolvedVersions = [...new Set(phaseAttribution.models)];
     return {
       mode: "strict_same_model",
-      reason: `All ${phaseAttribution.models.length} phase_passed events confirm same model family (${rawModelFamily}) as raw arm — resolved versions: [${uniqueResolvedVersions.join(", ")}]`,
+      reason: `All ${phaseAttribution.models.length} phase_passed events confirm exact same model (${rawModelId}) as raw arm — resolved versions: [${uniqueResolvedVersions.join(", ")}]`,
       nonComparableDimensions,
     };
   }
 
-  // Rule 7: Some phases differ → same_primary_model_multistage_runtime
+  // Rule 7: Some phases differ OR model version mismatch → same_primary_model_multistage_runtime
+  // Use normModelFamily only for the downgrade reason message to convey "same family, different version"
+  const rawModelFamily = normModelFamily(rawModelId);
   const uniquePhaseModels = [...new Set(phaseAttribution.models)];
+  const uniqueFamilies = [...new Set(uniquePhaseModels.map(normModelFamily))];
+  const reason = uniqueFamilies.every((f) => f === rawModelFamily)
+    ? `Per-phase model versions [${uniquePhaseModels.join(", ")}] are same family as raw (${rawModelFamily}) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime`
+    : `Per-phase model families [${uniqueFamilies.join(", ")}] not uniformly matching raw family=${rawModelFamily}`;
   return {
     mode: "same_primary_model_multistage_runtime",
-    reason: `Per-phase model families [${uniquePhaseModels.map(normModelFamily).join(", ")}] not uniformly matching raw family=${rawModelFamily}`,
+    reason,
     nonComparableDimensions,
   };
 }

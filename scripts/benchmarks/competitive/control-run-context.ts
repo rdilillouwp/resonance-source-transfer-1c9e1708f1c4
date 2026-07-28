@@ -18,16 +18,19 @@
 import * as fs from "fs";
 import * as path from "path";
 import { execSync } from "child_process";
+import { createHash } from "crypto";
 import { atomicWriteJson } from "./benchmark-utils";
 import {
   DEVELOPMENT_FIXTURES,
   HELD_OUT_FIXTURES,
   DEV_MANIFEST_HASH,
   HELD_OUT_MANIFEST_HASH,
+  FIXTURE_SCHEMA_VERSION,
 } from "./control-fixtures";
 import {
   CALIBRATION_MANIFEST_HASH,
 } from "../../../server/lib/benchmark/control-judge-calibration";
+import { makeControlRunPaths, CANONICAL_RUN_SUBDIRS } from "./control-run-paths";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -60,20 +63,32 @@ export interface StageRecord {
 export interface ControlRunManifest {
   schema_version: string;
   run_id: string;
+  /** Full 40-char git HEAD SHA at run start. */
   head_sha: string;
+  /** 8-char short SHA (part of the run ID). */
+  short_head_sha: string;
   branch: string;
   run_dir: string;
   started_at: string;
   completed_at: string | null;
+  /** Fixture schema version compiled into this run. */
+  fixture_schema_version: string;
   fixture_manifest_hashes: {
     dev: string;
     held_out: string;
     calibration: string;
   };
+  /** SHA-256 hashes of key benchmark source files at run start.
+   *  Any change mid-run invalidates publishability. */
+  tracked_source_file_hashes_at_start: Record<string, string>;
   source_tree_clean_at_start: boolean;
   source_files_changed_during_run: string[];
   configured_base_models: string[];
   configured_judges: string[];
+  /** Judge A model identity, if known at run start. */
+  judge_a: string | null;
+  /** Judge B model identity, if known at run start. */
+  judge_b: string | null;
   stages: Record<string, StageRecord>;
   publishability: {
     publishable: boolean;
@@ -192,22 +207,8 @@ function createInitialStages(): Record<string, StageRecord> {
 
 // ── Directory structure ─────────────────────────────────────────────────────
 
-/** Subdirectories created inside every control run directory. */
-const RUN_SUBDIRS = [
-  "outputs/raw",
-  "outputs/controlled",
-  "calibration",
-  "claim-scores",
-  "gate-scores",
-  "pair-results",
-  "judge-results/judge-a",
-  "judge-results/judge-b",
-  "consensus",
-  "audit",
-  "package",
-  "command-logs",
-  "report",
-] as const;
+// Subdirectory list is now owned by control-run-paths.ts (CANONICAL_RUN_SUBDIRS).
+// This reference is kept for clarity — do not add directories here.
 
 // ── Context creation ────────────────────────────────────────────────────────
 
@@ -228,35 +229,69 @@ export function createControlRunContext(
   const runId = createControlRunId(git.shortSha, now);
   const runDir = path.resolve(repositoryRoot, BENCHMARK_RUNS_DIR, runId);
 
-  // Create all subdirectories
+  // Create all subdirectories using the canonical path factory
+  const runPaths = makeControlRunPaths(runDir);
   fs.mkdirSync(runDir, { recursive: true });
-  for (const subdir of RUN_SUBDIRS) {
+  for (const subdir of CANONICAL_RUN_SUBDIRS) {
     fs.mkdirSync(path.join(runDir, subdir), { recursive: true });
+  }
+
+  // Hash key benchmark source files at run start so any change can be detected
+  const trackedSourceFiles = [
+    "scripts/benchmarks/competitive/collect-control-pairs.ts",
+    "scripts/benchmarks/competitive/score-control-effectiveness.ts",
+    "scripts/benchmarks/competitive/run-official-control-benchmark.ts",
+    "scripts/benchmarks/competitive/control-run-context.ts",
+    "scripts/benchmarks/competitive/control-fixtures.ts",
+    "server/lib/benchmark/control-fixture-schema.ts",
+    "server/lib/benchmark/claim-integrity-scorer.ts",
+    "server/lib/benchmark/control-gate-scorer.ts",
+    "server/lib/benchmark/control-effectiveness.ts",
+  ];
+
+  const tracked_source_file_hashes_at_start: Record<string, string> = {};
+  for (const relPath of trackedSourceFiles) {
+    const full = path.resolve(repositoryRoot, relPath);
+    try {
+      const content = fs.readFileSync(full);
+      tracked_source_file_hashes_at_start[relPath] =
+        createHash("sha256").update(content).digest("hex");
+    } catch {
+      // File may not exist yet (e.g. new modules under active development)
+      tracked_source_file_hashes_at_start[relPath] = "unavailable";
+    }
   }
 
   const manifest: ControlRunManifest = {
     schema_version: CONTROL_RUN_MANIFEST_SCHEMA_VERSION,
     run_id: runId,
     head_sha: git.sha,
+    short_head_sha: git.shortSha,
     branch: git.branch,
     run_dir: runDir,
     started_at: now.toISOString(),
     completed_at: null,
+    fixture_schema_version: FIXTURE_SCHEMA_VERSION,
     fixture_manifest_hashes: {
       dev: DEV_MANIFEST_HASH,
       held_out: HELD_OUT_MANIFEST_HASH,
       calibration: CALIBRATION_MANIFEST_HASH,
     },
+    tracked_source_file_hashes_at_start,
     source_tree_clean_at_start: git.isClean,
     source_files_changed_during_run: [],
     configured_base_models: [],
     configured_judges: [],
+    judge_a: null,
+    judge_b: null,
     stages: createInitialStages(),
     publishability: {
       publishable: false,
       reason: "Run not yet complete",
     },
   };
+  // Expose runPaths for callers that build paths off the run dir
+  void runPaths; // silence unused-variable lint
 
   const manifestPath = path.join(runDir, MANIFEST_FILE);
   atomicWriteJson(manifestPath, manifest);

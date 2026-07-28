@@ -23,12 +23,34 @@
 import * as fs from "fs";
 import * as path from "path";
 import { createHash } from "crypto";
+import { spawnSync } from "child_process";
 import {
   loadControlRunManifest,
   saveControlRunManifest,
   CONTROL_RUN_ID_REGEX,
 } from "./control-run-context";
 import { isPlaceholderProvenance } from "./run-artifact";
+import { makeControlRunPaths } from "./control-run-paths";
+
+// ── Secret-scan patterns ───────────────────────────────────────────────────
+// Patterns that indicate a real credential leaked into a package file.
+// This list matches obvious credential shapes, NOT placeholder/test values.
+const CREDENTIAL_PATTERNS: RegExp[] = [
+  /sk-[A-Za-z0-9]{20,}/,                        // OpenAI API keys
+  /AKIA[0-9A-Z]{16}/,                            // AWS access key IDs
+  /(?:eyJ[A-Za-z0-9-_=]+\.){2}[A-Za-z0-9-_=]+/, // JWT tokens (3-part)
+  /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/, // PEM private keys
+  /(?:password|passwd|secret|api.?key)\s*[:=]\s*["']?[A-Za-z0-9+/!@#$%^&*_\-]{16,}["']?/i,
+];
+
+/** Returns the first credential-shaped match found in text, or null if clean. */
+function scanForCredentials(text: string): string | null {
+  for (const pattern of CREDENTIAL_PATTERNS) {
+    const m = pattern.exec(text);
+    if (m) return m[0].slice(0, 40) + "…";
+  }
+  return null;
+}
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -111,6 +133,8 @@ interface PackageManifest {
 function main(): void {
   console.log(`\n══ Official Control Benchmark — Packaging Run: ${path.basename(RUN_DIR)} ══\n`);
 
+  const runPaths = makeControlRunPaths(RUN_DIR);
+
   // 1. Load run manifest
   const manifest = loadControlRunManifest(RUN_DIR);
 
@@ -124,8 +148,27 @@ function main(): void {
     process.exit(1);
   }
 
+  // 1b. Pre-check: control-effectiveness-summary.json must exist before packaging
+  if (!fs.existsSync(runPaths.controlEffectivenessSummaryPath)) {
+    // Check legacy locations as fallback
+    const legacyPaths = [
+      path.join(RUN_DIR, "pair-results", "control-effectiveness-summary.json"),
+      path.join(RUN_DIR, "control-effectiveness-summary.json"),
+    ];
+    const legacyFound = legacyPaths.find((p) => fs.existsSync(p));
+    if (!legacyFound) {
+      console.error(
+        `[FATAL] control-effectiveness-summary.json not found at canonical path ` +
+        `"${runPaths.controlEffectivenessSummaryPath}" or any legacy location. ` +
+        `Run scoring stage before packaging.`
+      );
+      process.exit(1);
+    }
+    console.warn(`[WARN] control-effectiveness-summary.json at legacy path "${legacyFound}" — consider re-running scorer.`);
+  }
+
   // 2. Load audit report
-  const auditPath = path.join(RUN_DIR, "audit", "audit-report.json");
+  const auditPath = runPaths.auditReportPath;
   let auditPassed = false;
   if (!fs.existsSync(auditPath)) {
     console.warn("[WARN] Audit report not found — proceeding but marking as not publishable.");
@@ -189,7 +232,30 @@ function main(): void {
   fs.writeFileSync(manifestPath, JSON.stringify(pkg, null, 2));
   console.log(`[PACKAGE] Manifest written to ${manifestPath}`);
 
-  // 7. Write human-readable summary
+  // 7a. Secret scan — reject any JSON or MD file that contains a credential pattern
+  let secretScanPassed = true;
+  const secretScanIssues: string[] = [];
+  for (const artifact of artifacts) {
+    const fullPath = path.join(RUN_DIR, artifact.relPath);
+    try {
+      const content = fs.readFileSync(fullPath, "utf8");
+      const hit = scanForCredentials(content);
+      if (hit) {
+        secretScanPassed = false;
+        secretScanIssues.push(`${artifact.relPath}: possible credential pattern detected ("${hit}")`);
+        console.error(`[SECRET SCAN] ✗ ${artifact.relPath}: "${hit}"`);
+      }
+    } catch {
+      // binary or unreadable — skip
+    }
+  }
+  if (!secretScanPassed) {
+    console.error(`[FATAL] Secret scan found ${secretScanIssues.length} potential credential(s) in package artifacts. Aborting.`);
+    process.exit(1);
+  }
+  console.log(`[SECRET SCAN] ✓ ${artifacts.length} artifacts scanned — no credentials detected`);
+
+  // 7b. Write human-readable summary
   const summaryLines: string[] = [
     `# Control Benchmark Package Summary`,
     ``,
@@ -228,6 +294,69 @@ function main(): void {
   const summaryPath = path.join(packageDir, "PACKAGE-SUMMARY.md");
   fs.writeFileSync(summaryPath, summaryLines.join("\n"));
   console.log(`[PACKAGE] Summary written to ${summaryPath}`);
+
+  // 7c. Write package-file-list.txt
+  const fileListPath = path.join(packageDir, "package-file-list.txt");
+  fs.writeFileSync(
+    fileListPath,
+    artifacts
+      .sort((a, b) => a.relPath.localeCompare(b.relPath))
+      .map((a) => `${a.sha256}  ${a.relPath}`)
+      .join("\n") + "\n"
+  );
+  console.log(`[PACKAGE] File list written to ${fileListPath}`);
+
+  // 7d. Write package-sha256.txt (top-level digest)
+  const sha256TxtPath = path.join(packageDir, "package-sha256.txt");
+  fs.writeFileSync(sha256TxtPath, `${payloadDigest}  payload-digest\n`);
+  console.log(`[PACKAGE] Digest file written to ${sha256TxtPath}`);
+
+  // 7e. Write README.md for the package
+  const readmePath = path.join(packageDir, "README.md");
+  fs.writeFileSync(readmePath, [
+    `# RESONANCE Control Benchmark Package`,
+    ``,
+    `**Run ID:** \`${manifest.run_id}\``,
+    `**Packaged:** ${pkg.packaged_at_iso}`,
+    `**Publishable:** ${publishable ? "YES" : "NO"}`,
+    ``,
+    `## Contents`,
+    ``,
+    `- \`package-manifest.json\` — full run metadata and artifact inventory`,
+    `- \`PACKAGE-SUMMARY.md\` — human-readable summary`,
+    `- \`package-file-list.txt\` — SHA-256 checksums for all artifacts`,
+    `- \`package-sha256.txt\` — top-level payload digest`,
+    `- \`${manifest.run_id}.zip\` — ZIP archive of all artifacts (if created)`,
+    ``,
+    `## Verification`,
+    ``,
+    `\`\`\`bash`,
+    `# Verify payload digest`,
+    `cat package-sha256.txt`,
+    `# Verify individual files`,
+    `sha256sum -c package-file-list.txt`,
+    `\`\`\``,
+    ``,
+    `---`,
+    `_Generated by RESONANCE benchmark packager_`,
+  ].join("\n"));
+  console.log(`[PACKAGE] README written to ${readmePath}`);
+
+  // 7f. Create ZIP archive
+  const zipName = `${manifest.run_id}.zip`;
+  const zipPath = path.join(packageDir, zipName);
+  const zipResult = spawnSync(
+    "zip",
+    ["-r", zipPath, "."],
+    { cwd: RUN_DIR, encoding: "utf8" }
+  );
+  if (zipResult.status === 0) {
+    const zipStat = fs.statSync(zipPath);
+    console.log(`[PACKAGE] ZIP created at ${zipPath} (${(zipStat.size / 1024 / 1024).toFixed(1)} MB)`);
+  } else {
+    console.warn(`[WARN] ZIP creation failed (exit=${zipResult.status}) — artifacts still packaged without archive`);
+    if (zipResult.stderr) console.warn(zipResult.stderr.slice(0, 200));
+  }
 
   // 8. Update run manifest publishability
   manifest.publishability = { publishable, reason: publishabilityReason };

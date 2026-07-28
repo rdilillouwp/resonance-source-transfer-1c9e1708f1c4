@@ -25,7 +25,12 @@
     "benchmark:competitive:legacy": "tsx scripts/benchmarks/competitive/legacy-workflow-warning.ts benchmark:competitive:legacy",
     "benchmark:competitive:legacy:score": "tsx scripts/benchmarks/competitive/legacy-workflow-warning.ts benchmark:competitive:legacy:score",
     "benchmark:competitive:legacy:report": "tsx scripts/benchmarks/competitive/report.ts",
-    "benchmark:competitive:report": "tsx scripts/benchmarks/competitive/legacy-workflow-warning.ts benchmark:competitive:report"
+    "benchmark:competitive:report": "tsx scripts/benchmarks/competitive/legacy-workflow-warning.ts benchmark:competitive:report",
+    "benchmark:control:operational-preflight": "tsx scripts/benchmarks/competitive/operational-preflight-control-benchmark.ts",
+    "benchmark:control:calibrate:judge-a": "tsx scripts/benchmarks/competitive/calibrate-judge-a.ts",
+    "benchmark:control:calibrate:judge-b": "tsx scripts/benchmarks/competitive/calibrate-judge-b.ts",
+    "benchmark:control:package": "tsx scripts/benchmarks/competitive/package-control-run.ts",
+    "benchmark:control:audit": "tsx scripts/benchmarks/competitive/audit-control-run.ts"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.4",

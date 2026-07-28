@@ -183,13 +183,21 @@ function auditManifest(): void {
 }
 
 function auditSummaryJson(): void {
-  const summaryPath = path.join(RUN_DIR, "pair-results", "control-effectiveness-summary.json");
-  // Also check legacy location
-  const altPath = path.join(RUN_DIR, "control-effectiveness-summary.json");
-  const reportDir = path.join(RUN_DIR, "report", "control-effectiveness-summary.json");
+  // Primary canonical path (Task #2661 Step 5 — path factory migration):
+  //   <run-dir>/control-effectiveness/control-effectiveness-summary.json
+  const canonicalPath = path.join(RUN_DIR, "control-effectiveness", "control-effectiveness-summary.json");
+  // Legacy fallback locations from pre-#2661 runs (checked in order after canonical)
+  const legacyFallbacks = [
+    path.join(RUN_DIR, "pair-results", "control-effectiveness-summary.json"),
+    path.join(RUN_DIR, "report", "control-effectiveness-summary.json"),
+    path.join(RUN_DIR, "control-effectiveness-summary.json"),
+  ];
 
-  const candidates = [summaryPath, reportDir, altPath];
+  const candidates = [canonicalPath, ...legacyFallbacks];
   const existing = candidates.find((p) => fs.existsSync(p));
+  if (existing && existing !== canonicalPath) {
+    warn("summary_json_path", `control-effectiveness-summary.json found at legacy path "${path.relative(RUN_DIR, existing)}" — expected "control-effectiveness/control-effectiveness-summary.json"`);
+  }
 
   if (!existing) {
     fail("summary_json", `control-effectiveness-summary.json not found in expected locations`);

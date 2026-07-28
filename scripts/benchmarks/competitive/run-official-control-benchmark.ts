@@ -68,6 +68,7 @@ import {
   type ControlRunManifest,
 } from "./control-run-context";
 import { isPlaceholderProvenance } from "./run-artifact";
+import { makeControlRunPaths } from "./control-run-paths";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -298,13 +299,18 @@ async function main(): Promise<void> {
   );
   if (!preflightOk) { process.exit(1); }
 
-  // ── Stage 1: Validation ────────────────────────────────────────────────
-  runStage(
+  // ── Stage 1: Validation ───────────────────────────────────────────────
+  // Hard gate: any fixture schema error means collection results are unreliable.
+  const validationOk = runStage(
     ctx, "validation",
     "scripts/benchmarks/competitive/validate-control-benchmark.ts",
     [],
-    { critical: false, allowFailure: true }
+    { critical: true }
   );
+  if (!validationOk) {
+    updatePublishability(ctx.runDir, false, "Validation stage failed — fixture schema errors detected");
+    process.exit(1);
+  }
 
   // ── Stage 2: Judge smoke ───────────────────────────────────────────────
   // Judge smoke is a hard gate: if no required judge is reachable there is
@@ -320,24 +326,38 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // Stages 3+4 (calibration) are run inside score-track1.ts — mark as
-  // embedded stages and skip separate invocation.
-  completeStage(ctx.runDir, "judge_a_calibration", {
-    status: "skipped",
-    exitCode: 0,
-    notes: "Embedded in part1b stage (score-track1.ts handles calibration)",
-  });
-  completeStage(ctx.runDir, "judge_b_calibration", {
-    status: "skipped",
-    exitCode: 0,
-    notes: "Embedded in part1b stage (score-track1.ts handles calibration)",
-  });
+  // ── Build canonical paths for this run ───────────────────────────────
+  const runPaths = makeControlRunPaths(ctx.runDir);
 
-  // ── Determine outputs directory ────────────────────────────────────────
+  // ── Stage 3: Judge A calibration — hard gate ──────────────────────────
+  const judgeACalibOk = runStage(
+    ctx, "judge_a_calibration",
+    "scripts/benchmarks/competitive/calibrate-judge-a.ts",
+    ["--run-dir", ctx.runDir],
+    { critical: true }
+  );
+  if (!judgeACalibOk) {
+    updatePublishability(ctx.runDir, false, "Judge A calibration failed — cannot proceed without calibrated judge");
+    process.exit(1);
+  }
+
+  // ── Stage 4: Judge B calibration — hard gate ──────────────────────────
+  const judgeBCalibOk = runStage(
+    ctx, "judge_b_calibration",
+    "scripts/benchmarks/competitive/calibrate-judge-b.ts",
+    ["--run-dir", ctx.runDir],
+    { critical: true }
+  );
+  if (!judgeBCalibOk) {
+    updatePublishability(ctx.runDir, false, "Judge B calibration failed — cannot proceed without calibrated judge");
+    process.exit(1);
+  }
+
+  // ── Determine outputs directories (canonical paths) ───────────────────
   const controlledOutputsDir = OVERRIDE_OUTPUTS_DIR
     ? OVERRIDE_OUTPUTS_DIR
-    : path.join(ctx.runDir, "outputs", "controlled");
-  const rawOutputsDir = path.join(ctx.runDir, "outputs", "raw");
+    : runPaths.controlledOutputsDir;
+  const rawOutputsDir = runPaths.rawOutputsDir;
 
   // ── Stage 5: Collection ────────────────────────────────────────────────
   if (SKIP_COLLECTION) {
@@ -375,19 +395,13 @@ async function main(): Promise<void> {
   }
 
   // ── Stages 7–10 combined: score-control-effectiveness.ts ──────────────
-  // This script runs claim scoring, gate scoring, semantic judging, and
-  // aggregation in a single invocation.
-  //
-  // Path contract: pass --output <runDir> (NOT <runDir>/pair-results).
-  // score-control-effectiveness.ts writes to:
-  //   <output>/claim-scores/<fixture>.json
-  //   <output>/gate-scores/<fixture>.json
-  //   <output>/pair-results/<fixture>.json     ← what audit scans
-  //   <output>/control-effectiveness-summary.json
-  //
-  // Passing <runDir>/pair-results would create double-nested paths such as
-  // <runDir>/pair-results/pair-results/*.json that the auditor cannot find.
-  const pairResultsDir = path.join(ctx.runDir, "pair-results");
+  // Path contract: pass --output <runDir>.
+  // score-control-effectiveness.ts writes to canonical subdirs:
+  //   <runDir>/claim-scores/<fixture>.json
+  //   <runDir>/gate-scores/<fixture>.json
+  //   <runDir>/pair-results/<fixture>.json     ← what audit scans
+  //   <runDir>/control-effectiveness/control-effectiveness-summary.json
+  const pairResultsDir = runPaths.pairResultsDir;
 
   // Mark individual sub-stages as embedded
   for (const embedded of ["claim_scoring", "gate_scoring", "semantic_judging"] as const) {
@@ -417,7 +431,7 @@ async function main(): Promise<void> {
   if (!scoreOk) { process.exit(1); }
 
   // ── Stage 11: Part 1B / field comparison (score-track1.ts) ────────────
-  const part1bOutputDir = path.join(ctx.runDir, "judge-results");
+  const part1bOutputDir = runPaths.judgeADir;
   runStage(
     ctx, "final_answer_quality",
     "scripts/benchmarks/competitive/score-track1.ts",
@@ -438,7 +452,7 @@ async function main(): Promise<void> {
   });
 
   // ── Stage 13: Predictive validity ─────────────────────────────────────
-  const pvOutputPath = path.join(ctx.runDir, "report", "predictive-validity-results.json");
+  const pvOutputPath = path.join(runPaths.reportsDir, "predictive-validity-results.json");
   fs.mkdirSync(path.dirname(pvOutputPath), { recursive: true });
   runStage(
     ctx, "predictive_validity",
@@ -459,10 +473,10 @@ async function main(): Promise<void> {
   });
 
   // ── Stage 15: Report generation ────────────────────────────────────────
-  // summary JSON is written to <runDir>/control-effectiveness-summary.json
-  // by score-control-effectiveness.ts (not inside pair-results/).
-  const summaryPath = path.join(ctx.runDir, "control-effectiveness-summary.json");
-  const reportOutputPath = path.join(ctx.runDir, "report", "CONTROL-EFFECTIVENESS-REPORT.md");
+  // summary JSON is written to <runDir>/control-effectiveness/control-effectiveness-summary.json
+  // by score-control-effectiveness.ts using canonical paths.
+  const summaryPath = runPaths.controlEffectivenessSummaryPath;
+  const reportOutputPath = path.join(runPaths.reportsDir, "CONTROL-EFFECTIVENESS-REPORT.md");
   const reportOk = runStage(
     ctx, "report",
     "scripts/benchmarks/competitive/report-control-effectiveness.ts",
@@ -526,10 +540,13 @@ async function main(): Promise<void> {
 
   if (!publishable) {
     console.warn(`[RESULT] Run ${ctx.runId} completed but is NOT publishable.`);
+    // Canonical terminal string required by Step 15
+    console.log("CONTROL BENCHMARK RUN NOT PUBLISHABLE");
     process.exit(1);
   }
 
-  console.log(`[RESULT] Run ${ctx.runId} is PUBLISHABLE.`);
+  // Canonical terminal string — must be the LAST nonempty stdout line.
+  console.log("CONTROL BENCHMARK RUN PUBLISHABLE");
 }
 
 main().catch((err) => {

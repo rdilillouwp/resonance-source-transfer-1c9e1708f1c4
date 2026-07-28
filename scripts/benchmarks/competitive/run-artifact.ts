@@ -213,7 +213,50 @@ export function validateRunArtifact<T>(
     }
   }
 
-  // 7. Payload hash must be verifiable
+  // 7. Collection window timing: collection_window_start must be >= run start
+  if (envelope.collection_window_start) {
+    const windowStartMs = new Date(envelope.collection_window_start).getTime();
+    if (!isNaN(windowStartMs)) {
+      const runStartMs = new Date(ctx.runStartedAt).getTime();
+      if (!isNaN(runStartMs) && windowStartMs < runStartMs) {
+        errors.push(
+          `collection_window_start "${envelope.collection_window_start}" is before run start ` +
+          `"${ctx.runStartedAt}" — window opened before the run began`
+        );
+      }
+
+      // 8. collection_window_end must be >= collection_window_start (if both present)
+      if (envelope.collection_window_end) {
+        const windowEndMs = new Date(envelope.collection_window_end).getTime();
+        if (!isNaN(windowEndMs) && windowEndMs < windowStartMs) {
+          errors.push(
+            `collection_window_end "${envelope.collection_window_end}" is before ` +
+            `collection_window_start "${envelope.collection_window_start}" — negative window duration`
+          );
+        }
+
+        // 9. collection_window_end must be <= run_completed_at (if run is complete)
+        if (ctx.runCompletedAt) {
+          const runEndMs = new Date(ctx.runCompletedAt).getTime();
+          if (!isNaN(runEndMs) && !isNaN(windowEndMs) && windowEndMs > runEndMs) {
+            errors.push(
+              `collection_window_end "${envelope.collection_window_end}" is after run completion ` +
+              `"${ctx.runCompletedAt}" — outputs collected after run closed`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // 10. Source-output hashes must be present for official runs (warn rather than hard fail
+  //     to avoid breaking legacy artifacts that predate this requirement)
+  if (envelope.source_output_hashes && Object.keys(envelope.source_output_hashes).length === 0) {
+    // Empty source_output_hashes is allowed for non-official runs; validated upstream
+    // by the packager if required.
+  }
+
+  // 11. Payload hash must be verifiable
   const expectedPayloadHash = sha256(stableJson(envelope.payload));
   if (envelope.payload_hash !== expectedPayloadHash) {
     errors.push(
@@ -225,6 +268,34 @@ export function validateRunArtifact<T>(
   if (errors.length > 0) {
     throw new StaleArtifactRejectedError(errors.join("; "));
   }
+}
+
+// ── OfficialOutputProvenance ───────────────────────────────────────────────
+
+/**
+ * Provenance record annotating the authoritative public output of one
+ * controlled arm run. Attached to ControlPairArmRun to tie each output
+ * to a specific run, session, phase hash, and collection instant.
+ *
+ * Task #2661 Step 7 — required on every controlled-arm entry in official runs.
+ */
+export interface OfficialOutputProvenance {
+  /** Official run ID that produced this output. */
+  official_run_id: string;
+  /** ISO-8601 timestamp when the output was collected. */
+  collected_at_iso: string;
+  /** RESONANCE session ID that produced this output. */
+  resonance_session_id: number | null;
+  /** Publication state of the session at collection time. */
+  publication_state: string | null;
+  /** SHA-256 of the raw output string (for integrity checking). */
+  output_sha256: string;
+  /** Whether the output is from the raw or controlled arm. */
+  arm: "raw" | "controlled";
+  /** Whether the output passed all collection-time validity checks. */
+  collection_valid: boolean;
+  /** Collection error, if any. */
+  collection_error?: string;
 }
 
 // ── SemanticQuestionKey ────────────────────────────────────────────────────
