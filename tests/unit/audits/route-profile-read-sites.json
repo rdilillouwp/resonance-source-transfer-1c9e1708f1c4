@@ -2473,14 +2473,6 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4932,
-    "column": 40,
-    "name": "routeProfile",
-    "bucket": "guarded",
-    "context": "${buildRouteSpecificContractTail(input.routeProfile)}"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 4933,
     "column": 92,
     "name": "routeProfile",
@@ -2494,14 +2486,6 @@
     "name": "routeProfile",
     "bucket": "guarded",
     "context": "resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) === \"personal_advisory_reflection\";"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4999,
-    "column": 40,
-    "name": "routeProfile",
-    "bucket": "unguarded",
-    "context": "${buildRouteSpecificContractTail(input.routeProfile)}"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
@@ -4358,5 +4342,21 @@
     "name": "routeProfile",
     "bucket": "construction",
     "context": "routeProfile: text(\"route_profile\"),"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4932,
+    "column": 95,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "${buildRouteSpecificContractTail(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile))}"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4999,
+    "column": 95,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "${buildRouteSpecificContractTail(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile))}"
   }
 ]

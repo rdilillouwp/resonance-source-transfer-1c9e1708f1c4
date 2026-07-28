@@ -648,14 +648,6 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4999,
-    "column": 40,
-    "name": "routeProfile",
-    "category": "display-report-or-non-enforcement",
-    "note": "buildFallbackPrompt pass-through: input.routeProfile is passed as an argument to buildRouteSpecificContractTail(routeProfile), a pure string-formatting utility. Enforcement of lockedRouteFamily precedence is the responsibility of the caller (dispatcher) before buildFallbackPrompt is entered. The same call at line 4902 in buildReducedSynthesisPrompt is marked guarded by the scanner; this line is structurally identical but falls outside the scanner guard-detection window. Task #2552: drift caused by -2 net line removal in this function. (Task #2525: line drifted 4971->4994 due to +23 line insertion in _resolveAssState; re-verified context unchanged.)"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 4890,
     "column": 11,
     "name": "routeProfile",

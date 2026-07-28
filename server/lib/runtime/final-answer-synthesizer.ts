@@ -4929,7 +4929,7 @@ ${_redContent1576}
 STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
 ${interactionBlock}${_redParObligation}
-${buildRouteSpecificContractTail(input.routeProfile)}
+${buildRouteSpecificContractTail(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile))}
 ${buildCanonicalResponseShell(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) ?? "")}
 
 Extract the strongest conclusions. Use the canonical five-block structure (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let question shape determine depth and voice.
@@ -4996,7 +4996,7 @@ QUESTION: ${input.originalUserInput}
 
 ${_fbVoice1576}${_fbContent1576}
 ${interactionBlock}${_fbParObligation}
-${buildRouteSpecificContractTail(input.routeProfile)}
+${buildRouteSpecificContractTail(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile))}
 FALLBACK-SPECIFIC INSTRUCTIONS:
 - You have fewer analysis inputs than normal. This does NOT mean you should produce a weaker answer.
 - Extract the strongest conclusion from available findings. If findings are thin, supplement with your own reasoning — but commit to a position.
