@@ -136,12 +136,12 @@
   {
     "file": "server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts",
     "lines": [
-      1822,
-      1823
+      1826,
+      1827
     ],
     "authority": "buildFailureEnvelopeOutcome \u2014 synthesizes a TerminalOutcome from a caught runtime error",
     "classification": "not-applicable (no candidate body exists to discard)",
-    "justification": "This is an error-path constructor invoked when persistTerminalOutcome itself throws; there is no synthesized/standard output in scope to discard because the error occurred before any candidate body existed. Not an instance of the named defect class. (Lines drifted from [1517,1518] to [1516,1517]; re-verified against current source.) (Task #2335: line drifted 1516->1710; re-verified against current source.) (Task #2335: line drifted 1517->1711; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.)",
+    "justification": "This is an error-path constructor invoked when persistTerminalOutcome itself throws; there is no synthesized/standard output in scope to discard because the error occurred before any candidate body existed. Not an instance of the named defect class. (Lines drifted from [1517,1518] to [1516,1517]; re-verified against current source.) (Task #2335: line drifted 1516->1710; re-verified against current source.) (Task #2335: line drifted 1517->1711; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) (Task #1265: line drift applied due to rescue-prohibition pipeline-verifier-allow comment additions; re-verified against current source.)",
     "contexts": [
       "standardOutput: null,",
       "synthesizedOutput: null,"

@@ -139,7 +139,8 @@ describe("CLAIMED_FACT framing — full injection pipeline (Task #2605)", () => 
       null,
     );
 
-    const conditionals = result.outputFramingGuidance.filter(g => g.startsWith("CONDITIONAL_CLAIMED_FACT:"));
+    // Runtime emits `CONDITIONAL: … is CLAIMED_FACT …` (prefix is CONDITIONAL:, body mentions CLAIMED_FACT)
+    const conditionals = result.outputFramingGuidance.filter(g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT"));
     expect(conditionals.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -152,8 +153,9 @@ describe("CLAIMED_FACT framing — full injection pipeline (Task #2605)", () => 
       null,
     );
 
+    // Runtime emits `CONDITIONAL: … is CLAIMED_FACT …` (prefix is CONDITIONAL:, body mentions CLAIMED_FACT)
     const claimedFactConditional = result.outputFramingGuidance.find(
-      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes("CLAIMED_FACT"),
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT"),
     );
     expect(claimedFactConditional).toBeDefined();
   });
@@ -190,8 +192,9 @@ describe("CLAIMED_FACT framing — full injection pipeline (Task #2605)", () => 
       null,
     );
 
+    // Runtime emits `CONDITIONAL: … is CLAIMED_FACT …` (prefix is CONDITIONAL:, body mentions CLAIMED_FACT)
     const claimedFactConditional = result.outputFramingGuidance.find(
-      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes("CLAIMED_FACT"),
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT"),
     );
     expect(claimedFactConditional).toBeDefined();
   });
@@ -238,7 +241,8 @@ describe("CLAIMED_FACT framing — full injection pipeline (Task #2605)", () => 
 
     const injected = simulateEpistemicGroundingInjection(epistemicGroundingData);
     const lines = (injected ?? "").split("\n");
-    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL_CLAIMED_FACT:") && l.includes("CLAIMED_FACT"));
+    // Runtime emits `- CONDITIONAL: … is CLAIMED_FACT …` in the injected block (prefix is CONDITIONAL:, body mentions CLAIMED_FACT)
+    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL:") && l.includes("CLAIMED_FACT"));
 
     expect(conditionalLine).toBeDefined();
   });

@@ -7,8 +7,9 @@
 // and F-2 (canned-envelope-as-advisory) failure modes from Task #1264.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, expect, it } from "vitest";
-import { assertValidPublicationOutcome } from "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { assertValidPublicationOutcome, persistTerminalOutcome } from "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome";
+import { __resetTerminalOutcomeV2FlagForTests } from "../../server/lib/runtime/terminal-outcome/feature-flag";
 import {
   CANONICAL_WITHHOLD_FINAL_ANSWER,
   type TerminalOutcome,
@@ -367,5 +368,139 @@ describe("Task #1265 — assertValidPublicationOutcome", () => {
         "certified answer",
       ),
     ).not.toThrow();
+  });
+});
+
+// ─── Task #1265 — Persist-boundary fail-closed test ──────────────────────────
+// Confirms that `persistTerminalOutcome` throws BEFORE any
+// `persistTerminalTruthAtomic` storage call when it receives a
+// contradictory (publicationState, body, causes, reasonCode) triple.
+// Matches the existing source-label-invariant fail-closed pattern:
+// the chokepoint refuses to write and the storage writer is never reached.
+
+describe("Task #1265 — persistTerminalOutcome fail-closed at persist boundary", () => {
+  // Minimal mock storage — persistTerminalTruthAtomic must never be called
+  // when assertValidPublicationOutcome detects a contradiction.
+  function makeMockStorage(): {
+    persistTerminalTruthAtomic: ReturnType<typeof vi.fn>;
+    getSession: ReturnType<typeof vi.fn>;
+    tryClaimFinalization: ReturnType<typeof vi.fn>;
+    clearFinalizationClaim: ReturnType<typeof vi.fn>;
+    mergeRoutingDecisionTrace: ReturnType<typeof vi.fn>;
+    reclaimStaleFinalization: ReturnType<typeof vi.fn>;
+    updateSessionAdaptiveIntelligence: ReturnType<typeof vi.fn>;
+  } {
+    return {
+      persistTerminalTruthAtomic: vi.fn(async () => { throw new Error("storage should not be called"); }),
+      getSession: vi.fn(async () => null),
+      tryClaimFinalization: vi.fn(async () => true),
+      clearFinalizationClaim: vi.fn(async () => {}),
+      mergeRoutingDecisionTrace: vi.fn(async () => {}),
+      reclaimStaleFinalization: vi.fn(async () => 0),
+      updateSessionAdaptiveIntelligence: vi.fn(async () => {}),
+    };
+  }
+
+  beforeEach(() => {
+    // Ensure V2 flag is ON (default in all envs per Task #1255 / feature-flag.ts).
+    process.env.TERMINAL_OUTCOME_V2 = "1";
+    __resetTerminalOutcomeV2FlagForTests();
+  });
+
+  function makeFullOutcome(
+    overrides: Partial<TerminalOutcome> & {
+      publicationState: TerminalOutcomePublicationState;
+    },
+  ): TerminalOutcome {
+    return {
+      schemaVersion: "v2",
+      sessionId: 99001,
+      status:
+        overrides.publicationState === "certified"
+          ? "completed"
+          : overrides.publicationState === "advisory"
+            ? "completed_with_errors"
+            : overrides.publicationState === "withheld"
+              ? "withheld"
+              : "failed",
+      publicationState: overrides.publicationState,
+      publicationReasonCode: "CERTIFIED",
+      sourceAnswerType: "substantive_answer",
+      finalAnswer: "substantive body",
+      standardOutput: null,
+      protocolOutput: null,
+      userVisibleTitle: "Title",
+      userVisibleSummary: "Summary",
+      confidencePosture: "high_confidence",
+      validationResult: "CERTIFIED",
+      advisoryCauses: [],
+      withheldCauses: [],
+      failureCause: null,
+      integrityScore: null,
+      routePhaseCount: null,
+      phasesCompleted: null,
+      proofHash: null,
+      debugTraceId: "trace-99001",
+      completedAt: new Date().toISOString(),
+      truthIntegrityMetadata: null,
+      suppressedCandidates: null,
+      hasBypassBug: false,
+      ...overrides,
+    };
+  }
+
+  it("F-1: throws before storage when withheld outcome has empty withheldCauses", async () => {
+    const storage = makeMockStorage();
+    const outcome = makeFullOutcome({
+      publicationState: "withheld",
+      publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+      withheldCauses: [],
+      finalAnswer: CANONICAL_WITHHOLD_FINAL_ANSWER,
+    });
+    await expect(
+      persistTerminalOutcome(storage as never, outcome),
+    ).rejects.toThrow(/WITHHELD_WITHOUT_CAUSE/);
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
+  });
+
+  it("F-2: throws before storage when advisory body is the canned envelope", async () => {
+    const storage = makeMockStorage();
+    const outcome = makeFullOutcome({
+      publicationState: "advisory",
+      publicationReasonCode: "ADVISORY_TRUST_DEGRADED",
+      advisoryCauses: ["some cause"],
+      finalAnswer: CANONICAL_WITHHOLD_FINAL_ANSWER,
+    });
+    await expect(
+      persistTerminalOutcome(storage as never, outcome),
+    ).rejects.toThrow(/CANNED_ENVELOPE_AS_ADVISORY/);
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
+  });
+
+  it("throws before storage when certified body is empty", async () => {
+    const storage = makeMockStorage();
+    const outcome = makeFullOutcome({
+      publicationState: "certified",
+      publicationReasonCode: "CERTIFIED",
+      finalAnswer: null,
+    });
+    await expect(
+      persistTerminalOutcome(storage as never, outcome),
+    ).rejects.toThrow(/CERTIFIED_WITH_EMPTY_BODY/);
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
+  });
+
+  it("throws before storage when failed has neither failureCause nor reasonCode", async () => {
+    const storage = makeMockStorage();
+    const outcome = makeFullOutcome({
+      publicationState: "failed",
+      publicationReasonCode: "",
+      failureCause: null,
+      finalAnswer: null,
+    });
+    await expect(
+      persistTerminalOutcome(storage as never, outcome),
+    ).rejects.toThrow(/FAILED_WITHOUT_REASON/);
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 });
