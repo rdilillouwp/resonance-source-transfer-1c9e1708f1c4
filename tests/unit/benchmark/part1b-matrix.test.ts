@@ -48,19 +48,32 @@ describe("computePart1BKeyAccounting", () => {
     expect(result.missing_keys).toHaveLength(FIXTURES.length * MODELS.length);
   });
 
-  it("unexpected cell (one unexpected + one missing, same total count) → unexpected_keys", () => {
-    // Start with a complete matrix, then SWAP one expected key for an unexpected one.
-    // This keeps discoveredKeys.size === expectedKeys.size so the impossible-state
-    // guard does not fire, while still exercising the unexpected_keys detection.
+  it("unexpected cell (extra model in scores, discoveredKeys > expectedKeys) → unexpected_keys, not throw", () => {
+    // discoveredKeys.size will be 7 (> expectedKeys.size 6) because an extra
+    // unexpected key is present.  This is a normal defect, not an impossible
+    // state — the function must return valid=false with unexpected_keys populated.
     const scores = FIXTURES.flatMap((fid) =>
       MODELS.map((m) => score(fid, m))
-    ).filter((s) => !(s.fixture_id === "fix-03" && s.model === "claude-3"));
-    // Replace the removed entry with an unexpected key
+    );
     scores.push(score("fix-01", "gemini-pro"));
 
     const result = computePart1BKeyAccounting(FIXTURES, MODELS, scores);
     expect(result.valid).toBe(false);
     expect(result.unexpected_keys).toContain("fix-01::gemini-pro");
+    // All expected keys are still present — no missing keys
+    expect(result.missing_keys).toHaveLength(0);
+  });
+
+  it("unexpected cell (row for unrecognised fixture) → unexpected_keys", () => {
+    const scores = FIXTURES.flatMap((fid) =>
+      MODELS.map((m) => score(fid, m))
+    ).filter((s) => !(s.fixture_id === "fix-03" && s.model === "claude-3"));
+    // Replace the removed entry with an unexpected key
+    scores.push(score("fix-UNKNOWN", "claude-3"));
+
+    const result = computePart1BKeyAccounting(FIXTURES, MODELS, scores);
+    expect(result.valid).toBe(false);
+    expect(result.unexpected_keys).toContain("fix-UNKNOWN::claude-3");
     expect(result.missing_keys).toContain("fix-03::claude-3");
   });
 
@@ -88,16 +101,21 @@ describe("computePart1BKeyAccounting", () => {
     expect(result.multiply_classified_keys).toContain("fix-03::gpt-4o");
   });
 
-  it("scoredCells > expectedKeys.size → throws impossible-state error", () => {
-    // Use a SMALLER expected set but a LARGER score set
+  it("scoredCells > expectedKeys.size (under-specified expected set) → valid=false, unexpected_keys populated", () => {
+    // discoveredKeys.size (6) > expectedKeys.size (2 = 1 fixture × 2 models).
+    // This is NOT an impossible state — the expected set was under-specified.
+    // Must return valid=false with unexpected_keys, never throw.
     const smallFixtures = ["fix-01"];
     const allScores = FIXTURES.flatMap((fid) =>
       MODELS.map((m) => score(fid, m))
     );
-    // smallFixtures × MODELS = 2 expected keys, but allScores = 6 keys
-    expect(() =>
-      computePart1BKeyAccounting(smallFixtures, MODELS, allScores)
-    ).toThrow(/impossible state/);
+    const result = computePart1BKeyAccounting(smallFixtures, MODELS, allScores);
+    expect(result.valid).toBe(false);
+    // fix-02 and fix-03 keys are unexpected
+    expect(result.unexpected_keys.length).toBeGreaterThan(0);
+    expect(result.unexpected_keys).toContain("fix-02::gpt-4o");
+    // fix-01 keys are expected and present — not missing
+    expect(result.missing_keys).toHaveLength(0);
   });
 
   it("empty fixtures and models with no scores → valid (trivially complete)", () => {

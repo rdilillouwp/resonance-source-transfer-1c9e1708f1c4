@@ -521,20 +521,6 @@ export function computePart1BKeyAccounting(
 
   const discoveredKeys = new Set(keyStatusMap.keys());
 
-  // Task #2661 Step 10 — impossible-state guard: scoredCells can never legally
-  // exceed expectedKeys.size because each cell corresponds to exactly one
-  // (fixture_id, model) pair.  If discoveredKeys.size > expectedKeys.size then
-  // either expectedFixtureIds/allModels were under-specified or the score rows
-  // contain fabricated keys.  Throw immediately so the caller can investigate.
-  if (discoveredKeys.size > expectedKeys.size) {
-    throw new Error(
-      `computePart1BKeyAccounting: impossible state — ` +
-      `scored cells (${discoveredKeys.size}) exceed expected cells (${expectedKeys.size}). ` +
-      `This indicates either an under-specified expected set or fabricated score keys. ` +
-      `Unexpected keys: ${[...discoveredKeys].filter((k) => !expectedKeys.has(k)).slice(0, 5).join(", ")}…`
-    );
-  }
-
   const missingKeys = [...expectedKeys].filter((k) => !discoveredKeys.has(k));
   const unexpectedKeys = [...discoveredKeys].filter((k) => !expectedKeys.has(k));
   const duplicateKeys = [...keyStatusMap.entries()]

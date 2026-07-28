@@ -180,16 +180,20 @@ describe("E: output provenance invariants", () => {
 
 // ── Group F: Required negative cases ──────────────────────────────────────
 
-describe("F: Part 1B matrix impossible-state guard (negative case)", () => {
-  it("scoredCells > expectedKeys.size throws", () => {
-    // 1 expected key but 3 scored keys → impossible state
-    expect(() =>
-      computePart1BKeyAccounting(["fix-01"], ["gpt-4o"], [
-        { fixture_id: "fix-01", model: "gpt-4o", status: "passed" },
-        { fixture_id: "fix-02", model: "gpt-4o", status: "passed" },
-        { fixture_id: "fix-03", model: "gpt-4o", status: "passed" },
-      ])
-    ).toThrow(/impossible state/);
+describe("F: Part 1B matrix unexpected-key defect handling (negative case)", () => {
+  it("scoredCells > expectedKeys.size → valid=false with unexpected_keys (not a throw)", () => {
+    // 1 expected key but 3 scored keys — the 2 extra are unexpected rows.
+    // This is a detectable defect, not an impossible state.
+    // computePart1BKeyAccounting must return valid=false, never throw.
+    const result = computePart1BKeyAccounting(["fix-01"], ["gpt-4o"], [
+      { fixture_id: "fix-01", model: "gpt-4o", status: "passed" },
+      { fixture_id: "fix-02", model: "gpt-4o", status: "passed" },
+      { fixture_id: "fix-03", model: "gpt-4o", status: "passed" },
+    ]);
+    expect(result.valid).toBe(false);
+    expect(result.unexpected_keys).toContain("fix-02::gpt-4o");
+    expect(result.unexpected_keys).toContain("fix-03::gpt-4o");
+    expect(result.missing_keys).toHaveLength(0);
   });
 });
 
