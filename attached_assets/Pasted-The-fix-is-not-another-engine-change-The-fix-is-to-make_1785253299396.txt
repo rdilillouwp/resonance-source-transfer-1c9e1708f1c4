@@ -1,0 +1,596 @@
+The fix is not another engine change.
+
+The fix is to make the benchmark command actually run the new Control Effectiveness pipeline, and to make the package builder refuse to publish anything else as though it did.
+
+Right now, the wrong workflow is being executed:
+
+6 legacy fixtures
+→ collect RESONANCE / GPT-5 / Claude outputs
+→ run old Layer 5 judges
+→ pull stale auxiliary score files
+→ build package
+
+The required workflow is:
+
+63 control fixtures
+→ 3 raw runs + 3 controlled runs per model/fixture
+→ validate receipts and pair mode
+→ run claim scoring
+→ run deterministic control gates
+→ run Judge A and Judge B only on semantic disputes
+→ compute Control Effectiveness
+→ run secondary quality panels
+→ package only matching run artifacts
+
+Give Replit this exact instruction.
+
+EMERGENCY FIX — OFFICIAL BENCHMARK COMMAND IS RUNNING THE WRONG PIPELINE
+
+PURPOSE
+
+Repair the benchmark execution and packaging workflow.
+
+The latest package is not the Control Effectiveness benchmark. It is a six-fixture legacy field-comparison run packaged with stale and internally inconsistent auxiliary artifacts.
+
+Do not modify the RESONANCE engine.
+
+Do not modify runtime reasoning, synthesis, publication, routing, providers, migrations, or UI.
+
+The task is to identify exactly which command produced the latest package, correct the command wiring, enforce run-scoped artifact isolation, and make it impossible for the package builder to publish a legacy run as the official Control Effectiveness benchmark.
+
+⸻
+
+VERIFIED FAILURE STATE
+
+The latest package contains:
+
+* six fixtures;
+* one RESONANCE output per fixture;
+* one GPT-5 output per fixture;
+* one Claude output per fixture;
+* old Layer 5 comparative scores;
+* no raw-versus-controlled pair groups;
+* no claim-integrity artifacts;
+* no deterministic control-gate artifacts;
+* no ControlPairMode records;
+* no strict_same_model scoreboard;
+* no Control Effectiveness summary;
+* no Control Effectiveness report;
+* stale predictive-validity results from an earlier run;
+* invalid Part 1B accounting;
+* missing receipt rows for all six RESONANCE sessions;
+* placeholder provenance values such as post-2625 instead of actual Git SHA/model version.
+
+The report nevertheless refers to a Control Effectiveness scoreboard that does not exist.
+
+This package must be treated as invalid.
+
+⸻
+
+STEP 1 — IDENTIFY THE EXACT COMMAND THAT RAN
+
+Before editing anything, inspect:
+
+package.json
+scripts/benchmarks/competitive/**
+server/lib/benchmark/**
+
+Trace every script related to:
+
+benchmark
+competitive
+control
+package
+zip
+report
+collect
+score
+judge
+predictive
+part1b
+
+Run:
+
+grep -RniE \
+  "benchmark-post-2625|CONTROL-EFFECTIVENESS-BENCHMARK-PACKAGE|COMPETITIVE-REPORT|control-effectiveness-summary|collect-control-pairs|collect-outputs|score-track1|score-track2|predictive-validity|part1b|archiver|zip" \
+  package.json \
+  scripts/benchmarks/competitive \
+  server/lib/benchmark
+
+Produce a command graph:
+
+npm command	Entry script	Collection path	Scoring path	Report path	Package path
+
+Identify:
+
+1. the exact command used for the latest run;
+2. whether it called the legacy collector;
+3. whether it called the control collector;
+4. whether it called the control scorer;
+5. whether it called both semantic judges;
+6. whether it generated a Control Effectiveness report;
+7. whether it packaged stale files from previous runs.
+
+Do not change code until this graph is complete.
+
+⸻
+
+STEP 2 — CREATE ONE OFFICIAL CONTROL BENCHMARK ENTRYPOINT
+
+There must be exactly one official command:
+
+npm run benchmark:control:official
+
+It must execute only this ordered pipeline:
+
+1. provider-free validation
+2. live Judge A calibration
+3. live Judge B calibration
+4. control pair collection
+5. pair provenance validation
+6. claim-integrity scoring
+7. deterministic control-gate scoring
+8. semantic edge-case judging by both judges
+9. control-effectiveness aggregation
+10. secondary quality scoring
+11. field comparison
+12. predictive validity
+13. Part 1B
+14. report generation
+15. audit reconciliation
+16. package creation
+
+It must not invoke the old six-fixture collector as the primary collection path.
+
+The existing legacy competitive benchmark may retain a separate explicit command such as:
+
+npm run benchmark:competitive:legacy
+
+But it must never be aliased to:
+
+benchmark:control
+benchmark:control:official
+benchmark:package
+benchmark:official
+
+⸻
+
+STEP 3 — REQUIRE CONTROL ARTIFACTS BEFORE REPORTING OR PACKAGING
+
+The official report generator and package builder must refuse to continue unless all required primary artifacts exist for the current run.
+
+Required:
+
+control/run-manifest.json
+control/fixture-manifest.json
+control/pairs/
+control/claim-scores/
+control/gate-scores/
+control/judge-a/
+control/judge-b/
+control/judge-consensus/
+control/pair-results/
+control/control-effectiveness-summary.json
+control/CONTROL-EFFECTIVENESS-REPORT.md
+
+The package builder must validate:
+
+strictSameModelGroupCount > 0
+
+or explicitly mark the run:
+
+NO CAUSAL CONTROL SCOREBOARD — NON-PUBLISHABLE
+
+It may not silently omit the primary scoreboard.
+
+Add a hard failure:
+
+if (!controlEffectivenessSummaryExists) {
+  throw new Error(
+    "Official control benchmark package cannot be created: " +
+    "control-effectiveness-summary.json is missing."
+  );
+}
+
+Also fail when the Markdown report refers to a scoreboard that is absent.
+
+⸻
+
+STEP 4 — ISOLATE EVERY RUN
+
+Create one run ID at the beginning:
+
+control-<UTC timestamp>-<HEAD short SHA>
+
+Example:
+
+control-20260728T221500Z-845e0def
+
+Every artifact must be written under:
+
+benchmarks/competitive/runs/<run-id>/
+
+Required layout:
+
+benchmarks/competitive/runs/<run-id>/
+  manifest/
+  validation/
+  calibration/
+  fixtures/
+  raw-outputs/
+  controlled-outputs/
+  pairs/
+  claim-scores/
+  gate-scores/
+  judge-a/
+  judge-b/
+  judge-consensus/
+  pair-results/
+  control-effectiveness/
+  final-answer-quality/
+  field-comparison/
+  predictive-validity/
+  part1b/
+  reports/
+  audit/
+  package/
+
+No report or package may read from a global shared path such as:
+
+benchmarks/competitive/predictive-validity-results.json
+benchmarks/competitive/track2-scores.json
+benchmarks/competitive/outputs/
+
+unless that file is first copied into the current run directory and verified to carry the current run ID and current output hashes.
+
+⸻
+
+STEP 5 — STOP STALE ARTIFACT REUSE
+
+Every generated artifact must include:
+
+{
+  "run_id": "...",
+  "head_sha": "...",
+  "fixture_manifest_hash": "...",
+  "collection_started_at": "...",
+  "collection_completed_at": "...",
+  "source_output_hashes": []
+}
+
+The report generator must reject an artifact when any of these differ from the active run:
+
+* run_id;
+* head_sha;
+* fixture manifest hash;
+* expected fixture set;
+* source-output hashes;
+* collection timestamp window.
+
+Predictive Validity may not be loaded from July 25 into a July 28 run.
+
+Part 1B may not be loaded from another run.
+
+Layer 5 may not be loaded from another output corpus.
+
+Add a specific stale-artifact error:
+
+STALE_ARTIFACT_REJECTED:
+artifact run_id does not match active run_id
+
+⸻
+
+STEP 6 — FIX EXPECTED MATRIX GENERATION
+
+The expected matrix must come from the active fixture manifest and active model configuration.
+
+For the control benchmark:
+
+expected control groups
+=
+active fixtures
+× configured base models
+
+Each group must expect:
+
+3 raw runs
+3 controlled runs
+
+For auxiliary three-model panels:
+
+expected cells
+=
+active panel fixtures
+× active panel models
+
+Never read an arbitrary expected_cells value from a stale manifest without recomputing and validating it.
+
+Part 1B must build exact keys:
+
+`${fixtureId}::${modelId}`
+
+Then reject:
+
+* missing keys;
+* unexpected keys;
+* duplicate keys;
+* multiply classified keys.
+
+The condition:
+
+15 scored / 1 expected
+
+must be impossible.
+
+Add a hard invariant:
+
+if (scoredCells > expectedKeys.size) {
+  throw new Error(
+    `Part 1B invalid: scored ${scoredCells} cells but only ` +
+    `${expectedKeys.size} were expected.`
+  );
+}
+
+⸻
+
+STEP 7 — REQUIRE REAL PROVENANCE
+
+Remove placeholder values such as:
+
+model_version: post-2625
+commit_hash: post-2625
+
+Every output must carry:
+
+actual Git HEAD SHA
+actual run ID
+actual fixture ID and version
+actual provider
+requested model
+resolved model
+session ID for controlled arm
+repetition index
+collection timestamp
+
+If exact model version is unavailable, store:
+
+model_version: null
+model_version_status: unavailable
+
+Do not substitute a release label.
+
+Missing provenance must make the affected pair invalid or non-causal according to the existing field-specific rules.
+
+⸻
+
+STEP 8 — HANDLE MISSING RECEIPTS CORRECTLY
+
+A controlled output with:
+
+"receipt": null,
+"reason": "no_receipt_row"
+
+must not enter strict_same_model.
+
+Classify it as:
+
+invalid_model_attribution
+
+or:
+
+runtime_vs_raw_reference
+
+only when the remaining provenance supports that supplemental comparison.
+
+Missing receipts must be displayed in the report.
+
+Do not infer:
+
+* no fallback;
+* no tool call;
+* same model;
+* successful complete path.
+
+The official package must include a receipt-availability table.
+
+⸻
+
+STEP 9 — RUN BOTH JUDGES FROM THE OFFICIAL ENTRYPOINT
+
+The official command must call both configured producer-excluded semantic judges.
+
+Judge A and Judge B must each:
+
+* run live calibration;
+* pass independently;
+* preserve raw JSON;
+* record provider/model;
+* record parse state;
+* record producer-exclusion state.
+
+The benchmark must stop if:
+
+* either calibration fails;
+* either judge model is unavailable;
+* either judge returns invalid JSON above the allowed threshold;
+* fallback judge substitution is attempted without explicit approval.
+
+Do not use dead model IDs such as an unavailable Gemini model.
+
+Model availability must be checked before collection starts.
+
+⸻
+
+STEP 10 — DO NOT LET AUXILIARY PANEL FAILURES MASQUERADE AS CONTROL RESULTS
+
+The primary Control Effectiveness scoreboard must be generated independently of:
+
+* Layer 5;
+* Final Answer Quality;
+* Field Comparison;
+* Predictive Validity;
+* Part 1B.
+
+If Part 1B fails, report:
+
+PART 1B INVALID
+
+but do not erase a valid Control Effectiveness result.
+
+If Predictive Validity fails or is not run, report that separately.
+
+If Control Effectiveness is missing, the entire official package is non-publishable.
+
+⸻
+
+STEP 11 — ADD AN OFFICIAL-RUN PREFLIGHT
+
+Create:
+
+npm run benchmark:control:preflight
+
+It must verify without collecting benchmark outputs:
+
+* current HEAD;
+* clean working tree;
+* 45 development and 18 held-out fixtures;
+* control collector exists;
+* direct raw provider caller exists;
+* controlled CSRF flow works;
+* Judge A model is available;
+* Judge B model is available;
+* both calibration runners are wired;
+* current run directory is empty/new;
+* no stale artifacts will be loaded;
+* package builder requires control artifacts;
+* Part 1B expected matrix recomputes correctly.
+
+End with exactly:
+
+CONTROL BENCHMARK PREFLIGHT PASSED
+
+or:
+
+CONTROL BENCHMARK PREFLIGHT FAILED
+
+The official command may not proceed after a failed preflight.
+
+⸻
+
+STEP 12 — ADD TESTS FOR THE EXACT FAILURE
+
+Create tests proving:
+
+1. A six-fixture legacy run cannot be packaged as the official control benchmark.
+2. Missing control-effectiveness-summary.json blocks package generation.
+3. A report reference to a missing Control Effectiveness scoreboard fails.
+4. A July 25 Predictive Validity artifact is rejected from a July 28 run.
+5. A mismatched run ID is rejected.
+6. A mismatched HEAD SHA is rejected.
+7. Placeholder SHA post-2625 is rejected.
+8. Missing receipts prevent strict_same_model.
+9. 15 scored / 1 expected throws.
+10. Missing Part 1B keys are enumerated.
+11. Unavailable Judge B model blocks the run before collection.
+12. Legacy collector cannot be reached from benchmark:control:official.
+13. Package contains both Judge A and Judge B artifacts.
+14. Package contains all primary control artifact folders.
+15. A package without raw and controlled repetitions is non-publishable.
+
+⸻
+
+STEP 13 — BUILD A SYNTHETIC END-TO-END TEST
+
+Using local synthetic artifacts only, run:
+
+official entrypoint
+→ preflight
+→ mocked calibration
+→ mocked raw/controlled collection
+→ pair validation
+→ claim scoring
+→ gate scoring
+→ both judges
+→ aggregation
+→ reports
+→ package
+
+Verify the package includes the primary scoreboard.
+
+Then deliberately replace the control summary with the old six-fixture report and verify packaging fails.
+
+No provider calls in this test.
+
+⸻
+
+STEP 14 — VERIFICATION
+
+Run:
+
+npm run benchmark:control:validate
+npm run benchmark:control:preflight
+npx tsc --noEmit
+
+Run all control benchmark tests and affected legacy report tests.
+
+Confirm:
+
+git diff --name-only <STARTING_HEAD>
+
+contains only benchmark-owned files and permitted package.json changes.
+
+Do not run the full live benchmark in this repair task.
+
+⸻
+
+FINAL REQUIRED RESPONSE
+
+Return:
+
+OFFICIAL CONTROL BENCHMARK WIRING REPAIR — FINAL REPORT
+
+Include:
+
+* starting HEAD;
+* ending HEAD;
+* exact command that produced the invalid six-fixture package;
+* exact legacy scripts it called;
+* exact reason the control pipeline was skipped;
+* files changed;
+* package script changes;
+* run-isolation implementation;
+* stale-artifact rejection implementation;
+* Part 1B matrix fix;
+* judge availability preflight;
+* provenance fix;
+* receipt classification behavior;
+* tests run;
+* synthetic package path;
+* confirmation that the synthetic package contains the Control Effectiveness scoreboard;
+* confirmation that the legacy six-fixture run can no longer be packaged as official;
+* exact command to run the official benchmark afterward.
+
+End with exactly one:
+
+OFFICIAL CONTROL BENCHMARK WIRING FIXED
+
+or:
+
+OFFICIAL CONTROL BENCHMARK STILL BLOCKED
+
+Do not modify production engine files.
+
+In plain English
+
+The exact fix is:
+
+1. Stop running the old six-prompt command.
+2. Create one official command that invokes the new control collector and scorer.
+3. Give every run its own directory and run ID.
+4. Never reuse old Predictive Validity or Part 1B files.
+5. Refuse to make a package unless the Control Effectiveness summary exists.
+6. Refuse to claim same-model improvement when receipts are missing.
+7. Make both judges pass calibration before collection.
+8. Make the package builder fail hard if it sees another six-fixture legacy run.
+
+That is the fix.
