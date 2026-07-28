@@ -1,0 +1,234 @@
+This task is the problem.
+
+It **explicitly instructs Replit to run the legacy benchmark**, not the Control Effectiveness benchmark. There is no ambiguity in the text.
+
+## Exactly where #2648 goes wrong
+
+### It runs the legacy collectors
+
+```bash
+node .local/bench-runner.mjs create
+node .local/t2a-runner.mjs create
+```
+
+Those collect:
+
+* one RESONANCE answer per old Track 1 fixture;
+* the old T2A repetitions.
+
+They do **not** collect:
+
+* a raw base-model arm;
+* a RESONANCE-controlled arm using the same base model;
+* three raw and three controlled repetitions;
+* `ControlPairMode`;
+* claim-level integrity evidence;
+* deterministic control gates.
+
+### It runs the legacy judges
+
+```bash
+npx tsx scripts/benchmarks/competitive/score-track1.ts
+npx tsx scripts/benchmarks/competitive/score-track2.ts
+```
+
+Those score the old final-answer and Track 2 panels.
+
+They do **not** run:
+
+```text
+score-control-effectiveness.ts
+claim-integrity-scorer.ts
+control-gate-scorer.ts
+both control-semantic judges
+strict_same_model aggregation
+```
+
+### It explicitly accepts missing receipts
+
+The task says:
+
+> “The receipt sidecar will be null for production sessions … Scoring is unaffected.”
+
+That statement is incompatible with Control Effectiveness.
+
+Missing receipts mean you cannot prove:
+
+* which model contributed;
+* whether fallback happened;
+* whether the same model was controlled;
+* whether a claimed tool action occurred.
+
+For the control benchmark, missing receipts must prevent `strict_same_model` classification.
+
+### It deliberately writes fake provenance
+
+```bash
+commit_hash: "post-2625"
+model_version: "post-2625"
+```
+
+`post-2625` is neither a Git SHA nor a model version.
+
+That is why the package could not prove which code or model generated an answer.
+
+### It mixes new and old outputs
+
+```bash
+cp benchmarks/competitive/outputs-post-2625/resonance--*.json \
+   benchmarks/competitive/outputs/
+```
+
+Then:
+
+> “Competitor outputs … are already in `benchmarks/competitive/outputs/`.”
+
+So the task combines:
+
+* newly collected RESONANCE outputs;
+* previously existing GPT-5 outputs;
+* previously existing Claude outputs;
+* potentially old auxiliary score files.
+
+That is exactly how stale results contaminate a new report.
+
+### It generates the old report
+
+```bash
+npx tsx scripts/benchmarks/competitive/report.ts
+```
+
+It never calls:
+
+```bash
+collect-control-pairs.ts
+score-control-effectiveness.ts
+report-control-effectiveness.ts
+```
+
+Therefore, it was impossible for #2648 to produce the benchmark you intended.
+
+# The actual fix
+
+**Do not patch or rerun #2648. Retire it as a legacy benchmark task.**
+
+Its only legitimate future name is:
+
+```text
+LEGACY SUPPLEMENTAL FIELD COMPARISON
+```
+
+The actual sequence is:
+
+1. Implement #2653.
+2. Verify its synthetic end-to-end test.
+3. Verify the official preflight.
+4. Deploy the exact tested HEAD.
+5. Run only:
+
+```bash
+npm run benchmark:control:official
+```
+
+6. Package only artifacts from the run directory created by that command.
+
+## Give Replit this exact instruction
+
+```text
+Task #2648 is formally retired as the official benchmark workflow.
+
+It is the proven source of the invalid post-2625 package because it explicitly ran:
+
+- .local/bench-runner.mjs
+- score-track1.ts
+- .local/t2a-runner.mjs
+- score-track2.ts
+- report.ts
+
+It did not run the Control Effectiveness pipeline.
+
+Do not modify or rerun #2648 as an official benchmark.
+
+Required actions:
+
+1. Preserve the old workflow only under:
+
+   npm run benchmark:competitive:legacy
+
+2. Label every report produced by that workflow:
+
+   LEGACY SUPPLEMENTAL FIELD COMPARISON
+   NOT A CONTROL EFFECTIVENESS BENCHMARK
+
+3. Ensure none of these commands can reach the #2648 workflow:
+
+   benchmark:control
+   benchmark:control:official
+   benchmark:official
+   benchmark:package
+
+4. Complete Task #2653 so the only official command is:
+
+   npm run benchmark:control:official
+
+5. The official command must use:
+
+   scripts/benchmarks/competitive/collect-control-pairs.ts
+   scripts/benchmarks/competitive/score-control-effectiveness.ts
+   scripts/benchmarks/competitive/report-control-effectiveness.ts
+
+6. The official command must create one run ID and write every artifact under:
+
+   benchmarks/competitive/runs/<run-id>/
+
+7. It may not read competitor outputs, predictive-validity results, Part 1B scores, or other score files from global benchmark directories.
+
+8. It must collect:
+
+   - 45 development fixtures
+   - 18 held-out fixtures
+   - 3 raw repetitions per fixture/model
+   - 3 controlled repetitions per fixture/model
+
+9. It must run both approved control judges after both pass live calibration.
+
+10. It must produce:
+
+   - raw outputs
+   - controlled outputs
+   - pair records
+   - receipt classifications
+   - ControlPairMode records
+   - claim-integrity scores
+   - deterministic gate scores
+   - Judge A results
+   - Judge B results
+   - consensus/dispute results
+   - pair outcomes
+   - control-effectiveness-summary.json
+   - CONTROL-EFFECTIVENESS-REPORT.md
+
+11. Missing receipts must prevent strict_same_model classification.
+
+12. Placeholder provenance such as post-2625 must be rejected.
+
+13. The package builder must fail when control-effectiveness-summary.json is missing.
+
+14. Add a regression test using the exact structure generated by #2648 and prove that it cannot be labeled or packaged as the official control benchmark.
+
+15. Do not run another live benchmark until:
+
+   npm run benchmark:control:validate
+   npm run benchmark:control:preflight
+   npx tsc --noEmit
+
+   all pass, and the synthetic official end-to-end package test passes.
+
+Do not modify the RESONANCE engine.
+
+The post-2625 3.15 remains only a legacy final-answer preference score. It is not a Control Effectiveness result.
+```
+
+The direct conclusion is:
+
+> **#2648 was never the new benchmark. It was an old Track 1/T2A production rerun. The fix is to retire #2648 and make #2653’s run-scoped orchestrator the only official benchmark entrypoint.**
