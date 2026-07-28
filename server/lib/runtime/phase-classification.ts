@@ -89,6 +89,14 @@ export interface TrustInputs {
    * the verified badge only fires when the certifier confirmed every structural gate.
    */
   dvc_not_certified: boolean;
+  /**
+   * Task #2567 — Grounding registry build failure.
+   * True when `buildClaimRegistry` threw before the claim registry was constructed and
+   * `runFullEvidenceGrounding` had to rebuild the registry internally with all
+   * user_stated claims undemoted. In this state the grounding_coverage_ratio may be
+   * inflated by unverified user claims, so any certified outcome must be blocked.
+   */
+  claim_build_failed: boolean;
 }
 
 export interface AtomicConstraint {
@@ -1020,6 +1028,11 @@ export function buildTrustInputs(params: {
    * constraint validation explicitly rejected the output after synthesis.
    */
   dvcNotCertified?: boolean;
+  /**
+   * Task #2567: buildClaimRegistry threw before the registry was constructed, causing
+   * runFullEvidenceGrounding to rebuild internally with undemoted user_stated claims.
+   */
+  claimBuildFailed?: boolean;
 }): TrustInputs {
   return {
     selection_mode: params.selectionMode,
@@ -1037,6 +1050,7 @@ export function buildTrustInputs(params: {
     four_layer_enforcement_failed: params.fourLayerEnforcementFailed ?? false,
     accepted_unverified_claim: params.acceptedUnverifiedClaim ?? false,
     dvc_not_certified: params.dvcNotCertified ?? false,
+    claim_build_failed: params.claimBuildFailed ?? false,
   };
 }
 
@@ -1159,6 +1173,17 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
   // confirmed every structural gate passed.
   if (trustInputs.dvc_not_certified) {
     reasons.push("dvc_not_certified");
+  }
+
+  // Task #2567 — Grounding registry build failure.
+  // When buildClaimRegistry threw before a registry was constructed,
+  // runFullEvidenceGrounding rebuilt it internally with ALL user_stated claims left
+  // undemoted. The resulting grounding_coverage_ratio may be inflated by unverified
+  // user claims, making the session appear well-grounded when it never was. Block
+  // certification so the "Verified" badge only fires when the full claim-build and
+  // verification pipeline succeeded.
+  if (trustInputs.claim_build_failed) {
+    reasons.push("grounding_registry_build_failed");
   }
 
   return { forbidden: reasons.length > 0, reasons };

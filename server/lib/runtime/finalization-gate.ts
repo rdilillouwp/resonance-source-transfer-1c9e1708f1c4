@@ -3428,6 +3428,10 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     semanticValidationPassed,
     spineIntegrityPassed,
     epistemicGroundingPassed: deriveGroundingPassedFromTerminalContract(ai),
+    // Task #2567: propagate the claim-build failure flag so isCertificationForbidden
+    // can block certification when the grounding gate ran on an internally rebuilt
+    // registry with undemoted user_stated claims (WS4 gap — claimBuildFailed path).
+    claimBuildFailed: (ai.epistemicGrounding as { claimBuildFailed?: boolean } | undefined)?.claimBuildFailed === true,
   });
 }
 
