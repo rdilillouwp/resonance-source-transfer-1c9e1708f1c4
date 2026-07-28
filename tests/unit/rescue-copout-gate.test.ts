@@ -1012,4 +1012,93 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
     // withheld→advisory audit-log rescue if block added by Task #2609).
     expect(vi.mocked(emitRescuePathPromoted)).toHaveBeenCalled();
   });
+
+  // ── Task #2620: withheld + cop-out body must stay withheld ───────────────────
+  // Negative counterpart to the Task #2609 positive-path tests above.
+  // A withheld session whose last phase_passed body passes the length floor
+  // (≥ 600 chars via BAD_AI_LANGUAGE_MODEL) but contains AI refusal / cop-out
+  // language must NOT be promoted to advisory — the refusal-language gate inside
+  // evaluateAuditLogRescueCandidate must reject the body and keep v2Pub="withheld".
+  //
+  // Without this test, a regression that disables the refusal-language check on
+  // the withheld rescue path would be invisible (the positive path tests only
+  // confirm that clean bodies promote correctly).
+
+  test("withheld + cop-out body (BAD_AI_LANGUAGE_MODEL): publicationState is NOT 'advisory'", async () => {
+    // resolveTerminalOutcome returns "withheld" — the withheld branch under test.
+    vi.mocked(resolveTerminalOutcome).mockReturnValue({
+      publicationState: "withheld" as const,
+      finalAnswer: null,
+      sourceAnswerType: "none" as const,
+      withheldCauses: ["canned_no_usable_answer"],
+      advisoryCauses: [],
+      certificationBlockers: [],
+      status: "withheld",
+    } as never);
+
+    // BAD_AI_LANGUAGE_MODEL is padded to ≥ 600 chars so the length floor passes,
+    // but contains "As an AI language model" which evaluateAuditLogRescueCandidate
+    // must detect and reject as refusal language.
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 9,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: BAD_AI_LANGUAGE_MODEL,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+    // persistTerminalOutcome reflects the withheld state (no promotion).
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "withheld" } as never);
+
+    const result = await persistCanonicalTerminalState(
+      SESSION_ID,
+      "degraded",  // status (legacy)
+      "degraded",  // finalStatus
+      "withheld",  // outputStatus → _v2PubBase="withheld"
+    );
+
+    // The cop-out body must not promote the session to advisory.
+    expect(result.publicationState).not.toBe("advisory");
+  });
+
+  test("withheld + cop-out body (BAD_AI_LANGUAGE_MODEL): emitRescuePathPromoted is NOT called", async () => {
+    vi.mocked(resolveTerminalOutcome).mockReturnValue({
+      publicationState: "withheld" as const,
+      finalAnswer: null,
+      sourceAnswerType: "none" as const,
+      withheldCauses: ["canned_no_usable_answer"],
+      advisoryCauses: [],
+      certificationBlockers: [],
+      status: "withheld",
+    } as never);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 10,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: BAD_AI_LANGUAGE_MODEL,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "withheld" } as never);
+
+    await persistCanonicalTerminalState(
+      SESSION_ID,
+      "degraded",
+      "degraded",
+      "withheld",
+    );
+
+    // emitRescuePathPromoted must never fire — the refusal-language gate blocked
+    // the body, so _auditLogRescueIsSubstantive stayed false and v2Pub was not
+    // promoted from "withheld" to "advisory".
+    expect(vi.mocked(emitRescuePathPromoted)).not.toHaveBeenCalled();
+    // emitRescuePathManifest is in the same conditional block and must also be silent.
+    expect(vi.mocked(emitRescuePathManifest)).not.toHaveBeenCalled();
+  });
 });
