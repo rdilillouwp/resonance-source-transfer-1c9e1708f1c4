@@ -99,6 +99,9 @@ import {
   deriveResponseObligations,
   type ResponseObligations,
 } from "@shared/response-obligations";
+// Task #2570 — import the shared floor constant so PATH A and PATH B stay in
+// sync. A local inline literal would allow the two rescue paths to drift.
+import { RESCUE_ATTEMPT_FLOOR } from "./rescue-constants";
 
 // ── Task #2216 (Slice 4): silent high-severity tension disclosure check ───────
 //
@@ -3507,7 +3510,8 @@ function _resolveFinalPublicAnswerImpl(
   // Task #2512: named constant keeps the gate floor and the candidate floor
   // in sync. Both must agree: rescue is attempted iff the existing synthesis
   // is below the quality bar that the rescue candidate is required to exceed.
-  const RESCUE_ATTEMPT_FLOOR = 200;
+  // Task #2570: RESCUE_ATTEMPT_FLOOR is now imported from rescue-constants.ts
+  // (shared with finalization-gate.ts PATH B) — the local copy has been removed.
   const _synthIsEmpty =
     !synthesizedOutput ||
     synthesizedOutput.trim().length < RESCUE_ATTEMPT_FLOOR ||

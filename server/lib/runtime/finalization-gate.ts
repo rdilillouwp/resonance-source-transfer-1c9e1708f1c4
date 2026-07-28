@@ -118,8 +118,14 @@ import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-sh
  * inner gate allowing short (e.g. 50-char) bodies to enter the
  * sharpening/refusal/integrity pipeline before being rejected at the 500-char
  * post-sanitization floor.
+ *
+ * Task #2570 — Moved to rescue-constants.ts (shared with final-answer-resolver.ts)
+ * to prevent the two rescue paths from drifting silently. Re-exported here so
+ * existing imports of RESCUE_ATTEMPT_FLOOR from finalization-gate continue to
+ * compile without changes.
  */
-export const RESCUE_ATTEMPT_FLOOR = 200;
+export { RESCUE_ATTEMPT_FLOOR } from "./rescue-constants";
+import { RESCUE_ATTEMPT_FLOOR } from "./rescue-constants";
 
 /**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
