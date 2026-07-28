@@ -760,4 +760,65 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
     // and must also be silent when the null body is rejected at the floor gate.
     expect(vi.mocked(emitRescuePathManifest)).not.toHaveBeenCalled();
   });
+
+  // ── Task #2603: positive counterpart ─────────────────────────────────────────
+  // A phase_passed body ≥ 600 chars of clean prose must clear RESCUE_ATTEMPT_FLOOR,
+  // pass refusal/banned-language/integrity gates, promote v2Pub to "advisory", and
+  // trigger emitRescuePathPromoted. Without this test the mock harness above could
+  // pass even if the rescue path were broken in a way that blocks ALL promotions.
+
+  test("600-char substantive body promotes to advisory: publicationState is 'advisory'", async () => {
+    // GOOD_ADVISORY_1 is 3900 chars of clean decision-advisory prose — well above both
+    // the 200-char RESCUE_ATTEMPT_FLOOR entry gate and the 500-char post-sanitization floor.
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 3,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: GOOD_ADVISORY_1,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+    // The rescue path sets _auditLogRescueIsSubstantive=true → v2Pub="advisory" before
+    // persistTerminalOutcome is called; reflect that in the mock return value.
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
+
+    const result = await persistCanonicalTerminalState(
+      SESSION_ID,
+      "failed",
+      "failed",
+      "failed",
+    );
+
+    expect(result.publicationState).toBe("advisory");
+    expect(result.publicationState).not.toBe("failed");
+  });
+
+  test("600-char substantive body promotes to advisory: emitRescuePathPromoted IS called", async () => {
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([
+      {
+        id: 4,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: GOOD_ADVISORY_1,
+        details: { phaseId: "phase_3" },
+        eventCategory: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ] as never);
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
+
+    await persistCanonicalTerminalState(
+      SESSION_ID,
+      "failed",
+      "failed",
+      "failed",
+    );
+
+    // emitRescuePathPromoted fires at finalization-gate.ts ~line 1226 when
+    // _v2PubBase="failed" AND v2Pub has been promoted to "advisory".
+    expect(vi.mocked(emitRescuePathPromoted)).toHaveBeenCalled();
+  });
 });

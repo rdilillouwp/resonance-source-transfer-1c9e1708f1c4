@@ -169,9 +169,9 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
 
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
-    // No CONDITIONAL_CLAIMED_FACT entries should reference non-critical claims
+    // No CONDITIONAL_CLAIMED_FACT entries should be emitted for non-critical claims
     const claimedFactConditional = guidance.find(
-      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes("CLAIMED_FACT")
     );
     expect(claimedFactConditional).toBeUndefined();
   });
@@ -187,7 +187,7 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const claimedFactConditionals = guidance.filter(
-      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes("CLAIMED_FACT")
     );
     expect(claimedFactConditionals.length).toBe(2);
   });
@@ -277,7 +277,7 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", ()
     const guidance = computeOutputFramingGuidance(gateResult, registry);
 
     const claimedFactConditional = guidance.find(
-      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:")
+      g => g.startsWith("CONDITIONAL_CLAIMED_FACT:") && g.includes("CLAIMED_FACT")
     );
     expect(claimedFactConditional).toBeUndefined();
   });
