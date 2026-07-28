@@ -192,4 +192,88 @@ describe("deriveLayer1EvidenceVerified — Task #2238", () => {
       }),
     ).toBe(false);
   });
+
+  // ── Task #2600: claimBuildFailed fast-path ────────────────────────────────
+  // When the claim registry itself never built successfully (claimBuildFailed=true),
+  // coverage counts cannot be trusted. deriveLayer1EvidenceVerified must return false
+  // regardless of what those counts say, independently of the solelyUserStatedPass and
+  // partialVerificationGap checks that could otherwise let a session through.
+
+  it("returns false when claimBuildFailed=true regardless of coverage counts that would otherwise pass", () => {
+    // Coverage looks fine (verified_claims > 0, no user_stated_claims) but the
+    // registry never built — coverage numbers are unreliable.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        claimBuildFailed: true,
+        externalEvidenceRequirement: { required: true },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 4,
+          user_stated_claims: 0,
+          critical_verified_claims: 4,
+          critical_unverified_claims: 0,
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false when claimBuildFailed=true even when external evidence was not required", () => {
+    // The registry build failure is a hard gate-fail independent of whether
+    // external verification was required for this session.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        claimBuildFailed: true,
+        externalEvidenceRequirement: { required: false },
+        groundingCoverage: {
+          total_decision_relevant_claims: 3,
+          verified_claims: 3,
+          user_stated_claims: 0,
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false when claimBuildFailed=true and coverage data is absent", () => {
+    // Edge case: registry failed and no coverage data was recorded.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        claimBuildFailed: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("does not trigger the claimBuildFailed path when claimBuildFailed is false", () => {
+    // Explicit false must not be treated as a build failure — session can
+    // still pass through the normal coverage checks.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        claimBuildFailed: false,
+        externalEvidenceRequirement: { required: true },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 4,
+          user_stated_claims: 0,
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("does not trigger the claimBuildFailed path when claimBuildFailed is absent", () => {
+    // Legacy artifacts without the field must not be penalised.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        externalEvidenceRequirement: { required: true },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 4,
+          user_stated_claims: 0,
+        },
+      }),
+    ).toBe(true);
+  });
 });

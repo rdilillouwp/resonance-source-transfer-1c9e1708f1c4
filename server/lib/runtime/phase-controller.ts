@@ -214,6 +214,14 @@ export function deriveLayer1EvidenceVerified(
   if (!terminalEpistemicGrounding) return undefined;
   if (!terminalEpistemicGrounding.epistemicGroundingPassed) return false;
 
+  // Task #2600: explicit fast-path for a failed registry build. When
+  // claimBuildFailed=true the claim registry was reconstructed internally with
+  // zero demotions, so coverage counts cannot be trusted. Return false
+  // immediately regardless of verified_claims / user_stated_claims values, and
+  // independently of the solelyUserStatedPass / partialVerificationGap checks
+  // below (which would often — but not always — already catch this case).
+  if (terminalEpistemicGrounding.claimBuildFailed === true) return false;
+
   const externalEvidenceRequirement = terminalEpistemicGrounding.externalEvidenceRequirement as
     | { required?: boolean }
     | undefined;
