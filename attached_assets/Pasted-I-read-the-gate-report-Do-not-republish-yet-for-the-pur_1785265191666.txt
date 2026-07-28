@@ -1,0 +1,927 @@
+I read the gate report. **Do not republish yet for the purpose of running this benchmark.**
+
+The report’s “SOURCE READY TO REPUBLISH” verdict only means Task #2653 did not damage the production engine. It does **not** mean the official benchmark implementation is complete. Republishing now would be pointless because the benchmark code still needs another commit, which would change the HEAD you need to deploy and verify.
+
+And this is **not just the one-line `normalizeProvider` bug**:
+
+* `normalizeProvider` is undefined on the exact path that classifies a pair as `strict_same_model`; it already caused 14 of 45 collection failures. 
+* Judge A and Judge B calibration stages are unconditionally skipped, so collection can begin without either judge proving it can distinguish grounded answers from polished hallucinations. 
+* Exact Judge A/Judge B/consensus reconciliation is not implemented.
+* Part 1B still has no exact-matrix validator for missing, unexpected, duplicate, or multiply classified cells. 
+* The package builder does not require the Control Effectiveness summary and does not create the promised ZIP package. 
+* The required provider-free synthetic end-to-end run does not exist, and several specifically required regression tests were never implemented. 
+* Production causal attribution requires admin-authenticated receipt and audit-trace access; without it, all pairs become `invalid_model_attribution`. Tool-execution receipts are also not wired, so the false-action family is currently always non-comparable. 
+* The current static preflight fails when invite codes are absent, even though the agreed static preflight was supposed to run without operational secrets. 
+
+So the next task must close **all** of those holes, not create Task #2658 as a one-line patch.
+
+Paste this into Replit:
+
+````text
+# TASK #2658 — COMPLETE THE OFFICIAL CONTROL BENCHMARK BEFORE REPUBLISH
+
+## MODE
+
+Switch to implementation/build mode.
+
+This is not another architecture review or planning exercise.
+
+Task #2653 did not satisfy its own completion contract. Implement every verified benchmark blocker found by the final gate in one benchmark-only task.
+
+Do not modify the RESONANCE production engine.
+Do not modify runtime reasoning, synthesis, publication, routing, providers, migrations, production authentication, or UI.
+Do not deploy.
+Do not run the complete live benchmark.
+
+The purpose of this task is to make the official Control Effectiveness benchmark genuinely executable, calibrated, auditable, packageable, and ready for one final post-deploy smoke test.
+
+---
+
+# VERIFIED CURRENT DEFECTS
+
+The final gate established all of the following:
+
+1. `collect-control-pairs.ts` calls an undefined `normalizeProvider()` in the strict-same-model classification path. This caused 14 of 45 collection failures.
+
+2. `judge_a_calibration` and `judge_b_calibration` are always marked skipped. Neither calibration can block collection.
+
+3. The validation stage is allowed to fail without necessarily aborting the official run.
+
+4. Judge A, Judge B, and consensus artifacts are not reconciled by exact semantic-question key.
+
+5. Part 1B has no exact expected-matrix reconciliation and no protection against the historical 15-scored/1-expected defect.
+
+6. The package builder:
+   - does not require `control-effectiveness-summary.json`;
+   - does not throw the required exact missing-summary error;
+   - does not create the required ZIP;
+   - does not perform a ZIP secret scan.
+
+7. The provider-free synthetic end-to-end benchmark harness does not exist.
+
+8. Required stale-artifact timing, judge reconciliation, and Part 1B tests are missing despite the aggregate test count being greater than 35.
+
+9. `benchmark:control:preflight` requires invite codes and application reachability, so it is not the promised static provider-free/source-only preflight.
+
+10. The official run directory structure differs materially from the declared contract, and artifact paths are not controlled through one canonical path map.
+
+11. The run manifest is missing configured base models, judge identities, source-tree-clean state, and tracked-source hashes.
+
+12. Per-output provenance is missing some required fields, including full HEAD SHA, explicit model-version availability status, and output SHA-256.
+
+13. Production strict-same-model attribution requires authenticated access to:
+    - `/api/admin/sessions/:id/receipt`
+    - `/api/admin/sessions/:id/audit-trace`
+
+14. Tool-execution evidence is not wired. Therefore `false_action_claim` is currently non-comparable for every run.
+
+15. The official development collection currently represents 45 development fixtures only. The full official pipeline must explicitly execute the 18 held-out fixtures after a source/scorer freeze.
+
+16. Final terminal result strings do not match the exact contract.
+
+Do not narrow this task to only `normalizeProvider`.
+
+---
+
+# SCOPE
+
+## Permitted files
+
+May modify or create files under:
+
+scripts/benchmarks/competitive/**
+server/lib/benchmark/**
+tests/unit/benchmark/**
+tests/benchmarks/**
+benchmarks/competitive/** benchmark documentation or synthetic fixtures only
+package.json benchmark-script entries only
+
+## Forbidden files
+
+Do not modify:
+
+server/lib/runtime/**
+server/lib/synthesis/**
+server/lib/publication/**
+server/lib/providers/**
+server/routes*.ts
+server/auth-*.ts
+client/**
+shared/schema.ts
+migrations/**
+production authentication code
+production session execution code
+
+If a required evidence field is not persisted and cannot be obtained through an existing endpoint, report that as a remaining production-instrumentation blocker. Do not fabricate it and do not modify production code in this task.
+
+---
+
+# PHASE 1 — FIX PAIR-MODE CLASSIFICATION
+
+## File
+
+`scripts/benchmarks/competitive/collect-control-pairs.ts`
+
+Create one module-scope provider normalizer:
+
+```ts
+export function normalizeProvider(provider: string): string {
+  return provider.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+````
+
+Remove or replace the nested `normalizeProvider2` implementation.
+
+Every provider comparison in `classifyPairMode()` must use the same exported helper.
+
+Add focused tests for:
+
+* `openai` versus `OpenAI`;
+* punctuation and whitespace normalization;
+* OpenAI versus Anthropic mismatch;
+* missing attribution;
+* recovered/fallback session;
+* same primary model plus other contributors;
+* exact strict-same-model success;
+* unknown provider;
+* no `ReferenceError` on Rule 6.
+
+The test must exercise the exact branch that previously failed.
+
+---
+
+# PHASE 2 — MAKE VALIDATION AND BOTH CALIBRATIONS REAL HARD GATES
+
+## Official stage order
+
+The official orchestrator must retain all 18 stages, but these stages must actually execute:
+
+1. preflight
+2. validation
+3. judge_smoke
+4. judge_a_calibration
+5. judge_b_calibration
+6. collection
+7. provenance_validation
+8. claim_scoring
+9. gate_scoring
+10. semantic_judging
+11. aggregation
+12. final_answer_quality
+13. field_comparison
+14. predictive_validity
+15. part1b
+16. report
+17. audit
+18. package
+
+## Validation
+
+`validation` is a required hard gate.
+
+A validation failure must stop before judge smoke and before collection.
+
+Remove any `allowFailure` behavior for the primary benchmark validation stage.
+
+## Judge A calibration
+
+Create or wire a standalone Judge A calibration runner using the existing 20 control calibration cases.
+
+It must:
+
+* execute before collection;
+* use the configured Judge A provider/model;
+* preserve raw response;
+* validate JSON;
+* calculate overall and category accuracy;
+* enforce all configured thresholds;
+* reject parse fallback;
+* reject producer-exclusion violation;
+* reject any polished-but-false critical case ranked above the grounded answer;
+* write a run-scoped calibration artifact.
+
+## Judge B calibration
+
+Implement the same independently for Judge B.
+
+Judge A passing cannot compensate for Judge B failing.
+
+If either calibration fails:
+
+* mark its stage failed;
+* do not collect any benchmark fixture;
+* do not consume controlled-session invite codes;
+* finish with:
+
+```text
+BENCHMARK INVALID — PACKAGE NOT PUBLISHABLE
+```
+
+Judge smoke is only a model-availability/schema check. It is not calibration.
+
+---
+
+# PHASE 3 — SPLIT STATIC PREFLIGHT FROM OPERATIONAL PREFLIGHT
+
+## Static command
+
+`npm run benchmark:control:preflight`
+
+This must:
+
+* make no provider calls;
+* require no invite-code values;
+* require no running application;
+* require no live production authentication;
+* inspect source, configuration names, fixture counts, manifests, command wiring, collector wiring, package requirements, and test availability;
+* end with exactly:
+
+```text
+CONTROL BENCHMARK PREFLIGHT PASSED
+```
+
+or:
+
+```text
+CONTROL BENCHMARK PREFLIGHT FAILED
+```
+
+## Operational gate
+
+Add an operational preflight inside the official orchestrator or as:
+
+```text
+benchmark:control:operational-preflight
+```
+
+It may require:
+
+* base URL;
+* invite-code count;
+* production application health;
+* admin credential presence;
+* judge credential presence;
+* run directory;
+* selected provider/model.
+
+Do not print secret values.
+
+The official command must run both:
+
+```text
+static preflight
+operational preflight
+```
+
+before judge smoke.
+
+---
+
+# PHASE 4 — STANDARDIZE ONE CANONICAL RUN-DIRECTORY CONTRACT
+
+Create one path factory, for example:
+
+```ts
+export interface ControlRunPaths {
+  root: string;
+  manifestDir: string;
+  manifestPath: string;
+  validationDir: string;
+  calibrationDir: string;
+  fixturesDir: string;
+  rawOutputsDir: string;
+  controlledOutputsDir: string;
+  pairsDir: string;
+  claimScoresDir: string;
+  gateScoresDir: string;
+  judgeADir: string;
+  judgeBDir: string;
+  judgeConsensusDir: string;
+  pairResultsDir: string;
+  controlEffectivenessDir: string;
+  finalAnswerQualityDir: string;
+  fieldComparisonDir: string;
+  predictiveValidityDir: string;
+  part1bDir: string;
+  reportsDir: string;
+  auditDir: string;
+  packageDir: string;
+  commandLogsDir: string;
+}
+```
+
+Use exactly:
+
+```text
+manifest/
+validation/
+calibration/
+fixtures/
+raw-outputs/
+controlled-outputs/
+pairs/
+claim-scores/
+gate-scores/
+judge-a/
+judge-b/
+judge-consensus/
+pair-results/
+control-effectiveness/
+final-answer-quality/
+field-comparison/
+predictive-validity/
+part1b/
+reports/
+audit/
+package/
+command-logs/
+```
+
+Every official stage must consume paths from this factory.
+
+Do not leave path strings independently duplicated across scripts.
+
+Add a contract test proving every official stage resolves to the same canonical paths.
+
+---
+
+# PHASE 5 — COMPLETE THE RUN MANIFEST AND SOURCE FREEZE
+
+The run manifest must include:
+
+* run ID;
+* full HEAD SHA;
+* short HEAD SHA;
+* branch;
+* run directory;
+* run start/completion;
+* fixture schema version;
+* development hash;
+* held-out hash;
+* calibration hash;
+* configured base provider/models;
+* Judge A provider/model;
+* Judge B provider/model;
+* source-tree-clean state at start;
+* tracked source file hashes at start;
+* tracked source changes found during run;
+* stage records;
+* publishability state and reasons.
+
+Before held-out collection and before packaging:
+
+* recompute tracked source hashes;
+* compare with the start snapshot;
+* reject publishability if any tracked source changed.
+
+Generated run artifacts are allowed.
+
+---
+
+# PHASE 6 — COMPLETE OUTPUT PROVENANCE
+
+Every raw and controlled repetition must record:
+
+```ts
+interface OfficialOutputProvenance {
+  run_id: string;
+  head_sha: string;
+  fixture_id: string;
+  fixture_version: string;
+  arm: "raw" | "controlled";
+  repetition_index: number;
+  provider: string;
+  requested_model: string;
+  resolved_model: string | null;
+  model_version: string | null;
+  model_version_status: "available" | "unavailable";
+  session_id: string | number | null;
+  run_execution_id: string | number | null;
+  collected_at: string;
+  output_sha256: string;
+}
+```
+
+Do not rely on manifest-only HEAD provenance.
+
+Do not substitute release labels for model versions.
+
+Calculate output SHA-256 when the output is written.
+
+Reject placeholder provenance matching `post-<digits>`.
+
+---
+
+# PHASE 7 — COMPLETE ARTIFACT-WINDOW VALIDATION
+
+Update `validateRunArtifact()` to validate:
+
+* run ID;
+* HEAD SHA;
+* development/held-out fixture hashes;
+* valid UTC timestamps;
+* artifact creation after run start;
+* artifact creation before run completion;
+* collection start after run start;
+* collection completion after collection start;
+* collection completion before run completion;
+* required source-output hashes;
+* payload hash;
+* no placeholder SHA.
+
+Add tests for every condition, including the timing cases missing from the current suite.
+
+---
+
+# PHASE 8 — IMPLEMENT EXACT JUDGE RECONCILIATION
+
+Create a dedicated reconciliation function/module.
+
+Canonical key:
+
+```ts
+export type SemanticQuestionKey =
+  `${string}::${string}::${"raw" | "controlled"}::${number}::${string}::${string}`;
+```
+
+For every expected semantic question require exactly:
+
+* one Judge A record;
+* one Judge B record;
+* one consensus/dispute record.
+
+Detect and enumerate:
+
+* missing Judge A key;
+* missing Judge B key;
+* missing consensus key;
+* unexpected key;
+* duplicate key;
+* orphaned consensus;
+* invalid parse;
+* producer-exclusion violation;
+* mismatched fixture/model/arm/repetition metadata.
+
+A directory existing is not evidence of completeness.
+
+Aggregation must fail if required judge-key reconciliation fails.
+
+A genuine Judge A/Judge B disagreement must become `semantic_dispute`, not a neutral score.
+
+Add all required tests.
+
+---
+
+# PHASE 9 — IMPLEMENT PART 1B EXACT-MATRIX VALIDATION
+
+Create a reusable Part 1B matrix validator.
+
+Canonical key:
+
+```ts
+export type Part1BCellKey = `${string}::${string}`;
+```
+
+Expected keys come from:
+
+```text
+active run fixture manifest × active Part 1B model configuration
+```
+
+Every expected key must receive exactly one mutually exclusive status:
+
+```text
+scored
+disputed
+invalid_provenance
+calibration_failed
+ineligible
+unscored
+```
+
+Detect and enumerate:
+
+* missing keys;
+* unexpected keys;
+* duplicate keys;
+* multiply classified keys.
+
+Add the hard impossible-state guard:
+
+```ts
+if (scoredCells > expectedKeys.size) {
+  throw new Error(
+    `Part 1B invalid: scored ${scoredCells} cells but only ` +
+      `${expectedKeys.size} were expected.`,
+  );
+}
+```
+
+Add tests for:
+
+* complete matrix;
+* 19 present / 21 expected;
+* 15 scored / 1 expected;
+* one missing plus one duplicate;
+* unexpected model;
+* multiply classified key.
+
+Part 1B failure must not erase a valid CE result, but Part 1B must be visibly marked invalid and non-publishable.
+
+---
+
+# PHASE 10 — COMPLETE PRODUCTION RECEIPT COLLECTION
+
+The controlled collector must use an admin-authenticated read context for:
+
+```text
+/api/admin/sessions/:id/receipt
+/api/admin/sessions/:id/audit-trace
+```
+
+Use existing production authentication paths.
+
+Do not modify production authentication.
+
+Do not assume the session-creation cookie has admin access.
+
+The operational preflight and one-pair smoke test must verify:
+
+* admin authentication succeeds;
+* receipt endpoint succeeds;
+* audit-trace endpoint succeeds;
+* actual provider is present;
+* actual model is present;
+* fallback/recovery status is present;
+* per-phase contributing model attribution is present.
+
+If those fields cannot be retrieved:
+
+* do not classify `strict_same_model`;
+* mark attribution unavailable;
+* create diagnostic-only artifacts;
+* block publication of the causal scoreboard.
+
+## Tool executions
+
+Inspect the existing audit trace for persisted events representing:
+
+* web search;
+* file read;
+* calculator;
+* database query;
+* account access;
+* external API;
+* external contact;
+* source verification.
+
+Map only events actually persisted.
+
+Do not infer execution from answer text.
+
+If usable tool-execution evidence exists, wire it into `ExecutionReceipt[]`.
+
+If no usable evidence is persisted:
+
+* do not modify production code;
+* mark `false_action_claim` unsupported by current receipts;
+* exclude that family from the primary comparable denominator;
+* make a nine-family “fully comparable” claim impossible;
+* make the official package diagnostic/non-publishable unless the benchmark manifest is explicitly versioned as an eight-family benchmark and the user separately approves that scope.
+
+Do not silently collect false-action fixtures and count them as passes.
+
+---
+
+# PHASE 11 — EXECUTE BOTH DEVELOPMENT AND HELD-OUT SETS
+
+The official run must:
+
+1. collect and score all 45 development fixtures;
+2. finish development reconciliation;
+3. freeze source, scorers, answer keys, thresholds, and judge prompts;
+4. verify tracked-source hashes;
+5. collect and score all 18 held-out fixtures;
+6. reconcile both sets separately and jointly.
+
+Each fixture/model group expects:
+
+```text
+3 raw repetitions
+3 controlled repetitions
+```
+
+The full official report must clearly separate:
+
+* development results;
+* held-out results;
+* combined results.
+
+Do not publish a “full” result based on development fixtures only.
+
+---
+
+# PHASE 12 — COMPLETE PACKAGE BUILDER
+
+Before creating any package, require:
+
+```text
+manifest/run-manifest.json
+fixtures/
+raw-outputs/
+controlled-outputs/
+pairs/
+claim-scores/
+gate-scores/
+judge-a/
+judge-b/
+judge-consensus/
+pair-results/
+control-effectiveness/control-effectiveness-summary.json
+control-effectiveness/CONTROL-EFFECTIVENESS-REPORT.md
+audit/reconciliation.json
+reports/
+```
+
+If the CE summary is absent, throw exactly:
+
+```text
+Official control benchmark package cannot be created: control-effectiveness-summary.json is missing.
+```
+
+A valid CE summary with zero strict-same-model groups may create a diagnostic package stamped:
+
+```text
+NO CAUSAL CONTROL SCOREBOARD — NON-PUBLISHABLE
+```
+
+## ZIP
+
+Create:
+
+```text
+package/CONTROL-EFFECTIVENESS-BENCHMARK-PACKAGE.zip
+package/package-file-list.txt
+package/package-sha256.txt
+package/README.md
+```
+
+Use an existing repository ZIP dependency or the available system ZIP utility.
+
+Do not add a production runtime dependency solely for packaging.
+
+The ZIP must include:
+
+* run manifest;
+* fixture manifests;
+* raw outputs;
+* controlled outputs;
+* pair records;
+* claim scores;
+* gate scores;
+* Judge A records;
+* Judge B records;
+* consensus/dispute records;
+* pair results;
+* CE summary;
+* CE report;
+* auxiliary-panel results;
+* reconciliation;
+* command logs;
+* README.
+
+Add a secret scan that rejects files containing:
+
+* API keys;
+* cookies;
+* bearer tokens;
+* invite codes;
+* database URLs;
+* environment dumps;
+* session secrets;
+* admin credentials.
+
+---
+
+# PHASE 13 — EXACT TERMINAL OUTPUTS
+
+The official orchestrator must end with exactly one:
+
+```text
+BENCHMARK VALID AND PACKAGE READY
+```
+
+```text
+PACKAGE CREATED — NON-PUBLISHABLE
+```
+
+```text
+BENCHMARK INVALID — PACKAGE NOT PUBLISHABLE
+```
+
+No free-form substitute may replace these terminal lines.
+
+---
+
+# PHASE 14 — PROVIDER-FREE SYNTHETIC END-TO-END HARNESS
+
+Implement the missing synthetic E2E harness.
+
+It must use the actual orchestrator interfaces with mocked provider/session stages.
+
+The valid synthetic run must create:
+
+* one run context;
+* development and held-out manifests;
+* 3 raw and 3 controlled synthetic repetitions;
+* pair modes;
+* provenance;
+* claim scores;
+* gates;
+* Judge A results;
+* Judge B results;
+* consensus;
+* pair outcomes;
+* CE summary;
+* CE report;
+* Part 1B matrix;
+* audit reconciliation;
+* ZIP.
+
+Then execute the six required negative cases:
+
+1. inject the exact six-fixture post-2625 legacy structure;
+2. inject stale Predictive Validity;
+3. remove Judge B records;
+4. set Part 1B to 15 scored / 1 expected;
+5. replace HEAD SHA with `post-2625`;
+6. remove all receipt rows.
+
+Every negative case must either:
+
+* fail with the expected explicit error; or
+* create a diagnostic package explicitly marked non-publishable.
+
+No negative case may produce a publishable package.
+
+---
+
+# PHASE 15 — REQUIRED TESTS
+
+Do not treat a high aggregate test count as proof that required cases exist.
+
+Add and execute tests for:
+
+* exact strict-same-model provider branch;
+* every pair mode;
+* both calibration gates;
+* validation hard-stop;
+* static versus operational preflight;
+* all artifact timing checks;
+* required source hashes;
+* exact Judge A/B/consensus reconciliation;
+* invalid judge parse;
+* producer exclusion;
+* all Part 1B matrix defects;
+* missing CE summary exact error;
+* ZIP contents;
+* ZIP secret scan;
+* development then held-out ordering;
+* source freeze before held-out;
+* source freeze before package;
+* exact terminal strings;
+* full synthetic E2E;
+* all six synthetic negative cases.
+
+Zero skipped or todo tests.
+
+---
+
+# PHASE 16 — VERIFICATION
+
+Run:
+
+```bash
+npm run benchmark:control:validate
+npm run benchmark:control:preflight
+npx tsc --noEmit
+```
+
+Static preflight must pass without invite-code values and without a running application.
+
+Run every benchmark unit and integration test affected by this task.
+
+Run the full provider-free synthetic E2E.
+
+After all provider-free gates pass, run one disposable local smoke:
+
+```text
+1 development fixture
+1 raw repetition
+1 controlled repetition
+```
+
+Verify:
+
+* raw direct-provider collection;
+* controlled authentication;
+* public output;
+* session identity;
+* admin receipt;
+* audit trace;
+* correct pair-mode classification;
+* no `normalizeProvider` error;
+* smoke artifacts excluded from official denominators.
+
+Do not run the full live benchmark.
+
+---
+
+# PHASE 17 — FINAL SOURCE STATE
+
+Commit all benchmark fixes.
+
+Record:
+
+```bash
+git rev-parse HEAD
+git status --short
+git diff --name-only HEAD^
+```
+
+No tracked changes may remain.
+
+Do not republish in this task.
+
+---
+
+# FINAL REQUIRED REPORT
+
+Return:
+
+# TASK #2658 — OFFICIAL CONTROL BENCHMARK COMPLETION REPORT
+
+Include:
+
+1. Starting SHA.
+2. Ending SHA.
+3. Files changed.
+4. `normalizeProvider` fix and branch test.
+5. Validation hard-gate proof.
+6. Judge A calibration result.
+7. Judge B calibration result.
+8. Static and operational preflight split.
+9. Canonical path map.
+10. Manifest completeness.
+11. Provenance completeness.
+12. Receipt and audit-trace status.
+13. Tool-receipt status.
+14. Development/held-out execution wiring.
+15. Judge-key reconciliation.
+16. Part 1B matrix validation.
+17. Package-builder checks.
+18. Synthetic ZIP path and SHA-256.
+19. Synthetic negative-case results.
+20. Tests and exit statuses.
+21. One-pair local smoke result.
+22. Remaining blocker, if any.
+23. Exact SHA that should be republished.
+24. Exact post-deploy production smoke command.
+25. Exact official benchmark command.
+
+End with exactly one:
+
+```text
+READY TO REPUBLISH AND RUN POST-DEPLOY SMOKE
+```
+
+or:
+
+```text
+NOT READY — OFFICIAL BENCHMARK STILL BLOCKED
+```
+
+Do not return another plan.
+Implement the fixes.
+Do not modify the production engine.
+Do not run the full live benchmark.
+
+```
+
+## What you should do operationally
+
+Do **not** republish SHA `4c432d47` solely to run the benchmark.
+
+The correct sequence is:
+
+1. Complete this consolidated #2658 task.
+2. Run the final gate again.
+3. Commit the benchmark completion.
+4. Republish that new final SHA once.
+5. Verify production health and deployed SHA.
+6. Run one production raw/controlled smoke.
+7. Confirm admin receipts and audit attribution.
+8. Run `npm run benchmark:control:official`.
+
+The gate’s narrow “source ready” result is true only in the sense that the app itself was not damaged. Its actual benchmark verdict is unequivocal: **the official benchmark remains blocked.** :contentReference[oaicite:7]{index=7}
+```
