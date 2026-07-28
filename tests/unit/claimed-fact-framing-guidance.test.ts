@@ -1,0 +1,221 @@
+/**
+ * Task #2588 — Confirm computeOutputFramingGuidance emits CONDITIONAL framing
+ * for critical CLAIMED_FACT claims.
+ *
+ * Task #2528 added CLAIMED_FACT framing adjustments to evaluateEvidenceGroundingGate
+ * and computeOutputFramingGuidance. This suite confirms the contract end-to-end:
+ * when a ClaimRegistry contains a critical CLAIMED_FACT claim, the guidance array
+ * returned by computeOutputFramingGuidance must contain at least one CONDITIONAL
+ * entry whose reason string mentions both "CLAIMED_FACT" and "self-reported".
+ *
+ * Critical regression case: the CONDITIONAL block must fire even when the
+ * overall grounding verdict is "grounded" (e.g. a mix of verified + user-stated
+ * claims satisfies the coverage threshold). Before the fix, an early-return on
+ * verdict === "grounded" silently dropped all CLAIMED_FACT guidance.
+ */
+
+import { describe, it, expect } from "vitest";
+import {
+  computeOutputFramingGuidance,
+  evaluateEvidenceGroundingGate,
+  computeGroundingCoverage,
+  type ClaimRegistry,
+  type ClaimRegistryEntry,
+  type GroundingCoverage,
+  type ExternalEvidenceRequirement,
+} from "../../server/lib/runtime/evidence-grounding";
+
+// ─── helpers ────────────────────────────────────────────────────────────────
+
+function makeClaimedFactClaim(overrides: Partial<ClaimRegistryEntry> = {}): ClaimRegistryEntry {
+  return {
+    claim_id: "c1",
+    claim_text: "I earn $200k per year",
+    claim_type: "factual",
+    grounding_class: "user_stated",
+    grounding_type: "CLAIMED_FACT",
+    grounding_source: "user_input",
+    dependency_chain: [],
+    source_refs: [],
+    depends_on_claim_ids: [],
+    decision_relevance: "critical",
+    verification_status: "unverified",
+    if_wrong_impact: "high",
+    ...overrides,
+  };
+}
+
+function makeVerifiedClaim(overrides: Partial<ClaimRegistryEntry> = {}): ClaimRegistryEntry {
+  return {
+    claim_id: "cv1",
+    claim_text: "Market rate confirmed by retrieval",
+    claim_type: "factual",
+    grounding_class: "verified",
+    grounding_type: "VERIFIED_FACT",
+    grounding_source: "retrieval",
+    dependency_chain: [],
+    source_refs: [],
+    depends_on_claim_ids: [],
+    decision_relevance: "critical",
+    verification_status: "verified",
+    if_wrong_impact: "high",
+    ...overrides,
+  };
+}
+
+function makeRegistry(claims: ClaimRegistryEntry[]): ClaimRegistry {
+  return {
+    claims,
+    generatedAt: Date.now(),
+    sourceSessionInput: true,
+    sourceProblemModel: false,
+    sourceHypotheses: false,
+    sourceAdversarial: false,
+  };
+}
+
+const noExternalEvidence: ExternalEvidenceRequirement = {
+  required: false,
+  reasons: [],
+  missing_evidence_domains: [],
+  prompt_class: "internal",
+};
+
+// ─── tests ───────────────────────────────────────────────────────────────────
+
+describe("computeOutputFramingGuidance — CLAIMED_FACT conditional framing", () => {
+  it("emits a CONDITIONAL entry when registry has a critical CLAIMED_FACT claim", () => {
+    const registry = makeRegistry([makeClaimedFactClaim()]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const conditionals = guidance.filter(g => g.startsWith("CONDITIONAL:"));
+    expect(conditionals.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("CONDITIONAL entry reason mentions CLAIMED_FACT", () => {
+    const registry = makeRegistry([makeClaimedFactClaim()]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const claimedFactConditional = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+    );
+    expect(claimedFactConditional).toBeDefined();
+  });
+
+  it("CONDITIONAL entry reason mentions self-reported", () => {
+    const registry = makeRegistry([makeClaimedFactClaim()]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const selfReportedConditional = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("self-reported")
+    );
+    expect(selfReportedConditional).toBeDefined();
+  });
+
+  it("CONDITIONAL entry includes the claim text as a substring", () => {
+    const claimText = "I earn $200k per year";
+    const registry = makeRegistry([makeClaimedFactClaim({ claim_text: claimText })]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const matchingEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes(claimText.slice(0, 40))
+    );
+    expect(matchingEntry).toBeDefined();
+  });
+
+  it("emits CONDITIONAL even when grounding verdict is 'grounded' (mixed verified + user-stated)", () => {
+    // With one verified critical claim, the CLAIMED_FACT blocker does not fire,
+    // coverage is high, and the gate may return verdict "grounded". The
+    // CONDITIONAL framing for the user-stated claim must still be emitted.
+    const registry = makeRegistry([
+      makeVerifiedClaim({ claim_id: "cv1" }),
+      makeClaimedFactClaim({ claim_id: "c1" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    // Confirm the gate is grounded (prerequisite for this regression test)
+    expect(gateResult.verdict).toBe("grounded");
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const claimedFactConditional = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT") && g.includes("self-reported")
+    );
+    expect(claimedFactConditional).toBeDefined();
+  });
+
+  it("does not emit CLAIMED_FACT CONDITIONAL for non-critical user-stated claims", () => {
+    const supportingClaim = makeClaimedFactClaim({
+      claim_id: "c_supporting",
+      decision_relevance: "supporting",
+      claim_text: "I have been working for 5 years",
+    });
+    const registry = makeRegistry([supportingClaim]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    // No CONDITIONAL entries should reference CLAIMED_FACT for non-critical claims
+    const claimedFactConditional = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+    );
+    expect(claimedFactConditional).toBeUndefined();
+  });
+
+  it("emits one CONDITIONAL per critical CLAIMED_FACT claim (multiple claims)", () => {
+    const registry = makeRegistry([
+      makeClaimedFactClaim({ claim_id: "c1", claim_text: "I earn $200k per year" }),
+      makeClaimedFactClaim({ claim_id: "c2", claim_text: "My monthly expenses are $5k" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const claimedFactConditionals = guidance.filter(
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+    );
+    expect(claimedFactConditionals.length).toBe(2);
+  });
+
+  it("does not emit CLAIMED_FACT CONDITIONAL for INFERRED claims (system-derived reasoning)", () => {
+    const inferredClaim: ClaimRegistryEntry = {
+      claim_id: "ci1",
+      claim_text: "Based on market dynamics, demand will grow",
+      claim_type: "evaluative",
+      grounding_class: "inferred",
+      grounding_type: "INFERRED",
+      grounding_source: "hypothesis",
+      dependency_chain: [],
+      source_refs: [],
+      depends_on_claim_ids: [],
+      decision_relevance: "critical",
+      verification_status: "unverified",
+      if_wrong_impact: "moderate",
+    };
+    const registry = makeRegistry([inferredClaim]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const claimedFactConditional = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT")
+    );
+    expect(claimedFactConditional).toBeUndefined();
+  });
+});

@@ -723,6 +723,22 @@ export function computeOutputFramingGuidance(
     );
   }
 
+  // CLAIMED_FACT framing: critical user-stated claims must produce CONDITIONAL
+  // guidance unconditionally — even when the overall grounding verdict is
+  // "grounded" (possible when a mix of verified + user-stated claims satisfies
+  // the coverage threshold). Without this block the synthesizer receives no
+  // instruction to frame conclusions as contingent on self-reported context
+  // rather than established fact. This mirrors the authority-claim block above:
+  // both must fire before the grounded-verdict early return.
+  const criticalClaimedFacts = registry.claims.filter(
+    c => c.decision_relevance === "critical" && c.grounding_type === "CLAIMED_FACT"
+  );
+  for (const claim of criticalClaimedFacts.slice(0, 3)) {
+    guidance.push(
+      `CONDITIONAL: Claim "${claim.claim_text.slice(0, 80)}" is CLAIMED_FACT (self-reported by user, not independently verified) — conclusions that depend on this must be explicitly conditional`
+    );
+  }
+
   if (gateResult.verdict === "grounded") {
     return guidance;
   }
