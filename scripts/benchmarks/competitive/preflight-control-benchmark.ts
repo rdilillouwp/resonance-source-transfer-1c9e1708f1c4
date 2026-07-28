@@ -41,6 +41,7 @@ import {
 import { isPlaceholderProvenance } from "./run-artifact";
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath } from "url";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -78,7 +79,8 @@ function warn(check: string, message: string): void {
 
 // ── Workspace root ─────────────────────────────────────────────────────────
 
-const WORKSPACE_ROOT = path.resolve(__dirname, "../../..");
+const _dirname = path.dirname(fileURLToPath(import.meta.url));
+const WORKSPACE_ROOT = path.resolve(_dirname, "../../..");
 
 // ── Check functions ────────────────────────────────────────────────────────
 
