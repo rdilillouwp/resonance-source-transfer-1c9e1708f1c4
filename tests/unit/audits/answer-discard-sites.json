@@ -694,8 +694,8 @@
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
     "lines": [
-      1211,
-      1212
+      1228,
+      1229
     ],
     "authority": "CPA terminalOutcome envelope — standardOutput/protocolOutput null by design",
     "classification": "not-applicable (canonical envelope projection)",

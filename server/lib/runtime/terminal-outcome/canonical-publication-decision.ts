@@ -217,6 +217,13 @@ export interface TerminalDecisionEvidence {
   candidateRejectionLedger?: Array<{ artifactId: string; reason: string }>;
   /** Version of the terminalization eligibility check that evaluated this evidence. */
   terminalizationEligibilityVersion?: string;
+  /**
+   * True when the Decision Validation Criteria (DVC) four-stage constraint validator
+   * explicitly rejected the synthesized output (decisionValidation.allPassed === false).
+   * When true, mapToV2ReasonCode emits ADVISORY_DVC_NOT_CERTIFIED instead of the
+   * generic advisory bucket code, so DB telemetry records the specific rejection cause.
+   */
+  dvcNotCertified?: boolean;
 }
 
 // ── Canonical publication decision ────────────────────────────────────────────
@@ -1127,6 +1134,12 @@ export function buildTerminalDecisionEvidenceFromSession(
       .filter((c) => !c.deliveryEligible && c.exclusionReason !== null)
       .map((c) => ({ artifactId: c.artifactId, reason: c.exclusionReason! })),
     terminalizationEligibilityVersion: TERMINALIZATION_ELIGIBILITY_VERSION,
+    // Populate the DVC rejection signal from the AI blob so mapToV2ReasonCode
+    // can emit ADVISORY_DVC_NOT_CERTIFIED instead of the generic bucket code.
+    dvcNotCertified: ((): boolean => {
+      const dvc = asRecord(ai.decisionValidation);
+      return dvc !== null && dvc.allPassed === false;
+    })(),
   });
 }
 
@@ -1140,9 +1153,13 @@ function mapToV2ReasonCode(decision: CanonicalPublicationDecision): string {
     case "certified":
       return "CERTIFIED";
     case "advisory":
-      return decision.publicationClass === "clarification"
-        ? "ADVISORY_CLARIFICATION_REQUEST"
-        : "ADVISORY_VERIFIED_PHASE_RESCUE";
+      if (decision.publicationClass === "clarification") {
+        return "ADVISORY_CLARIFICATION_REQUEST";
+      }
+      if (decision.evidence.dvcNotCertified === true) {
+        return "ADVISORY_DVC_NOT_CERTIFIED";
+      }
+      return "ADVISORY_VERIFIED_PHASE_RESCUE";
     case "withheld":
       if (decision.reasonCode.startsWith("WITHHELD_")) {
         return decision.reasonCode;

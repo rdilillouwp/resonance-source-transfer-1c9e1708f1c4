@@ -200,10 +200,14 @@ describe("Task #2566 — DVC rejection DB round-trip: publicationState never cer
         "DB column sessions.publication_state: must not be certified (verified badge must stay hidden)",
       ).not.toBe("certified");
 
-      // The CPA advisory bucket maps to ADVISORY_VERIFIED_PHASE_RESCUE via
-      // mapToV2ReasonCode (the CPA terminal-outcome level uses a two-bucket
-      // advisory v2 code, not the output-resolver's per-cause codes).
-      // What matters for the badge: the code is NOT "CERTIFIED".
+      // mapToV2ReasonCode now inspects evidence.dvcNotCertified and emits the
+      // specific reason code ADVISORY_DVC_NOT_CERTIFIED rather than the generic
+      // advisory bucket code ADVISORY_VERIFIED_PHASE_RESCUE, so DB telemetry
+      // accurately records the DVC rejection cause.
+      expect(
+        persisted!.publicationReasonCode,
+        "DB column publication_reason_code: must be ADVISORY_DVC_NOT_CERTIFIED for DVC-rejected sessions",
+      ).toBe("ADVISORY_DVC_NOT_CERTIFIED");
       expect(
         persisted!.publicationReasonCode,
         "DB column publication_reason_code: must not be CERTIFIED",
