@@ -55,8 +55,12 @@ import {
 import type { ProblemModel } from "../../server/lib/runtime/cognitive-model-builder";
 import {
   selectAndBuildSynthesisPrompt,
+  __INTERNAL_buildReducedSynthesisPrompt,
+  __INTERNAL_buildFallbackPrompt,
+  buildSupportingEvidenceBlock,
   type SynthesisInput,
 } from "../../server/lib/runtime/final-answer-synthesizer";
+import type { AuthoritativeSynthesisState } from "../../server/lib/runtime/authoritative-synthesis-state";
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -476,7 +480,6 @@ describe("CLAIMED_FACT framing — synthesis prompt builder survival (Task #2611
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Task #2618 — CLAIMED_FACT framing under Authoritative Synthesis State (ASS)
 //
 // When authoritativeSynthesisState is non-null and passes _assHasGoverningFields,
@@ -484,12 +487,16 @@ describe("CLAIMED_FACT framing — synthesis prompt builder survival (Task #2611
 // section with buildSupportingEvidenceBlock(ass). The phaseContent assembled from
 // input.phaseOutputs — which includes the __epistemic_grounding entry injected by
 // the phase-controller — is therefore DROPPED from the final prompt for ASS-active
-// sessions.
+// sessions in the PRIMARY synthesis builder.
 //
 // Task #2611 confirmed survival for non-ASS sessions only. This suite covers the
 // ASS code branch, which is a distinct execution path.
 //
-// Done criteria:
+// NOTE (Task #2619): The reduced and fallback rungs have been fixed to append
+// __epistemic_grounding even when ASS is active. The primary builder (tested
+// below) still drops the framing — that gap is documented here as-is.
+//
+// Done criteria (Task #2618):
 //  5. ASS-GENERIC — generic builder with a valid ASS: OUTPUT FRAMING REQUIREMENTS
 //     is absent from the prompt (the phaseContent / __epistemic_grounding path is
 //     bypassed by buildSupportingEvidenceBlock).
@@ -497,14 +504,13 @@ describe("CLAIMED_FACT framing — synthesis prompt builder survival (Task #2611
 //     result — OUTPUT FRAMING REQUIREMENTS is absent.
 //  7. ASS-BYPASS CONFIRMED — the ASS path does NOT include the __epistemic_grounding
 //     phaseOutput in buildSupportingEvidenceBlock, so the drop is structural, not
-//     incidental. This is explicitly documented here as a known gap: no alternative
-//     injection point exists inside the ASS prompt-building chain.
+//     incidental.
 //  8. NON-ASS BASELINE — without authoritativeSynthesisState the framing DOES
 //     survive (confirms the non-ASS path is intact and the ASS tests are not false
 //     negatives caused by a broader stripping bug).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { AuthoritativeSynthesisState } from "../../server/lib/runtime/authoritative-synthesis-state";
+// Note: AuthoritativeSynthesisState is imported at the top of this file.
 
 /**
  * Minimal AuthoritativeSynthesisState that passes _assHasGoverningFields.
@@ -513,10 +519,6 @@ import type { AuthoritativeSynthesisState } from "../../server/lib/runtime/autho
  *   - governing: at least one non-empty string field
  *   - domain: object present (voiceProfile key present)
  *   - support: object with selectedPhaseExcerpts as an array
- *
- * All other fields are filled with safe empty defaults to satisfy the TypeScript
- * type without triggering any downstream code path that would crash in a unit
- * test environment (no DB, no network, no session).
  */
 function makeMinimalAss(): AuthoritativeSynthesisState {
   return {
@@ -552,17 +554,10 @@ function makeMinimalAss(): AuthoritativeSynthesisState {
   };
 }
 
-describe("CLAIMED_FACT framing — ASS path (Task #2618)", () => {
+describe("CLAIMED_FACT framing — ASS path primary builder (Task #2618)", () => {
   // ── 5. ASS-GENERIC ─────────────────────────────────────────────────────────
 
   it("generic builder with ASS active: OUTPUT FRAMING REQUIREMENTS is absent (phaseContent bypassed by buildSupportingEvidenceBlock)", () => {
-    // When authoritativeSynthesisState is present and valid, _resolveAssState
-    // returns it, and _contentSection1576 = buildSupportingEvidenceBlock(ass).
-    // The phaseContent assembled from input.phaseOutputs (including
-    // __epistemic_grounding) is NOT used. The framing guidance is dropped.
-    //
-    // KNOWN GAP: No alternative injection point exists inside the ASS prompt-
-    // building chain. The drop is structural, not incidental.
     const input = makeMinimalSynthesisInput({
       authoritativeSynthesisState: makeMinimalAss(),
     });
@@ -575,8 +570,6 @@ describe("CLAIMED_FACT framing — ASS path (Task #2618)", () => {
       authoritativeSynthesisState: makeMinimalAss(),
     });
     const prompt = selectAndBuildSynthesisPrompt(input);
-    // The CLAIMED_FACT label lives inside __epistemic_grounding phaseOutput.
-    // When ASS replaces phaseContent, this label is silently dropped.
     expect(prompt).not.toContain("CLAIMED_FACT");
   });
 
@@ -591,9 +584,6 @@ describe("CLAIMED_FACT framing — ASS path (Task #2618)", () => {
   // ── 6. ASS-PAR ─────────────────────────────────────────────────────────────
 
   it("PAR builder with ASS active: OUTPUT FRAMING REQUIREMENTS is absent (phaseContent bypassed by buildSupportingEvidenceBlock)", () => {
-    // buildRoutePromptHeader is used by all route-specific builders including PAR.
-    // When _routeAss1576 is non-null, _routeContentSection1576 =
-    // buildSupportingEvidenceBlock(_routeAss1576) — phaseContent is bypassed.
     const input = makeMinimalSynthesisInput({
       lockedRouteFamily: "personal_advisory_reflection",
       authoritativeSynthesisState: makeMinimalAss(),
@@ -623,11 +613,6 @@ describe("CLAIMED_FACT framing — ASS path (Task #2618)", () => {
   // ── 7. ASS-BYPASS CONFIRMED ────────────────────────────────────────────────
 
   it("ASS-active prompt contains SUPPORTING EVIDENCE block from buildSupportingEvidenceBlock, not phaseContent", () => {
-    // Confirms that the ASS path IS active and buildSupportingEvidenceBlock ran.
-    // When selectedPhaseExcerpts is empty the block produces ""; when non-empty
-    // it produces "SUPPORTING EVIDENCE (selected excerpts…)". Either way, the
-    // __epistemic_grounding phaseOutput content ("OUTPUT FRAMING REQUIREMENTS")
-    // is absent — proving the bypass is structural, not a stripping coincidence.
     const assWithExcerpt = makeMinimalAss();
     assWithExcerpt.support.selectedPhaseExcerpts = [
       {
@@ -643,18 +628,11 @@ describe("CLAIMED_FACT framing — ASS path (Task #2618)", () => {
     });
     const prompt = selectAndBuildSynthesisPrompt(input);
 
-    // buildSupportingEvidenceBlock renders the excerpt — proves ASS path is active.
     expect(prompt).toContain("SUPPORTING EVIDENCE");
-    // The __epistemic_grounding content is absent — proves phaseContent bypass.
     expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
   });
 
   it("ASS-active prompt includes governing direction lock from buildSynthesisDirectionLock when dominantConstraint is set", () => {
-    // Additional confirmation that the ASS path is active: the direction lock
-    // prepend (buildSynthesisDirectionLock) fires when governing.dominantConstraint
-    // is non-empty, so the prompt contains the SYNTHESIS DIRECTION LOCK banner.
-    // This is orthogonal to the framing-guidance gap but confirms the ASS object
-    // is being read by the synthesis chain.
     const input = makeMinimalSynthesisInput({
       authoritativeSynthesisState: makeMinimalAss(),
     });
@@ -665,9 +643,6 @@ describe("CLAIMED_FACT framing — ASS path (Task #2618)", () => {
   // ── 8. NON-ASS BASELINE ────────────────────────────────────────────────────
 
   it("non-ASS baseline (authoritativeSynthesisState absent): OUTPUT FRAMING REQUIREMENTS survives — confirms ASS tests are not false negatives", () => {
-    // When authoritativeSynthesisState is null/absent, phaseContent is used and
-    // __epistemic_grounding is included. This baseline rules out the possibility
-    // that a broader stripping bug is masking the ASS-specific drop.
     const input = makeMinimalSynthesisInput({
       authoritativeSynthesisState: null,
     });
@@ -690,5 +665,192 @@ describe("CLAIMED_FACT framing — ASS path (Task #2618)", () => {
     });
     const prompt = selectAndBuildSynthesisPrompt(input);
     expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #2619 — Reduced and fallback synthesis rung survival
+//
+// buildReducedSynthesisPrompt and buildFallbackPrompt each have their own
+// phaseOutputs filtering paths:
+//
+//   reduced:  length > 50 filter → top-5 by relevance → p.output.slice(0, 4000)
+//             (no stripping, content is injected verbatim)
+//
+//   fallback: length > 100 filter → top-3 by relevance → stripProtocolLanguage()
+//             → filter t.length > 50 → joined as findings block
+//
+// Both rungs must preserve the __epistemic_grounding framing so that sessions
+// which exhaust primary synthesis still deliver CONDITIONAL framing to the LLM.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("CLAIMED_FACT framing — reduced synthesis rung (Task #2619)", () => {
+  it("reduced rung: OUTPUT FRAMING REQUIREMENTS survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("reduced rung: a - CONDITIONAL_CLAIMED_FACT: line survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    const lines = prompt.split("\n");
+    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL_CLAIMED_FACT:"));
+    expect(conditionalLine).toBeDefined();
+  });
+
+  it("reduced rung: CLAIMED_FACT label is not stripped by scaffold patterns", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    expect(prompt).toContain("CLAIMED_FACT");
+  });
+
+  it("reduced rung: EPISTEMIC GROUNDING STATUS header survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    expect(prompt).toContain("EPISTEMIC GROUNDING STATUS");
+  });
+
+  it("reduced rung PAR route: OUTPUT FRAMING REQUIREMENTS survives when lockedRouteFamily is personal_advisory_reflection", () => {
+    const input = makeMinimalSynthesisInput({ lockedRouteFamily: "personal_advisory_reflection" });
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("reduced rung: framing is absent when __epistemic_grounding is not in phaseOutputs", () => {
+    const input = makeMinimalSynthesisInput({
+      phaseOutputs: [
+        {
+          phaseId: "phase_1",
+          output:
+            "Detailed analysis of career transition risks and financial runway requirements.",
+        },
+      ],
+    });
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+});
+
+describe("CLAIMED_FACT framing — fallback synthesis rung (Task #2619)", () => {
+  it("fallback rung: OUTPUT FRAMING REQUIREMENTS survives stripProtocolLanguage into the prompt", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("fallback rung: a - CONDITIONAL_CLAIMED_FACT: line survives stripProtocolLanguage into the prompt", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    const lines = prompt.split("\n");
+    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL_CLAIMED_FACT:"));
+    expect(conditionalLine).toBeDefined();
+  });
+
+  it("fallback rung: CLAIMED_FACT label is not stripped by ALWAYS_PROHIBITED patterns", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    expect(prompt).toContain("CLAIMED_FACT");
+  });
+
+  it("fallback rung: EPISTEMIC GROUNDING STATUS header survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput();
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    expect(prompt).toContain("EPISTEMIC GROUNDING STATUS");
+  });
+
+  it("fallback rung PAR route: OUTPUT FRAMING REQUIREMENTS survives when lockedRouteFamily is personal_advisory_reflection", () => {
+    const input = makeMinimalSynthesisInput({ lockedRouteFamily: "personal_advisory_reflection" });
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("fallback rung: framing is absent when __epistemic_grounding is not in phaseOutputs", () => {
+    const input = makeMinimalSynthesisInput({
+      phaseOutputs: [
+        {
+          phaseId: "phase_1",
+          output:
+            "Detailed analysis of career transition risks and financial runway requirements. " +
+            "The user states a $200k salary but this is unverified. Primary risk: income continuity.",
+        },
+      ],
+    });
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+});
+
+describe("CLAIMED_FACT framing — reduced rung with ASS active (Task #2619)", () => {
+  it("reduced rung ASS-active: OUTPUT FRAMING REQUIREMENTS survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput({ authoritativeSynthesisState: makeMinimalAss() });
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("reduced rung ASS-active: a - CONDITIONAL_CLAIMED_FACT: line survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput({ authoritativeSynthesisState: makeMinimalAss() });
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    const lines = prompt.split("\n");
+    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL_CLAIMED_FACT:"));
+    expect(conditionalLine).toBeDefined();
+  });
+
+  it("reduced rung ASS-active: buildSupportingEvidenceBlock alone does NOT contain the framing (suffix injection is doing real work)", () => {
+    const evidenceBlock: string = buildSupportingEvidenceBlock(makeMinimalAss());
+    expect(evidenceBlock).not.toContain("OUTPUT FRAMING REQUIREMENTS");
+    expect(evidenceBlock).not.toContain("CONDITIONAL_CLAIMED_FACT");
+  });
+
+  it("reduced rung ASS-active: framing absent when __epistemic_grounding is not in phaseOutputs", () => {
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: makeMinimalAss(),
+      phaseOutputs: [
+        {
+          phaseId: "phase_1",
+          output: "Financial runway analysis shows insufficient capital.",
+        },
+      ],
+    });
+    const prompt = __INTERNAL_buildReducedSynthesisPrompt(input);
+    expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+});
+
+describe("CLAIMED_FACT framing — fallback rung with ASS active (Task #2619)", () => {
+  it("fallback rung ASS-active: OUTPUT FRAMING REQUIREMENTS survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput({ authoritativeSynthesisState: makeMinimalAss() });
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("fallback rung ASS-active: a - CONDITIONAL_CLAIMED_FACT: line survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput({ authoritativeSynthesisState: makeMinimalAss() });
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    const lines = prompt.split("\n");
+    const conditionalLine = lines.find(l => l.startsWith("- CONDITIONAL_CLAIMED_FACT:"));
+    expect(conditionalLine).toBeDefined();
+  });
+
+  it("fallback rung ASS-active: EPISTEMIC GROUNDING STATUS header survives into the prompt", () => {
+    const input = makeMinimalSynthesisInput({ authoritativeSynthesisState: makeMinimalAss() });
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    expect(prompt).toContain("EPISTEMIC GROUNDING STATUS");
+  });
+
+  it("fallback rung ASS-active: framing absent when __epistemic_grounding is not in phaseOutputs", () => {
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: makeMinimalAss(),
+      phaseOutputs: [
+        {
+          phaseId: "phase_1",
+          output:
+            "Financial runway analysis shows insufficient capital for a 24-month runway. " +
+            "The decision should be delayed until savings exceed 18 months of expenses.",
+        },
+      ],
+    });
+    const prompt = __INTERNAL_buildFallbackPrompt(input);
+    expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
   });
 });

@@ -4899,8 +4899,12 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
   const _redAss1576 = _resolveAssState(input);
   const _redGovPreamble1576 = _redAss1576 ? `${buildAuthoritativeGoverningBlock(_redAss1576)}\n\n` : "";
   const _redVoice1576 = _redAss1576 ? `\n${buildDomainVoiceInstructions(_redAss1576.domain.voiceProfile)}\n` : "";
+  // Task #2619: extract __epistemic_grounding framing unconditionally so CONDITIONAL_CLAIMED_FACT
+  // contract is preserved even when ASS is active and content switches to buildSupportingEvidenceBlock.
+  const _redEpistemicGrounding = input.phaseOutputs.find(p => p.phaseId === "__epistemic_grounding")?.output ?? "";
+  const _redEpistemicSuffix = _redEpistemicGrounding ? `\n\n${_redEpistemicGrounding}` : "";
   const _redContent1576 = _redAss1576
-    ? `${buildSupportingEvidenceBlock(_redAss1576)}`
+    ? `${buildSupportingEvidenceBlock(_redAss1576)}${_redEpistemicSuffix}`
     : `KEY ANALYSIS FINDINGS:\n${phaseContent.slice(0, 20000)}`;
   // Task #2368: carry PAR obligation block through reduced synthesis so the obligation
   // contract remains active even when the primary synthesis ladder rung failed.
@@ -4969,8 +4973,12 @@ function buildFallbackPrompt(input: SynthesisInput): string {
   const _fbAss1576 = _resolveAssState(input);
   const _fbGovPreamble1576 = _fbAss1576 ? `${buildAuthoritativeGoverningBlock(_fbAss1576)}\n\n` : "";
   const _fbVoice1576 = _fbAss1576 ? `${buildDomainVoiceInstructions(_fbAss1576.domain.voiceProfile)}\n\n` : "";
+  // Task #2619: extract __epistemic_grounding framing unconditionally so CONDITIONAL_CLAIMED_FACT
+  // contract is preserved even when ASS is active and content switches to buildSupportingEvidenceBlock.
+  const _fbEpistemicGrounding = input.phaseOutputs.find(p => p.phaseId === "__epistemic_grounding")?.output ?? "";
+  const _fbEpistemicSuffix = _fbEpistemicGrounding ? `\n\n${_fbEpistemicGrounding}` : "";
   const _fbContent1576 = _fbAss1576
-    ? `${buildSupportingEvidenceBlock(_fbAss1576)}`
+    ? `${buildSupportingEvidenceBlock(_fbAss1576)}${_fbEpistemicSuffix}`
     : `ANALYSIS FINDINGS (selected for highest analytical signal):\n${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}`;
   // Task #2368: carry PAR obligation block through fallback synthesis.
   // Task #2552: use canonical resolveRouteProfilePrecedence helper (lockedRouteFamily wins,
@@ -5023,6 +5031,13 @@ ${FINAL_CHECK}
 
 No internal labels. No process references.`;
 }
+
+// Task #2619 — test-only exports so unit tests can call the reduced and
+// fallback prompt builders directly without going through the full async
+// synthesis ladder.  Named with __INTERNAL_ to signal they are not part of
+// the public synthesizer contract.
+export const __INTERNAL_buildReducedSynthesisPrompt = buildReducedSynthesisPrompt;
+export const __INTERNAL_buildFallbackPrompt = buildFallbackPrompt;
 
 function buildFailsafePrompt(originalUserInput: string, standardOutput: string): string {
   const questionShape = classifyQuestionShape(originalUserInput);

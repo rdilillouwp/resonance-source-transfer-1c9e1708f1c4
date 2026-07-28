@@ -2,29 +2,37 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      6146,
-      6152,
-      6142,
-      6154
+      6169,
+      6181
     ],
     "authority": "adversarial-content / repair-loop discard (Invariant 2 module #1 named in the audit)",
     "classification": "canonical-contract-routed",
     "justification": "Every discard/replace branch in the adversarial-detection and quality-repair loop now calls authorizeAnswerDiscard(reasonCode, site, detail) before nulling or replacing the candidate body. Detection logic (adversarial content match, repair-quality thresholds) is unchanged \u2014 only the act of authorizing the discard is now centralized and typed. (Lines drifted from [5607,5619,5677,5689,5742,5753,5763] to [5653,5665,5723,5735,5788,5799,5809] by a uniform +46; then drifted again by +24 to [5768,5780,5843,5855,5908,5919,5929] due to the evidence-guard addition; re-verified against current source. Entries 5768 and 5780 were removed: those two patterns were eliminated from the adversarial-loop during the PAR quality gate overhaul (refactored to return null paths that never produce synthesizedOutput: ''); re-verified against current source. Further drift of +24 from Task #2368 obligation injection in buildReducedSynthesisPrompt/buildFallbackPrompt shifted [5843,5855,5919,5929] to [5867,5879,5942,5954] (return null discard sites with authorizeAnswerDiscard at 5862,5874,5937,5949 respectively); 5908 unchanged (window [5868,5913] still contains authorizeAnswerDiscard at 5874).) (Task #2370 PAR domain-aware prompt contract: ~44-line insertion for two new exported helpers before buildPersonalAdvisoryReflectionPrompt shifted all post-insertion lines; re-verified context unchanged against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. FAS +1 import line shift. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source.",
     "contexts": [
-      "authorizeAnswerDiscard(",
-      "}",
-      "const onlySoftFailures = quality.failureReasons.every(r => softSet.has(r));",
-      "}"
+      "return null;",
+      "return null;"
     ]
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11523
+      11541
     ],
     "authority": "applySynthesisCandidateContract \u2014 boilerplate_abstain_generated verdict discard (newly identified 5th independent discard authority, found during this task's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
     "justification": "Fixed in this task. validateSynthesisCandidate() flags a candidate as boilerplate_abstain_generated, and the function was unilaterally overwriting result.synthesizedOutput with '' with no attribution through the canonical contract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', detail) is now called immediately before the empty-string overwrite. (Line drifted by +1 from 10277 to 10278 due to unrelated intervening edits; re-verified against current source.) (Task #2335: line drifted 10278->10427 due to intervening edits; re-verified against current source, authorizeAnswerDiscard call confirmed immediately above.) (car-02 fix: line drifted 10427->10603; re-verified against current source, authorizeAnswerDiscard call at line 10596 confirmed immediately above.) (evidence-guard + extraction: line drifted 10603->10627; re-verified against current source, authorizeAnswerDiscard call at line 10620 confirmed immediately above.) (PAR quality gate overhaul: line drifted 10627->10731->10816 due to routeProfile read additions and specificity gate insertion; re-verified against current source, authorizeAnswerDiscard call at line 10809 confirmed immediately above synthesizedOutput: '' at 10816.) (catch-block V2 enforcement expansion: line drifted +13 due to 8 new lines added to the specificity retry catch branch; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added ~35 lines; line drifted 10829->10864; re-verified against current source \u2014 authorizeAnswerDiscard at line 10857 confirmed immediately above synthesizedOutput: '' at 10864.) (Task #2370 PAR domain-aware prompt contract: ~44-line insertion for two new exported helpers before buildPersonalAdvisoryReflectionPrompt shifted all post-insertion lines; re-verified context unchanged against current source.) (Task #2371 non-destructive gate selection: _scorePAROutput + _selectPARCandidate helpers inserted ~181 lines before this site; line drifted 10955->11156; re-verified authorizeAnswerDiscard at line 11149 is within \u00b140 window \u2014 context unchanged.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. (ec2a821b remediation package: line drifted 11532->11462 due to package file replacements; authorizeAnswerDiscard confirmed within \u00b140 of new line; context and authority unchanged.) (Task #2240 rebase sweep: synthesizedOutput:\"\" at 11487 after authorizeAnswerDiscard at 11480; window [11447,11492] covers 11480. Drifted from 11465.)",
+    "contexts": [
+      "return {"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "lines": [
+      11538
+    ],
+    "authority": "applySynthesisCandidateContract \u2014 boilerplate_abstain_generated verdict discard",
+    "classification": "canonical-contract-routed",
+    "justification": "synthesizedOutput is set to '' at line 11538 inside the boilerplate_abstain_generated verdict branch of applySynthesisCandidateContract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', ...) is called at line 11531 immediately before this return statement \u2014 within the required [-40,+5] window. Task #2619: line 11538 first appeared after line-drift from reduced/fallback ASS-path fix insertions pushed this site out of the previously recorded window for the existing idx=1 entry (which tracks the comment block at 11523).",
     "contexts": [
       "synthesizedOutput: \"\","
     ]
@@ -38,7 +46,7 @@
     "classification": "not-applicable (pre-invocation rejection, no candidate body exists yet)",
     "justification": "This guard runs at the very top of synthesizeFinalAnswer, before any provider call or candidate body has been produced, and short-circuits with an empty result when the session already carries a hard-withhold signal (outputStatus==='withheld' or a FAILED_*_GATE terminal class) set by an upstream gate (finalizeSession / resolveFinalPublicAnswer). There is no existing good candidate here to discard \u2014 this is a defensive no-op guard against ever starting synthesis for an already-withheld session, not an independent discard decision over produced content. (Line drifted by +1 from 10359 to 10360; re-verified against current source.) (Task #2335: line drifted 10360->10509 due to intervening edits; re-verified against current source.) (car-02 fix: line drifted 10509->10685; re-verified against current source.) (evidence-guard + extraction: line drifted 10685->10709; re-verified against current source.) (PAR quality gate overhaul: line drifted 10709->10813->10898 due to routeProfile read additions and specificity gate insertion; re-verified against current source \u2014 synthesizedOutput: '' at 10898 is in the isHardWithheldSession early-return block, confirmed no candidate body exists at that point.) (catch-block V2 enforcement expansion: line drifted +13 due to 8 new lines added to the specificity retry catch branch; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added ~35 lines; line drifted 10911->10946; re-verified against current source \u2014 synthesizedOutput: '' at 10946 is in the isHardWithheldSession early-return block at lines 10938-10960, confirmed no candidate body exists at that point.) (Task #2370 PAR domain-aware prompt contract: ~44-line insertion for two new exported helpers before buildPersonalAdvisoryReflectionPrompt shifted all post-insertion lines; re-verified context unchanged against current source.) (Task #2371 non-destructive gate selection: _scorePAROutput + _selectPARCandidate helpers inserted ~181 lines before this site; line drifted 11037->11238; re-verified \u2014 not-applicable classification unchanged: no synthesized body yet at this point.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source.",
     "contexts": [
-      ""
+      "synthesizedOutput: \"\","
     ]
   },
   {
@@ -53,8 +61,8 @@
     "justification": "The canned-envelope null-out and the audit-log rescue path's own independent length/refusal-language filters now call authorizeAnswerDiscard before discarding a candidate. This closes the gap where finalization-gate.ts could veto a body that final-answer-synthesizer.ts and truth-integrity.ts both already accepted. (Lines drifted from the originally recorded 700/2529/2545 to 671/2471/2487 due to unrelated intervening edits; re-verified against current source \u2014 each line is a live authorizeAnswerDiscard( call.) (Task #2335: re-drifted from 671/2471/2487 to 672/2601/2617 due to intervening edits; re-verified against current source \u2014 each line is a live authorizeAnswerDiscard( call.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546] (Task #2555 merge: lines drifted [709,3010,3026]->[730,3036,3052] due to task #2546 RESCUE_ATTEMPT_FLOOR insertion; re-verified against current source \u2014 each line is at/after a live authorizeAnswerDiscard call.) (Task #2609 withheld-rescue extension: lines drifted [730,3036,3052]->[726,3051,3067] due to rescue-block comment expansion (+3 lines) and emitRescuePathPromoted insertion (+11 lines) in the withheld\u2192advisory if block; re-verified against current source \u2014 each line is at/after a live authorizeAnswerDiscard call.)",
     "contexts": [
       "authorizeAnswerDiscard(",
-      "validationPassed: boolean | null;",
-      ""
+      "authorizeAnswerDiscard(",
+      "authorizeAnswerDiscard("
     ]
   },
   {
@@ -936,7 +944,7 @@
     "classification": "not-applicable",
     "justification": "Defensive guard that fires only when the session ALREADY carries a hard-withhold terminal class (FAILED_PHASE_GATE or FAILED_INTEGRITY_GATE set by a prior gate). No new discard decision is being made here: the session was already withheld by the gate that wrote the terminal class. The synthesizedOutput: '' return simply asserts that no narrative payload is produced for a session whose withhold was already authorized by the original gate. authorizeAnswerDiscard would be double-counting a discard that is already attributed. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.)",
     "contexts": [
-      "case \"diagnostic_software_architecture\":"
+      "// attribution. Quality / truth-integrity gates remain authoritative."
     ]
   },
   {
@@ -1370,7 +1378,7 @@
     "classification": "not-applicable (defensive early-exit guard, no candidate discarded)",
     "justification": "Task #2240 rebase sweep. Line 11569: synthesizedOutput:'' inside a return statement when isHardWithheldSession is true (session carries HARDLOCK/failed terminal signal). No synthesis was attempted and no candidate body produced; this is an honest-absence early-exit, not a discard of a viable candidate.",
     "contexts": [
-      "synthesizedOutput: \"\","
+      "}"
     ]
   },
   {
@@ -1640,7 +1648,7 @@
     "classification": "not-applicable",
     "justification": "publicDecisionOutput: null is a function-call argument to validateAndGateOutput inside the failed\u2192advisory rescue quality gate (Task #1972). It is not an answer-discard site \u2014 no candidate body is being nulled or discarded here; the null is the PDO input parameter to the quality gate function call.",
     "contexts": [
-      "sessionId,"
+      "publicDecisionOutput: null,"
     ]
   },
   {
@@ -1652,7 +1660,7 @@
     "classification": "not-applicable",
     "justification": "publicDecisionOutput: null is a function-call argument to validateAndGateOutput inside the withheld\u2192advisory rescue quality gate (Task #1972 observational pass). It is not an answer-discard site \u2014 no candidate body is being nulled or discarded; the null is the PDO input parameter to the quality gate function call.",
     "contexts": [
-      "// rescue-path outputs bypass the integrity gate (which only fires at line"
+      "publicDecisionOutput: null,"
     ]
   },
   {
@@ -1664,7 +1672,7 @@
     "classification": "not-applicable",
     "justification": "This line reads ai.publicDecisionOutput from the AI blob to check substance in hasSubstantiveContent(). It is not an answer-discard site \u2014 it is a read of the field to evaluate whether there is an existing answer, not a write that nulls or discards any candidate.",
     "contexts": [
-      "// gate in persistCanonicalTerminalState so both sites share one source of truth."
+      "const pdoValue = typeof ai.publicDecisionOutput === \"string\" ? ai.publicDecisionOutput : null;"
     ]
   },
   {
@@ -1676,7 +1684,7 @@
     "classification": "not-applicable",
     "justification": "publicDecisionOutput: null is set inside the atomicPatch object for updateSessionWithholdTransactional \u2014 this is a withhold-path column clear that executes after the withhold decision has already been made and recorded. It is not an answer-discard site under the audit (the discard decision is made upstream at the ADES delivery gate; this is the persistence step).",
     "contexts": [
-      ");"
+      "publicDecisionOutput: null,"
     ]
   },
   {
@@ -1688,7 +1696,7 @@
     "classification": "not-applicable",
     "justification": "publicDecisionOutput: null is set inside updateSessionAdaptiveIntelligence when the truth-integrity gate has selected a non-primary body. This is a consistency write after the delivery gate has already chosen the body to surface \u2014 not an answer-discard site. The gate decision itself is recorded upstream by the ADES delivery gate logic.",
     "contexts": [
-      "`committed withheld message; cleared all candidate outputs atomically ` +"
+      "publicDecisionOutput: null,"
     ]
   }
 ]

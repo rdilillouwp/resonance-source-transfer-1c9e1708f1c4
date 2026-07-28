@@ -123,7 +123,7 @@
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4256->4292; evidence-guard + extraction: line drifted 4292->4316; re-verified against current source.) (PAR quality gate overhaul: second fallbackId site; line corresponds to the first of two identical fallbackId reads now at 4353 and 4485 after code insertion drift; re-verified against current source.) (Task #2368 PAR obligation model: obligation computation block added 24 lines before these sites; line drifted 4329->4353; re-verified against current source.) (Task #2370 PAR domain-aware prompt contract: two new exported helper functions inserted ~44 lines before buildPersonalAdvisoryReflectionPrompt, plus 1 comment-line insertion earlier; line drifted to reflect new position; re-verified against current source — context and category unchanged.) (Task #2370 Defect 2 fix — per-domain expansion of buildParExecutionDepthBlock and buildParAfterEffectBlock added ~35 lines; line drifted +35; re-verified against current source — context and category unchanged.) (Task #2382 PAR presentation contract: 6 OPENING REQUIREMENT blocks inserted in buildPersonalAdvisoryDomainContract lines ~3862-3964; line drifted 4432->4444; context and category unchanged.) (Task #2378 emotional context baseline: ~86-line insertion before buildPersonalAdvisoryReflectionPrompt; line drifted 4454->4540; context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4256->4292; evidence-guard + extraction: line drifted 4292->4316; re-verified against current source.) (PAR quality gate overhaul: second fallbackId site; line corresponds to the first of two identical fallbackId reads now at 4353 and 4485 after code insertion drift; re-verified against current source.) (Task #2368 PAR obligation model: obligation computation block added 24 lines before these sites; line drifted 4329->4353; re-verified against current source.) (Task #2370 PAR domain-aware prompt contract: two new exported helper functions inserted ~44 lines before buildPersonalAdvisoryReflectionPrompt, plus 1 comment-line insertion earlier; line drifted to reflect new position; re-verified against current source \u2014 context and category unchanged.) (Task #2370 Defect 2 fix \u2014 per-domain expansion of buildParExecutionDepthBlock and buildParAfterEffectBlock added ~35 lines; line drifted +35; re-verified against current source \u2014 context and category unchanged.) (Task #2382 PAR presentation contract: 6 OPENING REQUIREMENT blocks inserted in buildPersonalAdvisoryDomainContract lines ~3862-3964; line drifted 4432->4444; context and category unchanged.) (Task #2378 emotional context baseline: ~86-line insertion before buildPersonalAdvisoryReflectionPrompt; line drifted 4454->4540; context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
@@ -132,7 +132,7 @@
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4256->4292; evidence-guard + extraction: line drifted 4292->4316; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (Task #2368 PAR obligation model: obligation computation block added 24 lines before these sites; line drifted 4461->4485; re-verified against current source.) (Task #2370 PAR domain-aware prompt contract: two new exported helper functions inserted ~44 lines before buildPersonalAdvisoryReflectionPrompt, plus 1 comment-line insertion earlier; line drifted to reflect new position; re-verified against current source — context and category unchanged.) (Task #2370 Defect 2 fix — per-domain expansion of buildParExecutionDepthBlock and buildParAfterEffectBlock added ~35 lines; line drifted +35; re-verified against current source — context and category unchanged.) (Task #2382 PAR presentation contract: 6 OPENING REQUIREMENT blocks inserted in buildPersonalAdvisoryDomainContract lines ~3862-3964; line drifted 4564->4576; context and category unchanged.) (Task #2378 emotional context baseline: ~86-line insertion before buildPersonalAdvisoryReflectionPrompt; line drifted 4586->4672; context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4256->4292; evidence-guard + extraction: line drifted 4292->4316; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (Task #2368 PAR obligation model: obligation computation block added 24 lines before these sites; line drifted 4461->4485; re-verified against current source.) (Task #2370 PAR domain-aware prompt contract: two new exported helper functions inserted ~44 lines before buildPersonalAdvisoryReflectionPrompt, plus 1 comment-line insertion earlier; line drifted to reflect new position; re-verified against current source \u2014 context and category unchanged.) (Task #2370 Defect 2 fix \u2014 per-domain expansion of buildParExecutionDepthBlock and buildParAfterEffectBlock added ~35 lines; line drifted +35; re-verified against current source \u2014 context and category unchanged.) (Task #2382 PAR presentation contract: 6 OPENING REQUIREMENT blocks inserted in buildPersonalAdvisoryDomainContract lines ~3862-3964; line drifted 4564->4576; context and category unchanged.) (Task #2378 emotional context baseline: ~86-line insertion before buildPersonalAdvisoryReflectionPrompt; line drifted 4586->4672; context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
@@ -256,7 +256,7 @@
     "line": 297,
     "column": 94,
     "name": "routeProfile",
-    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,",
+    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
@@ -285,7 +285,7 @@
     "name": "routeProfile",
     "context": "resolvedRouteProfile: (typeof args.routeProfile === \"string\" && args.routeProfile.length > 0) ? args.routeProfile : null,",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2376 session-execution-plan fast path. This site builds a CanonicalRouteAuthority result from a validated executionPlan; routeProfile is propagated as a TERTIARY display-only field for downstream consumers that need it. The function enforces a full lockedRouteFamily → execution_plan → routeProfile priority chain: lockedRouteFamily is checked and wins before this point; executionPlan.lockedRouteFamily wins over the raw routeProfile field. The scanner cannot recognize the multi-branch precedence chain in resolveCanonicalRouteAuthority. (Task #898: line drifted 447->454 due to dvcNotCertified field/param insertions in phase-classification.ts; context and category unchanged.)"
+    "note": "Task #2376 session-execution-plan fast path. This site builds a CanonicalRouteAuthority result from a validated executionPlan; routeProfile is propagated as a TERTIARY display-only field for downstream consumers that need it. The function enforces a full lockedRouteFamily \u2192 execution_plan \u2192 routeProfile priority chain: lockedRouteFamily is checked and wins before this point; executionPlan.lockedRouteFamily wins over the raw routeProfile field. The scanner cannot recognize the multi-branch precedence chain in resolveCanonicalRouteAuthority. (Task #898: line drifted 447->454 due to dvcNotCertified field/param insertions in phase-classification.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/session-execution-plan.ts",
@@ -294,7 +294,7 @@
     "name": "routeProfile",
     "context": ": (typeof args.routeProfile === \"string\" && args.routeProfile.length > 0)",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2376 createLegacyExecutionPlanAdapter. routeProfile is the TERTIARY fallback in the authority-source derivation: lockedRouteFamily is checked first, domainFamily second, routeProfile third. The source field produced here is a metadata label only — it does not gate enforcement or budget. The scanner cannot recognize the multi-branch precedence chain expressed across three chained ternary arms. (Task #2396: line drifted 153->333 due to +180-line cost-estimation logic inserted in session-execution-plan.ts; re-verified against current source.) (Task #2396: line drifted 333->487 due to +154-line budget-feasibility function block inserted in session-execution-plan.ts; re-verified against current source.) (Task #2399: line drifted 487->634 due to Bug 3 advisory gate insertion in phase-controller.ts and route/plan-seal edits in routes.ts + session-execution-plan.ts; re-verified against current source.) (Task #2399 code-review-round: line drifted 634->665 due to Fix 2 isLegacyOrResumedSession param block inserted before this function in session-execution-plan.ts; context and category unchanged.)"
+    "note": "Task #2376 createLegacyExecutionPlanAdapter. routeProfile is the TERTIARY fallback in the authority-source derivation: lockedRouteFamily is checked first, domainFamily second, routeProfile third. The source field produced here is a metadata label only \u2014 it does not gate enforcement or budget. The scanner cannot recognize the multi-branch precedence chain expressed across three chained ternary arms. (Task #2396: line drifted 153->333 due to +180-line cost-estimation logic inserted in session-execution-plan.ts; re-verified against current source.) (Task #2396: line drifted 333->487 due to +154-line budget-feasibility function block inserted in session-execution-plan.ts; re-verified against current source.) (Task #2399: line drifted 487->634 due to Bug 3 advisory gate insertion in phase-controller.ts and route/plan-seal edits in routes.ts + session-execution-plan.ts; re-verified against current source.) (Task #2399 code-review-round: line drifted 634->665 due to Fix 2 isLegacyOrResumedSession param block inserted before this function in session-execution-plan.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/session-execution-plan.ts",
@@ -303,7 +303,7 @@
     "name": "routeProfile",
     "context": "? args.routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2376 createLegacyExecutionPlanAdapter. The positively-selected arm of the TERTIARY routeProfile fallback (when lockedRouteFamily and domainFamily are both absent). Used only to populate the routeAuthoritySource metadata label — not an enforcement gate. Same precedence pattern as the column 58 site on the line above. (Task #2396: line drifted 154->334 due to +180-line cost-estimation logic inserted in session-execution-plan.ts; re-verified against current source.) (Task #2396: line drifted 334->488 due to +154-line budget-feasibility function block inserted in session-execution-plan.ts; re-verified against current source.) (Task #2399: line drifted 488->635 due to Bug 3 advisory gate insertion in phase-controller.ts and route/plan-seal edits in routes.ts + session-execution-plan.ts; re-verified against current source.) (Task #2399 code-review-round: line drifted 635->666 due to Fix 2 isLegacyOrResumedSession param block inserted before this function in session-execution-plan.ts; context and category unchanged.)"
+    "note": "Task #2376 createLegacyExecutionPlanAdapter. The positively-selected arm of the TERTIARY routeProfile fallback (when lockedRouteFamily and domainFamily are both absent). Used only to populate the routeAuthoritySource metadata label \u2014 not an enforcement gate. Same precedence pattern as the column 58 site on the line above. (Task #2396: line drifted 154->334 due to +180-line cost-estimation logic inserted in session-execution-plan.ts; re-verified against current source.) (Task #2396: line drifted 334->488 due to +154-line budget-feasibility function block inserted in session-execution-plan.ts; re-verified against current source.) (Task #2399: line drifted 488->635 due to Bug 3 advisory gate insertion in phase-controller.ts and route/plan-seal edits in routes.ts + session-execution-plan.ts; re-verified against current source.) (Task #2399 code-review-round: line drifted 635->666 due to Fix 2 isLegacyOrResumedSession param block inserted before this function in session-execution-plan.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/session-execution-plan.ts",
@@ -321,7 +321,7 @@
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "routeProfile is a SECONDARY fallback in a ?? chain: the immediately preceding call reads mapRouteProfileToRouteFamily(input.lockedRouteFamily) and the ?? operator ensures lockedRouteFamily wins when non-null. input.routeProfile is consulted only when lockedRouteFamily resolves to null. Same lockedRouteFamily-first pattern accepted for other mapRouteProfileToRouteFamily sites. The scanner cannot recognize the implicit lockedRouteFamily-first precedence expressed by the ?? chain. (Previously registered at 3310:40; Task #2378 emotional context baseline: line drifted 3310->3328 due to buildEmotionalContextSynthesisBlock insertion; re-verified against current source — context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
+    "note": "routeProfile is a SECONDARY fallback in a ?? chain: the immediately preceding call reads mapRouteProfileToRouteFamily(input.lockedRouteFamily) and the ?? operator ensures lockedRouteFamily wins when non-null. input.routeProfile is consulted only when lockedRouteFamily resolves to null. Same lockedRouteFamily-first pattern accepted for other mapRouteProfileToRouteFamily sites. The scanner cannot recognize the implicit lockedRouteFamily-first precedence expressed by the ?? chain. (Previously registered at 3310:40; Task #2378 emotional context baseline: line drifted 3310->3328 due to buildEmotionalContextSynthesisBlock insertion; re-verified against current source \u2014 context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
@@ -330,7 +330,7 @@
     "name": "routeProfile",
     "context": "const routeId = (routeProfile || \"\").toLowerCase();",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "This is the local parameter named routeProfile of buildRouteSpecificContractTail(routeProfile: string | null | undefined) — not a field read from input. The function is a pure string utility that receives the already-resolved route value from its call site. Enforcement of lockedRouteFamily precedence is the responsibility of the caller. The scanner cannot distinguish a function-parameter reference from an unguarded input.routeProfile field access. (Previously registered at 3671:20; Task #2378 emotional context baseline: line drifted 3671->3689 due to buildEmotionalContextSynthesisBlock insertion; re-verified against current source — context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
+    "note": "This is the local parameter named routeProfile of buildRouteSpecificContractTail(routeProfile: string | null | undefined) \u2014 not a field read from input. The function is a pure string utility that receives the already-resolved route value from its call site. Enforcement of lockedRouteFamily precedence is the responsibility of the caller. The scanner cannot distinguish a function-parameter reference from an unguarded input.routeProfile field access. (Previously registered at 3671:20; Task #2378 emotional context baseline: line drifted 3671->3689 due to buildEmotionalContextSynthesisBlock insertion; re-verified against current source \u2014 context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
@@ -339,7 +339,7 @@
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4256->4292; evidence-guard + extraction: line drifted 4292->4316; re-verified against current source.) (PAR quality gate overhaul: second fallbackId site; line corresponds to the first of two identical fallbackId reads now at 4353 and 4485 after code insertion drift; re-verified against current source.) (Task #2368 PAR obligation model: obligation computation block added 24 lines before these sites; line drifted 4329->4353; re-verified against current source.) (Task #2370 PAR domain-aware prompt contract: two new exported helper functions inserted ~44 lines before buildPersonalAdvisoryReflectionPrompt, plus 1 comment-line insertion earlier; line drifted to reflect new position; re-verified against current source — context and category unchanged.) (Task #2370 Defect 2 fix — per-domain expansion of buildParExecutionDepthBlock and buildParAfterEffectBlock added ~35 lines; line drifted +35; re-verified against current source — context and category unchanged.) (Task #2382 PAR presentation contract: 6 OPENING REQUIREMENT blocks inserted in buildPersonalAdvisoryDomainContract lines ~3862-3964; line drifted 4432->4444; context and category unchanged.) (Task #2378 emotional context baseline: ~86-line insertion before buildPersonalAdvisoryReflectionPrompt; line drifted 4454->4540; context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4256->4292; evidence-guard + extraction: line drifted 4292->4316; re-verified against current source.) (PAR quality gate overhaul: second fallbackId site; line corresponds to the first of two identical fallbackId reads now at 4353 and 4485 after code insertion drift; re-verified against current source.) (Task #2368 PAR obligation model: obligation computation block added 24 lines before these sites; line drifted 4329->4353; re-verified against current source.) (Task #2370 PAR domain-aware prompt contract: two new exported helper functions inserted ~44 lines before buildPersonalAdvisoryReflectionPrompt, plus 1 comment-line insertion earlier; line drifted to reflect new position; re-verified against current source \u2014 context and category unchanged.) (Task #2370 Defect 2 fix \u2014 per-domain expansion of buildParExecutionDepthBlock and buildParAfterEffectBlock added ~35 lines; line drifted +35; re-verified against current source \u2014 context and category unchanged.) (Task #2382 PAR presentation contract: 6 OPENING REQUIREMENT blocks inserted in buildPersonalAdvisoryDomainContract lines ~3862-3964; line drifted 4432->4444; context and category unchanged.) (Task #2378 emotional context baseline: ~86-line insertion before buildPersonalAdvisoryReflectionPrompt; line drifted 4454->4540; context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source."
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
@@ -384,7 +384,7 @@
     "name": "routeProfile",
     "context": ": (typeof args.routeProfile === \"string\" && args.routeProfile.length > 0)",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2376 createLegacyExecutionPlanAdapter. routeProfile is the TERTIARY fallback in the authority-source derivation: lockedRouteFamily is checked first, domainFamily second, routeProfile third. The source field produced here is a metadata label only — it does not gate enforcement or budget. The scanner cannot recognize the multi-branch precedence chain expressed across three chained ternary arms. (Task #2396: line drifted 153->333 due to +180-line cost-estimation logic inserted in session-execution-plan.ts; re-verified against current source.) (Task #2396: line drifted 333->487 due to +154-line budget-feasibility function block inserted in session-execution-plan.ts; re-verified against current source.) (Task #2399: line drifted 487->634 due to Bug 3 advisory gate insertion in phase-controller.ts and route/plan-seal edits in routes.ts + session-execution-plan.ts; re-verified against current source.) (Task #2399 code-review-round: line drifted 634->665 due to Fix 2 isLegacyOrResumedSession param block inserted before this function in session-execution-plan.ts; context and category unchanged.)"
+    "note": "Task #2376 createLegacyExecutionPlanAdapter. routeProfile is the TERTIARY fallback in the authority-source derivation: lockedRouteFamily is checked first, domainFamily second, routeProfile third. The source field produced here is a metadata label only \u2014 it does not gate enforcement or budget. The scanner cannot recognize the multi-branch precedence chain expressed across three chained ternary arms. (Task #2396: line drifted 153->333 due to +180-line cost-estimation logic inserted in session-execution-plan.ts; re-verified against current source.) (Task #2396: line drifted 333->487 due to +154-line budget-feasibility function block inserted in session-execution-plan.ts; re-verified against current source.) (Task #2399: line drifted 487->634 due to Bug 3 advisory gate insertion in phase-controller.ts and route/plan-seal edits in routes.ts + session-execution-plan.ts; re-verified against current source.) (Task #2399 code-review-round: line drifted 634->665 due to Fix 2 isLegacyOrResumedSession param block inserted before this function in session-execution-plan.ts; context and category unchanged.)"
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
@@ -576,67 +576,72 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 9487,
+    "line": 9502,
     "column": 35,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2545 merge sweep. Line 9455: `(lockedRouteFamily == null && routeProfile === \"personal_advisory_reflection\")` — correct precedence pattern: lockedRouteFamily is checked for null first; routeProfile is only consulted as the fallback when lockedRouteFamily is absent. The ?? / null-first structure is exactly the required precedence contract."
+    "note": "Task #2545 merge sweep. Line 9455: `(lockedRouteFamily == null && routeProfile === \"personal_advisory_reflection\")` \u2014 correct precedence pattern: lockedRouteFamily is checked for null first; routeProfile is only consulted as the fallback when lockedRouteFamily is absent. The ?? / null-first structure is exactly the required precedence contract."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11634,
+    "line": 11649,
     "column": 14,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 11602: `input.routeProfile?.toLowerCase()` used only to derive a GovernorTier quality-tier value (express/standard/deep) — not a routing classification or enforcement decision. This is a quality/performance-tier mapping read, not a route-family dispatch."
+    "note": "Task #2545 merge sweep. Line 11602: `input.routeProfile?.toLowerCase()` used only to derive a GovernorTier quality-tier value (express/standard/deep) \u2014 not a routing classification or enforcement decision. This is a quality/performance-tier mapping read, not a route-family dispatch."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11835,
+    "line": 11853,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 11803: `input.routeProfile` passed as an argument in a function call alongside `input.lockedRouteFamily`. This is a pass-through argument supply, not an independent enforcement read; the callee is responsible for applying correct precedence."
+    "note": "Task #2545 merge sweep. Line 11803: `input.routeProfile` passed as an argument in a function call alongside `input.lockedRouteFamily`. This is a pass-through argument supply, not an independent enforcement read; the callee is responsible for applying correct precedence.",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11994,
+    "line": 12009,
     "column": 127,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2545 merge sweep. Line 11962: `mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile) ?? null` — textbook correct precedence: lockedRouteFamily is mapped first and its non-null result short-circuits; routeProfile is only used when lockedRouteFamily maps to null."
+    "note": "Task #2545 merge sweep. Line 11962: `mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile) ?? null` \u2014 textbook correct precedence: lockedRouteFamily is mapped first and its non-null result short-circuits; routeProfile is only used when lockedRouteFamily maps to null."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12116,
+    "line": 12134,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 12084: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence."
+    "note": "Task #2545 merge sweep. Line 12084: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence.",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12270,
+    "line": 12288,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 12238: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence."
+    "note": "Task #2545 merge sweep. Line 12238: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence.",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12373,
+    "line": 12391,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 12341: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence."
+    "note": "Task #2545 merge sweep. Line 12341: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence.",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12448,
+    "line": 12466,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 12416: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence."
+    "note": "Task #2545 merge sweep. Line 12416: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence.",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",
@@ -644,7 +649,7 @@
     "column": 36,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 302: `CANONICAL_ROUTE_FAMILIES.has(routeProfile)` is a membership check inside resolveRouteFamily() used only for mapping routeProfile to a SharpeningRouteFamily label for sharpening/display purposes — not a routing enforcement decision. This function receives routeProfile as a parameter after routing has already been resolved by the outer layers."
+    "note": "Task #2545 merge sweep. Line 302: `CANONICAL_ROUTE_FAMILIES.has(routeProfile)` is a membership check inside resolveRouteFamily() used only for mapping routeProfile to a SharpeningRouteFamily label for sharpening/display purposes \u2014 not a routing enforcement decision. This function receives routeProfile as a parameter after routing has already been resolved by the outer layers."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
@@ -660,7 +665,7 @@
     "column": 123,
     "name": "synthRouteProfile",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2553 — aliased routeProfile variable. `synthRouteProfile` was constructed ~13 lines earlier via `resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || 'standard'`, so it already holds the authority-resolved signal at point of use. The scanner cannot statically trace that the alias variable was built through the canonical resolver rather than reading the stale session column directly — the precedence is enforced at construction, not at this call site. `extractDecisionStateFromSynthesis` is not an enforcement gate (it reconstructs a DecisionState from synthesized output for post-synthesis contract checks); reading a pre-resolved value here cannot cause a routing mismatch."
+    "note": "Task #2553 \u2014 aliased routeProfile variable. `synthRouteProfile` was constructed ~13 lines earlier via `resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || 'standard'`, so it already holds the authority-resolved signal at point of use. The scanner cannot statically trace that the alias variable was built through the canonical resolver rather than reading the stale session column directly \u2014 the precedence is enforced at construction, not at this call site. `extractDecisionStateFromSynthesis` is not an enforcement gate (it reconstructs a DecisionState from synthesized output for post-synthesis contract checks); reading a pre-resolved value here cannot cause a routing mismatch."
   },
   {
     "file": "server/routes.ts",
@@ -668,6 +673,6 @@
     "column": 15,
     "name": "synthRouteProfile",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2553 — aliased routeProfile variable. Same `synthRouteProfile` as the construction at line 2770 (`resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || 'standard'`). This is the main-path `extractDecisionStateFromSynthesis` call (the fallback-path equivalent is at line 2783). Both calls receive the already-resolved signal. The scanner cannot statically trace the construction-site precedence to this use site because the resolver call is ~123 lines away — outside the bounded 650-char window of `isNearCanonicalResolverCall`. The precedence contract is enforced at construction, not here."
+    "note": "Task #2553 \u2014 aliased routeProfile variable. Same `synthRouteProfile` as the construction at line 2770 (`resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || 'standard'`). This is the main-path `extractDecisionStateFromSynthesis` call (the fallback-path equivalent is at line 2783). Both calls receive the already-resolved signal. The scanner cannot statically trace the construction-site precedence to this use site because the resolver call is ~123 lines away \u2014 outside the bounded 650-char window of `isNearCanonicalResolverCall`. The precedence contract is enforced at construction, not here."
   }
 ]
