@@ -81,7 +81,9 @@ import {
   callJudge,
   normalizeProviderFamily,
   modelIdToProducerFamily,
+  runJudgePreflight,
   type JudgeCallFn,
+  type JudgeFamily,
 } from "./judge-registry-part1b";
 import { contractHash, sha256 as provSha256, part1bRubricHashFn } from "./provenance";
 import { PART1B_RUBRIC_VERSION, PART1B_RUBRIC_HASH } from "./rubric-part1b";
@@ -1209,6 +1211,56 @@ async function main(): Promise<void> {
   const models = ONLY_MODELS ?? collectionManifest?.model_ids ?? discoverInputModels(fixtures);
   if (models.length === 0) throw new Error(`No benchmark model outputs found in ${INPUTS_DIR}`);
   warnUnknownProviderFamilies(models);
+
+  // ── Judge pre-flight probe ─────────────────────────────────────────────
+  // Probe every judge family that will be used before any scoring begins.
+  // If the Google waterfall (or any other family) is completely unavailable,
+  // we abort here with a clear error instead of silently dropping cells and
+  // producing a KEY ACCOUNTING DEFECT in the final report.
+  //
+  // Which families are needed:
+  //   - "openai" and "google" are always needed (they appear in the panel for
+  //     anthropic and openai producers respectively).
+  //   - "anthropic" is always needed (it appears in panels for openai and google
+  //     producers, and as fallback for RESONANCE).
+  //   - All three are therefore needed whenever any fixture has a task_contract,
+  //     since Part 1B selects panels based on per-cell producer families.
+  const hasAnyPart1BFixtures = fixtures.some((f) => f.task_contract);
+  const familiesToProbe: JudgeFamily[] = hasAnyPart1BFixtures
+    ? ["openai", "anthropic", "google"]
+    : [];
+
+  if (familiesToProbe.length > 0) {
+    console.log(`\n[PREFLIGHT] Probing judge families: ${familiesToProbe.join(", ")}...`);
+    const probeResults = await runJudgePreflight(familiesToProbe);
+    let preflightFailed = false;
+    for (const result of probeResults) {
+      if (result.available) {
+        console.log(`[PREFLIGHT] ${result.family}: OK — adopted model: ${result.adoptedModel}`);
+      } else {
+        preflightFailed = true;
+        const errorDetails = Object.entries(result.errors)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("; ");
+        console.error(
+          `[PREFLIGHT-FAIL] Judge family "${result.family}" is unavailable — all models failed.\n` +
+          `  Tried: ${result.triedModels.length > 0 ? result.triedModels.join(", ") : "(none)"}\n` +
+          `  Errors: ${errorDetails || "(none)"}\n` +
+          `  Cells requiring the "${result.family}" judge will be unscored, causing a KEY ACCOUNTING DEFECT.\n` +
+          `  Fix the "${result.family}" API key or quota before running a publishable score.`,
+        );
+      }
+    }
+    if (preflightFailed) {
+      console.error(
+        `\n[PREFLIGHT-ABORT] One or more judge families are unavailable. Aborting before scoring begins.\n` +
+        `  Running with unavailable judges produces silent cell drops and a non-publishable report.\n` +
+        `  Resolve the above errors and retry.`,
+      );
+      process.exit(1);
+    }
+    console.log(`[PREFLIGHT] All judge families reachable. Proceeding with scoring.\n`);
+  }
 
   // Task #2440 — resolve cohort identity from the collection manifest and
   // verify no mixed-cohort files are present before any scoring begins.

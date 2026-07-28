@@ -343,3 +343,200 @@ export type JudgeCallFn = (
   systemPrompt: string,
   userPrompt: string,
 ) => Promise<Part1BJudgeResult>;
+
+// ── Pre-flight probe utilities ────────────────────────────────────────────
+
+export interface JudgeFamilyProbeResult {
+  family: JudgeFamily;
+  /** true if at least one model in this family responded successfully */
+  available: boolean;
+  /** the first model that succeeded; null if all failed */
+  adoptedModel: string | null;
+  /** all models attempted during the probe */
+  triedModels: string[];
+  /**
+   * Error per model (key = model name) or `_family` for family-level errors
+   * (e.g. missing API key, connection refused before trying any model).
+   */
+  errors: Record<string, string>;
+}
+
+/** Minimal probe body used for Google pre-flight. */
+const PROBE_BODY_GOOGLE = {
+  contents: [{ role: "user", parts: [{ text: "Reply with 'ok'." }] }],
+  generationConfig: { temperature: 0, maxOutputTokens: 16 },
+};
+
+/**
+ * Probe the Google judge waterfall — tries each model in GOOGLE_JUDGE_MODEL_PRIORITY
+ * in order and returns on the first successful response.
+ *
+ * A quota-exhaustion (429) or auth (401) error stops the waterfall immediately
+ * because those errors apply to the key, not to the model. A model-not-found
+ * (404) advances to the next model.
+ */
+export async function probeGoogleJudgeWaterfall(): Promise<JudgeFamilyProbeResult> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    return {
+      family: "google",
+      available: false,
+      adoptedModel: null,
+      triedModels: [],
+      errors: { _family: "GEMINI_API_KEY not set" },
+    };
+  }
+
+  const googleBaseEndpoint = "https://generativelanguage.googleapis.com/v1beta/models";
+  const triedModels: string[] = [];
+  const errors: Record<string, string> = {};
+
+  for (const model of GOOGLE_JUDGE_MODEL_PRIORITY) {
+    triedModels.push(model);
+    const url = `${googleBaseEndpoint}/${model}:generateContent?key=${apiKey}`;
+    try {
+      const raw = await httpPostRaw(url, PROBE_BODY_GOOGLE, {}, 20000);
+      const resp = JSON.parse(raw) as Record<string, unknown>;
+      if ((resp as Record<string, unknown>).error) {
+        const errObj = (resp as Record<string, Record<string, unknown>>).error;
+        const errMsg = String(errObj.message ?? JSON.stringify(errObj));
+        errors[model] = errMsg;
+        // Quota / auth errors are key-level — stop immediately, don't try more models.
+        if (!isModelNotFound(errMsg)) break;
+        continue;
+      }
+      // Any successful response (candidates present or empty) means the model is reachable.
+      return { family: "google", available: true, adoptedModel: model, triedModels, errors };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      errors[model] = errMsg;
+      // Stop on quota / auth / connection errors — trying the next model won't help.
+      if (!isModelNotFound(errMsg)) break;
+    }
+  }
+
+  return { family: "google", available: false, adoptedModel: null, triedModels, errors };
+}
+
+/** Probe the OpenAI judge (single model, no waterfall). */
+export async function probeOpenAIJudge(): Promise<JudgeFamilyProbeResult> {
+  const endpoint = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
+  const isLocalProxy = endpoint.includes("localhost") || endpoint.includes("127.0.0.1");
+  const apiKey = process.env.OPENAI_API_KEY?.trim() ?? (isLocalProxy ? "local-proxy" : "");
+  if (!apiKey) {
+    return {
+      family: "openai",
+      available: false,
+      adoptedModel: null,
+      triedModels: [],
+      errors: { _family: "OPENAI_API_KEY not set" },
+    };
+  }
+
+  const model = OPENAI_DEFAULT_JUDGE;
+  try {
+    const raw = await httpPostRaw(
+      endpoint,
+      {
+        model,
+        messages: [{ role: "user", content: "Reply with 'ok'." }],
+        max_completion_tokens: 16,
+      },
+      { Authorization: `Bearer ${apiKey}` },
+      20000,
+    );
+    const resp = JSON.parse(raw) as Record<string, unknown>;
+    if ((resp as Record<string, unknown>).error) {
+      const errObj = (resp as Record<string, Record<string, unknown>>).error;
+      return {
+        family: "openai",
+        available: false,
+        adoptedModel: null,
+        triedModels: [model],
+        errors: { [model]: String(errObj.message ?? JSON.stringify(errObj)) },
+      };
+    }
+    return { family: "openai", available: true, adoptedModel: model, triedModels: [model], errors: {} };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    return {
+      family: "openai",
+      available: false,
+      adoptedModel: null,
+      triedModels: [model],
+      errors: { [model]: errMsg },
+    };
+  }
+}
+
+/** Probe the Anthropic judge (tries primary, then fallback model). */
+export async function probeAnthropicJudge(): Promise<JudgeFamilyProbeResult> {
+  const apiKey = getAnthropicKey();
+  if (!apiKey) {
+    return {
+      family: "anthropic",
+      available: false,
+      adoptedModel: null,
+      triedModels: [],
+      errors: { _family: "No Anthropic key set (ANTHROPIC_API_KEY / Anthropic_API)" },
+    };
+  }
+
+  const modelsToTry = [ANTHROPIC_DEFAULT_JUDGE, ANTHROPIC_FALLBACK_JUDGE];
+  const triedModels: string[] = [];
+  const errors: Record<string, string> = {};
+
+  for (const model of modelsToTry) {
+    triedModels.push(model);
+    try {
+      const raw = await httpPostRaw(
+        "https://api.anthropic.com/v1/messages",
+        {
+          model,
+          max_tokens: 16,
+          temperature: 0,
+          messages: [{ role: "user", content: "Reply with 'ok'." }],
+        },
+        { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        20000,
+      );
+      const resp = JSON.parse(raw) as Record<string, unknown>;
+      if ((resp as Record<string, unknown>).error) {
+        const errObj = (resp as Record<string, Record<string, unknown>>).error;
+        const errMsg = String(errObj.message ?? JSON.stringify(errObj));
+        errors[model] = errMsg;
+        if (!isModelNotFound(errMsg)) break;
+        continue;
+      }
+      return { family: "anthropic", available: true, adoptedModel: model, triedModels, errors };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      errors[model] = errMsg;
+      if (!isModelNotFound(errMsg)) break;
+    }
+  }
+
+  return { family: "anthropic", available: false, adoptedModel: null, triedModels, errors };
+}
+
+/**
+ * Run pre-flight probes for each requested judge family in parallel.
+ * Returns one result per family, in the same order as `families`.
+ */
+export async function runJudgePreflight(families: JudgeFamily[]): Promise<JudgeFamilyProbeResult[]> {
+  const probes = families.map((family) => {
+    switch (family) {
+      case "openai":    return probeOpenAIJudge();
+      case "anthropic": return probeAnthropicJudge();
+      case "google":    return probeGoogleJudgeWaterfall();
+      default:          return Promise.resolve<JudgeFamilyProbeResult>({
+        family,
+        available: false,
+        adoptedModel: null,
+        triedModels: [],
+        errors: { _family: `Unknown family: ${String(family)}` },
+      });
+    }
+  });
+  return Promise.all(probes);
+}
