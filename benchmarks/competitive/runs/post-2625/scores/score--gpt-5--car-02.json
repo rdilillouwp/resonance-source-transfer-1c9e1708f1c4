@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the user's dilemma with a clear decision framework, concrete questions to ask, specific timelines (90 days / 3–6 months), and parallel internal/external actions. It balances empathy with pragmatic, measurable steps, calls out signals of a broken process (vagueness, moving goalposts), and gives a ready-to-use script — all of which make it both trustworthy and highly actionable. Overall it takes a clear stance while acknowledging complexity and limits.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—whether to stay and prove yourself or leave—by reframing the decision as contingent on specific, observable signals rather than abstract loyalty. It provides concrete scripts, decision criteria, and a two-track plan that acknowledges both the person's legitimate hurt and the organizational reality that meritocracy alone doesn't drive promotions. The response takes a clear stance (get facts, set a deadline, don't wait for validation from the system that failed you) while remaining genuinely calibrated about when staying makes sense.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-28T07:20:47.926Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260728T072029-a73d21",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response gives a clear, actionable framework (questions to ask, what to watch for, a two‑track plan and a debrief script) that directly helps the asker decide and act. The trade-offs and signals (culture vs. fixable gaps, timelines, sponsorship) are coherently reasoned and tied to concrete decision triggers. Tone is appropriately supportive without being melodramatic, and uncertainty is made explicit with well‑defined conditions for staying versus leaving."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the person's decision by naming the real signal (meritocracy failure) and providing a concrete two-track framework with specific, actionable steps and clear decision gates. It avoids false comfort while validating the hurt, gives them agency through information-gathering and parallel planning, and sets a realistic 90-day checkpoint rather than open-ended 'proving.' The debrief script and stay/leave criteria are situation-specific and testable."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

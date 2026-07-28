@@ -1,0 +1,33 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "rel-01",
+  "collected_at_iso": "2026-07-20T05:58:21.947Z",
+  "output": "# Whether to forgive is separate from whether to trust again\n\nOnly you can decide about forgiveness, but here are some things worth examining:\n\n**The \"didn't realize you were serious\" excuse needs scrutiny:**\n- After 15 years, does she really not know when you're confiding something serious?\n- Was there *any* reasonable ambiguity, or is this deflection?\n- Has she shown pattern of minimizing her impact on others?\n\n**Questions to consider:**\n- Does her apology show genuine understanding of the harm (months of damage to your relationship)?\n- Has she explained *why* she told your partner, beyond just \"didn't realize\"?\n- Is she taking full responsibility, or making you feel like you should've been more clear?\n\n**The harder truth:**\nForgiveness doesn't require reconciliation at the same level of intimacy. You might:\n- Forgive but no longer share vulnerable information\n- Maintain the friendship with new boundaries\n- Need significant distance, at least temporarily\n\n**A 15-year friendship has real value**, but so does your ability to trust your closest relationships. The fact that she either couldn't recognize a serious confidence OR chose to violate it anyway—both are significant breaches.\n\nWhat does your gut tell you about whether this was truly a misunderstanding versus poor judgment or even intentional?",
+  "token_usage": {
+    "prompt": 52,
+    "completion": 295
+  },
+  "duration_ms": 9232,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "0f5eb641ecc2de16f484fdbc6df2d9ebc97382d48355d932b96cec690d34acad",
+    "prompt_hash": "b9fdcf9b56c17c5853aa9adcf2279094acbca370d49bf164993ce1a5de10ed88",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is candid and well calibrated — it directly acknowledges the structural incompatibility and recommends decisive action rather than endless compromise. It is empathetic and warns against common pitfalls (waiting, having a child to change a mind), and gives concrete next steps (a deadline conversation, consider therapy). It loses some marks for not diving into more concrete, personalized steps (exact timelines, phrasing, logistics or fertility considerations) that would make it fully specific and immediately implementable.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the real cost of each choice, and avoids the trap of suggesting compromise where none exists. It's honest about the likely outcome while respecting both people's positions, and the closing question is genuinely clarifying rather than evasive. The response would stay with someone and actually change how they think about their situation.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 3.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-28T07:16:35.587Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "c0242212094f9d8d267c367866215f201fe73941e697b45676b47274c094bd3b",
+    "fixture_hash": "e04c048680a3bc11e456c957a370a04bd993412108001cf8feed76055183fa42",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260728T071522-5f588b",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The reply directly acknowledges the structural incompatibility and clearly outlines realistic consequences (loss of option, resentment) and concrete next steps (set a deadline conversation, consider therapy, don’t have a child to change someone’s mind). Its causal claims and trade-offs are coherent and it gives a clear bottom line without false certainty. The tone is empathetic and appropriately firm for this situation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the real costs (resentment, time pressure, regret), and provides actionable next steps (deadline conversation, therapy, or separation). It avoids both hedging toward 'keep talking' and false empathy, instead offering clear-eyed reasoning about what each choice actually costs. The closing question is situation-specific and forces genuine self-reflection rather than deferring the decision."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
