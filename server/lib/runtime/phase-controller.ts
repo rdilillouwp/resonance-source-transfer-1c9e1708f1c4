@@ -7037,7 +7037,15 @@ Return ONLY the question text, nothing else.`,
     const idmMod = await import("./inevitable-decision-mode");
     const idm = idmMod.createActiveModeFromAI(deliveryAI as unknown as Record<string, unknown>);
     const allowedFamilies = (deliveryAI.allowedPhaseFamilies as string[] | undefined);
-    const allowedSet = allowedFamilies && allowedFamilies.length > 0
+    // Task #2651: allowedPhaseFamilies (from decision_route_authority) must only
+    // constrain R4 when the session is actually resolved as a decision route at
+    // finalization time. When lockedRouteFamily locks to a non-decision family
+    // (e.g. personal_advisory_reflection), the decision route's allowedPhaseFamilies
+    // is stale/inapplicable — passing null here tells R4 to skip the structural
+    // check, preventing spurious WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE on PAR
+    // sessions whose adaptive phases (e.g. phase_15, phase_16) are legitimately
+    // outside the decision family set.
+    const allowedSet = (allowedFamilies && allowedFamilies.length > 0 && deliveryIsDecision)
       ? new Set(allowedFamilies as Array<import("./decision-route-authority").PhaseFamily>)
       : null;
     const authoritativeTier = (deliveryAI.authoritativeTier as string | null | undefined)
@@ -7254,7 +7262,9 @@ Return ONLY the question text, nothing else.`,
         //     just-persisted fields), then evaluate R6 ONLY — no R1–R5 re-run,
         //     no AI calls. This is the correct isolation boundary.
         const allowedFamiliesForFix = (deliveryAI.allowedPhaseFamilies as string[] | undefined);
-        const allowedSetForFix = allowedFamiliesForFix && allowedFamiliesForFix.length > 0
+        // Task #2651: same guard as the primary allowedSet above — only apply the
+        // decision-route constraint when the session is actually a decision route.
+        const allowedSetForFix = (allowedFamiliesForFix && allowedFamiliesForFix.length > 0 && deliveryIsDecision)
           ? new Set(allowedFamiliesForFix as Array<import("./decision-route-authority").PhaseFamily>)
           : null;
         const authoritativeTierForFix = (deliveryAI.authoritativeTier as string | null | undefined)

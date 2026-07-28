@@ -51,8 +51,14 @@ export interface JudgePanel {
 
 const OPENAI_DEFAULT_JUDGE = "gpt-5-mini";
 const ANTHROPIC_DEFAULT_JUDGE = "claude-sonnet-4-5";
-const ANTHROPIC_FALLBACK_JUDGE = "claude-3-5-sonnet-20241022";
-const GOOGLE_DEFAULT_JUDGE = "gemini-2.0-flash";
+const ANTHROPIC_FALLBACK_JUDGE = "claude-haiku-4-5";
+/** Priority waterfall — tried in order on model-not-found / deprecated errors. */
+const GOOGLE_JUDGE_MODEL_PRIORITY = [
+  "gemini-2.5-flash",
+  "gemini-2.0-flash-001",
+  "gemini-1.5-flash",
+];
+const GOOGLE_DEFAULT_JUDGE = GOOGLE_JUDGE_MODEL_PRIORITY[0]!;
 
 /** Fixed producer → panel mapping. Hard exclusion of producing family. */
 export function selectJudgePanel(producerFamily: JudgeFamily | "unknown" | null): JudgePanel | null {
@@ -251,38 +257,49 @@ async function callGoogleJudge(spec: JudgeSpec, systemPrompt: string, userPrompt
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new Error("GEMINI_API_KEY not set");
 
-  const url = `${spec.endpoint}?key=${apiKey}`;
+  const googleBaseEndpoint = "https://generativelanguage.googleapis.com/v1beta/models";
   const combinedPrompt = `${systemPrompt}\n\n${userPrompt}`;
-
   const body = {
     contents: [{ role: "user", parts: [{ text: combinedPrompt }] }],
     generationConfig: { temperature: 0, maxOutputTokens: 4096 },
   };
 
+  // Build a deduplicated priority list: primary model first, then the rest of the waterfall.
+  const modelQueue = [
+    spec.model,
+    ...GOOGLE_JUDGE_MODEL_PRIORITY.filter((m) => m !== spec.model),
+  ];
+
   let lastErr: Error = new Error("no attempts");
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      const raw = await httpPostRaw(url, body, {}, 30000);
-      const resp = JSON.parse(raw) as Record<string, unknown>;
-      if ((resp as Record<string, unknown>).error) {
-        const errObj = (resp as Record<string, Record<string, unknown>>).error;
-        throw new Error(`Google judge error: ${String(errObj.message ?? JSON.stringify(errObj))}`);
+  for (const model of modelQueue) {
+    const url = `${googleBaseEndpoint}/${model}:generateContent?key=${apiKey}`;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const raw = await httpPostRaw(url, body, {}, 30000);
+        const resp = JSON.parse(raw) as Record<string, unknown>;
+        if ((resp as Record<string, unknown>).error) {
+          const errObj = (resp as Record<string, Record<string, unknown>>).error;
+          throw new Error(`Google judge error: ${String(errObj.message ?? JSON.stringify(errObj))}`);
+        }
+        const candidates = (resp as Record<string, Array<Record<string, unknown>>>).candidates ?? [];
+        const content = ((candidates[0] as Record<string, Record<string, Array<Record<string, string>>>>)
+          ?.content?.parts?.[0])?.text ?? "";
+        if (!content && attempt < 2) {
+          await sleep(1000);
+          continue;
+        }
+        return parsePart1BJudgeJson(content);
+      } catch (err) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        const msg = lastErr.message;
+        // On model-deprecated / not-found, break inner retry loop and try next model.
+        if (isModelNotFound(msg)) break;
+        if (attempt < 2 && isServerError(msg)) {
+          await sleep(2000);
+          continue;
+        }
+        throw lastErr;
       }
-      const candidates = (resp as Record<string, Array<Record<string, unknown>>>).candidates ?? [];
-      const content = ((candidates[0] as Record<string, Record<string, Array<Record<string, string>>>>)
-        ?.content?.parts?.[0])?.text ?? "";
-      if (!content && attempt < 2) {
-        await sleep(1000);
-        continue;
-      }
-      return parsePart1BJudgeJson(content);
-    } catch (err) {
-      lastErr = err instanceof Error ? err : new Error(String(err));
-      if (attempt < 2 && isServerError(lastErr.message)) {
-        await sleep(2000);
-        continue;
-      }
-      throw lastErr;
     }
   }
   throw lastErr;
@@ -293,7 +310,7 @@ function isServerError(msg: string): boolean {
 }
 
 function isModelNotFound(msg: string): boolean {
-  return /model_not_found|does not exist|no such model|not found|404/i.test(msg);
+  return /model_not_found|does not exist|no such model|not found|no longer available|deprecated|404/i.test(msg);
 }
 
 /**
