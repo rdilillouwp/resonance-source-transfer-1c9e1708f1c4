@@ -20,10 +20,12 @@ import { describe, it, expect } from "vitest";
 import {
   mapGroundingClassToType,
   evaluateEvidenceGroundingGate,
+  computeOutputFramingGuidance,
   type ClaimRegistry,
   type ClaimRegistryEntry,
   type GroundingCoverage,
   type ExternalEvidenceRequirement,
+  type EvidenceGroundingGateResult,
 } from "../../server/lib/runtime/evidence-grounding";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -216,5 +218,126 @@ describe("evaluateEvidenceGroundingGate — CLAIMED_FACT critical claims", () =>
 
     // The gate must NOT pass — certification on self-reported claims only is forbidden
     expect(result.passed).toBe(false);
+  });
+});
+
+// ─── computeOutputFramingGuidance — CLAIMED_FACT framing survives grounded verdict ─
+
+describe("computeOutputFramingGuidance — CLAIMED_FACT framing survives grounded verdict", () => {
+  /**
+   * Task #2589: A "grounded" session can still have critical CLAIMED_FACT claims
+   * that need conditional framing (e.g. most evidence is externally verified but
+   * one critical self-reported claim slipped through). The function must emit
+   * CONDITIONAL_CLAIMED_FACT guidance before the early return so the synthesizer
+   * receives it.
+   */
+
+  function makeGroundedGateResult(
+    claimedFactAdjustments: Array<{ claim_id: string; reason: string }>,
+  ): EvidenceGroundingGateResult {
+    return {
+      verdict: "grounded",
+      passed: true,
+      certification_eligible: true,
+      degraded_required: false,
+      blockers: [],
+      warnings: [],
+      grounding_coverage: {
+        total_decision_relevant_claims: 2,
+        verified_claims: 1,
+        user_stated_claims: 1,
+        inferred_claims: 0,
+        assumed_claims: 0,
+        unknown_claims: 0,
+        critical_verified_claims: 1,
+        critical_unverified_claims: 1,
+        verification_failures: 0,
+        grounding_coverage_ratio: 1.0,
+        strong_grounding_ratio: 0.5,
+      },
+      external_evidence: {
+        required: false,
+        reasons: [],
+        missing_evidence_domains: [],
+        prompt_class: "internal",
+      },
+      framing_adjustments: claimedFactAdjustments.map(a => ({
+        claim_id: a.claim_id,
+        adjustment_type: "conditional" as const,
+        reason: a.reason,
+      })),
+      evaluatedAt: Date.now(),
+    };
+  }
+
+  it("emits CONDITIONAL_CLAIMED_FACT guidance even when verdict is 'grounded'", () => {
+    const claimId = "c_income";
+    const claimText = "I earn $200k/year";
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: claimId,
+        claim_text: claimText,
+        grounding_class: "user_stated",
+        grounding_type: "CLAIMED_FACT",
+        decision_relevance: "critical",
+      }),
+    ]);
+    const gateResult = makeGroundedGateResult([
+      {
+        claim_id: claimId,
+        reason: `Critical claim "${claimText.slice(0, 60)}" is CLAIMED_FACT (user self-reported, not independently verified) — conclusions that depend on this must be explicitly conditional`,
+      },
+    ]);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    // Must emit at least one CONDITIONAL_CLAIMED_FACT entry
+    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL_CLAIMED_FACT:"));
+    expect(claimedFactEntries.length).toBeGreaterThan(0);
+    expect(claimedFactEntries[0]).toContain("CLAIMED_FACT");
+    expect(claimedFactEntries[0]).toContain(claimText.slice(0, 30));
+  });
+
+  it("does not emit CONDITIONAL_CLAIMED_FACT for non-CLAIMED_FACT conditional adjustments", () => {
+    // An adjustment whose claim is ASSUMPTION (not CLAIMED_FACT) should not appear
+    // before the early return — it must remain filtered out for grounded sessions.
+    const claimId = "c_assumption";
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: claimId,
+        claim_text: "Market will remain stable",
+        grounding_class: "assumed",
+        grounding_type: "ASSUMPTION",
+        decision_relevance: "critical",
+      }),
+    ]);
+    const gateResult = makeGroundedGateResult([
+      {
+        claim_id: claimId,
+        reason: `Critical claim "Market will remain stable" is assumed — answer should be conditional on this`,
+      },
+    ]);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL_CLAIMED_FACT:"));
+    expect(claimedFactEntries.length).toBe(0);
+  });
+
+  it("emits no CONDITIONAL_CLAIMED_FACT when framing_adjustments is empty", () => {
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: "c1",
+        grounding_class: "verified",
+        grounding_type: "VERIFIED_FACT",
+        verification_status: "verified",
+      }),
+    ]);
+    const gateResult = makeGroundedGateResult([]);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const claimedFactEntries = guidance.filter(g => g.startsWith("CONDITIONAL_CLAIMED_FACT:"));
+    expect(claimedFactEntries.length).toBe(0);
   });
 });

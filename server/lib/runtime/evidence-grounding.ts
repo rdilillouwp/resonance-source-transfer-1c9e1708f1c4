@@ -723,20 +723,21 @@ export function computeOutputFramingGuidance(
     );
   }
 
-  // CLAIMED_FACT framing: critical user-stated claims must produce CONDITIONAL
-  // guidance unconditionally — even when the overall grounding verdict is
-  // "grounded" (possible when a mix of verified + user-stated claims satisfies
-  // the coverage threshold). Without this block the synthesizer receives no
-  // instruction to frame conclusions as contingent on self-reported context
-  // rather than established fact. This mirrors the authority-claim block above:
-  // both must fire before the grounded-verdict early return.
-  const criticalClaimedFacts = registry.claims.filter(
-    c => c.decision_relevance === "critical" && c.grounding_type === "CLAIMED_FACT"
-  );
-  for (const claim of criticalClaimedFacts.slice(0, 3)) {
-    guidance.push(
-      `CONDITIONAL: Claim "${claim.claim_text.slice(0, 80)}" is CLAIMED_FACT (self-reported by user, not independently verified) — conclusions that depend on this must be explicitly conditional`
-    );
+  // Task #2589: CLAIMED_FACT framing must reach the synthesizer even when the
+  // overall grounding verdict is "grounded". A session can be "grounded" overall
+  // (possible when a mix of verified + user-stated claims satisfies the coverage
+  // threshold) while still containing critical user-stated (CLAIMED_FACT) claims
+  // that have not been independently corroborated. Without this block the early
+  // return below silently discards those framing adjustments, and the synthesizer
+  // receives no signal to frame conclusions as contingent on self-reported context
+  // rather than established fact. This mirrors the authority-claim correction
+  // pattern above: unconditional, before the grounded-verdict early return.
+  const claimedFactFraming = gateResult.framing_adjustments.filter(fa => {
+    const claim = registry.claims.find(c => c.claim_id === fa.claim_id);
+    return fa.adjustment_type === "conditional" && claim?.grounding_type === "CLAIMED_FACT";
+  });
+  for (const adj of claimedFactFraming) {
+    guidance.push(`CONDITIONAL_CLAIMED_FACT: ${adj.reason}`);
   }
 
   if (gateResult.verdict === "grounded") {
