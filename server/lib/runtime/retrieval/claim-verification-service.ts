@@ -37,6 +37,7 @@
 // continues — never throws out of this function.
 
 import type { ClaimRegistry, ClaimRegistryEntry } from "../evidence-grounding";
+import { promoteClaimToVerified } from "../evidence-grounding";
 import { callModel } from "../providers/index";
 import { OPENAI_MINI_MODEL } from "../providers/model-defaults";
 import { featureFlags } from "../feature-flags";
@@ -563,11 +564,12 @@ export async function verifyClaimsAgainstSources(
         if (updatedClaims[idx].authority_claim_checked && updatedClaims[idx].verification_status !== "verified") {
           continue;
         }
+        // Task #2623: use promoteClaimToVerified to atomically set all three
+        // interdependent fields (verification_status, grounding_class,
+        // grounding_type) — never spread them manually here. authority_claim_checked
+        // is outcome metadata and stays as a separate field.
         updatedClaims[idx] = {
-          ...updatedClaims[idx],
-          verification_status: "verified",
-          grounding_class: "verified",
-          grounding_type: "VERIFIED_FACT",
+          ...promoteClaimToVerified(updatedClaims[idx]),
           authority_claim_checked: true,
         };
         supported++;

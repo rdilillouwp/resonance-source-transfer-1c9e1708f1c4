@@ -118,6 +118,46 @@ const INTERNAL_HYPOTHETICAL_PATTERNS: RegExp[] = [
   /\b(my\s+(values|priorities|goals|feelings|beliefs))\b/i,
 ];
 
+/**
+ * Task #2623: Single authoritative helper for promoting a claim to the
+ * "verified" state. Any code path that sets `verification_status = "verified"`
+ * MUST also set `grounding_class = "verified"` and
+ * `grounding_type = "VERIFIED_FACT"` — leaving any of these three fields
+ * behind creates an inconsistent state (e.g. CLAIMED_FACT + verified) that
+ * downstream certification gates cannot handle safely.
+ *
+ * This helper is the only place where all three fields are written together.
+ * Call sites MUST use this function instead of spreading the three fields
+ * manually. `verifyClaimsAgainstSources` was the sole call site at the time
+ * this was written; any new verification path added in the future must also
+ * route through this helper.
+ *
+ * Additional fields (authority_claim_checked, contradicted_claim_text, etc.)
+ * are intentionally left to the caller — they are outcome-specific metadata,
+ * not part of the verified-state invariant itself.
+ */
+export function promoteClaimToVerified(entry: ClaimRegistryEntry): ClaimRegistryEntry {
+  // Runtime assertion: detect and loudly reject any call that would leave the
+  // entry in a partial-promotion state. In practice this fires only if a bug
+  // already set one field without the other; the assertion is the sentinel.
+  if (
+    entry.verification_status === "verified" &&
+    (entry.grounding_class !== "verified" || entry.grounding_type !== "VERIFIED_FACT")
+  ) {
+    console.error(
+      `[CLAIM-GROUNDING] promoteClaimToVerified: claim ${entry.claim_id} was already ` +
+      `verification_status=verified but grounding_class=${entry.grounding_class} / ` +
+      `grounding_type=${entry.grounding_type} — partial-promotion detected and repaired.`,
+    );
+  }
+  return {
+    ...entry,
+    verification_status: "verified",
+    grounding_class: "verified",
+    grounding_type: "VERIFIED_FACT",
+  };
+}
+
 export function mapGroundingClassToType(gc: GroundingClass): FourLayerGroundingType {
   switch (gc) {
     case "verified":    return "VERIFIED_FACT";
