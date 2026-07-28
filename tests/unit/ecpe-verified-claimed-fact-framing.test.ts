@@ -196,3 +196,66 @@ describe("computeOutputFramingGuidance — CLAIMED_FACT + verified does not prod
     expect(guidance.length).toBe(0);
   });
 });
+
+// ─── rollup count excludes already-verified claims ────────────────────────────
+
+describe("computeOutputFramingGuidance — rollup count excludes already-verified CLAIMED_FACT claims", () => {
+  it("no rollup when exactly 3 unverified + 1 verified critical CLAIMED_FACT claims are present", () => {
+    // Task #2622: the rollup threshold is based on the post-exclusion count of
+    // UNVERIFIED CLAIMED_FACT claims. With 3 unverified + 1 verified the filtered
+    // array has length 3, which is exactly the cap — no rollup must appear.
+    const registry = makeRegistry([
+      makeClaimedFactClaim({ claim_id: "c1", claim_text: "I earn $200k per year", verification_status: "unverified" }),
+      makeClaimedFactClaim({ claim_id: "c2", claim_text: "My monthly expenses are $5k", verification_status: "unverified" }),
+      makeClaimedFactClaim({ claim_id: "c3", claim_text: "I have no debt", verification_status: "unverified" }),
+      makeClaimedFactClaim({ claim_id: "c4", claim_text: "My employer matches contributions", verification_status: "verified" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    // Exactly 3 individual CONDITIONAL entries for the unverified claims
+    const individualConditionals = guidance.filter(
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT"),
+    );
+    expect(individualConditionals.length).toBe(3);
+
+    // No rollup entry must be present
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional self-reported critical claim"),
+    );
+    expect(rollupEntry).toBeUndefined();
+  });
+
+  it("rollup says '1 additional' when 4 unverified + 1 verified critical CLAIMED_FACT claims are present", () => {
+    // Task #2622: with 4 unverified claims the filtered array has length 4.
+    // The rollup count must be 4 - 3 = 1, not 5 - 3 = 2 (i.e. the verified
+    // claim must not inflate the count).
+    const registry = makeRegistry([
+      makeClaimedFactClaim({ claim_id: "c1", claim_text: "I earn $200k per year", verification_status: "unverified" }),
+      makeClaimedFactClaim({ claim_id: "c2", claim_text: "My monthly expenses are $5k", verification_status: "unverified" }),
+      makeClaimedFactClaim({ claim_id: "c3", claim_text: "I have no debt", verification_status: "unverified" }),
+      makeClaimedFactClaim({ claim_id: "c4", claim_text: "My employer offers full matching", verification_status: "unverified" }),
+      makeClaimedFactClaim({ claim_id: "c5", claim_text: "My pension is fully vested", verification_status: "verified" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    // Exactly 3 individual CONDITIONAL entries (first 3 unverified claims)
+    const individualConditionals = guidance.filter(
+      g => g.startsWith("CONDITIONAL:") && g.includes("CLAIMED_FACT"),
+    );
+    expect(individualConditionals.length).toBe(3);
+
+    // Rollup must say "1 additional", not "2 additional"
+    const rollupEntry = guidance.find(
+      g => g.startsWith("CONDITIONAL:") && g.includes("additional self-reported critical claim"),
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("1 additional");
+    expect(rollupEntry).not.toContain("2 additional");
+  });
+});
