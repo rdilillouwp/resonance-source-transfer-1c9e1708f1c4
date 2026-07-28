@@ -633,8 +633,17 @@ export function evaluateEvidenceGroundingGate(
   // independently verified must produce conditional framing adjustments so
   // the synthesis model knows to frame conclusions as contingent on the
   // user's self-reported context, not as established fact.
+  //
+  // Task #2612: exclude claims whose verification_status is "verified" — a
+  // claim that started as CLAIMED_FACT but was subsequently confirmed by
+  // retrieval or ECPE (upgrading verification_status to "verified") must NOT
+  // produce a stale CONDITIONAL framing entry. Filtering only on grounding_type
+  // was the staleness source: grounding_type stays "CLAIMED_FACT" unless the
+  // upgrading code also promotes grounding_type to "VERIFIED_FACT" (which
+  // verifyClaimsAgainstSources does), but ECPE or future code may only flip
+  // verification_status. Guarding both fields ensures correctness in either case.
   const criticalClaimedFacts = criticalClaims.filter(
-    c => c.grounding_type === "CLAIMED_FACT"
+    c => c.grounding_type === "CLAIMED_FACT" && c.verification_status !== "verified"
   );
   for (const claim of criticalClaimedFacts) {
     framingAdjustments.push({
@@ -759,7 +768,13 @@ export function computeOutputFramingGuidance(
   // pattern above: unconditional, before the grounded-verdict early return.
   const claimedFactFraming = gateResult.framing_adjustments.filter(fa => {
     const claim = registry.claims.find(c => c.claim_id === fa.claim_id);
-    return fa.adjustment_type === "conditional" && claim?.grounding_type === "CLAIMED_FACT";
+    // Task #2612: also exclude claims whose verification_status is "verified" so a
+    // CLAIMED_FACT claim that was confirmed after the framing_adjustments were
+    // computed (e.g. by a post-grounding ECPE verification) does not produce a stale
+    // CONDITIONAL entry. This is the secondary defence; the primary fix is in
+    // evaluateEvidenceGroundingGate which now skips verified CLAIMED_FACT claims when
+    // building framing_adjustments. Both layers must agree.
+    return fa.adjustment_type === "conditional" && claim?.grounding_type === "CLAIMED_FACT" && claim?.verification_status !== "verified";
   });
   for (const adj of claimedFactFraming.slice(0, 3)) {
     guidance.push(`CONDITIONAL: ${adj.reason}`);

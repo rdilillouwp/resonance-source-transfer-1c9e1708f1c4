@@ -174,7 +174,7 @@ import { buildProblemModel, formatProblemModelForContext, type ProblemModel } fr
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
 import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
 import { buildUncertaintyMap, formatUncertaintyMapForContext, type UncertaintyMap } from "./uncertainty-map";
-import { runFullEvidenceGrounding, buildClaimRegistry, formatGroundingSummaryForOutput, detectExternalEvidenceRequirement, type ClaimRegistry, type EvidenceGroundingGateResult } from "./evidence-grounding";
+import { runFullEvidenceGrounding, buildClaimRegistry, formatGroundingSummaryForOutput, detectExternalEvidenceRequirement, computeOutputFramingGuidance, type ClaimRegistry, type EvidenceGroundingGateResult } from "./evidence-grounding";
 import { computeKnowledgeConfidence, formatKnowledgeConfidenceForOutput, type KnowledgeConfidence } from "./knowledge-confidence";
 import { generateConsequenceSimulation, formatConsequenceSimulationForOutput, type ConsequenceSimulationResult } from "./consequence-simulation";
 import {
@@ -12203,6 +12203,25 @@ async function advanceSessionInner(
           );
         }
         if (pipelineWon && !_cogRestartAborted) {
+          // Task #2612: recompute outputFramingGuidance from the post-ECPE claim registry
+          // before the epistemicGroundingState buffer is committed to DB. Between the
+          // initial runFullEvidenceGrounding call and this commit point, ECPE (phase_8) or
+          // any other post-grounding path may have upgraded a claim's verification_status to
+          // "verified" without also promoting its grounding_type from CLAIMED_FACT to
+          // VERIFIED_FACT. The fixed computeOutputFramingGuidance now excludes verified
+          // CLAIMED_FACT claims, so regenerating here ensures the persisted guidance is
+          // never stale with respect to post-grounding verification upgrades.
+          if (epistemicGroundingState && evidenceGroundingResult) {
+            const recomputedGuidance = computeOutputFramingGuidance(
+              evidenceGroundingResult.groundingGateResult,
+              evidenceGroundingResult.claimRegistry,
+            );
+            epistemicGroundingState = {
+              ...epistemicGroundingState,
+              outputFramingGuidance: recomputedGuidance,
+            };
+          }
+
           await patchAdaptiveIntelligence(sessionId, {
             ...(fourLayerHardFailed ? {
               fourLayerRunFailed: true,
