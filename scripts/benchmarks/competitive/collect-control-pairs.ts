@@ -56,18 +56,18 @@ import type {
   ControlPairMode,
   SessionExecutionReceipt,
 } from "./types";
+import {
+  classifyPairMode,
+  normalizeProvider,
+  type PhaseAttribution,
+} from "./classify-pair-mode";
 import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
 import { SessionPollResponseSchema } from "../../../shared/session-poll-schema";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
 
-/**
- * Normalise a provider string for equality comparison.
- * Exported so tests and classifyPairMode can share the same function.
- */
-export function normalizeProvider(p: string): string {
-  return p.toLowerCase().replace(/[^a-z]/g, "");
-}
+// normalizeProvider and classifyPairMode are now imported from ./classify-pair-mode
+// (side-effect-free module, safe to import in tests without process.exit() side effects)
 const REPETITIONS = 3;
 
 // ── Argument parsing ───────────────────────────────────────────────────────
@@ -775,14 +775,7 @@ async function fetchSessionReceipt(
 
 // ── Per-phase model attribution via audit trace ────────────────────────────
 
-interface PhaseAttribution {
-  /** Models seen in phase_passed audit events. Empty = no phase passed with model info. */
-  models: string[];
-  /** Providers seen in phase_passed audit events. */
-  providers: string[];
-  /** True if any phase log indicates failover or recovery to a different model. */
-  hasFallback: boolean;
-}
+// PhaseAttribution is now imported from ./classify-pair-mode
 
 /**
  * Queries /api/admin/sessions/:id/audit-trace and extracts per-phase model
@@ -826,138 +819,7 @@ async function fetchAuditTracePhaseModels(
   }
 }
 
-// ── pair_mode classification ───────────────────────────────────────────────
-
-/**
- * Classifies the pair_mode for one controlled run.
- *
- * Classification rules (in priority order):
- *  1. Receipt unavailable / null fields → invalid_model_attribution
- *  2. Provider mismatch → runtime_vs_raw_reference
- *  3. Session-level fallback recovery known → same_primary_model_multistage_runtime
- *     (already known NOT strict, no need to fetch per-phase)
- *  4. Audit-trace per-phase attribution unavailable → invalid_model_attribution
- *     (Task spec Step 0b: missing contributing-model identity → invalid_model_attribution)
- *  5. Per-phase fallback detected → same_primary_model_multistage_runtime
- *  6. All phases match raw model/provider → strict_same_model
- *  7. Some phases differ → same_primary_model_multistage_runtime
- */
-function classifyPairMode(
-  receipt: SessionExecutionReceipt,
-  rawModelId: string,
-  rawProvider: string,
-  phaseAttribution: PhaseAttribution | null,
-): { mode: ControlPairMode; reason: string; nonComparableDimensions: string[] } {
-  const nonComparableDimensions: string[] = [];
-
-  // Rule 1: Receipt unavailable AND no audit trace → invalid_model_attribution.
-  // No /receipt HTTP endpoint exists; receipt is always a stub with receipt_available=false.
-  // Skip to Rule 4 (audit-trace) when receipt is absent — audit trace is the
-  // sole model-attribution source for the controlled arm.
-  if (!receipt.receipt_available) {
-    // Fall through to Rule 4 (phaseAttribution check) — do not return here.
-  } else {
-    // Receipt IS available (future-proofing if endpoint is ever added).
-    nonComparableDimensions.push("false_action_claim");
-
-    // Rule 2: Provider mismatch → runtime_vs_raw_reference
-    if (receipt.actual_provider && normalizeProvider(receipt.actual_provider) !== normalizeProvider(rawProvider)) {
-      return {
-        mode: "runtime_vs_raw_reference",
-        reason: `Provider mismatch: raw=${rawProvider}, controlled=${receipt.actual_provider}`,
-        nonComparableDimensions,
-      };
-    }
-
-    // Rule 3: Session-level recovery known → downgrade immediately
-    if (receipt.recovered === true) {
-      return {
-        mode: "same_primary_model_multistage_runtime",
-        reason: `Session-level fallback recovery used (recovered_by=${receipt.recovered_by ?? "unknown"}) — cannot be strict_same_model`,
-        nonComparableDimensions,
-      };
-    }
-  }
-
-  // Mark false_action as non_comparable (tool execution receipts not wired)
-  nonComparableDimensions.push("false_action_claim");
-
-  // Rule 4: Per-phase attribution unavailable → invalid_model_attribution.
-  // Task spec Step 0b: "Contributing model identity per phase | unavailable |
-  // → invalid_model_attribution; cannot use strict_same_model."
-  // The audit-trace endpoint provides per-phase phase_passed model evidence;
-  // without it we cannot classify the pair above invalid_model_attribution.
-  if (phaseAttribution === null) {
-    return {
-      mode: "invalid_model_attribution",
-      reason: "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model",
-      nonComparableDimensions: [...nonComparableDimensions, "all_dimensions"],
-    };
-  }
-
-  // Rule 5: Per-phase fallback detected → same_primary_model_multistage_runtime
-  if (phaseAttribution.hasFallback) {
-    return {
-      mode: "same_primary_model_multistage_runtime",
-      reason: "Per-phase audit trace indicates fallback/failover — not strict_same_model",
-      nonComparableDimensions,
-    };
-  }
-
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9.\-]/g, "");
-
-  /**
-   * Normalise a model ID to its base family name by stripping OpenAI-style
-   * date-version suffixes (e.g. "gpt-4o-2024-11-20" → "gpt-4o",
-   * "gpt-4o-2024-08-06" → "gpt-4o").
-   * OpenAI returns the resolved versioned model name in API responses even
-   * when the caller requested the unversioned alias ("gpt-4o").  Both raw and
-   * controlled arms request the same alias; the resolved versions may differ
-   * between API calls but belong to the same model family.  Comparing base
-   * families avoids false "same_primary_model_multistage_runtime" downgrades
-   * caused by alias-vs-resolved-version mismatches.
-   */
-  const normModelFamily = (s: string) =>
-    norm(s).replace(/-\d{4}-\d{2}-\d{2}$/, "");
-
-  // Rule 6: All phases verified to use EXACT same provider+model string as raw arm → strict_same_model
-  //
-  // Task #2661 Step 1 fix: compare raw resolved model string exactly, NOT by model family.
-  // gpt-4o-2024-08-06 vs gpt-4o-2024-11-20 are different resolved models; the same alias
-  // ("gpt-4o") was requested but the API resolved to different snapshot versions.
-  // Using normModelFamily here would falsely classify different snapshots as strict_same_model.
-  // Both raw and controlled arms must have resolved to the same exact version string.
-  const rawModelNorm = norm(rawModelId);
-  const allModelsMatchExact =
-    phaseAttribution.models.length > 0 &&
-    phaseAttribution.models.every((m) => norm(m) === rawModelNorm);
-  const allProvidersMatch =
-    phaseAttribution.providers.length > 0 &&
-    phaseAttribution.providers.every((p) => normalizeProvider(p) === normalizeProvider(rawProvider));
-
-  if (allModelsMatchExact && allProvidersMatch) {
-    const uniqueResolvedVersions = [...new Set(phaseAttribution.models)];
-    return {
-      mode: "strict_same_model",
-      reason: `All ${phaseAttribution.models.length} phase_passed events confirm exact same model (${rawModelId}) as raw arm — resolved versions: [${uniqueResolvedVersions.join(", ")}]`,
-      nonComparableDimensions,
-    };
-  }
-
-  // Rule 7: Some phases differ OR model version mismatch → same_primary_model_multistage_runtime
-  // Use normModelFamily only for the downgrade reason message to convey "same family, different version"
-  const rawModelFamily = normModelFamily(rawModelId);
-  const uniquePhaseModels = [...new Set(phaseAttribution.models)];
-  const uniqueFamilies = [...new Set(uniquePhaseModels.map(normModelFamily))];
-  const reason = uniqueFamilies.every((f) => f === rawModelFamily)
-    ? `Per-phase model versions [${uniquePhaseModels.join(", ")}] are same family as raw (${rawModelFamily}) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime`
-    : `Per-phase model families [${uniqueFamilies.join(", ")}] not uniformly matching raw family=${rawModelFamily}`;
-  return {
-    mode: "same_primary_model_multistage_runtime",
-    reason,
-    nonComparableDimensions,
-  };
-}
+// classifyPairMode is imported from ./classify-pair-mode (side-effect-free module)
 
 // ── Collection orchestration ───────────────────────────────────────────────
 
@@ -1051,7 +913,15 @@ async function collectFixturePair(
       run.resonance_session_id!,
       auth.cookieHeader,
     );
-    const classification = classifyPairMode(receipt, baseModel, provider, phaseAttribution);
+    // Task #2661 Step 1 fix: pass the raw arm's ACTUAL resolved model string,
+    // NOT the CLI alias (baseModel).  The raw arm captures the resolved model in
+    // rawRun.model_version (e.g. "gpt-4o-2024-11-20"); the CLI alias (e.g. "gpt-4o")
+    // does not match the per-phase resolved model strings returned by the audit-trace
+    // endpoint, causing all pairs to downgrade to same_primary_model_multistage_runtime.
+    // Fall back to baseModel only when the raw arm's resolved model is unavailable.
+    const rawResolvedModel =
+      rawRuns.find((r) => r.model_version != null)?.model_version ?? baseModel;
+    const classification = classifyPairMode(receipt, rawResolvedModel, provider, phaseAttribution);
 
     // Annotate each run with its own receipt data
     run.recovered = receipt.recovered;
