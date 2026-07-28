@@ -787,6 +787,12 @@ export function computeOutputFramingGuidance(
       );
     }
   }
+  if (checkedContradicted.length > 3) {
+    const omitted = checkedContradicted.length - 3;
+    guidance.push(
+      `AUTHORITY_CLAIM_CORRECTION: ${omitted} additional checked claims were contradicted — treat all authority claims in this session as unconfirmed`
+    );
+  }
 
   const checkedUnverified = registry.claims.filter(
     c => c.authority_claim_checked && c.verification_status === "unverified"
@@ -794,6 +800,12 @@ export function computeOutputFramingGuidance(
   for (const claim of checkedUnverified.slice(0, 3)) {
     guidance.push(
       `AUTHORITY_CLAIM_UNCONFIRMED: The claim "${claim.claim_text.slice(0, 120)}" could not be confirmed against real-world sources. State it as unconfirmed rather than presenting it as established fact.`
+    );
+  }
+  if (checkedUnverified.length > 3) {
+    const omitted = checkedUnverified.length - 3;
+    guidance.push(
+      `AUTHORITY_CLAIM_UNCONFIRMED: ${omitted} additional checked claims could not be confirmed — state all authority claims as unconfirmed`
     );
   }
 

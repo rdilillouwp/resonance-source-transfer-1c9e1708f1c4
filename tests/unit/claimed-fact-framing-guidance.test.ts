@@ -404,3 +404,211 @@ describe("computeOutputFramingGuidance — assumed/unknown critical claim rollup
     expect(rollupEntry).toBeUndefined();
   });
 });
+
+// ─── helpers for authority-claim rollup tests ─────────────────────────────────
+
+function makeContradictedAuthorityClaim(overrides: Partial<ClaimRegistryEntry> = {}): ClaimRegistryEntry {
+  return {
+    claim_id: "ac1",
+    claim_text: "The prime rate is 5%",
+    claim_type: "factual",
+    grounding_class: "user_stated",
+    grounding_type: "CLAIMED_FACT",
+    grounding_source: "user_input",
+    dependency_chain: [],
+    source_refs: [],
+    depends_on_claim_ids: [],
+    decision_relevance: "important",
+    verification_status: "failed",
+    if_wrong_impact: "high",
+    authority_claim_checked: true,
+    contradiction_rationale: "Current rate is 5.25%",
+    ...overrides,
+  };
+}
+
+function makeUnconfirmedAuthorityClaim(overrides: Partial<ClaimRegistryEntry> = {}): ClaimRegistryEntry {
+  return {
+    claim_id: "au1",
+    claim_text: "Inflation is currently 3%",
+    claim_type: "factual",
+    grounding_class: "user_stated",
+    grounding_type: "CLAIMED_FACT",
+    grounding_source: "user_input",
+    dependency_chain: [],
+    source_refs: [],
+    depends_on_claim_ids: [],
+    decision_relevance: "important",
+    verification_status: "unverified",
+    if_wrong_impact: "moderate",
+    authority_claim_checked: true,
+    ...overrides,
+  };
+}
+
+// ─── authority-claim correction rollup tests ──────────────────────────────────
+
+describe("computeOutputFramingGuidance — AUTHORITY_CLAIM_CORRECTION rollup", () => {
+  it("appends a rollup entry when more than 3 contradicted authority claims are present", () => {
+    const registry = makeRegistry([
+      makeContradictedAuthorityClaim({ claim_id: "ac1", claim_text: "Prime rate is 5%" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac2", claim_text: "Inflation is 2%" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac3", claim_text: "Unemployment is 4%" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac4", claim_text: "GDP growth is 3%" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    // Exactly 3 individual AUTHORITY_CLAIM_CORRECTION entries
+    const individualEntries = guidance.filter(g => g.startsWith("AUTHORITY_CLAIM_CORRECTION:") && g.includes("was checked against real-world sources and contradicted"));
+    expect(individualEntries.length).toBe(3);
+
+    // Plus one rollup entry for the omitted claim
+    const rollupEntry = guidance.find(
+      g => g.startsWith("AUTHORITY_CLAIM_CORRECTION:") && g.includes("additional checked claims were contradicted") && g.includes("treat all authority claims in this session as unconfirmed")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("1 additional");
+  });
+
+  it("rollup count reflects all contradicted claims beyond the cap of 3", () => {
+    const registry = makeRegistry([
+      makeContradictedAuthorityClaim({ claim_id: "ac1", claim_text: "Claim one" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac2", claim_text: "Claim two" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac3", claim_text: "Claim three" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac4", claim_text: "Claim four" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac5", claim_text: "Claim five" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("AUTHORITY_CLAIM_CORRECTION:") && g.includes("additional checked claims were contradicted")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("2 additional");
+  });
+
+  it("does not emit a rollup entry when exactly 3 contradicted authority claims are present", () => {
+    const registry = makeRegistry([
+      makeContradictedAuthorityClaim({ claim_id: "ac1", claim_text: "Claim one" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac2", claim_text: "Claim two" }),
+      makeContradictedAuthorityClaim({ claim_id: "ac3", claim_text: "Claim three" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("AUTHORITY_CLAIM_CORRECTION:") && g.includes("additional checked claims were contradicted")
+    );
+    expect(rollupEntry).toBeUndefined();
+  });
+
+  it("does not emit a correction rollup for claims that were not authority_claim_checked", () => {
+    const registry = makeRegistry([
+      // 4 failed claims, but authority_claim_checked is not set
+      makeContradictedAuthorityClaim({ claim_id: "ac1", claim_text: "Claim one", authority_claim_checked: false }),
+      makeContradictedAuthorityClaim({ claim_id: "ac2", claim_text: "Claim two", authority_claim_checked: false }),
+      makeContradictedAuthorityClaim({ claim_id: "ac3", claim_text: "Claim three", authority_claim_checked: false }),
+      makeContradictedAuthorityClaim({ claim_id: "ac4", claim_text: "Claim four", authority_claim_checked: false }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("AUTHORITY_CLAIM_CORRECTION:") && g.includes("additional checked claims were contradicted")
+    );
+    expect(rollupEntry).toBeUndefined();
+  });
+});
+
+// ─── authority-claim unconfirmed rollup tests ─────────────────────────────────
+
+describe("computeOutputFramingGuidance — AUTHORITY_CLAIM_UNCONFIRMED rollup", () => {
+  it("appends a rollup entry when more than 3 unconfirmed authority claims are present", () => {
+    const registry = makeRegistry([
+      makeUnconfirmedAuthorityClaim({ claim_id: "au1", claim_text: "Inflation is 3%" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au2", claim_text: "Unemployment is 4.5%" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au3", claim_text: "GDP growth is 2.5%" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au4", claim_text: "Federal funds rate is 5.25%" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    // Exactly 3 individual AUTHORITY_CLAIM_UNCONFIRMED entries
+    const individualEntries = guidance.filter(g => g.startsWith("AUTHORITY_CLAIM_UNCONFIRMED:") && g.includes("could not be confirmed against real-world sources"));
+    expect(individualEntries.length).toBe(3);
+
+    // Plus one rollup entry for the omitted claim
+    const rollupEntry = guidance.find(
+      g => g.startsWith("AUTHORITY_CLAIM_UNCONFIRMED:") && g.includes("additional checked claims could not be confirmed") && g.includes("state all authority claims as unconfirmed")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("1 additional");
+  });
+
+  it("rollup count reflects all unconfirmed claims beyond the cap of 3", () => {
+    const registry = makeRegistry([
+      makeUnconfirmedAuthorityClaim({ claim_id: "au1", claim_text: "Claim one" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au2", claim_text: "Claim two" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au3", claim_text: "Claim three" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au4", claim_text: "Claim four" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au5", claim_text: "Claim five" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("AUTHORITY_CLAIM_UNCONFIRMED:") && g.includes("additional checked claims could not be confirmed")
+    );
+    expect(rollupEntry).toBeDefined();
+    expect(rollupEntry).toContain("2 additional");
+  });
+
+  it("does not emit a rollup entry when exactly 3 unconfirmed authority claims are present", () => {
+    const registry = makeRegistry([
+      makeUnconfirmedAuthorityClaim({ claim_id: "au1", claim_text: "Claim one" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au2", claim_text: "Claim two" }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au3", claim_text: "Claim three" }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("AUTHORITY_CLAIM_UNCONFIRMED:") && g.includes("additional checked claims could not be confirmed")
+    );
+    expect(rollupEntry).toBeUndefined();
+  });
+
+  it("does not emit an unconfirmed rollup for claims that were not authority_claim_checked", () => {
+    const registry = makeRegistry([
+      makeUnconfirmedAuthorityClaim({ claim_id: "au1", claim_text: "Claim one", authority_claim_checked: false }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au2", claim_text: "Claim two", authority_claim_checked: false }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au3", claim_text: "Claim three", authority_claim_checked: false }),
+      makeUnconfirmedAuthorityClaim({ claim_id: "au4", claim_text: "Claim four", authority_claim_checked: false }),
+    ]);
+    const coverage = computeGroundingCoverage(registry);
+    const gateResult = evaluateEvidenceGroundingGate(registry, coverage, noExternalEvidence, null);
+
+    const guidance = computeOutputFramingGuidance(gateResult, registry);
+
+    const rollupEntry = guidance.find(
+      g => g.startsWith("AUTHORITY_CLAIM_UNCONFIRMED:") && g.includes("additional checked claims could not be confirmed")
+    );
+    expect(rollupEntry).toBeUndefined();
+  });
+});
