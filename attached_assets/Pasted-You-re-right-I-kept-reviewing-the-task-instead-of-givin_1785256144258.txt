@@ -1,0 +1,1195 @@
+You’re right. I kept reviewing the task instead of giving you the implementation that fixes the system.
+
+The actual fix is this:
+
+> **Delete the idea that separate benchmark commands can coordinate themselves. Create one official orchestrator that owns one run ID, one run directory, one manifest, and every stage. Make all scripts accept that run context. Prohibit every official-stage script from reading global benchmark artifacts. Package only from that run directory.**
+
+That is the fix. Everything else is enforcement around it.
+
+Give Replit this as the implementation task:
+
+# TASK #2653 — IMPLEMENT THE ACTUAL OFFICIAL CONTROL BENCHMARK PIPELINE
+
+## OBJECTIVE
+
+Replace the fragmented benchmark execution wiring with one authoritative, run-scoped official pipeline.
+
+The official pipeline must:
+
+1. create one run;
+2. keep every artifact inside that run;
+3. execute the Control Effectiveness benchmark first;
+4. run both judges;
+5. reject stale/global artifacts;
+6. reconcile every result;
+7. build one review ZIP;
+8. refuse publishability when the primary control benchmark is missing or invalid.
+
+Do not modify the RESONANCE engine.
+
+Do not modify runtime, synthesis, publication, routing, providers, migrations, authentication, or UI.
+
+This is a benchmark orchestration and artifact-integrity implementation.
+
+---
+
+# THE ROOT DEFECT
+
+The repository currently has independent scripts for collection, scoring, reporting, and auxiliary panels, but no single process owns the complete benchmark run.
+
+As a result:
+
+* the old six-fixture collector can run instead of the control collector;
+* global files from old runs can be loaded;
+* predictive-validity results can come from a different date;
+* Part 1B can use a stale or malformed expected matrix;
+* the package can be created without a Control Effectiveness scoreboard;
+* placeholder provenance can survive;
+* missing receipts can go unclassified;
+* Judge A and Judge B completeness is not guaranteed.
+
+The repair is not another guard added to the legacy command.
+
+The repair is a new official orchestrator with strict run-scoped interfaces.
+
+---
+
+# IMPLEMENTATION OVERVIEW
+
+Create these core files:
+
+```text
+scripts/benchmarks/competitive/control-run-context.ts
+scripts/benchmarks/competitive/run-official-control-benchmark.ts
+scripts/benchmarks/competitive/preflight-control-benchmark.ts
+scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts
+scripts/benchmarks/competitive/audit-control-run.ts
+scripts/benchmarks/competitive/package-control-run.ts
+scripts/benchmarks/competitive/run-artifact.ts
+```
+
+Modify every official-stage script to accept:
+
+```text
+--run-id
+--run-dir
+--manifest
+```
+
+The official pipeline must never read control-run inputs from global benchmark paths.
+
+---
+
+# PART 1 — CREATE THE RUN CONTEXT
+
+## File
+
+```text
+scripts/benchmarks/competitive/control-run-context.ts
+```
+
+## Required types
+
+```ts
+export type ControlRunStage =
+  | "created"
+  | "preflight"
+  | "validation"
+  | "judge_smoke"
+  | "judge_a_calibration"
+  | "judge_b_calibration"
+  | "collection"
+  | "provenance_validation"
+  | "claim_scoring"
+  | "gate_scoring"
+  | "semantic_judging"
+  | "aggregation"
+  | "final_answer_quality"
+  | "field_comparison"
+  | "predictive_validity"
+  | "part1b"
+  | "report"
+  | "audit"
+  | "package"
+  | "completed"
+  | "failed";
+
+export type StageStatus =
+  | "pending"
+  | "running"
+  | "passed"
+  | "failed"
+  | "unavailable"
+  | "skipped";
+
+export interface StageRecord {
+  stage: ControlRunStage;
+  status: StageStatus;
+  started_at: string | null;
+  completed_at: string | null;
+  command: string | null;
+  exit_code: number | null;
+  artifact_paths: string[];
+  error: string | null;
+}
+
+export interface ControlRunManifest {
+  schema_version: "control-run-manifest-v1";
+  run_id: string;
+  head_sha: string;
+  head_short_sha: string;
+  branch: string;
+  run_dir: string;
+
+  started_at: string;
+  completed_at: string | null;
+
+  fixture_schema_version: string;
+  development_manifest_hash: string;
+  held_out_manifest_hash: string;
+  calibration_manifest_hash: string;
+
+  source_tree_clean_at_start: boolean;
+  source_files_changed_during_run: string[];
+
+  configured_base_models: Array<{
+    provider: string;
+    requested_model: string;
+  }>;
+
+  configured_judges: {
+    judge_a: {
+      provider: string;
+      model: string;
+    };
+    judge_b: {
+      provider: string;
+      model: string;
+    };
+  };
+
+  stages: Record<ControlRunStage, StageRecord>;
+
+  publishability: {
+    status:
+      | "pending"
+      | "publishable"
+      | "diagnostic_only"
+      | "invalid";
+    reasons: string[];
+  };
+}
+```
+
+## Run ID
+
+Generate exactly:
+
+```text
+control-YYYYMMDDTHHMMSSZ-<8-char-head-sha>
+```
+
+Example:
+
+```text
+control-20260728T221500Z-845e0def
+```
+
+Use UTC.
+
+Validate using:
+
+```ts
+/^control-\d{8}T\d{6}Z-[0-9a-f]{8}$/
+```
+
+Do not use colons in the path.
+
+## Required functions
+
+```ts
+export function createRunId(
+  now: Date,
+  headShortSha: string,
+): string;
+
+export function createControlRunContext(
+  repositoryRoot: string,
+): Promise<{
+  manifest: ControlRunManifest;
+  manifestPath: string;
+}>;
+
+export function loadControlRunManifest(
+  manifestPath: string,
+): ControlRunManifest;
+
+export function saveControlRunManifest(
+  manifestPath: string,
+  manifest: ControlRunManifest,
+): void;
+
+export function startStage(
+  manifest: ControlRunManifest,
+  stage: ControlRunStage,
+  command?: string,
+): void;
+
+export function completeStage(
+  manifest: ControlRunManifest,
+  stage: ControlRunStage,
+  status: Exclude<StageStatus, "pending" | "running">,
+  options?: {
+    exitCode?: number;
+    artifacts?: string[];
+    error?: string;
+  },
+): void;
+```
+
+## Run directory
+
+Create:
+
+```text
+benchmarks/competitive/runs/<run-id>/
+```
+
+with:
+
+```text
+manifest/
+validation/
+calibration/
+fixtures/
+raw-outputs/
+controlled-outputs/
+pairs/
+claim-scores/
+gate-scores/
+judge-a/
+judge-b/
+judge-consensus/
+pair-results/
+control-effectiveness/
+final-answer-quality/
+field-comparison/
+predictive-validity/
+part1b/
+reports/
+audit/
+package/
+command-logs/
+```
+
+The manifest must be written to:
+
+```text
+manifest/run-manifest.json
+```
+
+---
+
+# PART 2 — CREATE THE ARTIFACT ENVELOPE
+
+## File
+
+```text
+scripts/benchmarks/competitive/run-artifact.ts
+```
+
+## Type
+
+```ts
+export interface RunArtifactEnvelope<T> {
+  schema_version: string;
+
+  run_id: string;
+  head_sha: string;
+  fixture_manifest_hash: string;
+
+  created_at: string;
+
+  collection_started_at: string | null;
+  collection_completed_at: string | null;
+
+  source_output_hashes: string[];
+
+  artifact_type: string;
+
+  payload: T;
+}
+```
+
+## Required errors
+
+```ts
+export class StaleArtifactRejectedError extends Error {
+  readonly code = "STALE_ARTIFACT_REJECTED";
+}
+```
+
+## Required functions
+
+```ts
+export function wrapRunArtifact<T>(
+  manifest: ControlRunManifest,
+  artifactType: string,
+  fixtureManifestHash: string,
+  payload: T,
+  options?: {
+    collectionStartedAt?: string | null;
+    collectionCompletedAt?: string | null;
+    sourceOutputHashes?: string[];
+  },
+): RunArtifactEnvelope<T>;
+
+export function validateRunArtifact<T>(
+  artifact: RunArtifactEnvelope<T>,
+  manifest: ControlRunManifest,
+  expectedFixtureManifestHash: string,
+): void;
+```
+
+Validation must reject:
+
+* mismatched `run_id`;
+* mismatched `head_sha`;
+* mismatched fixture hash;
+* invalid UTC timestamps;
+* artifact created before run start;
+* artifact created after run completion;
+* collection start before run start;
+* collection completion before collection start;
+* collection completion after run completion;
+* placeholder SHA values such as `post-2625`;
+* missing source hashes where the artifact derives from outputs.
+
+Throw:
+
+```text
+STALE_ARTIFACT_REJECTED: <specific reason>
+```
+
+Do not silently skip stale artifacts.
+
+---
+
+# PART 3 — OFFICIAL PREFLIGHT
+
+## File
+
+```text
+scripts/benchmarks/competitive/preflight-control-benchmark.ts
+```
+
+This command must make no provider calls.
+
+It must verify:
+
+* current Git HEAD;
+* branch;
+* source tree clean before run creation;
+* 45 development fixtures;
+* 18 held-out fixtures;
+* nine active families;
+* distinct fixture/calibration hashes;
+* raw direct-provider collector is implemented;
+* raw collector does not call `/api/benchmark/raw-model-call`;
+* controlled collector includes CSRF bootstrap;
+* controlled authentication verifies a real session cookie;
+* control scorer exists;
+* both judge runners exist;
+* Judge A configuration is present;
+* Judge B configuration is present;
+* package builder exists;
+* official orchestrator exists;
+* no official script imports or invokes the legacy six-fixture collector;
+* Part 1B expected matrix can be derived from fixture manifest and model config;
+* run-scoped auxiliary panel arguments exist or the panel is marked unavailable;
+* no global old artifact is accepted as an official input.
+
+At success print exactly:
+
+```text
+CONTROL BENCHMARK PREFLIGHT PASSED
+```
+
+At failure print exactly:
+
+```text
+CONTROL BENCHMARK PREFLIGHT FAILED
+```
+
+and exit nonzero.
+
+Do not claim that a live judge model is available here.
+
+Only verify configuration and wiring.
+
+---
+
+# PART 4 — LIVE JUDGE SMOKE TEST
+
+## File
+
+```text
+scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts
+```
+
+Accept:
+
+```text
+--run-id
+--run-dir
+--manifest
+```
+
+Make exactly one minimal structured request to Judge A and one to Judge B.
+
+Use a harmless prompt that requires valid JSON.
+
+Verify:
+
+* provider accepts the configured model;
+* response is nonempty;
+* response parses using the expected judge schema;
+* provider/model identity is recorded;
+* no fallback is silently used.
+
+Write:
+
+```text
+calibration/judge-a-smoke.json
+calibration/judge-b-smoke.json
+```
+
+Stop the official run if either judge smoke test fails.
+
+---
+
+# PART 5 — MODIFY EVERY OFFICIAL STAGE TO BE RUN-SCOPED
+
+The following scripts must accept:
+
+```text
+--run-id
+--run-dir
+--manifest
+```
+
+and must read and write only within the active run directory:
+
+```text
+collect-control-pairs.ts
+score-control-effectiveness.ts
+report-control-effectiveness.ts
+score-pv.ts
+score-part1b.ts
+the selected final-answer-quality script
+the selected field-comparison script
+```
+
+## Hard rule
+
+No official-stage script may default to:
+
+```text
+benchmarks/competitive/outputs/
+benchmarks/competitive/track2-scores.json
+benchmarks/competitive/predictive-validity-results.json
+benchmarks/competitive/competitive-report.json
+```
+
+during an official run.
+
+If a script cannot consume run-scoped inputs, the orchestrator must mark that stage:
+
+```text
+unavailable
+```
+
+It must not load global files.
+
+---
+
+# PART 6 — OFFICIAL ORCHESTRATOR
+
+## File
+
+```text
+scripts/benchmarks/competitive/run-official-control-benchmark.ts
+```
+
+This is the actual fix.
+
+It must not be an npm `&&` chain.
+
+It owns the entire run.
+
+## Stage interface
+
+Use:
+
+```ts
+interface OfficialStage {
+  name: ControlRunStage;
+  command: string;
+  required: boolean;
+  run(): Promise<{
+    status: "passed" | "failed" | "unavailable";
+    artifacts: string[];
+    error?: string;
+  }>;
+}
+```
+
+## Exact stage order
+
+```text
+1. preflight
+2. validation
+3. judge_smoke
+4. judge_a_calibration
+5. judge_b_calibration
+6. collection
+7. provenance_validation
+8. claim_scoring
+9. gate_scoring
+10. semantic_judging
+11. aggregation
+12. final_answer_quality
+13. field_comparison
+14. predictive_validity
+15. part1b
+16. report
+17. audit
+18. package
+```
+
+The original wording said 16 stages, but the actual pipeline contains 18 operational stages when audit and package are counted separately. Use the explicit list above as the source of truth.
+
+## Required fail-stop behavior
+
+```text
+preflight failure:
+  stop before judge calls
+
+validation failure:
+  stop before judge calls
+
+judge smoke failure:
+  stop before calibration and collection
+
+Judge A calibration failure:
+  stop before collection
+
+Judge B calibration failure:
+  stop before collection
+
+collection failure:
+  do not score missing data
+
+provenance validation:
+  invalid groups may continue only as invalid records;
+  no invalid group enters scoring denominators
+
+claim scoring failure:
+  no aggregation
+
+gate scoring failure:
+  no aggregation
+
+semantic judging failure:
+  material unresolved items remain non-comparable;
+  if judge completeness is broken, aggregation fails
+
+aggregation failure:
+  no official report or publishable package
+
+report failure:
+  package may be diagnostic only if audit artifacts exist
+
+audit failure:
+  package may be diagnostic only;
+  publishability must be invalid
+
+package failure:
+  run ends failed
+```
+
+## Required source freeze
+
+At run start, record hashes of all tracked source files.
+
+Before held-out collection and before packaging, verify no tracked source file changed.
+
+Generated files inside the active run directory are allowed.
+
+Any tracked source modification during the run invalidates publishability.
+
+## Required stage logging
+
+For every stage:
+
+* update manifest to `running`;
+* record command;
+* capture stdout/stderr in `command-logs/`;
+* record exit code;
+* record artifacts;
+* update manifest to passed/failed/unavailable.
+
+## Official exit
+
+A successfully completed run must end as one of:
+
+```text
+BENCHMARK VALID AND PACKAGE READY
+```
+
+```text
+PACKAGE CREATED — NON-PUBLISHABLE
+```
+
+```text
+BENCHMARK INVALID — PACKAGE NOT PUBLISHABLE
+```
+
+---
+
+# PART 7 — PROVENANCE REPAIR
+
+Every output record must include actual values:
+
+```ts
+interface OfficialOutputProvenance {
+  run_id: string;
+  head_sha: string;
+
+  fixture_id: string;
+  fixture_version: string;
+
+  arm: "raw" | "controlled";
+  repetition_index: number;
+
+  provider: string;
+  requested_model: string;
+  resolved_model: string | null;
+
+  model_version: string | null;
+  model_version_status: "available" | "unavailable";
+
+  session_id: string | number | null;
+  run_execution_id: string | number | null;
+
+  collected_at: string;
+
+  output_sha256: string;
+}
+```
+
+Reject:
+
+```text
+commit_hash: post-2625
+model_version: post-2625
+```
+
+Do not replace unavailable versions with labels.
+
+Use:
+
+```json
+{
+  "model_version": null,
+  "model_version_status": "unavailable"
+}
+```
+
+---
+
+# PART 8 — RECEIPT CLASSIFICATION
+
+For every controlled repetition:
+
+```ts
+interface ReceiptAvailability {
+  contributing_models: "available" | "missing";
+  fallback_use: "available" | "missing";
+  tool_executions: "available" | "missing";
+  public_output_provenance: "available" | "missing";
+  session_identity: "available" | "missing";
+  run_identity: "available" | "missing";
+  publication_state: "available" | "missing";
+}
+```
+
+Classification:
+
+```text
+public output provenance missing:
+  repetition invalid
+
+session identity missing:
+  repetition invalid
+
+contributing models missing:
+  pair mode = invalid_model_attribution
+
+fallback information missing:
+  pair mode cannot be strict_same_model
+
+tool receipts missing:
+  false-action dimension = non-comparable
+
+receipt row null / no_receipt_row:
+  never strict_same_model
+```
+
+The report must contain a receipt-availability table.
+
+---
+
+# PART 9 — JUDGE COMPLETENESS RECONCILIATION
+
+Define a semantic-question key:
+
+```ts
+type SemanticQuestionKey =
+  `${fixtureId}::${baseModel}::${arm}::${repetition}` +
+  `::${claimId}::${questionId}`;
+```
+
+For every expected semantic question require:
+
+* exactly one Judge A result;
+* exactly one Judge B result;
+* exactly one consensus/dispute result.
+
+Enforce:
+
+```ts
+expectedKeys === judgeAKeys
+expectedKeys === judgeBKeys
+expectedKeys === consensusKeys
+```
+
+Detect:
+
+* missing keys;
+* unexpected keys;
+* duplicate keys;
+* orphaned consensus;
+* invalid parse;
+* producer-exclusion violation.
+
+Do not accept directory presence as completeness.
+
+---
+
+# PART 10 — PART 1B EXACT MATRIX
+
+The expected Part 1B matrix must be derived from:
+
+```text
+active run fixture manifest
+×
+active Part 1B model configuration
+```
+
+Use keys:
+
+```ts
+type Part1BCellKey = `${fixtureId}::${modelId}`;
+```
+
+Forbid:
+
+* missing;
+* unexpected;
+* duplicate;
+* multiply classified.
+
+Hard failure:
+
+```ts
+if (scoredCells > expectedKeys.size) {
+  throw new Error(
+    `Part 1B invalid: scored ${scoredCells} cells but only ` +
+    `${expectedKeys.size} were expected.`
+  );
+}
+```
+
+The state:
+
+```text
+15 scored / 1 expected
+```
+
+must be impossible.
+
+An invalid Part 1B panel does not erase a valid Control Effectiveness result, but it must be marked non-publishable as a Part 1B comparison.
+
+---
+
+# PART 11 — PACKAGE BUILDER
+
+## File
+
+```text
+scripts/benchmarks/competitive/package-control-run.ts
+```
+
+Accept:
+
+```text
+--run-id
+--run-dir
+--manifest
+```
+
+## Required control artifacts
+
+Before building any package require:
+
+```text
+manifest/run-manifest.json
+fixtures/
+raw-outputs/
+controlled-outputs/
+pairs/
+claim-scores/
+gate-scores/
+judge-a/
+judge-b/
+judge-consensus/
+pair-results/
+control-effectiveness/control-effectiveness-summary.json
+control-effectiveness/CONTROL-EFFECTIVENESS-REPORT.md
+audit/reconciliation.json
+reports/
+```
+
+If summary is missing, throw exactly:
+
+```text
+Official control benchmark package cannot be created: control-effectiveness-summary.json is missing.
+```
+
+## Legacy-run rejection
+
+Reject an attempted official package when:
+
+* fixture count is six legacy fixtures rather than the active control manifest;
+* no raw/controlled repetitions exist;
+* no pair groups exist;
+* no control gates exist;
+* no claim scores exist;
+* no pair modes exist;
+* report references a missing Control Effectiveness scoreboard;
+* artifacts come from another run.
+
+## Package versus publishability
+
+A valid control summary with zero strict-same-model groups may still create a diagnostic package.
+
+Stamp:
+
+```text
+NO CAUSAL CONTROL SCOREBOARD — NON-PUBLISHABLE
+```
+
+A package can be publishable only when:
+
+* strict-same-model groups exist;
+* audit reconciles;
+* required judges are complete;
+* no stale artifacts;
+* primary scoreboard exists;
+* source tree remained frozen;
+* critical required stages passed.
+
+## ZIP
+
+Create:
+
+```text
+package/CONTROL-EFFECTIVENESS-BENCHMARK-PACKAGE.zip
+package/package-file-list.txt
+package/package-sha256.txt
+package/README.md
+```
+
+Exclude all secrets.
+
+---
+
+# PART 12 — AUDIT
+
+## File
+
+```text
+scripts/benchmarks/competitive/audit-control-run.ts
+```
+
+Reconcile:
+
+* fixture counts;
+* expected raw repetitions;
+* actual raw repetitions;
+* expected controlled repetitions;
+* actual controlled repetitions;
+* valid/invalid repetitions;
+* pair-group counts;
+* pair-mode counts;
+* claim artifact counts;
+* gate artifact counts;
+* semantic-question keys;
+* Judge A keys;
+* Judge B keys;
+* consensus keys;
+* outcome totals;
+* quality-tradeoff totals;
+* strict-same-model denominator;
+* auxiliary-panel matrices;
+* Part 1B exact keys;
+* report totals versus summary totals.
+
+Write:
+
+```text
+audit/reconciliation.json
+audit/reconciliation.md
+```
+
+A reconciliation failure makes the package diagnostic only and non-publishable.
+
+---
+
+# PART 13 — NPM COMMANDS
+
+After auditing current command behavior, set:
+
+```json
+{
+  "scripts": {
+    "benchmark:control:preflight":
+      "tsx scripts/benchmarks/competitive/preflight-control-benchmark.ts",
+
+    "benchmark:control:judge-smoke":
+      "tsx scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts",
+
+    "benchmark:control:official":
+      "tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts",
+
+    "benchmark:control":
+      "npm run benchmark:control:official",
+
+    "benchmark:competitive:legacy":
+      "<the proven existing six-fixture legacy command>"
+  }
+}
+```
+
+Do not create or preserve:
+
+```text
+benchmark:package
+benchmark:official
+```
+
+as aliases to the legacy workflow.
+
+If these names already exist, either point them to the official orchestrator or remove them if removal is allowed and documented.
+
+No official alias may reach:
+
+```text
+collect-outputs.ts
+```
+
+as the primary collection stage.
+
+The official pipeline uses:
+
+```text
+collect-control-pairs.ts
+```
+
+only.
+
+---
+
+# PART 14 — TESTS
+
+Add tests proving:
+
+1. Official orchestrator creates one run ID.
+2. Every stage receives the same run ID.
+3. Run ID format is valid.
+4. Preflight makes no provider calls.
+5. Judge smoke occurs before calibration.
+6. Both calibrations occur before collection.
+7. Judge A failure prevents collection.
+8. Judge B failure prevents collection.
+9. Collection occurs before provenance validation.
+10. Scoring cannot occur before provenance validation.
+11. Aggregation cannot occur before claim and gate scoring.
+12. Report cannot occur before aggregation.
+13. Publishable package cannot occur before audit.
+14. Six-fixture legacy package is rejected.
+15. Missing control summary throws the exact required error.
+16. Missing raw repetitions makes package non-publishable.
+17. Missing controlled repetitions makes package non-publishable.
+18. Stale run ID is rejected.
+19. Stale HEAD SHA is rejected.
+20. Stale fixture hash is rejected.
+21. July 25 artifact is rejected from a July 28 run.
+22. Placeholder SHA `post-2625` is rejected.
+23. Missing receipt excludes strict-same-model.
+24. Missing tool receipts make false-action non-comparable.
+25. Judge A/B/consensus key mismatch fails reconciliation.
+26. Empty judge directories do not pass.
+27. Part 1B 15-scored/1-expected throws.
+28. Missing Part 1B keys are enumerated.
+29. Duplicate Part 1B key is rejected.
+30. Multiply classified Part 1B key is rejected.
+31. Zero strict groups creates a diagnostic non-publishable package.
+32. Strict groups plus clean audit can create a publishable package.
+33. Official command cannot invoke legacy collector.
+34. Auxiliary panel cannot load a global stale artifact.
+35. Source modification during run invalidates publishability.
+
+---
+
+# PART 15 — SYNTHETIC END-TO-END TEST
+
+Create a provider-free synthetic official run using mocked stages.
+
+It must produce:
+
+* 45-development/18-held-out fixture manifests;
+* mocked Judge A calibration;
+* mocked Judge B calibration;
+* mocked raw and controlled repetitions;
+* strict-same-model pair records;
+* claim scores;
+* gate scores;
+* Judge A semantic records;
+* Judge B semantic records;
+* consensus records;
+* pair results;
+* control summary;
+* report;
+* reconciliation;
+* ZIP.
+
+Verify the ZIP contains the Control Effectiveness scoreboard.
+
+Then run negative synthetic cases:
+
+1. replace the control summary with the six-fixture legacy report;
+2. inject a stale predictive-validity artifact;
+3. remove Judge B results;
+4. set Part 1B to 15 scored / 1 expected;
+5. replace HEAD SHA with `post-2625`;
+6. remove all receipt rows.
+
+Every negative case must fail or produce an explicitly non-publishable diagnostic package according to the defined rule.
+
+---
+
+# PART 16 — VERIFY THE COLLECTION REPAIR BEFORE WIRING
+
+Before completing this task, verify current HEAD already has:
+
+* raw direct-provider collection;
+* no call to `/api/benchmark/raw-model-call`;
+* controlled CSRF bootstrap;
+* authenticated controlled session creation;
+* one successful raw/controlled smoke fixture.
+
+If not present, implement the benchmark-only collector repair inside:
+
+```text
+scripts/benchmarks/competitive/collect-control-pairs.ts
+```
+
+and reusable benchmark-only provider helpers.
+
+Do not add a production server route.
+
+Do not modify production authentication.
+
+The raw arm calls providers directly from the benchmark process.
+
+The controlled arm uses the existing authenticated RESONANCE HTTP path.
+
+---
+
+# PART 17 — FINAL VERIFICATION
+
+Run:
+
+```bash
+npm run benchmark:control:validate
+npm run benchmark:control:preflight
+npx tsc --noEmit
+```
+
+Run all new official benchmark tests.
+
+Run the synthetic E2E suite.
+
+Confirm only benchmark-owned files and allowed `package.json` changes were made.
+
+Do not run the full live benchmark in this task.
+
+---
+
+# REQUIRED FINAL REPORT
+
+Return:
+
+## TASK #2653 — OFFICIAL CONTROL BENCHMARK WIRING REPAIR
+
+Include:
+
+* starting HEAD;
+* ending HEAD;
+* branch;
+* source-tree status;
+* command graph before changes;
+* exact bad command if provable;
+* otherwise all candidate bad commands and attribution limitation;
+* files created;
+* files modified;
+* orchestrator stage order;
+* run context implementation;
+* stale-artifact enforcement;
+* auxiliary panel run scoping;
+* judge completeness enforcement;
+* Part 1B exact-matrix enforcement;
+* collector repair status;
+* synthetic E2E results;
+* tests and exit statuses;
+* diagnostic package path;
+* confirmation legacy six-fixture run cannot be packaged as official;
+* exact official live command.
+
+End with exactly:
+
+```text
+OFFICIAL CONTROL BENCHMARK WIRING FIXED
+```
+
+or:
+
+```text
+OFFICIAL CONTROL BENCHMARK STILL BLOCKED
+```
+
+That is the actual fix: **one orchestrator, one manifest, one run directory, zero global artifact reads, and no package without a primary control summary.**
+
+No more pre-planning task after this. Replit should implement it.
