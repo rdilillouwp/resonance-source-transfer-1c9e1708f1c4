@@ -471,3 +471,220 @@ describe("CLAIMED_FACT framing — synthesis prompt builder survival (Task #2611
     expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #2618 — CLAIMED_FACT framing under Authoritative Synthesis State (ASS)
+//
+// When authoritativeSynthesisState is non-null and passes _assHasGoverningFields,
+// both buildSynthesisPrompt and buildRoutePromptHeader replace the phaseContent
+// section with buildSupportingEvidenceBlock(ass). The phaseContent assembled from
+// input.phaseOutputs — which includes the __epistemic_grounding entry injected by
+// the phase-controller — is therefore DROPPED from the final prompt for ASS-active
+// sessions.
+//
+// Task #2611 confirmed survival for non-ASS sessions only. This suite covers the
+// ASS code branch, which is a distinct execution path.
+//
+// Done criteria:
+//  5. ASS-GENERIC — generic builder with a valid ASS: OUTPUT FRAMING REQUIREMENTS
+//     is absent from the prompt (the phaseContent / __epistemic_grounding path is
+//     bypassed by buildSupportingEvidenceBlock).
+//  6. ASS-PAR — PAR builder (personal_advisory_reflection) with a valid ASS: same
+//     result — OUTPUT FRAMING REQUIREMENTS is absent.
+//  7. ASS-BYPASS CONFIRMED — the ASS path does NOT include the __epistemic_grounding
+//     phaseOutput in buildSupportingEvidenceBlock, so the drop is structural, not
+//     incidental. This is explicitly documented here as a known gap: no alternative
+//     injection point exists inside the ASS prompt-building chain.
+//  8. NON-ASS BASELINE — without authoritativeSynthesisState the framing DOES
+//     survive (confirms the non-ASS path is intact and the ASS tests are not false
+//     negatives caused by a broader stripping bug).
+// ─────────────────────────────────────────────────────────────────────────────
+
+import type { AuthoritativeSynthesisState } from "../../server/lib/runtime/authoritative-synthesis-state";
+
+/**
+ * Minimal AuthoritativeSynthesisState that passes _assHasGoverningFields.
+ *
+ * Requirements verified from _assHasGoverningFields (final-answer-synthesizer.ts):
+ *   - governing: at least one non-empty string field
+ *   - domain: object present (voiceProfile key present)
+ *   - support: object with selectedPhaseExcerpts as an array
+ *
+ * All other fields are filled with safe empty defaults to satisfy the TypeScript
+ * type without triggering any downstream code path that would crash in a unit
+ * test environment (no DB, no network, no session).
+ */
+function makeMinimalAss(): AuthoritativeSynthesisState {
+  return {
+    sessionId: 0,
+    routeFamily: null,
+    userQuestion: "Should I leave my $200k job to start a company?",
+    governing: {
+      dominantConstraint: "financial stability with dependents",
+    },
+    evidence: {
+      strongestSupport: [],
+      weakestSupport: [],
+      unresolvedAssumptions: [],
+      contradictionOutcome: null,
+      groundingStatus: null,
+    },
+    synthesisAuthority: {
+      governingSource: "validated_phase_outputs",
+      authorityLevel: "partial",
+      advisoryCauses: [],
+      cannotCertifyReasons: [],
+    },
+    domain: {
+      voiceProfile: "general",
+      forbiddenTone: [],
+      requiredEmphasis: [],
+    },
+    support: {
+      selectedPhaseExcerpts: [],
+      excludedSignals: [],
+    },
+    symbolic: null,
+  };
+}
+
+describe("CLAIMED_FACT framing — ASS path (Task #2618)", () => {
+  // ── 5. ASS-GENERIC ─────────────────────────────────────────────────────────
+
+  it("generic builder with ASS active: OUTPUT FRAMING REQUIREMENTS is absent (phaseContent bypassed by buildSupportingEvidenceBlock)", () => {
+    // When authoritativeSynthesisState is present and valid, _resolveAssState
+    // returns it, and _contentSection1576 = buildSupportingEvidenceBlock(ass).
+    // The phaseContent assembled from input.phaseOutputs (including
+    // __epistemic_grounding) is NOT used. The framing guidance is dropped.
+    //
+    // KNOWN GAP: No alternative injection point exists inside the ASS prompt-
+    // building chain. The drop is structural, not incidental.
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: makeMinimalAss(),
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("generic builder with ASS active: CLAIMED_FACT label is absent from the prompt", () => {
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: makeMinimalAss(),
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    // The CLAIMED_FACT label lives inside __epistemic_grounding phaseOutput.
+    // When ASS replaces phaseContent, this label is silently dropped.
+    expect(prompt).not.toContain("CLAIMED_FACT");
+  });
+
+  it("generic builder with ASS active: EPISTEMIC GROUNDING STATUS is absent from the prompt", () => {
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: makeMinimalAss(),
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).not.toContain("EPISTEMIC GROUNDING STATUS");
+  });
+
+  // ── 6. ASS-PAR ─────────────────────────────────────────────────────────────
+
+  it("PAR builder with ASS active: OUTPUT FRAMING REQUIREMENTS is absent (phaseContent bypassed by buildSupportingEvidenceBlock)", () => {
+    // buildRoutePromptHeader is used by all route-specific builders including PAR.
+    // When _routeAss1576 is non-null, _routeContentSection1576 =
+    // buildSupportingEvidenceBlock(_routeAss1576) — phaseContent is bypassed.
+    const input = makeMinimalSynthesisInput({
+      lockedRouteFamily: "personal_advisory_reflection",
+      authoritativeSynthesisState: makeMinimalAss(),
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("PAR builder with ASS active: CLAIMED_FACT label is absent from the prompt", () => {
+    const input = makeMinimalSynthesisInput({
+      lockedRouteFamily: "personal_advisory_reflection",
+      authoritativeSynthesisState: makeMinimalAss(),
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).not.toContain("CLAIMED_FACT");
+  });
+
+  it("PAR builder with ASS active: EPISTEMIC GROUNDING STATUS is absent from the prompt", () => {
+    const input = makeMinimalSynthesisInput({
+      lockedRouteFamily: "personal_advisory_reflection",
+      authoritativeSynthesisState: makeMinimalAss(),
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).not.toContain("EPISTEMIC GROUNDING STATUS");
+  });
+
+  // ── 7. ASS-BYPASS CONFIRMED ────────────────────────────────────────────────
+
+  it("ASS-active prompt contains SUPPORTING EVIDENCE block from buildSupportingEvidenceBlock, not phaseContent", () => {
+    // Confirms that the ASS path IS active and buildSupportingEvidenceBlock ran.
+    // When selectedPhaseExcerpts is empty the block produces ""; when non-empty
+    // it produces "SUPPORTING EVIDENCE (selected excerpts…)". Either way, the
+    // __epistemic_grounding phaseOutput content ("OUTPUT FRAMING REQUIREMENTS")
+    // is absent — proving the bypass is structural, not a stripping coincidence.
+    const assWithExcerpt = makeMinimalAss();
+    assWithExcerpt.support.selectedPhaseExcerpts = [
+      {
+        phaseId: "phase_1",
+        role: "governing",
+        excerpt:
+          "Financial risk confirmed: no validated income replacement exists. Preserve stability.",
+      },
+    ];
+
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: assWithExcerpt,
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+
+    // buildSupportingEvidenceBlock renders the excerpt — proves ASS path is active.
+    expect(prompt).toContain("SUPPORTING EVIDENCE");
+    // The __epistemic_grounding content is absent — proves phaseContent bypass.
+    expect(prompt).not.toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("ASS-active prompt includes governing direction lock from buildSynthesisDirectionLock when dominantConstraint is set", () => {
+    // Additional confirmation that the ASS path is active: the direction lock
+    // prepend (buildSynthesisDirectionLock) fires when governing.dominantConstraint
+    // is non-empty, so the prompt contains the SYNTHESIS DIRECTION LOCK banner.
+    // This is orthogonal to the framing-guidance gap but confirms the ASS object
+    // is being read by the synthesis chain.
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: makeMinimalAss(),
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("SYNTHESIS DIRECTION LOCK");
+  });
+
+  // ── 8. NON-ASS BASELINE ────────────────────────────────────────────────────
+
+  it("non-ASS baseline (authoritativeSynthesisState absent): OUTPUT FRAMING REQUIREMENTS survives — confirms ASS tests are not false negatives", () => {
+    // When authoritativeSynthesisState is null/absent, phaseContent is used and
+    // __epistemic_grounding is included. This baseline rules out the possibility
+    // that a broader stripping bug is masking the ASS-specific drop.
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: null,
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+
+  it("non-ASS baseline (authoritativeSynthesisState absent): CLAIMED_FACT label survives", () => {
+    const input = makeMinimalSynthesisInput({
+      authoritativeSynthesisState: null,
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("CLAIMED_FACT");
+  });
+
+  it("non-ASS PAR baseline: OUTPUT FRAMING REQUIREMENTS survives for PAR without ASS", () => {
+    const input = makeMinimalSynthesisInput({
+      lockedRouteFamily: "personal_advisory_reflection",
+      authoritativeSynthesisState: null,
+    });
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("OUTPUT FRAMING REQUIREMENTS");
+  });
+});
