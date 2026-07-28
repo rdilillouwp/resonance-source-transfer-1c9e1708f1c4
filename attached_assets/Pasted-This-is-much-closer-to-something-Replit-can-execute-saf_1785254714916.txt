@@ -1,0 +1,362 @@
+This is much closer to something Replit can execute safely. The structure is coherent, and the hard-failure logic addresses the exact package failure you just saw.
+
+There are still a few things I would correct before implementation.
+
+1. “Judge model available” cannot be provider-free
+
+Your preflight is described as not collecting outputs, but it also says it checks:
+
+* Judge A model available
+* Judge B model available
+
+That can mean two different things:
+
+Configuration availability:
+API key exists, model ID configured, runner wired
+
+or:
+
+Live availability:
+Provider accepts a real request to that model
+
+Only the first is provider-free.
+
+The second requires a live API call.
+
+Define two separate checks:
+
+benchmark:control:preflight
+- provider-free
+- verifies configuration, model IDs, credentials present, runner wiring
+benchmark:control:judge-smoke
+- live
+- sends one minimal calibration/schema request to each judge
+- verifies model availability and parse compatibility
+
+The official command should run:
+
+preflight
+→ judge smoke
+→ live calibration
+→ collection
+
+Do not let a provider-free preflight claim that a live model is available.
+
+⸻
+
+2. A clean working tree conflicts with generated run artifacts
+
+The official pipeline creates:
+
+benchmarks/competitive/runs/<run-id>/
+
+If those artifacts are not ignored, the working tree becomes dirty immediately after the run starts.
+
+That is fine, but the task needs to distinguish:
+
+Pre-run clean state
+
+from:
+
+Post-run generated-artifact state
+
+Add:
+
+The working tree must be clean before run creation.
+After run creation, generated files under the active run directory are allowed
+and must be distinguished from source modifications.
+No tracked source file may change during the official run.
+
+The freeze checks before held-out collection should compare source files and hashes, not require a literally empty git status if generated artifacts are visible.
+
+⸻
+
+3. “Every artifact” is too broad
+
+The task says every generated artifact must embed:
+
+* run ID
+* HEAD SHA
+* fixture manifest hash
+* collection timestamps
+* source-output hashes
+
+That makes sense for scored data artifacts, but not necessarily for:
+
+* plain command logs;
+* Markdown reports;
+* raw provider response dumps;
+* ZIP file listings;
+* test output text.
+
+Define a canonical artifact envelope for JSON score-bearing artifacts:
+
+export interface RunArtifactEnvelope<T> {
+  schema_version: string;
+  run_id: string;
+  head_sha: string;
+  fixture_manifest_hash: string;
+  created_at: string;
+  collection_started_at: string | null;
+  collection_completed_at: string | null;
+  source_output_hashes: string[];
+  payload: T;
+}
+
+Then require reports and logs to reference the run manifest, rather than forcing every text file to reproduce the entire envelope.
+
+⸻
+
+4. Run ID format must avoid illegal path characters
+
+You specify:
+
+control-<UTC timestamp>-<HEAD short SHA>
+
+Do not use a normal ISO timestamp containing colons:
+
+2026-07-28T22:15:00Z
+
+Use:
+
+20260728T221500Z
+
+So the exact format should be:
+
+control-YYYYMMDDTHHMMSSZ-<8-char SHA>
+
+Validate it with a regex.
+
+⸻
+
+5. The official chain cannot literally use simple npm && commands
+
+The pipeline requires:
+
+* one run ID;
+* the same run directory;
+* state passed through all stages;
+* fail-stop behavior;
+* final packaging;
+* source freeze checks;
+* conditional handling of auxiliary panels.
+
+That should be one orchestrator script, not only this:
+
+"benchmark:control:official":
+  "npm run a && npm run b && npm run c"
+
+Create something like:
+
+scripts/benchmarks/competitive/run-official-control-benchmark.ts
+
+That script should:
+
+1. generate the run ID once;
+2. initialize the run manifest;
+3. pass the run ID explicitly to every stage;
+4. capture each command’s result;
+5. stop at the correct gate;
+6. update the manifest;
+7. invoke packaging only at the end.
+
+The npm command should call that orchestrator:
+
+"benchmark:control:official":
+  "tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts"
+
+This prevents stages from accidentally generating different run IDs.
+
+⸻
+
+6. The legacy command must be identified before it is renamed
+
+The plan says:
+
+Rename any existing benchmark:control chain to benchmark:control:official.
+
+Be careful. If benchmark:control currently runs the new collector but incompletely, renaming it could hide the evidence of what failed. If it runs the old path, it should not be renamed into the official command.
+
+The audit must first establish:
+
+Current command
+Current exact behavior
+Desired future name
+
+Then change it deliberately.
+
+Do not alias an unknown existing chain to the official name.
+
+⸻
+
+7. “Both judges artifacts” needs exact completeness rules
+
+The package should not merely contain Judge A and Judge B directories.
+
+For every semantic edge case, require:
+
+one Judge A record
+one Judge B record
+one consensus/dispute record
+
+Add exact reconciliation:
+
+semanticQuestionKeys ===
+  judgeAKeys ===
+  judgeBKeys ===
+  consensusKeys
+
+Reject:
+
+* missing judge result;
+* duplicate judge result;
+* result for an unexpected question;
+* consensus with no underlying judgments.
+
+Otherwise empty folders could satisfy the package test.
+
+⸻
+
+8. Stale timestamp validation needs a clear rule
+
+“Collection timestamp window differs” is vague.
+
+Define:
+
+artifact.created_at >= run.started_at
+artifact.created_at <= run.completed_at
+
+For collection artifacts:
+
+collection_started_at >= run.started_at
+collection_completed_at >= collection_started_at
+collection_completed_at <= run.completed_at
+
+For reports created after collection:
+
+created_at may be after collection_completed_at
+but must still be before run.completed_at
+
+Do not compare timestamps using date strings without parsing them as UTC.
+
+⸻
+
+9. The package builder should not require a causal scoreboard to create an audit package
+
+You correctly say:
+
+strictSameModelGroupCount > 0 or stamp non-publishable.
+
+That is right.
+
+Preserve two separate concepts:
+
+Package creation validity
+Publishability
+
+A run with zero strict-same-model groups should still be packaged for diagnosis, provided the primary artifacts exist.
+
+It should end as:
+
+PACKAGE CREATED — NON-PUBLISHABLE
+Reason: NO CAUSAL CONTROL SCOREBOARD
+
+Do not block package creation entirely, because the package is what lets you investigate why attribution failed.
+
+⸻
+
+10. The 15 tests do not cover the official sequence ordering
+
+Add a test that proves the official orchestrator cannot:
+
+* collect before calibration;
+* score before pair validation;
+* report before aggregation;
+* package before audit reconciliation.
+
+Use mocked stages and assert exact call order.
+
+Also test fail-stop behavior at each major stage:
+
+preflight failure → no judge calls
+Judge A failure → no collection
+Judge B failure → no collection
+collection failure → no scoring
+aggregation failure → no package
+audit failure → package may be diagnostic only, never publishable
+
+This is more important than merely testing that script names are unreachable.
+
+⸻
+
+11. Auxiliary panel commands must be run-scoped
+
+You mention stale-artifact rejection, but the official runner also needs to pass the current run directory to:
+
+* field comparison;
+* predictive validity;
+* Part 1B;
+* secondary quality.
+
+Those scripts must read the current run’s outputs—not default global directories.
+
+Require each invoked panel to accept:
+
+--run-id
+--run-dir
+--input-manifest
+
+If an existing panel cannot accept run-scoped inputs, the orchestrator must not silently invoke it against global files. It should mark that panel unavailable for the run.
+
+⸻
+
+12. The exact bad command may not be recoverable from the package
+
+The task requires:
+
+identify exactly which command produced the invalid package
+
+That may be possible through logs, shell history, run manifests, or package metadata.
+
+But if the evidence is not preserved, Replit must not invent the command.
+
+Change the requirement to:
+
+Identify the exact command if supported by logs, manifests, shell history, or
+script-generated metadata.
+If exact attribution is unavailable, identify every command capable of
+producing that artifact structure and state that exact execution attribution
+could not be proven.
+
+This keeps the forensic report honest.
+
+⸻
+
+Final correction prompt
+
+Task #2653 is approved after these final implementation clarifications:
+
+1. Split provider-free preflight from live judge availability:
+    * benchmark:control:preflight verifies configuration and wiring without provider calls.
+    * benchmark:control:judge-smoke makes a minimal live request to both judge models.
+    * Official order: preflight → judge smoke → live calibration → collection.
+2. Require a clean source tree before run creation. Generated artifacts under the active run directory may appear afterward, but no tracked source file may change during the official run.
+3. Use a typed run-artifact envelope for score-bearing JSON artifacts. Markdown and command logs may reference the run manifest instead of embedding every metadata field.
+4. Use run IDs formatted exactly:
+    control-YYYYMMDDTHHMMSSZ-<8-char-head-sha>
+    Do not use timestamps containing colons.
+5. Implement one official TypeScript orchestrator:
+    scripts/benchmarks/competitive/run-official-control-benchmark.ts
+    It creates the run ID once, passes it to every stage, enforces order, records stage results, and controls final packaging. benchmark:control:official must call this orchestrator rather than being only an npm && chain.
+6. Audit current npm commands before renaming or aliasing any of them. Do not rename an unknown existing benchmark:control chain into the official command until its exact current behavior is proven.
+7. Reconcile Judge A, Judge B and consensus records by semantic-question key. Empty directories are not sufficient. Every semantic question must have exactly one result from each judge and exactly one consensus/dispute record.
+8. Define stale timestamp validation precisely using parsed UTC timestamps and the active run start/completion interval.
+9. Separate package creation from publishability. A run with zero strict-same-model groups may produce a diagnostic package, but it must be stamped:
+    NO CAUSAL CONTROL SCOREBOARD — NON-PUBLISHABLE.
+10. Add official-orchestrator ordering and fail-stop tests. Prove collection cannot occur before both calibrations pass, scoring cannot occur before provenance validation, and publishing/package-ready status cannot occur before reconciliation passes.
+11. Require every auxiliary panel to accept the active --run-id, --run-dir, and input manifest. If a panel cannot consume run-scoped artifacts, mark it unavailable rather than loading global files.
+12. Identify the exact command that produced the invalid package only if supported by preserved evidence. If exact attribution cannot be proven, list all commands capable of producing that artifact structure and state the limitation. Do not guess.
+
+Proceed with Task #2653 after applying these clarifications. Do not modify production engine files.
+
+After these clarifications, the task is properly scoped to fix the actual wiring failure without touching RESONANCE itself.
