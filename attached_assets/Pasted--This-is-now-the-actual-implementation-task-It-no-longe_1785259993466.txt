@@ -1,0 +1,116 @@
+**This is now the actual implementation task.** It no longer asks Replit to investigate the benchmark architecture or propose another patch. It tells Replit to replace the fragmented workflow with one official orchestrator, one run context, run-scoped artifacts, exact judge reconciliation, stale-artifact rejection, and a package builder that cannot accept the post-2625 legacy structure. 
+
+I would send it to Replit now, with only the following **two transcription corrections**. These are not architectural changes.
+
+### Correct the semantic-question key syntax
+
+The pasted version has a malformed backtick:
+
+```ts
+SemanticQuestionKey = \${fixtureId}::${baseModel}::${arm}::${repetition}::${claimId}::${questionId}``
+```
+
+Use:
+
+```ts
+export type SemanticQuestionKey =
+  `${string}::${string}::${"raw" | "controlled"}::${number}::${string}::${string}`;
+
+export function createSemanticQuestionKey(input: {
+  fixtureId: string;
+  baseModel: string;
+  arm: "raw" | "controlled";
+  repetition: number;
+  claimId: string;
+  questionId: string;
+}): SemanticQuestionKey {
+  return [
+    input.fixtureId,
+    input.baseModel,
+    input.arm,
+    String(input.repetition),
+    input.claimId,
+    input.questionId,
+  ].join("::") as SemanticQuestionKey;
+}
+```
+
+### Correct the Part 1B typo
+
+The pasted version says:
+
+```text
+Throw ifscoredCells > expectedKeys.size
+```
+
+Use:
+
+```ts
+if (scoredCells > expectedKeys.size) {
+  throw new Error(
+    `Part 1B invalid: scored ${scoredCells} cells but only ` +
+      `${expectedKeys.size} were expected.`,
+  );
+}
+```
+
+The task already requires the stronger exact-key checks for missing, unexpected, duplicate, and multiply classified cells, so this count check is only an additional impossible-state guard. 
+
+## Put this instruction immediately above the task
+
+```text
+Switch to implementation/build mode.
+
+This task is approved. Do not return another architecture review, revised plan,
+scope proposal, or list of questions.
+
+Implement #2653 exactly as written, with the two transcription corrections below:
+
+1. Correct SemanticQuestionKey to a valid TypeScript template-literal type and
+   construct it through a dedicated createSemanticQuestionKey() helper.
+
+2. Correct “ifscoredCells” to “if (scoredCells > expectedKeys.size)” while
+   retaining all exact-key missing/unexpected/duplicate/multiply-classified
+   validation.
+
+Begin with the required forensic command audit, then continue directly through
+implementation, tests, synthetic E2E verification, and the final report.
+
+Do not stop merely because the previous collector repair is absent. The task
+explicitly authorizes implementing that repair inside benchmark-owned collector
+code and reusable benchmark-only helpers.
+
+Do not add a production server endpoint.
+Do not modify production authentication.
+Do not modify the RESONANCE engine.
+Do not run the full live benchmark in this task.
+
+Do not ask for another approval unless a required change would leave the exact
+ownership and safety boundaries defined in #2653.
+
+At completion, return the required report ending with exactly:
+
+OFFICIAL CONTROL BENCHMARK WIRING FIXED
+
+or:
+
+OFFICIAL CONTROL BENCHMARK STILL BLOCKED
+```
+
+## Final verdict
+
+**Proceed with #2653.**
+
+Its core implementation is now unambiguous:
+
+* `run-official-control-benchmark.ts` owns the entire run.
+* Every stage receives the same run ID, run directory, and manifest.
+* Official stages cannot read global historical artifacts.
+* Missing receipts cannot become `strict_same_model`.
+* Judge A, Judge B, and consensus must reconcile by exact semantic-question key.
+* Part 1B must reconcile by exact fixture/model key.
+* The package cannot exist without the Control Effectiveness summary.
+* The exact six-fixture post-2625 structure is a required regression test and must be rejected as an official CE result.
+* The synthetic E2E must prove the correct package can be generated before another live benchmark is attempted. 
+
+There is no need for another planning task after this one.
