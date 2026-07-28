@@ -586,6 +586,31 @@ export function evaluateEvidenceGroundingGate(
     );
   }
 
+  // Partial-verification CLAIMED_FACT guard (Task #2527): one genuinely
+  // verified claim does not redeem a session where multiple high-impact
+  // user-stated critical claims were budget-skipped or timed out. When
+  // unverified high-impact CLAIMED_FACT critical claims outnumber verified
+  // critical claims, block certification even if at least one verified claim
+  // exists. This prevents a "1 verified + N budget-skipped user-stated"
+  // session from slipping through the gate that only fires at zero verified.
+  const criticalClaimedHighImpactUnverified = criticalClaims.filter(
+    c =>
+      c.grounding_type === "CLAIMED_FACT" &&
+      c.verification_status !== "verified" &&
+      (c.if_wrong_impact === "high" || c.if_wrong_impact === "catastrophic"),
+  ).length;
+  if (
+    criticalClaimedHighImpactUnverified > 0 &&
+    coverage.critical_verified_claims > 0 &&
+    criticalClaimedHighImpactUnverified > coverage.critical_verified_claims
+  ) {
+    blockers.push(
+      `${criticalClaimedHighImpactUnverified} high-impact critical claim(s) are unverified user-stated (CLAIMED_FACT) ` +
+      `and outnumber verified critical claims (${coverage.critical_verified_claims}) — ` +
+      `partial verification does not satisfy certification when high-impact user-stated claims were skipped or timed out`,
+    );
+  }
+
   if (coverage.assumed_claims > coverage.total_decision_relevant_claims * 0.5 && coverage.total_decision_relevant_claims > 2) {
     warnings.push(
       `Over half of decision-relevant claims (${coverage.assumed_claims}/${coverage.total_decision_relevant_claims}) are assumed`

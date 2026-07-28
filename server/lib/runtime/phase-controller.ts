@@ -205,8 +205,9 @@ import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-sh
 // Semantics: undefined = gate never ran (no grounding artifact) -> no
 // penalty; false = gate explicitly failed, OR gate passed but external
 // verification was required and zero claims were genuinely verified (pass
-// rested solely on unverified user-stated claims); true = gate passed with
-// no such gap detected.
+// rested solely on unverified user-stated claims), OR gate passed but
+// unverified critical claims outnumber verified critical claims (partial-
+// verification gap — Task #2527); true = gate passed with no such gap.
 export function deriveLayer1EvidenceVerified(
   terminalEpistemicGrounding: Record<string, unknown> | undefined,
 ): boolean | undefined {
@@ -221,9 +222,18 @@ export function deriveLayer1EvidenceVerified(
         total_decision_relevant_claims?: number;
         verified_claims?: number;
         user_stated_claims?: number;
+        // Task #2527: critical-level counts needed for the partial-verification
+        // gap check. These fields were added to the persisted groundingCoverage
+        // object when epistemicGroundingState was written; old artifacts that
+        // pre-date this may not have them — missing fields default to 0 so the
+        // check is safely skipped for legacy data.
+        critical_verified_claims?: number;
+        critical_unverified_claims?: number;
       }
     | undefined;
 
+  // Case 1 (original): gate passed solely because all verified-looking claims
+  // are user-stated with no real external retrieval.
   const solelyUserStatedPass =
     externalEvidenceRequirement?.required === true &&
     !!groundingCoverage &&
@@ -231,7 +241,22 @@ export function deriveLayer1EvidenceVerified(
     (groundingCoverage.verified_claims ?? 0) === 0 &&
     (groundingCoverage.user_stated_claims ?? 0) > 0;
 
-  return !solelyUserStatedPass;
+  // Case 2 (Task #2527): partial-verification gap — at least one verified claim
+  // exists (so Case 1 does not fire), but unverified critical claims outnumber
+  // verified critical claims when external verification was required. A single
+  // verified peripheral claim cannot redeem a session whose core critical claims
+  // are predominantly budget-skipped or timed-out user-stated assertions. Fields
+  // default to 0 when absent so legacy artifacts are not penalised.
+  const criticalVerifiedCount = groundingCoverage?.critical_verified_claims ?? 0;
+  const criticalUnverifiedCount = groundingCoverage?.critical_unverified_claims ?? 0;
+  const partialVerificationGap =
+    externalEvidenceRequirement?.required === true &&
+    !!groundingCoverage &&
+    (groundingCoverage.total_decision_relevant_claims ?? 0) > 0 &&
+    criticalVerifiedCount > 0 &&
+    criticalUnverifiedCount > criticalVerifiedCount;
+
+  return !solelyUserStatedPass && !partialVerificationGap;
 }
 
 // ── Task #2383 — Reachable Phase Gate Denominator ────────────────────────────

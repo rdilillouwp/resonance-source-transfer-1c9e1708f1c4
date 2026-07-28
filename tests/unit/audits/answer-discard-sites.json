@@ -2,7 +2,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      6149,
+      6137,
       6145,
       6174,
       6164,
@@ -12,7 +12,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Every discard/replace branch in the adversarial-detection and quality-repair loop now calls authorizeAnswerDiscard(reasonCode, site, detail) before nulling or replacing the candidate body. Detection logic (adversarial content match, repair-quality thresholds) is unchanged — only the act of authorizing the discard is now centralized and typed. (Lines drifted from [5607,5619,5677,5689,5742,5753,5763] to [5653,5665,5723,5735,5788,5799,5809] by a uniform +46; then drifted again by +24 to [5768,5780,5843,5855,5908,5919,5929] due to the evidence-guard addition; re-verified against current source. Entries 5768 and 5780 were removed: those two patterns were eliminated from the adversarial-loop during the PAR quality gate overhaul (refactored to return null paths that never produce synthesizedOutput: ''); re-verified against current source. Further drift of +24 from Task #2368 obligation injection in buildReducedSynthesisPrompt/buildFallbackPrompt shifted [5843,5855,5919,5929] to [5867,5879,5942,5954] (return null discard sites with authorizeAnswerDiscard at 5862,5874,5937,5949 respectively); 5908 unchanged (window [5868,5913] still contains authorizeAnswerDiscard at 5874).) (Task #2370 PAR domain-aware prompt contract: ~44-line insertion for two new exported helpers before buildPersonalAdvisoryReflectionPrompt shifted all post-insertion lines; re-verified context unchanged against current source.) (Task #2378 emotional context baseline: line drift applied — FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. FAS +1 import line shift. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source.",
     "contexts": [
-      "}",
+      ": new Set([\"relevance_fail\", \"generic_fail\", \"directness_fail\", \"below_min_length\", \"missing_required_intents\"]);",
       "`failureReasons=${quality.failureReasons.join(\",\")}`,",
       "): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityResult: QualityCheckResult } | null> {",
       "tokens: { prompt: totalPrompt, completion: totalCompletion },",
@@ -22,13 +22,13 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11521
+      11513
     ],
     "authority": "applySynthesisCandidateContract — boilerplate_abstain_generated verdict discard (newly identified 5th independent discard authority, found during this task's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
     "justification": "Fixed in this task. validateSynthesisCandidate() flags a candidate as boilerplate_abstain_generated, and the function was unilaterally overwriting result.synthesizedOutput with '' with no attribution through the canonical contract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', detail) is now called immediately before the empty-string overwrite. (Line drifted by +1 from 10277 to 10278 due to unrelated intervening edits; re-verified against current source.) (Task #2335: line drifted 10278->10427 due to intervening edits; re-verified against current source, authorizeAnswerDiscard call confirmed immediately above.) (car-02 fix: line drifted 10427->10603; re-verified against current source, authorizeAnswerDiscard call at line 10596 confirmed immediately above.) (evidence-guard + extraction: line drifted 10603->10627; re-verified against current source, authorizeAnswerDiscard call at line 10620 confirmed immediately above.) (PAR quality gate overhaul: line drifted 10627->10731->10816 due to routeProfile read additions and specificity gate insertion; re-verified against current source, authorizeAnswerDiscard call at line 10809 confirmed immediately above synthesizedOutput: '' at 10816.) (catch-block V2 enforcement expansion: line drifted +13 due to 8 new lines added to the specificity retry catch branch; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added ~35 lines; line drifted 10829->10864; re-verified against current source — authorizeAnswerDiscard at line 10857 confirmed immediately above synthesizedOutput: '' at 10864.) (Task #2370 PAR domain-aware prompt contract: ~44-line insertion for two new exported helpers before buildPersonalAdvisoryReflectionPrompt shifted all post-insertion lines; re-verified context unchanged against current source.) (Task #2371 non-destructive gate selection: _scorePAROutput + _selectPARCandidate helpers inserted ~181 lines before this site; line drifted 10955->11156; re-verified authorizeAnswerDiscard at line 11149 is within ±40 window — context unchanged.) (Task #2378 emotional context baseline: line drift applied — FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. (ec2a821b remediation package: line drifted 11532->11462 due to package file replacements; authorizeAnswerDiscard confirmed within ±40 of new line; context and authority unchanged.) (Task #2240 rebase sweep: synthesizedOutput:\"\" at 11487 after authorizeAnswerDiscard at 11480; window [11447,11492] covers 11480. Drifted from 11465.)",
     "contexts": [
-      "synthesisFailureClass: verdict.failureClass,"
+      "\"repair_drift\","
     ]
   },
   {
@@ -152,11 +152,11 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6059,
-      6734,
-      6735,
-      7876,
-      7877
+      6084,
+      6759,
+      6760,
+      7901,
+      7902
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -172,7 +172,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6797
+      6822
     ],
     "authority": "ADES public-decision hard-fail enforcement — wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -184,7 +184,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      2605
+      2630
     ],
     "authority": "phase-gate-hard-withhold — sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when FAILED_PHASE_GATE fires",
     "classification": "canonical-contract-routed",
@@ -196,7 +196,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      3712
+      3737
     ],
     "authority": "synthesis-artifact-gate-withhold — sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when the synthesis-artifact validity gate withholds",
     "classification": "canonical-contract-routed",
@@ -208,8 +208,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      736,
-      761
+      761,
+      786
     ],
     "authority": "resolveCanonicalFinalPublicAnswer() withhold-message return branch",
     "classification": "not-applicable (dead code, zero production callers)",
@@ -222,7 +222,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6028
+      6053
     ],
     "authority": "emergency synthesis-contract floor guard — local type-guard for the pre-existing synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -380,7 +380,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9877
+      9902
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -393,7 +393,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9981
+      10006
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -406,7 +406,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10003
+      10028
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -418,7 +418,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10040
+      10065
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -586,8 +586,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10086,
-      10087
+      10111,
+      10112
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",
@@ -944,7 +944,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      728
+      753
     ],
     "authority": "getEmergencyFallbackOutput — returns PLAIN_LANGUAGE_WITHHOLD_MESSAGE as the safe fallback when no valid PDO exists",
     "classification": "not-applicable",
@@ -956,7 +956,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6059
+      6084
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null as honest-absence initial value",
     "classification": "not-applicable",
@@ -968,7 +968,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6206
+      6231
     ],
     "authority": "phase-controller typed passthrough — narrows postSynthSession.synthesizedOutput for shouldEnforceEmergencySynthesisContract()",
     "classification": "not-applicable",
@@ -980,8 +980,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6734,
-      6735
+      6759,
+      6760
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null, publicDecisionOutput: null as honest-absence initial values",
     "classification": "not-applicable",
@@ -994,8 +994,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7876,
-      7877
+      7901,
+      7902
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null, publicDecisionOutput: null as honest-absence initial values (second site)",
     "classification": "not-applicable",
@@ -1008,8 +1008,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10064,
-      10065
+      10089,
+      10090
     ],
     "authority": "TerminalOutcome construction — standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -1022,7 +1022,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6797
+      6822
     ],
     "authority": "ades-public-hard-fail — sets publicDecisionOutput to '' when ADES enforcement blocks the public decision output past the hard-fail cap",
     "classification": "canonical-contract-routed",
@@ -1034,7 +1034,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9877
+      9902
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -1046,7 +1046,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9981
+      10006
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -1058,7 +1058,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10003
+      10028
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -1070,7 +1070,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10040
+      10065
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1082,7 +1082,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9877
+      9902
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -1094,7 +1094,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9981
+      10006
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -1106,7 +1106,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10003
+      10028
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -1118,7 +1118,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10040
+      10065
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1130,8 +1130,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10252,
-      10253
+      10277,
+      10278
     ],
     "authority": "TerminalOutcome construction — standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -1156,7 +1156,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6085
+      6110
     ],
     "authority": "runSynthesisRecoveryLadder input — synthesizedOutput:null passed as argument",
     "classification": "not-applicable (function-call argument, not a field assignment)",
@@ -1168,7 +1168,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6232
+      6257
     ],
     "authority": "emergency-contract type-narrowing read — synthesizedOutput read with string type guard",
     "classification": "not-applicable (type-narrowing read, not a discard)",
@@ -1180,8 +1180,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6760,
-      6761
+      6785,
+      6786
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null passed as resolver arguments",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -1194,8 +1194,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7902,
-      7903
+      7927,
+      7928
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null passed as resolver arguments (cross-phase-referee path)",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -1208,8 +1208,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10304,
-      10305
+      10329,
+      10330
     ],
     "authority": "budget-insufficient withheld outcome assembly — standardOutput:null / protocolOutput:null as honest-absence fields",
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
@@ -1306,7 +1306,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9997
+      10022
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1318,7 +1318,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9877
+      9902
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1330,7 +1330,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9981
+      10006
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1342,7 +1342,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10040
+      10065
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1354,7 +1354,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10003
+      10028
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1366,20 +1366,20 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11603
+      11595
     ],
     "authority": "defensive hard-withhold guard — synthesizedOutput:'' when session carries hard-withhold signal",
     "classification": "not-applicable (defensive early-exit guard, no candidate discarded)",
     "justification": "Task #2240 rebase sweep. Line 11569: synthesizedOutput:'' inside a return statement when isHardWithheldSession is true (session carries HARDLOCK/failed terminal signal). No synthesis was attempted and no candidate body produced; this is an honest-absence early-exit, not a discard of a viable candidate.",
     "contexts": [
-      "qualityPass: false,"
+      "input.sessionTerminalClass === \"FAILED_PHASE_GATE\" ||"
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6765,
-      6766
+      6790,
+      6791
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null as resolver args",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -1392,7 +1392,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6802
+      6827
     ],
     "authority": "ADES public-decision hard-fail — publicDecisionOutput:'' after authorizeAnswerDiscard",
     "classification": "canonical-contract-routed",
@@ -1404,8 +1404,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7911,
-      7912
+      7936,
+      7937
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null (cross-phase-referee path)",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -1418,8 +1418,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10313,
-      10314
+      10338,
+      10339
     ],
     "authority": "budget-insufficient withheld outcome — standardOutput:null / protocolOutput:null honest-absence fields",
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
@@ -1536,8 +1536,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7948,
-      7949
+      7973,
+      7974
     ],
     "authority": "resolveFinalPublicAnswer resolver-input assembly — publicDecisionOutput: null passed as initial input arg",
     "classification": "not-applicable (resolver-input assembly, not a discard decision)",
@@ -1550,8 +1550,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10350,
-      10351
+      10375,
+      10376
     ],
     "authority": "withheld terminal-outcome object — standardOutput: null and protocolOutput: null are honest-absence fields",
     "classification": "not-applicable (honest absence in terminal-outcome construction, no viable output was produced)",
@@ -1638,9 +1638,9 @@
     "lines": [
       3730
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "Read-side projection: extracts synthesizedOutput as a trimmed string to pass as preBakedFromSynth input to tryAdvisoryRecovery. No candidate body is being discarded here — the empty-string fallback is a safe null-coalesce for the recovery helper's optional input, not an independent discard decision.",
+    "justification": "Ternary conditional read: synthesizedOutput is trimmed with a fallback empty string, but the value is never persisted as the session's final answer. This is a local variable read, not an answer-discard write.",
     "contexts": [
       "typeof synthesizedOutput === \"string\" ? synthesizedOutput.trim() : \"\";"
     ]
@@ -1650,9 +1650,9 @@
     "lines": [
       3948
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "Terminal withhold construction at end-of-resolver after all candidates (synthesized, advisory recovery, non-decision PAR recovery) have been exhausted. No synthesized body is being discarded at this site — the candidate bodies were already evaluated and rejected earlier in the resolver pipeline. This builds the withhold artifact that represents the final failure state.",
+    "justification": "Strict-withhold output construction inside the resolver itself — the resolver is the withhold authority. Setting finalPublicAnswer to the withhold message is the result of a withhold decision, not a discard of a candidate body within the runtime chain. No separate authorizeAnswerDiscard required.",
     "contexts": [
       "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,"
     ]
@@ -1662,11 +1662,35 @@
     "lines": [
       4025
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "Safety invariant-violation failsafe (Task #1256): violatesA fires when finalPublicAnswerSource is already 'withhold_message' (finalPublicAnswer is already PLAIN_LANGUAGE_WITHHOLD_MESSAGE — no synthesis discard); violatesB fires when source is 'provisional_baseline_fallback' (not a substantive synthesized body). In neither branch is a real synthesized candidate being independently discarded — the failsafe corrects a status/source mismatch.",
+    "justification": "Task-1256 invariant-violation fail-closed path: resolver rewrites an invalid result to a withhold. The withhold authority is the invariant-enforcement contract. This is output rewriting, not discarding a runtime candidate body.",
     "contexts": [
       "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "lines": [
+      11519
+    ],
+    "authority": "applySynthesisCandidateContract:boilerplate_abstain_generated discard",
+    "classification": "canonical-contract-routed",
+    "justification": "synthesizedOutput is set to '' under authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', ...) at line 11512 when the candidate contract detects boilerplate_abstain_generated. Discard is authorized before the blank is returned.",
+    "contexts": [
+      "synthesizedOutput: \"\","
+    ]
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "lines": [
+      11601
+    ],
+    "authority": "n/a",
+    "classification": "not-applicable",
+    "justification": "Defensive guard rejecting synthesis when session carries HARD_WITHHOLD terminal class (FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE). No candidate body exists yet — synthesis is rejected outright, not discarded. No authorizeAnswerDiscard is needed because there is nothing to discard.",
+    "contexts": [
+      "synthesizedOutput: \"\","
     ]
   },
   {
@@ -1674,9 +1698,9 @@
     "lines": [
       850
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "Read-side type-guard projection: safely extracts ai.publicDecisionOutput as a string (defaulting to empty string) for sanitization and substantiveness checks. This is a read, not a discard — the value is used as an additional fallback input to the synthesis resolver ladder, not cleared or replaced.",
+    "justification": "Conditional read: publicDecisionOutput is read and cast to string (or '' fallback) into a local variable _rawPdo. This is not a write/discard of the field; the session record is not modified here.",
     "contexts": [
       "const _rawPdo = typeof ai.publicDecisionOutput === \"string\" ? (ai.publicDecisionOutput as string) : \"\";"
     ]
@@ -1686,9 +1710,9 @@
     "lines": [
       1182
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "Function-call input construction: passes publicDecisionOutput: null as part of the validateAndGateOutput call arguments for the failed-to-advisory rescue quality gate. No candidate body exists at this call site — the rescue body being evaluated is in synthesizedOutput (_rescueBodyForFoqgFailed); publicDecisionOutput is null because this session is on the failed path where no decision output was produced.",
+    "justification": "publicDecisionOutput: null is passed as an input argument to the final-output quality gate (FOQG) function — it signals that no decision-output body is available for the quality check. This is a function call argument, not a session record write.",
     "contexts": [
       "publicDecisionOutput: null,"
     ]
@@ -1698,9 +1722,9 @@
     "lines": [
       2239
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "Function-call input construction: passes publicDecisionOutput: null as part of the validateAndGateOutput call arguments for the withheld→advisory observational quality check. No candidate body is being discarded here — the rescue body under evaluation is in synthesizedOutput (_rescueBodyForFoqgWithheld); publicDecisionOutput is null because this session is on the withheld path where no decision output is relevant.",
+    "justification": "publicDecisionOutput: null passed as input argument to the FOQG function in the withheld-rescue path, signalling no decision-output body for the quality check. Function call argument, not a session record write.",
     "contexts": [
       "publicDecisionOutput: null,"
     ]
@@ -1710,9 +1734,9 @@
     "lines": [
       3105
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "Read-side type-guard projection: safely extracts ai.publicDecisionOutput as a string (null if absent or non-string) to check substantiveness. This is a read for existence/length check, not a discard — the value is used to determine whether a substantive body exists, not cleared or replaced.",
+    "justification": "Conditional read: publicDecisionOutput cast to string or null into local variable pdoValue for substance-floor check. The session record is not modified here.",
     "contexts": [
       "const pdoValue = typeof ai.publicDecisionOutput === \"string\" ? ai.publicDecisionOutput : null;"
     ]
@@ -1722,9 +1746,9 @@
     "lines": [
       4223
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "ADES-DELIVERY-GATE atomic withhold patch (Task #1376 Fix-C): sets publicDecisionOutput: null in the DB patch object passed to updateSessionWithholdTransactional after the truth-integrity gate has already determined a withhold. The withhold decision itself is guarded by authorizeAnswerDiscard at the gate entry. This is a DB field normalization within an already-authorized withhold path, not an independent discard decision.",
+    "justification": "Persistence-layer wipe of publicDecisionOutput inside the ADES delivery gate's truth-integrity withhold path (updateSessionWithholdTransactional). The withhold authorization was established upstream by the delivery gate wrapper; this is the DB commit of that decision, not a new discard of a candidate body.",
     "contexts": [
       "publicDecisionOutput: null,"
     ]
@@ -1734,9 +1758,9 @@
     "lines": [
       4311
     ],
-    "authority": "task-2566-merge-resolution",
+    "authority": "n/a",
     "classification": "not-applicable",
-    "justification": "Fallback-wins normalization: clears publicDecisionOutput in updateSessionAdaptiveIntelligence when the gate selected a non-primary (fallback) body. This is a DB normalization write ensuring downstream rendering reads only the persisted synthesizedOutput — not an independent discard of a candidate body.",
+    "justification": "Field normalization: publicDecisionOutput cleared to null after the delivery gate selects a non-primary body, so downstream rendering reads synthesizedOutput exclusively. The candidate body is preserved in synthesizedOutput — only the stale PDO field is cleared, not the answer itself.",
     "contexts": [
       "publicDecisionOutput: null,"
     ]

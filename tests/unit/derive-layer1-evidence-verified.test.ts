@@ -80,4 +80,116 @@ describe("deriveLayer1EvidenceVerified — Task #2238", () => {
       }),
     ).toBe(true);
   });
+
+  // ── Task #2527: partial-verification gap ─────────────────────────────────────
+  // A session with one verified claim + N budget-skipped / timed-out user-stated
+  // critical claims should NOT receive certification when unverified critical
+  // claims outnumber verified critical claims.
+
+  it("returns false when unverified critical claims outnumber verified critical claims and external evidence was required", () => {
+    // Scenario: 1 verified critical claim, 3 unverified critical claims (e.g.
+    // budget-skipped user-stated). The CLAIMED_FACT gate in
+    // evaluateEvidenceGroundingGate does not fire (critical_verified_claims > 0),
+    // but deriveLayer1EvidenceVerified must still block certification here.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        externalEvidenceRequirement: { required: true },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 1,
+          user_stated_claims: 3,
+          critical_verified_claims: 1,
+          critical_unverified_claims: 3,
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it("returns true when verified critical claims equal unverified critical claims (not outnumbered)", () => {
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        externalEvidenceRequirement: { required: true },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 2,
+          user_stated_claims: 2,
+          critical_verified_claims: 2,
+          critical_unverified_claims: 2,
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true when verified critical claims outnumber unverified critical claims", () => {
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        externalEvidenceRequirement: { required: true },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 3,
+          user_stated_claims: 1,
+          critical_verified_claims: 3,
+          critical_unverified_claims: 1,
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true when external evidence was NOT required, even if unverified critical claims outnumber verified", () => {
+    // The partial-verification gap check only fires when external verification
+    // was required; internal/reflective sessions are exempt.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        externalEvidenceRequirement: { required: false },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 1,
+          user_stated_claims: 3,
+          critical_verified_claims: 1,
+          critical_unverified_claims: 3,
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true for old-format coverage without critical counts (backward-compat — legacy data not penalised)", () => {
+    // Artifacts written before Task #2527 will not have critical_verified_claims
+    // or critical_unverified_claims. Missing fields default to 0 so the
+    // partial-verification check is safely skipped.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        externalEvidenceRequirement: { required: true },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 1,
+          user_stated_claims: 3,
+          // critical_verified_claims and critical_unverified_claims intentionally absent
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false when unverified critical claims outnumber verified with zero total verified_claims (consolidates both checks)", () => {
+    // When verified_claims is 0, the solelyUserStatedPass check fires first,
+    // so partialVerificationGap (which requires critical_verified_claims > 0)
+    // is never reached. Both paths must independently produce false.
+    expect(
+      deriveLayer1EvidenceVerified({
+        epistemicGroundingPassed: true,
+        externalEvidenceRequirement: { required: true },
+        groundingCoverage: {
+          total_decision_relevant_claims: 4,
+          verified_claims: 0,
+          user_stated_claims: 4,
+          critical_verified_claims: 0,
+          critical_unverified_claims: 4,
+        },
+      }),
+    ).toBe(false);
+  });
 });
