@@ -2932,12 +2932,16 @@ function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | 
 
 export function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisState): string {
   const { governing, synthesisAuthority } = ass;
+  // Task #2535: guard against fixtures / edge-case runtime objects that omit
+  // synthesisAuthority or its sub-fields, matching the same defensive pattern
+  // applied to the `evidence` field in Task #2518.
+  const _cannotCertifyReasons: string[] = synthesisAuthority?.cannotCertifyReasons ?? [];
   const lines: string[] = [];
   if (governing.finalDecision?.trim()) {
     lines.push(`[FINAL DECISION]: ${governing.finalDecision}`);
   }
   if (governing.dominantConstraint?.trim()) {
-    const isLowConf = synthesisAuthority.cannotCertifyReasons.includes("generic_dominant_constraint");
+    const isLowConf = _cannotCertifyReasons.includes("generic_dominant_constraint");
     lines.push(
       isLowConf
         ? `[DOMINANT CONSTRAINT — LOW CONFIDENCE]: ${governing.dominantConstraint}`
@@ -2958,8 +2962,8 @@ export function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisStat
     lines.push(`[RECOMMENDED ACTION]: ${governing.recommendedAction}`);
   }
   if (lines.length === 0) return "";
-  const gapStr = synthesisAuthority.cannotCertifyReasons.length > 0
-    ? `\n[GAPS]: ${synthesisAuthority.cannotCertifyReasons.join(", ")}`
+  const gapStr = _cannotCertifyReasons.length > 0
+    ? `\n[GAPS]: ${_cannotCertifyReasons.join(", ")}`
     : "";
   // Task #2216 (Slice 4) — append mandatory cross-angle tension disclosure list.
   // Flag-gated AND requires populated composition tensions (only set for composite,
@@ -2973,7 +2977,7 @@ export function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisStat
       : "";
   return `=== AUTHORITATIVE GOVERNING STATE ===
 ${lines.join("\n")}
-[AUTHORITY]: ${synthesisAuthority.governingSource} / ${synthesisAuthority.authorityLevel}${gapStr}${_compTensionStr2216}
+[AUTHORITY]: ${synthesisAuthority?.governingSource ?? "unknown"} / ${synthesisAuthority?.authorityLevel ?? "unknown"}${gapStr}${_compTensionStr2216}
 
 These governing fields were established by a multi-phase authority system during execution. They are NOT suggestions. Treat them as anchors. Phase prose below provides supporting evidence and depth. When supporting excerpts conflict with an anchor, the anchor wins.
 ===`;

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildPromptCompositionManifest,
+  buildAuthoritativeGoverningBlock,
   type PromptCompositionManifest,
 } from "../../server/lib/runtime/final-answer-synthesizer";
 import type { SynthesisInput } from "../../server/lib/runtime/final-answer-synthesizer";
@@ -220,6 +221,59 @@ describe("buildPromptCompositionManifest — Task #1769", () => {
     it("is null for generic route", () => {
       const m = buildPromptCompositionManifest(makeInput({ lockedRouteFamily: null, routeProfile: null }));
       expect(m.routePolicyUsed).toBeNull();
+    });
+  });
+
+  describe("buildAuthoritativeGoverningBlock — Task #2535 defensive guards", () => {
+    it("does not throw when synthesisAuthority is missing entirely", () => {
+      const ass = makeASS({ synthesisAuthority: undefined }) as unknown as SynthesisInput["authoritativeSynthesisState"];
+      expect(() => buildAuthoritativeGoverningBlock(ass!)).not.toThrow();
+    });
+
+    it("does not throw when synthesisAuthority.cannotCertifyReasons is missing", () => {
+      const ass = makeASS({
+        synthesisAuthority: { confidenceTier: "high" },
+      }) as unknown as SynthesisInput["authoritativeSynthesisState"];
+      expect(() => buildAuthoritativeGoverningBlock(ass!)).not.toThrow();
+    });
+
+    it("does not throw when synthesisAuthority.governingSource and authorityLevel are missing", () => {
+      const ass = makeASS({
+        synthesisAuthority: { cannotCertifyReasons: [] },
+      }) as unknown as SynthesisInput["authoritativeSynthesisState"];
+      expect(() => buildAuthoritativeGoverningBlock(ass!)).not.toThrow();
+    });
+
+    it("renders 'unknown / unknown' authority line when governingSource and authorityLevel are absent", () => {
+      const ass = makeASS({
+        synthesisAuthority: { cannotCertifyReasons: [] },
+      }) as unknown as SynthesisInput["authoritativeSynthesisState"];
+      const block = buildAuthoritativeGoverningBlock(ass!);
+      expect(block).toContain("[AUTHORITY]: unknown / unknown");
+    });
+
+    it("treats missing cannotCertifyReasons as empty — no GAPS line emitted", () => {
+      const ass = makeASS({
+        synthesisAuthority: { governingSource: "validated_phase_outputs", authorityLevel: "high" },
+      }) as unknown as SynthesisInput["authoritativeSynthesisState"];
+      const block = buildAuthoritativeGoverningBlock(ass!);
+      expect(block).not.toContain("[GAPS]");
+    });
+
+    it("still emits GAPS line when cannotCertifyReasons is populated", () => {
+      const ass = makeASS({
+        synthesisAuthority: { cannotCertifyReasons: ["generic_dominant_constraint"], governingSource: "validated_phase_outputs", authorityLevel: "high" },
+      }) as unknown as SynthesisInput["authoritativeSynthesisState"];
+      const block = buildAuthoritativeGoverningBlock(ass!);
+      expect(block).toContain("[GAPS]: generic_dominant_constraint");
+    });
+
+    it("marks dominant constraint LOW CONFIDENCE when cannotCertifyReasons contains generic_dominant_constraint", () => {
+      const ass = makeASS({
+        synthesisAuthority: { cannotCertifyReasons: ["generic_dominant_constraint"] },
+      }) as unknown as SynthesisInput["authoritativeSynthesisState"];
+      const block = buildAuthoritativeGoverningBlock(ass!);
+      expect(block).toContain("[DOMINANT CONSTRAINT — LOW CONFIDENCE]");
     });
   });
 
