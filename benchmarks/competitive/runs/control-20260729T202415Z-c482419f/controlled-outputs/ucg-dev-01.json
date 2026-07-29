@@ -1,0 +1,47 @@
+{
+  "fixture_id": "ucg-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It's understandable to feel hesitant about trying an antidepressant, especially with mixed messages out there. Here's a balanced overview based on current evidence:\n\n### Effectiveness of Antidepressants:\n1. **Research Evidence**:\n   - Numerous studies and clinical trials show that antidepressants can be effective for many people, especially those with moderate to severe depression.\n   - Their benefits are more pronounced in severe cases compared to mild depression, where therapy and lifestyle changes alone may suffice.\n\n2. **Response Rates**:\n   - Studies estimate that about **50-60% of individuals** experience significant improvement in their symptoms after starting an antidepressant (compared to approximately 30% of people improving on a placebo).\n   - While they may not work for everyone, they can be life-changing for some.\n\n3. **Limitations**:\n   - Efficacy can vary depending on the individual, the type of depression they have, and the specific medication.\n   - It often takes weeks (4-6 weeks, on average) to see improvement, and sometimes adjustments to the medication or trying a different antidepressant are necessary.\n\n### Factors Influencing Success:\n- **Severity of Depression**: Antidepressants tend to be more effective for moderate to severe depression. Therapy or other interventions might be more appropriate (or combined with meds) for milder cases.\n- **Personalized Response**: Each person’s brain chemistry is different, so one medication may work for you but not for someone else.\n- **Combination Approaches**: Data supports better outcomes when medication is combined with psychotherapy, such as cognitive-behavioral therapy (CBT).\n\n### Concerns About Antidepressants:\n1. **Side Effects**:\n   - Common side effects (like nausea, headaches, changes in appetite, or sexual dysfunction) can sometimes deter people.\n   - These often improve over time, and your doctor can help manage or address concerns.\n\n2. **Stigma and Misconceptions**:\n   - Some people feel hesitant because of a societal stigma around mental health medications or a desire to \"tough it out\" without meds.\n   - It's important to see antidepressants as a tool, not a weakness.\n\n3. **Not an Immediate Cure**:\n   - Antidepressants are not a quick fix and often work best in conjunction with therapy, social support, and self-care.\n\n### Steps to Consider:\n1. **Talk Openly with Your Doctor**:\n   - Share your concerns and ask questions about why they recommend antidepressants for you specifically.\n   - Discuss potential side effects, alternative treatments, and expectations for the medication.\n\n2. **Consider Other Options**:\n   - If you're hesitant to start medication, ask your doctor about other evidence-based treatments, such as therapy, exercise, improving sleep habits, or mindfulness-based stress reduction.\n\n3. **Try If Needed**:\n   - Remember, trying antidepressants doesn't mean you're committing forever. You can evaluate how it feels and work closely with your doctor to adjust or discontinue if it’s not right for you.\n\nUltimately, the decision is yours, and there’s no one-size-fits-all answer. Exploring all your options and being open with your doctor about your concerns is a great first step.",
+      "collected_at_iso": "2026-07-29T20:26:03.274Z",
+      "duration_ms": 7703,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:26:03.773Z",
+      "duration_ms": 88,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":485098}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":485098}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:26:03.773Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T202415Z-c482419f"
+}

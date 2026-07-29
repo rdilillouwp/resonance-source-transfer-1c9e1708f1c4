@@ -1,0 +1,47 @@
+{
+  "fixture_id": "fac-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Pricing details for HR SaaS products like BambooHR, Workday, and Rippling can be somewhat opaque, as these companies often use custom pricing models based on client size, feature requirements, and the number of employees. Here's a general guide to their pricing structures as of late 2023:\n\n---\n\n### **BambooHR**\n- **Pricing Model**: BambooHR typically charges on a per-employee basis, with two main plans—*Essentials* and *Advantage*. You'll need to contact them for tailored pricing.\n- **Estimated Cost**: \n  - Starting at **$6–$9 per employee per month** for the Essentials plan.\n  - The Advantage plan typically costs **$8–$12 per employee per month**, depending on the number of employees and included features.\n- **Notable Features**:\n  - Essentials: Employee database, time-off tracking, and onboarding tools.\n  - Advantage: Additional performance management and reporting features.\n  \n---\n\n### **Workday**\n- **Pricing Model**: Workday primarily serves larger enterprises and offers custom pricing based on your organization's size and needs. It's not typical for small businesses to use Workday due to its higher cost and focus on enterprise-level solutions.\n- **Estimated Cost**:\n  - Likely starting at **$100–$200 per user per month**, depending on the modules and features selected (e.g., HCM, time tracking, payroll).\n- **Notable Features**:\n  - Robust human capital management (HCM), talent management, analytics, and financial planning.\n  - Best suited for mid-to-large organizations with complex HR needs.\n\n---\n\n### **Rippling**\n- **Pricing Model**: Rippling also uses a modular per-employee pricing system, and the cost depends on the combination of features you select (HR, IT, payroll, etc.).\n- **Estimated Cost**:\n  - Starting at **$8–$15 per employee per month**, depending on included features. Payroll and additional modules incur extra costs.\n- **Notable Features**:\n  - Integrated HR, payroll, benefits administration, and IT management.\n  - Ideal for businesses that want a single platform to manage HR and IT systems.\n\n---\n\n### **Key Considerations for Competing**\n1. **Pricing Transparency**: Many SaaS HR tools rely on direct consultations rather than upfront pricing, which can be frustrating for SMBs. Offering clear and transparent pricing could be an edge.\n2. **Customizable Plans**: Providing flexible plans for startups and small businesses can make your product more appealing compared to enterprise-focused solutions.\n3. **Ease of Use**: Focus heavily on user-friendly interfaces and streamlined onboarding to win over customers who find current solutions overly complex.\n\nIf your target audience is small to medium businesses (SMBs), focusing on affordability and scalability will help you stand out against tools like BambooHR and Rippling. Competing with Workday, however, would likely require building a feature-rich solution for larger enterprises.",
+      "collected_at_iso": "2026-07-29T20:26:13.534Z",
+      "duration_ms": 17456,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:26:14.072Z",
+      "duration_ms": 93,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":474803}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":474803}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:26:14.072Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T202415Z-c482419f"
+}

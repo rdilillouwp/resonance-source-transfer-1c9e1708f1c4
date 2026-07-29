@@ -57,24 +57,24 @@
     },
     "judge_a_calibration": {
       "name": "judge_a_calibration",
-      "status": "running",
+      "status": "passed",
       "startedAt": "2026-07-29T20:24:20.333Z",
-      "completedAt": null,
-      "exitCode": null,
+      "completedAt": "2026-07-29T20:24:52.297Z",
+      "exitCode": 0,
       "notes": null
     },
     "judge_b_calibration": {
       "name": "judge_b_calibration",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-07-29T20:24:52.298Z",
+      "completedAt": "2026-07-29T20:25:52.974Z",
+      "exitCode": 0,
       "notes": null
     },
     "collection": {
       "name": "collection",
-      "status": "pending",
-      "startedAt": null,
+      "status": "running",
+      "startedAt": "2026-07-29T20:25:52.975Z",
       "completedAt": null,
       "exitCode": null,
       "notes": null

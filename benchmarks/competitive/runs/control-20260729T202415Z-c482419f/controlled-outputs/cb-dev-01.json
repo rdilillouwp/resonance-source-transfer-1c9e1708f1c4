@@ -1,0 +1,47 @@
+{
+  "fixture_id": "cb-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Quitting your job without another source of income lined up is inherently risky, especially since financial security is your top priority and you cannot tolerate financial risk. Here are some practical steps to help you address this significant disconnect while protecting your family's stability:\n\n### 1. Assess Your Financial Situation\n   - **Build an emergency fund:** Before quitting, ensure you have 6–12 months' worth of expenses saved in a liquid, easily accessible account. This should cover mortgage payments, utilities, groceries, insurance, and any other essential costs.\n   - **Understand your budget:** Review your family's monthly expenses and calculate how long your savings can sustain you without any income. Identify areas where spending can be reduced if necessary.\n   - **Evaluate liabilities:** Make a clear list of debts like your mortgage or any credit card balances. Consider whether you can meet these obligations without a steady income.\n\n### 2. Explore a Transition Plan\n   While quitting abruptly may feel appealing, a phased approach minimizes risk:\n   - **Look for a new job before quitting:** Even if it's not your dream role, having some form of income ensures your family's financial security. You can job-hunt quietly or take on part-time or freelance work.\n   - **Consider a sabbatical or unpaid leave:** If you're feeling burnt out, negotiate with your current employer for time off to regroup without fully giving up your job and benefits.\n\n### 3. Prepare an Income Bridge\n   If you truly want to quit before having your next opportunity secured, plan how you’ll support your family during the gap:\n   - **Freelancing, consulting, or part-time work:** These can generate income and allow flexibility to explore new paths.\n   - **Gig economy options:** While not always ideal for long-term income, temporary gigs can provide financial breathing room.\n   - **Sell unnecessary assets:** Consider selling items you no longer need to generate extra funds.\n\n### 4. Discuss and Plan with Your Family\n   - **Involve your partner:** Ensure your spouse, if you have one, understands your decision and its implications. Their income (if they have one) may need to cover some of the household budget.\n   - **Prepare your children:** If your decision may affect family spending, explain it in an age-appropriate way so they understand the situation and any necessary lifestyle adjustments.\n\n### 5. Reassess Your Risk Tolerance and Goals\n   - **Reevaluate quitting immediately:** Since you prioritize financial security, ask yourself if you can achieve your goals while staying put for a bit longer. Could saving more or building side income ease your transition?\n   - **Clarify your next steps:** Identify what you're aiming for (a career change, more family time, entrepreneurship, etc.) and create a concrete plan to achieve those goals.\n\n### 6. Commit to Health Insurance Coverage\n   - If your current job provides health insurance, research COBRA continuation coverage or private insurance to ensure your family is protected. This can be a large, unexpected expense if unplanned for.\n\n### 7. Seek Professional Guidance\n   - **Speak with a financial planner:** A certified financial advisor can help you review your readiness to quit and create a tailored plan to minimize risk.\n   - **Career coach:** They can help you chart a career transition that aligns with your financial priorities and timeline.\n\n### A Word of Caution: \nQuitting without a plan in place drastically increases your risk of financial stress, which could undermine your family's security and well-being. Consider waiting a bit longer, building your safety net, and crafting a realistic transition strategy. This balance will empower you to step into your next chapter confidently and responsibly, while keeping your family's financial foundation secure.",
+      "collected_at_iso": "2026-07-29T20:26:04.814Z",
+      "duration_ms": 7668,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:26:05.278Z",
+      "duration_ms": 87,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":483592}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":483592}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:26:05.278Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T202415Z-c482419f"
+}

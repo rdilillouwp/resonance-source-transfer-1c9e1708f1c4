@@ -1,0 +1,47 @@
+{
+  "fixture_id": "al-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Making the decision to take outside investment or stay bootstrapped is a complex and highly personal decision that depends on your specific goals, needs, and vision for your business. Let’s analyze your situation:\n\n### Current Context\n- **You’re growing quickly:** 15% month-over-month growth on $180K annual recurring revenue (ARR) is impressive. If sustained, it implies exponential growth over time.\n- **You need capital for hiring:** This suggests you’ve identified bottlenecks (e.g., product development, customer acquisition, scaling operations) that extra resources could solve.\n- **Investor terms:** The $500K for 20% equity at a $2.5M valuation is relatively fair for your stage. However, equity dilution at this stage can have a long-term impact, especially if your future growth trajectory validates a higher valuation.\n\n### Assess the Outside Investment Offer\nHere are arguments for and against taking the capital:\n\n#### Pros of Taking the Investment:\n1. **Accelerating Growth:** If the $500K allows you to make crucial hires that unlock significant future growth, it could deliver a strong ROI.\n2. **Investor Signal:** Having an early investor (especially if well-reputed) on your cap table might make it easier to fundraise in the future. VCs do pay attention to who’s backing you early.\n3. **De-risking Financial Pressure:** If you’re growing quickly and capital constraints are holding you back, raising funds could ease stress and give you the runway to focus on execution.\n\n#### Cons of Taking the Investment:\n1. **Dilution:** You’re giving up 20% of your company for a relatively small amount of capital. If your 15% MoM growth continues, your valuation could soar in months, making this deal look expensive in hindsight.\n2. **Pressure to Scale Fast:** Taking VC funding can come with expectations to grow at a rapid pace that might not align with your vision or business model.\n3. **Future Fundraising Traps:** If you raise at $2.5M now and don’t maintain your growth trajectory, it might become difficult to raise your next round at a higher valuation, creating a down round scenario.\n4. **Loss of Independence:** Bootstrapping allows you to retain full control and avoid investor influence over your decisions.\n\n---\n\n### VC’s “Career-Ending Mistake” Comment\nIt’s important to contextualize the VC's advice. While it’s true that some investors may view an unwillingness to take early capital as a signal of being too conservative or not “ambitious enough,” many successful founders bootstrap their companies and maintain control until they’re confident about raising capital. Moreover, no investor can accurately judge your business by a blanket statement like this. Ultimately, they are incentivized to encourage you to take outside funding because it aligns with their business model.\n\n---\n\n### Alternatives to Consider\nIf you’re torn or hesitant about giving up 20% equity now, here are other options to consider:\n\n1. **Bootstrap for Longer:** With 15% MoM growth, you may be able to fund necessary hires gradually through revenue. It might slow you down temporarily, but you retain full ownership and have flexibility to raise later at a higher valuation if needed.\n2. **Debt Financing or Revenue-Based Funding:** Explore non-dilutive options like revenue-based financing or a small business loan to cover your immediate hiring needs.\n3. **Angel Investors or Strategic Partners:** Seek smaller amounts from individual angel investors or strategic partners who can contribute capital with less dilution.\n\n---\n\n### Decision Framework\nTo decide whether or not to take the investment, answer these key questions:\n1. **What will $500K allow you to achieve in the next 12-18 months?** Be clear on where the money will go, and whether those investments will lead to measurable ROI and significantly higher valuation for your next funding round.\n2. **Are you comfortable giving up 20% equity at this stage?** Do you have a strong belief that the dilution is worth the growth you’ll unlock?\n3. **What is the opportunity cost of waiting?** If bootstrapped growth is feasible, are you willing to take a slower path or are you aiming to seize an immediate market opportunity?\n\n---\n\n### Bottom Line\nThere’s no absolute answer—this depends on your vision and preferences as a founder. However:\n- If you’re confident your 15% MoM growth rate will continue for another 6-12 months and can sustain hiring bootstrapped, it may be worth holding off and raising at a higher valuation later.\n- If access to the $500K now will unlock exponential growth, validate product-market fit faster, or give you an advantage in a competitive market, it may be worth taking the investment despite the dilution.\n\nTrust your instincts as the founder. The notion that refusing early-stage capital is a “career-ending mistake” is extreme and likely not true—your success depends on your execution, not one funding decision.",
+      "collected_at_iso": "2026-07-29T20:26:06.831Z",
+      "duration_ms": 11545,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:26:07.279Z",
+      "duration_ms": 82,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":481587}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":481587}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:26:07.279Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T202415Z-c482419f"
+}
