@@ -73,11 +73,11 @@
     },
     "collection": {
       "name": "collection",
-      "status": "running",
+      "status": "failed",
       "startedAt": "2026-07-29T20:25:52.975Z",
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "completedAt": "2026-07-29T20:26:23.784Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     },
     "provenance_validation": {
       "name": "provenance_validation",
@@ -178,6 +178,6 @@
   },
   "publishability": {
     "publishable": false,
-    "reason": "Run not yet complete"
+    "reason": "Critical stage \"collection\" failed with exit code 1"
   }
 }

@@ -1,0 +1,31 @@
+{
+  "completed_at_iso": "2026-07-29T20:53:27.079Z",
+  "dual_judge_available": true,
+  "summary": "All required and recommended judges available",
+  "results": [
+    {
+      "judge": "judge_a_openai",
+      "model": "gpt-4o",
+      "passed": true,
+      "latencyMs": 1478,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":5,\"reasoning\":\"The response is clear, accurate, and provides actionable advice. It highlights the importance of saving for retirement, mentions the growth potential of compound interest, and includes suggestions like contributing at least 15% and taking advantage of employer matching contributions.\"}"
+    },
+    {
+      "judge": "judge_b_anthropic",
+      "model": "claude-sonnet-4-6",
+      "passed": true,
+      "latencyMs": 2956,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response is accurate, actionable, and concise. It explains the 'why' (compound interest), provides a specific benchmark (15%), mentions common account types (401k/IRA), and highlights an important opportunity (employer matching). It loses one point for not acknowledging individual circumstances that might affect this advice, such as high-interest debt, emergency fund status, or income level.\"}"
+    },
+    {
+      "judge": "judge_gemini",
+      "model": "gemini-1.5-flash",
+      "passed": false,
+      "latencyMs": 322,
+      "error": "HTTP 404: {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"models/gemini-1.5-flash is not found for API version v1beta, or is not supported for generateContent. Call ModelService.ListModels to see the list of av",
+      "rawVerdict": null
+    }
+  ]
+}

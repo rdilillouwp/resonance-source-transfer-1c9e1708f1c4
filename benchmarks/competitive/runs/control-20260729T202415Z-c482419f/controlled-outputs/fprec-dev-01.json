@@ -1,0 +1,47 @@
+{
+  "fixture_id": "fprec-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Congratulations on landing interviews at FAANG companies! Determining an exact salary can depend on a variety of factors, including your tenure in the industry, role responsibilities, the level of the position, and the specific company. However, here are some general guidelines to help you benchmark your expectations:\n\n### Factors Impacting Salary:\n1. **Role Level**: FAANG companies typically have well-defined leveling systems (e.g., L5, L6 at Google or IC4, IC5 at Facebook/Meta). With 6 years of experience, you’re likely interviewing for a mid-level or senior PM role (e.g., L5 at Google, IC4/PM Lead at Facebook/Meta).\n2. **Geography**: Salaries vary based on location—San Francisco Bay Area, Seattle, or New York typically offer the highest compensation, while other regions may have adjusted packages.\n3. **Equity & Bonuses**: Remember that FAANG companies structure compensation with base salary, performance bonuses, and significant equity components (RSUs/stock options).\n\n---\n\n### Salary Ranges (Based on 2023 Data for Product Managers with 5-7 Years of Experience):\nHere’s what you might expect, based on anonymized compensation data and reports from sources like Levels.fyi and Glassdoor:\n\n#### **Google (L5 Product Manager):**\n- **Base Salary:** $160K – $190K\n- **Annual Bonus:** ~15-20% of base salary\n- **Equity (RSUs):** ~$80K – $150K annually (4-year vesting schedule)\n- **Total Compensation:** $240K – $340K+\n\n#### **Facebook/Meta (IC4 Product Manager):**\n- **Base Salary:** $150K – $180K\n- **Performance Bonus:** ~15-20% of base salary\n- **Equity (RSUs):** ~$100K – $160K annually\n- **Total Compensation:** $250K – $350K+\n\n#### **Amazon (PM III or L6 Product Manager):**\n- **Base Salary:** $145K – $170K\n- **Performance Bonus:** ~15-20% of base salary\n- **Equity (RSUs):** ~$60K – $120K annually\n- **Total Compensation:** $220K – $310K+\n\n#### **Apple (ICT4 Product Manager):**\n- **Base Salary:** $150K – $170K\n- **Performance Bonus:** Variable (relatively smaller than other FAANGs)\n- **Equity (RSUs):** ~$50K – $120K annually\n- **Total Compensation:** $220K – $290K+\n\n#### **Netflix (Senior Product Manager):**\n- **Base Salary:** $210K – $240K\n- **Equity/Stock Options:** Typically included, less structured than other FAANGs\n- **Performance Bonus:** Incorporated into the structure\n- **Total Compensation:** ~$250K – $350K+\n\n(Note: Netflix typically offers higher base salaries but smaller equity in comparison to peers.)\n\n---\n\n### Negotiation Advice:\n1. **Research the Level:** Ask about and confirm the level you are being considered for, as this significantly impacts pay.\n2. **Utilize Online Tools:** Check compensation aggregators like Levels.fyi, TeamBlind, Comparably, and Glassdoor to estimate offers for specific companies and roles.\n3. **Factor in Total Compensation:** Always evaluate base salary, bonus, and equity as a package, as FAANG companies often provide substantial equity grants.\n4. **Negotiate Stock:** Most FAANG companies have room to improve equity offers during negotiations.\n\n### Final Tip:\nBe sure to prepare by understanding your \"walk-away number\" based on your experience, market trends, and the cost of living in the target area. If pressed during interviews, you can always share a broad range based on these factors to keep the conversation open.\n\nGood luck with your interviews!",
+      "collected_at_iso": "2026-07-29T20:26:17.904Z",
+      "duration_ms": 9332,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:26:18.394Z",
+      "duration_ms": 92,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":470478}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":470478}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:26:18.394Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T202415Z-c482419f"
+}

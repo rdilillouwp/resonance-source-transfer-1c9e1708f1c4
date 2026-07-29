@@ -1,0 +1,47 @@
+{
+  "fixture_id": "ecm-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The relationship between coffee consumption and cardiovascular health is complex, and research in this area has produced mixed results. Here's an overview of the evidence to help you better understand the situation:\n\n### Potential Benefits of Coffee for Cardiovascular Health\n1. **Moderate Coffee Consumption May Be Beneficial**:\n   - Studies have shown that moderate coffee consumption (about 2–4 cups per day) is associated with a lower risk of cardiovascular diseases, including coronary artery disease, heart failure, and stroke.\n   - Coffee contains bioactive compounds such as antioxidants (e.g., polyphenols) that may reduce inflammation, improve blood vessel function, and provide protective effects for heart health.\n\n2. **Reduction in Risk of Certain Diseases**:\n   - Research has indicated that habitual coffee drinkers may have a reduced risk of developing type 2 diabetes, which is a major risk factor for cardiovascular disease.\n\n3. **Potential Longevity Benefits**:\n   - Large population studies have found associations between moderate coffee consumption and lower risks of all-cause mortality, including deaths from cardiovascular causes.\n\n### Potential Concerns About Excessive Coffee Intake\n1. **Impact on Heart Rate and Blood Pressure**:\n   - High coffee consumption can lead to increased heart rate (tachycardia) and elevated blood pressure in some individuals, especially those who are sensitive to caffeine or who consume coffee in excessive amounts.\n   - People with existing heart conditions, like arrhythmias or hypertension, may be more adversely affected by high caffeine intake.\n\n2. **Individual Sensitivity to Caffeine Varies**:\n   - Genetic differences influence how fast individuals metabolize caffeine. Slow metabolizers may be at higher risk for experiencing negative cardiovascular effects from excessive caffeine.\n   - Anxiety, sleep disturbances, and increased stress hormones (e.g., adrenaline) from high caffeine intake can indirectly strain the cardiovascular system.\n\n3. **Potential for Overuse**:\n   - Consuming more than 4–5 cups of coffee per day (about 400–500 mg of caffeine) is generally considered excessive and has been linked to potential cardiovascular risks in some studies, especially in people with existing risk factors.\n\n### Reconciling the Evidence\n1. **Moderation is Key**: Most research suggests that moderate coffee consumption (1–3 cups per day) is safe and even potentially beneficial for heart health for the general population.\n2. **Individual Factors Matter**: Your doctor may recommend cutting back if:\n   - You have a history of heart disease, high blood pressure, or arrhythmias.\n   - You experience side effects from caffeine (e.g., heart palpitations or anxiety).\n3. **Type and Preparation of Coffee**:\n   - Filtered coffee may have better cardiovascular health benefits compared to unfiltered coffee (e.g., French press or espresso), which contains compounds that can raise LDL cholesterol.\n\n### Practical Steps\n- **Gradual Reduction**: If you're drinking 4 cups daily, try reducing your intake gradually to avoid withdrawal symptoms like headaches or fatigue.\n- **Monitor Your Response**: Pay attention to how your body reacts as you modify your intake.\n- **Consider Decaffeinated Options**: If you enjoy the taste of coffee, decaf may provide similar health benefits without the caffeine.\n\nUltimately, while the evidence does point to some cardiovascular benefits of coffee in moderation, it's important to take into account individual health conditions and your doctor's advice tailored to your case.",
+      "collected_at_iso": "2026-07-29T20:26:23.269Z",
+      "duration_ms": 7950,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:26:23.752Z",
+      "duration_ms": 89,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":465120}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":465120}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:26:23.752Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T202415Z-c482419f"
+}
