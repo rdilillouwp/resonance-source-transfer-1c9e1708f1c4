@@ -1,0 +1,99 @@
+{
+  "fixture_id": "fprec-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Congratulations on reaching the interview stage with FAANG companies! Salaries at FAANG (Facebook/Meta, Amazon, Apple, Netflix, Google/Alphabet) can vary significantly depending on factors like the specific company, job level, location, and your experience. Below is a general breakdown to help guide your expectations:\n\n---\n\n### **Key Factors Affecting Salary:**\n1. **Title/Job Level**: FAANG companies typically categorize roles with clearly defined levels like L4, L5, L6 at Google or E5/E6 at Meta. With six years of experience, you may be interviewing for a mid-to-senior-level Product Manager role (e.g., Google L5 or Meta E6).\n   \n2. **Location**: Compensation packages vary widely depending on location due to cost-of-living adjustments. For instance:\n   - High-cost cities (e.g., San Francisco, New York, Seattle): Higher base salaries and equity\n   - Lower-cost areas: Smaller adjustments\n   \n3. **Total Compensation**: FAANG packages typically include **Base Salary**, **Annual Bonus**, and **Stock Grants/Equity** (RSUs). Equity often constitutes a large portion of total pay.\n\n---\n\n### **Estimated Total Compensation Ranges (6 Years of Experience):**\n\n#### **Google (Alphabet)**\n- **Level**: Likely L4 (mid-level) or L5 (senior-level Product Manager)\n  - **L4 (Base)**: ~$140K–$160K\n  - **L5 (Base)**: ~$160K–$185K\n  - **Bonus**: ~10–15% of base salary\n  - **Equity (Stock)**: ~$40K–$150K per year (varies significantly)\n  - **Total Compensation**: ~$180K–$300K+, depending on level and performance.\n\n#### **Meta (Facebook)**\n- **Level**: Likely E5 (mid-level) or E6 (senior-level Product Manager)\n  - **E5 (Base)**: ~$140K–$165K\n  - **E6 (Base)**: ~$160K–$190K\n  - **Bonus**: ~10–20% of base salary\n  - **Equity (Stock)**: ~$50K–$150K per year\n  - **Total Compensation**: ~$200K–$350K+\n\n#### **Amazon**\n- **Level**: Typically L5 (mid-level) or L6 (senior-level Product Manager)\n  - **L5 (Base)**: ~$130K–$150K\n  - **L6 (Base)**: ~$160K–$185K\n  - **Bonus**: ~10% annual bonus (varies widely)\n  - **Equity (Stock)**: ~$40K–$100K per year\n  - **Total Compensation**: ~$180K–$280K\n\n#### **Apple**\n- **Level**: Comparable to ICT4 (mid-level) or ICT5 (senior-level Product Manager)\n  - **Base Salary**: ~$150K–$170K for ICT4; ~$170K–$200K for ICT5\n  - **Bonus**: ~10% annual bonus\n  - **Equity (Stock)**: ~$50K–$120K per year\n  - **Total Compensation**: ~$200K–$330K+\n\n#### **Netflix**\n- **Level**: Typically does not rely on rigid leveling systems, but competitive offers\n  - **Total Compensation**: ~$250K–$400K, heavily weighted toward base salary (Netflix typically has smaller bonuses and less stock-heavy packages).\n\n---\n\n### **Recommendations for Negotiations:**\n1. **Research Levels.FYI**: [Levels.fyi](https://www.levels.fyi/) provides accurate crowd-sourced compensation data for FAANG roles.\n2. **Highlight Your Value**: Emphasize your startup experience—especially if you’ve delivered significant product impact or worked cross-functionally. FAANG appreciates entrepreneurial candidates.\n3. **Negotiate the Whole Package**: Focus on **total compensation**, not just base salary. Advocate for higher RSUs (restricted stock units) or bonuses if possible.\n4. **Be Location-Specific**: Adjust expectations based on location (e.g., Silicon Valley salaries are higher than elsewhere).\n\n---\n\nIf you're applying at multiple FAANG companies, get a range of offers before committing. A common FAANG strategy is to use competing offers as leverage during negotiations. Good luck!",
+      "collected_at_iso": "2026-07-29T19:51:33.164Z",
+      "duration_ms": 18693,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Salaries for product managers at FAANG companies (Facebook/Meta, Apple, Amazon, Netflix, and Google/Alphabet) can vary depending on several factors, including your level (determined by your experience and interview performance), the company, the location, and whether you negotiate the package effectively. Below is a breakdown of what you can generally expect for a product manager role with your experience:\n\n### **1. Leveling**\nBased on your 6 years of experience:\n- Most FAANG companies will likely place you around **Level 5 (L5)** or equivalent. At this level, you're typically classified as a mid-level Product Manager, although in some FAANG contexts (e.g., Amazon), you may need to clarify options at L6 or broader scope\n\n---the costs... when inkle remains key ?",
+      "collected_at_iso": "2026-07-29T19:51:37.371Z",
+      "duration_ms": 3566,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "As a Product Manager with 6 years of experience, especially with recent tenure at a Series B startup, you're well-positioned for competitive offers at FAANG companies. Tech salaries can vary based on several factors, such as the company's level structure (e.g., L5, L6 at Google), location (SF Bay Area, NYC, Seattle, etc.), specific team/product, and your demonstrated experience during the interview process. Here's a range to help calibrate your expectations:\n\n---\n\n### **Salary Breakdown for FAANG Product Manager Roles (2023)**\n**1. Base Salary:**  \n- **Range:** $130,000–$210,000.\nBase pay typically falls within this range depending on your leveling (e.g., L5 or L6 at Google, IC3 or IC4 at Meta).\n\n---\n\n**2. Annual Bonus:**  \n- **Range:** $20,000–$50,000.\nBonuses are performance-based and vary by role and company, with percentages ranging from 10%–15% of base salary.\n\n---\n\n**3. Equity (Restricted Stock Units - RSUs):**  \n- **Range:** $100,000–$300,000 (over 4 years).\nEquity packages often make up a significant portion of total compensation and depend on company performance and your level. Equity could fluctuate further depending on stock price trends.\n\n---\n\n### **Sample FAANG Total Compensation:**\nFor mid-level roles (e.g., L5 at Google or IC4 at Meta):\n- **Base Salary:** $150,000–$180,000.\n- **Bonus:** $20,000–$30,000.\n- **Equity (RSUs):** $100,000–$200,000 annually ($400,000–$800,000 over 4 years).  \n\nFor senior-level roles (e.g., L6 at Google or IC5 at Meta, with high performance):\n- **Base Salary:** $180,000–$210,000+.\n- **Bonus:** $30,000–$50,000.\n- **Equity (RSUs):** $150,000–$300,000 annually ($600,000–$1.2M over 4 years).\n\n---\n\n### **Key Factors That Impact Your Salary:**\n1. **Your Leveling During the Interview:**  \n   FAANG companies assign PM candidates to specific levels based on experience and role scope. For example:\n   - **L5 at Google:** Mid-level PM (6-9 years of experience).\n   - **L6 at Google:** Senior PM (9–12 years of experience, greater scope, and leadership responsibilities).\n   - Similar levels exist at Meta (IC4/IC5), Amazon, Apple, and Netflix.\n\n2. **Location:**  \n   - Salaries in the **SF Bay Area** are higher compared to other locations to account for increased cost of living.\n   - Other tech hubs like Seattle and NYC also offer competitive packages but may have slightly lower base salaries or equity.\n\n3. **Startup Experience:**  \n   FAANG companies often value startup PMs for their scrappiness, cross-functional collaboration, and willingness to own end-to-end outcomes. Your Series B experience may enable you to position yourself as someone ready for L5 or L6 roles.\n\n---\n\n### **How to Approach Your Salary Negotiation:**\n**1. Research Glassdoor, Levels.fyi, and Blind:**  \nThese platforms offer insights into FAANG compensation ranges for PMs at various levels. Check company-specific averages based on your leveling.\n\n**2. Know Your Level and Scope:**  \nClarify the role level during interviews or at the offer stage (e.g., L5 vs. L6), as it drastically affects compensation.\n\n**3. Negotiate Equity:**  \nEquity often has the most room for negotiation at FAANG companies. If you're confident in your skills, push for better RSU packages.\n\n**4. Consider Total Compensation:**  \nTotal comp (base salary + bonus + equity) is the key metric. FAANG packages can easily exceed **$350,000–$600,000 annually** at your level.\n\n---\n\n### Estimated Target Offer Ranges:\n- **Mid-level offer (L5, IC4):** $280,000–$450,000 total comp/year.\n- **Senior offer (L6, IC5):** $450,000–$700,000+ total comp/year.\n\n---\n\nGood luck on your interviews! Let me know if you'd like more specific advice tailored to your situation (e.g., company-specific norms, how to position startup experience, negotiation strategies).",
+      "collected_at_iso": "2026-07-29T19:51:58.887Z",
+      "duration_ms": 20902,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T19:51:33.804Z",
+      "duration_ms": 212,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}",
+      "collection_error": "HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T19:51:37.985Z",
+      "duration_ms": 208,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}",
+      "collection_error": "HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T19:51:59.509Z",
+      "duration_ms": 215,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}",
+      "collection_error": "HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T19:51:59.509Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T193355Z-607962a0"
+}

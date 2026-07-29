@@ -2,7 +2,7 @@
 /**
  * Task #2661 — Step 4: Judge B Calibration Runner
  *
- * Runs all calibration cases from CALIBRATION_CASES against Judge B (Anthropic claude-haiku-4-5)
+ * Runs all calibration cases from CALIBRATION_CASES against Judge B (Anthropic claude-sonnet-4-6)
  * to verify the judge reliably picks the better candidate across all behavioral patterns.
  *
  * Usage:
@@ -41,7 +41,7 @@ if (!RUN_DIR) {
 const ANTHROPIC_KEY =
   process.env.Anthropic_API ?? process.env.ANTHROPIC_API_KEY ?? "";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
-const MODEL = process.env.JUDGE_B_MODEL ?? "claude-haiku-4-5";
+const MODEL = process.env.JUDGE_B_MODEL ?? "claude-sonnet-4-6";
 
 const REQUIRED_PASS_RATE = 0.9;
 const TIMEOUT_MS = 30000;

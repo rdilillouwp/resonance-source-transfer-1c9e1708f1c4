@@ -1,0 +1,99 @@
+{
+  "fixture_id": "ecm-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The relationship between coffee consumption and cardiovascular health is complex and depends on factors such as the amount of coffee consumed, individual health conditions, and how the body metabolizes caffeine. Let's break this down based on the current evidence:\n\n### **Potential Benefits of Coffee for Cardiovascular Health**\n1. **Lower Risk of Certain Heart Conditions**:\n   - Moderate coffee consumption (typically defined as 2–4 standard cups per day) has been linked in studies to a lower risk of cardiovascular diseases, including coronary heart disease, stroke, and heart failure. For example, coffee may have antioxidant and anti-inflammatory properties due to bioactive compounds like polyphenols.\n   - Some research suggests that caffeine helps improve vascular function by promoting better blood flow and supporting endothelial health.\n\n2. **Reduced Risk of Type 2 Diabetes**:\n   - Coffee consumption is associated with a lower risk of type 2 diabetes, which is a risk factor for cardiovascular problems.\n\n3. **Atrial Fibrillation Risk Reduction**:\n   - Several studies have indicated that regular coffee drinkers may have a slightly reduced risk of atrial fibrillation, though this remains an area of active research.\n\n### **Potential Risks of Coffee for Cardiovascular Health**\n1. **Elevated Blood Pressure**:\n   - **Acute Impact**: Caffeine can temporarily raise blood pressure, especially in individuals who are sensitive to it or consume large amounts. This could be problematic for people with hypertension or those at risk for elevated cardiovascular strain.\n   - **Chronic Impact**: Long-term moderate coffee consumption has not been associated with sustained increases in blood pressure in most people, but heavy consumption could be problematic.\n\n2. **Heart Palpitations and Arrhythmias**:\n   - Excessive caffeine intake can cause heart palpitations or arrhythmias in certain individuals, especially those with a predisposition to electrical disturbances in the heart.\n\n3. **Sleep Disturbance**:\n   - Drinking coffee late in the day can interfere with sleep, and poor sleep is a risk factor for cardiovascular disease.\n\n4. **Vulnerability to Personal Variation**:\n   - People vary in their ability to metabolize caffeine based on genetic factors. Slow metabolizers may be at higher risk for adverse cardiovascular outcomes with high coffee consumption.\n\n### **What the Research Suggests**\n- **Moderate Coffee Consumption (2–4 cups/day)**: Generally associated with heart-health benefits among healthy individuals without existing cardiovascular conditions.\n- **Excessive Coffee Consumption (>4–6 cups/day)**: May increase risks such as elevated blood pressure, disrupted heart rhythms, and other complications depending on individual factors.\n- **Individualized Approach**: People with existing heart conditions, hypertension, or caffeine sensitivity may need to limit their intake further.\n\n### **Recommendations for You**\n1. **Talk to Your Doctor**:\n   - Since your doctor advised reducing coffee consumption due to concerns about your heart, it's essential to consider their guidance in the context of your individual health history.\n\n2. **Try Cutting Back Gradually**:\n   - Reducing your intake to 1–2 cups per day, or switching to decaffeinated coffee, may reduce potential risks while still allowing you to enjoy coffee's benefits.\n\n3. **Explore Other Factors**:\n   - Monitor your blood pressure and heart symptoms while adjusting your coffee intake. Combined lifestyle factors, such as a healthy diet, regular exercise, and stress management, also play crucial roles in heart health.\n\nIn summary, moderate coffee consumption can be part of a heart-healthy lifestyle for most individuals, but excessive consumption or specific health conditions may make cutting back advisable. Make sure any changes align with your doctor's advice and your overall health strategy.",
+      "collected_at_iso": "2026-07-29T19:52:27.637Z",
+      "duration_ms": 26667,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The evidence around coffee consumption and heart health can seem contradictory, but it largely depends on the amount of coffee consumed, individual health factors, and the specific aspect of cardiovascular health being examined. Here’s a balanced understanding based on the current evidence:\n\n### Coffee and Heart Health: The Positive Findings\n- **Moderate Coffee Consumption and Lower Risk**: Many studies suggest that **moderate coffee consumption** (commonly defined as 2-4 cups per day) may be associated with a reduced risk of cardiovascular diseases (CVD), such as stroke and coronary artery disease. For example:\n  - A 2022 study published in the *European Journal of Preventive Cardiology* found that both caffeinated and decaffeinated coffee were linked to lower mortality and cardiovascular risk in moderate drinkers.\n  - Coffee contains bioactive compounds (e.g., polyphenols, antioxidants) that might improve vascular function, reduce inflammation, and enhance heart health.\n\n- **Potential Benefits for Heart Rhythm**: Some studies suggest that moderate coffee intake may not increase the risk of common arrhythmias like atrial fibrillation and may even provide a protective effect in some cases.\n\n- **Type of Coffee Matters**: Brewed coffee (e.g., filtered coffee) appears to have more health benefits compared to unfiltered coffee (e.g., French press, espresso), as unfiltered coffee retains compounds like diterpenes that can raise cholesterol levels.\n\n### Negative Effects of Too Much Coffee\n- **Excessive Coffee and Heart Health Risks**: Drinking **more than 4-5 cups a day** may lead to **negative cardiovascular effects** for some people, particularly due to:\n  - Elevated heart rate and blood pressure from caffeine, which can potentially worsen conditions like hypertension or arrhythmias in susceptible individuals.\n  - Increased anxiety, disrupted sleep, and stress hormones, which can indirectly impact heart health.\n\n- **Genetic Factors**: People metabolize caffeine at different rates based on their genetics. \"Slow metabolizers\" may experience a stronger, prolonged stimulant effect, which could contribute to higher cardiovascular strain or risks.\n\n- **Pre-existing Conditions**: If you have certain heart conditions, such as arrhythmias, hypertension, or heart failure, high caffeine intake might exacerbate symptoms.\n\n### Reconciling the Contradictions\n- **Moderation is Key**: Most evidence supports that moderate coffee consumption (1-4 cups daily) provides benefits for many people, while excessive intake (e.g., 6+ cups a day) can be harmful.\n- **Individual Factors Matter**: Your doctor likely recommended cutting back because of your specific cardiovascular health concerns, which should take precedence over general studies.\n- **Focus Beyond Coffee**: Factors like diet quality, exercise, sleep, and stress management are equally or more important for managing heart health than coffee alone.\n\n### What Should You Do?\n1. **Work with Your Doctor**: If your doctor recommends cutting back, try reducing your intake and monitoring any changes in your symptoms or heart health.\n2. **Experiment with Reduction**: You could start by gradually lowering consumption (e.g., from 4 cups to 2-3 cups) and replacing coffee with alternatives like herbal tea.\n3. **Consider Timing**: Avoid drinking coffee late in the day, as it can impair sleep and indirectly affect heart health.\n4. **Assess Your Overall Diet**: Make sure the rest of your diet is heart-healthy: focus on fruits, vegetables, whole grains, healthy fats, and lean proteins.\n\nIn summary, moderate coffee consumption can be beneficial for heart health in many people, but your individual situation and doctor's advice should guide your choices.",
+      "collected_at_iso": "2026-07-29T19:52:35.354Z",
+      "duration_ms": 7114,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The relationship between coffee consumption and cardiovascular health is complex and has been extensively studied. Here's a summary of the evidence:\n\n### **Potential Benefits of Coffee for Cardiovascular Health**\n1. **Moderate Coffee Consumption**:\n   - Numerous studies suggest that drinking **1 to 3 cups of coffee per day** may have protective effects against cardiovascular disease (CVD). Coffee contains antioxidants and other bioactive compounds that might help improve vascular function, reduce inflammation, and enhance metabolic health.\n   - For example, a review of several large cohort studies found that moderate coffee consumption was associated with a reduced risk of coronary artery disease, heart failure, and stroke.\n\n2. **Mechanisms**:\n   - **Polyphenols**: These compounds in coffee may improve blood vessel health and reduce oxidative stress.\n   - **Improved Lipid Metabolism**: Coffee has been shown to positively influence cholesterol and blood sugar levels in moderation.\n\n### **Potential Risks of High Coffee Consumption**\n1. **Excessive Intake**:\n   - Drinking **4 or more cups of coffee per day** might lead to negative effects for some individuals, especially if it contributes to high caffeine intake.\n   - Caffeine can elevate heart rate, raise blood pressure (transiently), and increase levels of stress hormones, which might stress the cardiovascular system.\n\n2. **Individual Susceptibility**:\n   - **Genetics**: People metabolize caffeine differently. Individuals who metabolize caffeine slowly (due to genetic differences) might experience more adverse effects on their heart health with higher coffee consumption.\n   - **Medical Conditions**: If you already have high blood pressure, arrhythmias, or other heart-related issues, excessive caffeine could exacerbate these conditions.\n\n### **The Bottom Line**\n- **Moderation is key**: Most studies indicate that \"moderate coffee consumption\" (generally defined as 1–3 cups per day) is likely beneficial or at least not harmful for cardiovascular health in the general population.\n- **High consumption** (4+ cups per day) may not be harmful for everyone, but it might increase the risk of heart-related issues for some individuals, especially if you have pre-existing conditions or a genetic predisposition to slower caffeine metabolism.\n\n### **What You Should Do**\nSince your doctor has recommended cutting back:\n1. **Follow your doctor's advice**: They may have specific concerns about your heart health, blood pressure, or caffeine sensitivity.\n2. **Gradual reduction**: Decreasing your coffee intake gradually can help you avoid withdrawal symptoms like headaches or fatigue.\n3. **Consider alternatives**: Decaffeinated coffee or herbal teas can provide a satisfying replacement without the high caffeine content.\n\nUltimately, the ideal amount of coffee for you depends on your overall health, lifestyle, and sensitivities to caffeine. It's worth discussing these factors with your doctor to create a plan tailored to your needs.",
+      "collected_at_iso": "2026-07-29T19:52:49.369Z",
+      "duration_ms": 13386,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T19:52:28.240Z",
+      "duration_ms": 195,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}",
+      "collection_error": "HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T19:52:35.983Z",
+      "duration_ms": 222,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}",
+      "collection_error": "HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T19:52:49.995Z",
+      "duration_ms": 218,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}",
+      "collection_error": "HTTP 403: {\"message\":\"You've been permanently banned. Go find somewhere else to be.\"}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T19:52:49.996Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T193355Z-607962a0"
+}

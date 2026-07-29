@@ -181,6 +181,7 @@ export function httpPostWithHeaders(
   cookieHeader?: string,
   csrfToken?: string,
   timeoutMs = 30_000,
+  bypassToken?: string,
 ): Promise<ControlHttpResponse> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload);
@@ -194,6 +195,7 @@ export function httpPostWithHeaders(
     };
     if (cookieHeader) headers["Cookie"] = cookieHeader;
     if (csrfToken) headers["x-csrf-token"] = csrfToken;
+    if (bypassToken) headers["x-validation-bypass"] = bypassToken;
 
     const req = lib.request(
       {
@@ -275,6 +277,7 @@ export async function authenticate(
   inviteCode: string,
   csrf: CsrfState,
   _post: ControlPostFn = httpPostWithHeaders,
+  bypassToken?: string,
 ): Promise<AuthState> {
   if (!inviteCode) {
     throw new Error(
@@ -289,6 +292,7 @@ export async function authenticate(
     csrf.cookieHeader,
     csrf.token,
     15_000,
+    bypassToken,
   );
 
   if (resp.statusCode < 200 || resp.statusCode >= 300) {

@@ -45,6 +45,10 @@ args = "structural-proof-audits"
 task = "workflow.run"
 args = "benchmark-dev-collection"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "benchmark-official-part1"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -89,6 +93,14 @@ args = "npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts --fixtur
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "benchmark-official-part1"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --base-url https://urbanwolfprotocol.com --fixtures dev --repetitions 3"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

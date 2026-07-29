@@ -11,15 +11,15 @@
  * before starting the expensive collection stage.
  *
  * Judges tested:
- *   Judge A: OpenAI (gpt-5-mini via OPENAI_COMPLETIONS_URL)
- *   Judge B: Anthropic (claude-haiku-4-5 via Anthropic_API)
+ *   Judge A: OpenAI (gpt-4o via OPENAI_COMPLETIONS_URL; falls back to direct OpenAI key)
+ *   Judge B: Anthropic (claude-sonnet-4-6 via Anthropic_API)
  *   [optional] Gemini (gemini-1.5-flash via GEMINI_API_KEY)
  *
  * Usage:
  *   tsx scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts \
  *     --run-dir benchmarks/competitive/runs/<run-id> \
- *     [--judge-a gpt-5-mini] \
- *     [--judge-b claude-haiku-4-5] \
+ *     [--judge-a gpt-4o] \
+ *     [--judge-b claude-sonnet-4-6] \
  *     [--timeout-ms 20000]
  */
 
@@ -37,14 +37,18 @@ function getArg(flag: string): string | undefined {
 }
 
 const RUN_DIR = getArg("--run-dir");
-const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-5-mini";
-const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
+const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-4o";
+const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-sonnet-4-6";
 const TIMEOUT_MS = parseInt(getArg("--timeout-ms") ?? "20000", 10);
 
 // ── API keys ───────────────────────────────────────────────────────────────
 
 const OPENAI_URL = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
-const OPENAI_KEY = process.env.OPENAI_API_KEY ?? process.env.AI_INTEGRATIONS_OPENAI_API_KEY ?? "";
+const OPENAI_KEY =
+  process.env.OPENAI_API_KEY ??
+  process.env.OpenAI ??
+  process.env.AI_INTEGRATIONS_OPENAI_API_KEY ??
+  "";
 const ANTHROPIC_KEY =
   process.env.ANTHROPIC_API_KEY ??
   process.env.Anthropic_API ??
@@ -187,7 +191,8 @@ async function smokeTestAnthropic(): Promise<SmokeResult> {
     );
     const parsed = JSON.parse(raw) as { content?: Array<{ text?: string }> };
     const content = parsed.content?.[0]?.text ?? "";
-    const verdict = JSON.parse(content) as { verdict?: string; score?: number };
+    const cleanContent = content.replace(/```json\s*|\s*```/g, "").trim();
+    const verdict = JSON.parse(cleanContent) as { verdict?: string; score?: number };
     if (typeof verdict.score !== "number" || !["PASS", "FAIL"].includes(verdict.verdict ?? "")) {
       throw new Error(`Unexpected verdict shape: ${content.slice(0, 100)}`);
     }

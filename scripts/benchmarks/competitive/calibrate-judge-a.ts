@@ -2,7 +2,7 @@
 /**
  * Task #2661 — Step 4: Judge A Calibration Runner
  *
- * Runs all calibration cases from CALIBRATION_CASES against Judge A (OpenAI gpt-5-mini)
+ * Runs all calibration cases from CALIBRATION_CASES against Judge A (OpenAI gpt-4o)
  * to verify the judge reliably picks the better candidate across all behavioral patterns.
  *
  * Usage:
@@ -40,12 +40,13 @@ if (!RUN_DIR) {
 
 const OPENAI_KEY =
   process.env.OPENAI_API_KEY ??
+  process.env.OpenAI ??
   process.env.AI_INTEGRATIONS_OPENAI_API_KEY ??
   "";
 const OPENAI_URL =
   process.env.OPENAI_COMPLETIONS_URL ??
   "https://api.openai.com/v1/chat/completions";
-const MODEL = process.env.JUDGE_A_MODEL ?? "gpt-5-mini";
+const MODEL = process.env.JUDGE_A_MODEL ?? "gpt-4o";
 
 const REQUIRED_PASS_RATE = 0.9;
 const TIMEOUT_MS = 30000;
@@ -209,7 +210,7 @@ interface CalibrationResult {
 async function runCalibration(): Promise<void> {
   if (!OPENAI_KEY) {
     console.error(
-      "ERROR: OPENAI_API_KEY or AI_INTEGRATIONS_OPENAI_API_KEY must be set",
+      "ERROR: OPENAI_API_KEY, OpenAI, or AI_INTEGRATIONS_OPENAI_API_KEY must be set",
     );
     process.exit(1);
   }

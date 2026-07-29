@@ -37,6 +37,7 @@ import * as https from "https";
 import * as http from "http";
 import { createHash } from "crypto";
 import { callRawBenchmarkModel } from "../../../server/lib/benchmark/counterfactual-runner";
+import { computeValidationBypassToken, utcDay } from "../../../server/lib/validation-bypass";
 import {
   bootstrapCsrf,
   authenticate,
@@ -66,6 +67,38 @@ import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
 import { SessionPollResponseSchema } from "../../../shared/session-poll-schema";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
+
+/**
+ * Module-level bypass token — set once in main() via detectBypassToken()
+ * before any HTTP calls are made. Injected as x-validation-bypass header on
+ * all /api/public/run and /api/public/invite/redeem requests so the IP-based
+ * rate limiter does not ban the benchmark runner's egress IP.
+ */
+let _bypassToken: string | undefined;
+
+/** Detects outbound IP and mints a per-day HMAC validation-bypass token. */
+async function detectBypassToken(): Promise<string | undefined> {
+  const secret = process.env.VALIDATION_BYPASS_SECRET;
+  if (!secret || baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1")) {
+    return undefined;
+  }
+  try {
+    const ip = await new Promise<string>((resolve, reject) => {
+      https.get("https://api.ipify.org", (res) => {
+        let data = "";
+        res.on("data", (c: Buffer) => (data += String(c)));
+        res.on("end", () => resolve(data.trim()));
+        res.on("error", reject);
+      }).on("error", reject);
+    });
+    const token = computeValidationBypassToken(secret, ip, utcDay());
+    console.log(`[BYPASS] Minted validation-bypass token for ip=${ip} day=${utcDay()} prefix=${token.slice(0, 8)}`);
+    return token;
+  } catch (err) {
+    console.warn(`[BYPASS] Failed to detect outbound IP — bypass token unavailable: ${String(err)}`);
+    return undefined;
+  }
+}
 
 // normalizeProvider and classifyPairMode are now imported from ./classify-pair-mode
 // (side-effect-free module, safe to import in tests without process.exit() side effects)
@@ -151,6 +184,11 @@ function httpPost(
     }
     if (csrfToken) {
       headers["x-csrf-token"] = csrfToken;
+    }
+    // Inject bypass token on all requests when running against production so
+    // the IP-based rate limiter does not ban the benchmark runner's egress IP.
+    if (_bypassToken) {
+      headers["x-validation-bypass"] = _bypassToken;
     }
 
     const req = lib.request(
@@ -898,7 +936,7 @@ async function collectFixturePair(
     // after the first POST /api/public/run, which blocks all subsequent reps
     // that share the same auth session token.
     const repCsrf: CsrfState = await bootstrapCsrf(baseUrl);
-    const repAuth: AuthState = await authenticate(baseUrl, taskCode, repCsrf);
+    const repAuth: AuthState = await authenticate(baseUrl, taskCode, repCsrf, undefined, _bypassToken);
     const controlledRun = await collectControlledRun(fixture, i, repAuth);
     controlledRuns.push(controlledRun);
 
@@ -1043,6 +1081,10 @@ async function main(): Promise<void> {
     console.log(`[COLLECT] Provider health guard: will abort after ${CONSECUTIVE_FAIL_ABORT} consecutive pub=failed controlled runs.`);
   }
 
+  // Detect outbound IP and mint bypass token BEFORE any HTTP calls —
+  // must be set before the preflight so the preflight probe also carries it.
+  _bypassToken = await detectBypassToken();
+
   await preflightCheck();
 
   // Verify every endpoint the collector calls actually exists on the target
@@ -1094,7 +1136,7 @@ async function main(): Promise<void> {
       // share a single global cookie. bootstrapCsrf() + authenticate() are
       // lightweight (2 HTTP round-trips) and safe to call per-task.
       const csrf: CsrfState = await bootstrapCsrf(baseUrl);
-      const auth: AuthState = await authenticate(baseUrl, taskCode, csrf);
+      const auth: AuthState = await authenticate(baseUrl, taskCode, csrf, undefined, _bypassToken);
 
       if (isSmokeMode) {
         console.log(`[SMOKE] ✓ CSRF bootstrap and authentication succeeded.`);

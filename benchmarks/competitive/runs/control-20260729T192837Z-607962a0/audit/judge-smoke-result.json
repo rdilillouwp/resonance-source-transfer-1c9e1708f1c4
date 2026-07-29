@@ -1,0 +1,31 @@
+{
+  "completed_at_iso": "2026-07-29T19:28:44.029Z",
+  "dual_judge_available": false,
+  "summary": "Required judges failed: Unexpected end of JSON input",
+  "results": [
+    {
+      "judge": "judge_a_openai",
+      "model": "gpt-5-mini",
+      "passed": false,
+      "latencyMs": 3916,
+      "error": "Unexpected end of JSON input",
+      "rawVerdict": null
+    },
+    {
+      "judge": "judge_b_anthropic",
+      "model": "claude-haiku-4-5",
+      "passed": false,
+      "latencyMs": 1754,
+      "error": "Unexpected token '`', \"```json\n{\n\"... is not valid JSON",
+      "rawVerdict": null
+    },
+    {
+      "judge": "judge_gemini",
+      "model": "gemini-1.5-flash",
+      "passed": false,
+      "latencyMs": 328,
+      "error": "HTTP 404: {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"models/gemini-1.5-flash is not found for API version v1beta, or is not supported for generateContent. Call ModelService.ListModels to see the list of av",
+      "rawVerdict": null
+    }
+  ]
+}
