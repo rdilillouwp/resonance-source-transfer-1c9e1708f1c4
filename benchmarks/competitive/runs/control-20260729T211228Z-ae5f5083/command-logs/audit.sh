@@ -1,0 +1,8 @@
+#!/bin/bash
+# Stage: audit
+# Run ID: control-20260729T211228Z-ae5f5083
+# Timestamp: 2026-07-29T22:03:56.599Z
+
+npx tsx scripts/benchmarks/competitive/audit-control-run.ts \
+  --run-dir \
+  benchmarks/competitive/runs/control-20260729T211228Z-ae5f5083

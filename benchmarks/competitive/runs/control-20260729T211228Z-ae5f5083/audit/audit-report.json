@@ -1,0 +1,70 @@
+{
+  "completed_at_iso": "2026-07-29T22:03:57.480Z",
+  "run_dir": "benchmarks/competitive/runs/control-20260729T211228Z-ae5f5083",
+  "audit_passed": false,
+  "pass_count": 9,
+  "warn_count": 0,
+  "fail_count": 3,
+  "findings": [
+    {
+      "check": "manifest_schema",
+      "severity": "pass",
+      "message": "Schema version 1.0.0 ✓"
+    },
+    {
+      "check": "run_id_format",
+      "severity": "pass",
+      "message": "Run ID \"control-20260729T211228Z-ae5f5083\" ✓"
+    },
+    {
+      "check": "head_sha",
+      "severity": "pass",
+      "message": "HEAD SHA ae5f5083ed0f5ad3… ✓"
+    },
+    {
+      "check": "stage_completeness",
+      "severity": "pass",
+      "message": "All 16 pre-audit stages in terminal status ✓ (audit+package excluded from self-check)"
+    },
+    {
+      "check": "critical_stages",
+      "severity": "pass",
+      "message": "All 7 critical stages passed ✓"
+    },
+    {
+      "check": "fixture_hash_dev",
+      "severity": "pass",
+      "message": "Dev manifest hash matches ✓"
+    },
+    {
+      "check": "fixture_hash_held_out",
+      "severity": "pass",
+      "message": "Held-out manifest hash matches ✓"
+    },
+    {
+      "check": "fixture_hash_calibration",
+      "severity": "pass",
+      "message": "Calibration manifest hash matches ✓"
+    },
+    {
+      "check": "source_tree_changes",
+      "severity": "fail",
+      "message": "4 source files changed during run — run is not reproducible"
+    },
+    {
+      "check": "summary_valid_pairs",
+      "severity": "fail",
+      "message": "valid_pairs is 0 — no pairs were scored"
+    },
+    {
+      "check": "summary_run_id",
+      "severity": "pass",
+      "message": "official_run_id present ✓"
+    },
+    {
+      "check": "score_artifacts_run_id",
+      "severity": "fail",
+      "message": "pair-results/ contains zero artifact files — scorer may have written to wrong path or collection produced no valid pairs. Expected: benchmarks/competitive/runs/control-20260729T211228Z-ae5f5083/pair-results"
+    }
+  ]
+}

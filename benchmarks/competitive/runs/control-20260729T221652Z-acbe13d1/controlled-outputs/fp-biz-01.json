@@ -1,0 +1,47 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The decision of whether to take outside investment or remain bootstrapped ultimately depends on your long-term vision for the business, tolerance for diluting ownership and decision-making control, and confidence in your ability to grow the company without investor backing. Let's break this down based on your current situation and the terms you've outlined:\n\n### Key Considerations:\n\n1. **Current Financial Performance and Growth**:\n   - You are at $180K annual recurring revenue (ARR) with a strong 15% month-over-month growth rate. This is impressive growth, and if you sustain it, your revenue will compound. For example, at a 15% monthly growth rate, you could reach ~$750K ARR in 12 months and ~$3M ARR in 24 months. This implies your business has excellent momentum.\n   - The growth suggests there’s solid product-market fit, which means your ability to bootstrap further is plausible — but continued growth may require key investments, like hiring.\n\n2. **Valuation Terms from the Investor**:\n   - A $2.5M post-money valuation for $500K means the investor is assigning a 20% equity stake. While this isn't an aggressively low valuation for your current stage, it isn't necessarily founder-friendly. At 15% monthly growth, your value could easily surpass $2.5M in the short term without outside capital.\n   - Keep in mind that granting 20% equity this early in the company’s life may make future fundraising less flexible (dilution rounds will agglomerate quickly).\n\n3. **Investor Control Rights**:\n   - The requirement for board control and the ability to force a sale after three years are restrictive terms. If you sell 20% of your company now, you're already placing significant long-term control in the hands of your investor. Even with a minority equity stake, these control stipulations could radically shift the company's trajectory against your preferences, particularly if the exit buyer isn't aligned with your goals.\n   - Note that not every seed-stage deal requires such terms — blanket assumptions about \"standard\" are inaccurate. Alternative investor offers or renegotiation could yield better terms while preserving your decision-making power.\n\n4. **Capital for Hiring**:\n   - You’ve mentioned that you need capital to make hires. Evaluate how much funding you really need and consider non-dilutive funding options like revenue-based financing, startup grants, or small business loans. If funding requirements are limited and urgency isn't extreme, a bootstrap strategy may still work.\n   - Keep in mind, skilled employees are expensive, and investing in the right hires early could accelerate your growth even further.\n\n---\n\n### Advantages of Accepting the Investment:\n- Immediate access to $500K gives you resources to hire talented staff, expand operations, accelerate product development, or invest in marketing.\n- If the investor brings valuable expertise, guidance, and networks, they could help you grow faster and avoid unnecessary pitfalls.\n\n### Disadvantages of Accepting the Investment:\n- You lose significant equity early — taking 20% dilution at this stage could leave you with far less ownership after future fundraising rounds.\n- The board control and forced exit clauses shift the power dynamic, taking away some of your autonomy.\n- If your current growth rate is sustainable, you may not need the cash injection and can avoid giving up equity.\n\n---\n\n### Framework for Your Decision:\n\n1. **Evaluate Your Growth Trajectory**:\n   - Can you realistically sustain or optimize 15% month-over-month growth without outside capital? Are there profitable ways you can meet hiring needs without giving up equity (e.g., slower organic scaling, loans)?\n\n2. **Cash Requirement Timing**:\n   - Do you need $500K immediately to capture an opportunity, or can smaller amounts suffice to keep you going? Investors sometimes pressure founders into unnecessarily large raises early.\n\n3. **Control and Exit Timeline**:\n   - Do you see the business as a long-term venture you want to run, or are you comfortable exiting in 3-5 years? If you're building for the long-term, losing control at this stage under terms like forced exits may conflict with your vision.\n\n4. **Negotiation**:\n   - Investor terms are negotiable. Consider pushing back on control-related clauses (suggest retaining equal board representation), and focus on extensions to forced exit provisions. The right investors will work with you on fair terms if they believe in your vision.\n\n---\n\n### Alternative Approach:\nIf bootstrapping is still an option, consider growing for another 6-12 months at your current trajectory. This might enable you to increase the valuation substantially before raising funds, allowing you to explore investment at better terms and a higher valuation. Meanwhile:\n1. Explore non-dilutive funding options (grants, loans, accelerators, or revenue-based financing).\n2. Work on extending your runway by increasing cash flow efficiency before locking into any investment.\n\n---\n\n### Final Recommendation:\nGiven the restrictions on control and the relatively modest valuation, I'd lean toward bootstrapping further, if feasible. However, if you perceive a significant risk of stalling growth without immediate funding, consider negotiating better terms with the investor or exploring other fundraising sources.\n\n",
+      "collected_at_iso": "2026-07-29T22:17:16.624Z",
+      "duration_ms": 20599,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T22:17:17.385Z",
+      "duration_ms": 333,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T22:17:17.385Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T221652Z-acbe13d1"
+}

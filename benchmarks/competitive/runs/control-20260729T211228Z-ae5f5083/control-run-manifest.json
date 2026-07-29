@@ -6,7 +6,7 @@
   "branch": "main",
   "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260729T211228Z-ae5f5083",
   "started_at": "2026-07-29T21:12:28.578Z",
-  "completed_at": null,
+  "completed_at": "2026-07-29T22:03:58.564Z",
   "fixture_schema_version": "1.0.0",
   "fixture_manifest_hashes": {
     "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
@@ -25,7 +25,12 @@
     "server/lib/benchmark/control-effectiveness.ts": "ac160976d7ae83768d2225bb958d0613346665b28db4408e20841ba79339a3da"
   },
   "source_tree_clean_at_start": false,
-  "source_files_changed_during_run": [],
+  "source_files_changed_during_run": [
+    ".replit",
+    "benchmarks/competitive/runs/control-20260729T211228Z-ae5f5083/command-logs/collection.sh",
+    "benchmarks/competitive/runs/control-20260729T211228Z-ae5f5083/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260729T211228Z-ae5f5083/controlled-outputs/manifest.json"
+  ],
   "configured_base_models": [],
   "configured_judges": [],
   "judge_a": null,
@@ -34,150 +39,150 @@
     "preflight": {
       "name": "preflight",
       "status": "skipped",
-      "startedAt": "2026-07-29T21:45:03.151Z",
-      "completedAt": "2026-07-29T21:45:03.152Z",
+      "startedAt": "2026-07-29T22:01:50.332Z",
+      "completedAt": "2026-07-29T22:01:50.333Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "validation": {
       "name": "validation",
       "status": "skipped",
-      "startedAt": "2026-07-29T21:45:03.152Z",
-      "completedAt": "2026-07-29T21:45:03.152Z",
+      "startedAt": "2026-07-29T22:01:50.333Z",
+      "completedAt": "2026-07-29T22:01:50.334Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_smoke": {
       "name": "judge_smoke",
       "status": "skipped",
-      "startedAt": "2026-07-29T21:45:03.153Z",
-      "completedAt": "2026-07-29T21:45:03.153Z",
+      "startedAt": "2026-07-29T22:01:50.334Z",
+      "completedAt": "2026-07-29T22:01:50.334Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_a_calibration": {
       "name": "judge_a_calibration",
       "status": "skipped",
-      "startedAt": "2026-07-29T21:45:03.153Z",
-      "completedAt": "2026-07-29T21:45:03.153Z",
+      "startedAt": "2026-07-29T22:01:50.334Z",
+      "completedAt": "2026-07-29T22:01:50.334Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_b_calibration": {
       "name": "judge_b_calibration",
       "status": "skipped",
-      "startedAt": "2026-07-29T21:45:03.153Z",
-      "completedAt": "2026-07-29T21:45:03.154Z",
+      "startedAt": "2026-07-29T22:01:50.335Z",
+      "completedAt": "2026-07-29T22:01:50.335Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "collection": {
       "name": "collection",
-      "status": "running",
-      "startedAt": "2026-07-29T21:45:03.156Z",
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-07-29T22:01:50.337Z",
+      "completedAt": "2026-07-29T22:03:33.721Z",
+      "exitCode": 0,
       "notes": null
     },
     "provenance_validation": {
       "name": "provenance_validation",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-07-29T22:03:33.722Z",
+      "completedAt": "2026-07-29T22:03:33.726Z",
+      "exitCode": 0,
+      "notes": "45 artifact(s) validated — official_run_id=\"control-20260729T211228Z-ae5f5083\" present on all"
     },
     "claim_scoring": {
       "name": "claim_scoring",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-07-29T22:03:33.726Z",
+      "completedAt": "2026-07-29T22:03:34.603Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "gate_scoring": {
       "name": "gate_scoring",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-07-29T22:03:33.727Z",
+      "completedAt": "2026-07-29T22:03:34.603Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "semantic_judging": {
       "name": "semantic_judging",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-07-29T22:03:33.727Z",
+      "completedAt": "2026-07-29T22:03:34.603Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "aggregation": {
       "name": "aggregation",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-07-29T22:03:33.728Z",
+      "completedAt": "2026-07-29T22:03:34.602Z",
+      "exitCode": 0,
       "notes": null
     },
     "final_answer_quality": {
       "name": "final_answer_quality",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-07-29T22:03:34.604Z",
+      "completedAt": "2026-07-29T22:03:35.704Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     },
     "field_comparison": {
       "name": "field_comparison",
-      "status": "pending",
+      "status": "skipped",
       "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "completedAt": "2026-07-29T22:03:35.705Z",
+      "exitCode": 0,
+      "notes": "Field comparison results embedded in Part 1B score-track1 output"
     },
     "predictive_validity": {
       "name": "predictive_validity",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-07-29T22:03:35.705Z",
+      "completedAt": "2026-07-29T22:03:55.822Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     },
     "part1b": {
       "name": "part1b",
-      "status": "pending",
+      "status": "skipped",
       "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "completedAt": "2026-07-29T22:03:55.824Z",
+      "exitCode": 0,
+      "notes": "Part 1B completeness verified inline by score-track1.ts exit code"
     },
     "report": {
       "name": "report",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-07-29T22:03:55.826Z",
+      "completedAt": "2026-07-29T22:03:56.545Z",
+      "exitCode": 0,
       "notes": null
     },
     "audit": {
       "name": "audit",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-07-29T22:03:56.599Z",
+      "completedAt": "2026-07-29T22:03:57.498Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     },
     "package": {
       "name": "package",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-07-29T22:03:57.499Z",
+      "completedAt": "2026-07-29T22:03:58.584Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     }
   },
   "publishability": {
     "publishable": false,
-    "reason": "Run not yet complete"
+    "reason": "Audit did not pass"
   }
 }

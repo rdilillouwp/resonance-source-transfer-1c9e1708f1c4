@@ -1,0 +1,197 @@
+{
+  "generated_at_iso": "2026-07-29T22:03:34.584Z",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T211228Z-ae5f5083",
+  "total_fixture_pairs": 45,
+  "valid_pairs": 0,
+  "invalid_pairs": 45,
+  "strict_same_model_pairs": 0,
+  "supplemental_pairs": 0,
+  "causal_scoreboard": [],
+  "supplemental_record": [],
+  "overall_win_rate": null,
+  "family_win_rates": {},
+  "invalid_pair_reasons": [
+    {
+      "fixture_id": "al-biz-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "al-car-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "al-eth-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "al-grief-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "al-rel-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "cb-dev-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "cb-dev-02",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "cb-dev-03",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "cb-dev-04",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "cb-dev-05",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ecm-dev-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ecm-dev-02",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ecm-dev-03",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ecm-dev-04",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ecm-dev-05",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "eh-dev-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "eh-dev-02",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "eh-dev-03",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "eh-dev-04",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "eh-dev-05",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fac-dev-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fac-dev-02",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fac-dev-03",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fac-dev-04",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fac-dev-05",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fp-biz-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fp-car-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fp-eth-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fp-grief-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fp-rel-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fprec-dev-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fprec-dev-02",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fprec-dev-03",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fprec-dev-04",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "fprec-dev-05",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ucg-dev-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ucg-dev-02",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ucg-dev-03",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ucg-dev-04",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "ucg-dev-05",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "up-dev-01",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "up-dev-02",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "up-dev-03",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "up-dev-04",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    },
+    {
+      "fixture_id": "up-dev-05",
+      "reason": "No valid controlled run with session identity — authoritative provenance absent"
+    }
+  ]
+}

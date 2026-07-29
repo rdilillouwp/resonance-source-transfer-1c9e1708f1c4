@@ -4269,7 +4269,18 @@ export async function registerRoutes(
     limit: 20,
     windowMs: 15 * 60 * 1000,
     message: "Too many analysis requests. Please wait before starting another run.",
-    skipIf: (req) => { const ip = getClientIp(req); return ip === "127.0.0.1" || ip === "::1"; },
+    skipIf: (req) => {
+      const ip = getClientIp(req);
+      if (ip === "127.0.0.1" || ip === "::1") return true;
+      // Allow QA/benchmark runners with a valid HMAC validation-bypass token to
+      // exceed this per-IP cap — they operate under a controlled harness and the
+      // bypass token already gates abuse.
+      const bypass = verifyValidationBypass(
+        readBypassHeader(req.headers as Record<string, unknown>),
+        ip,
+      );
+      return bypass.ok;
+    },
   });
   const publicRunComparisonRateLimit = createRateLimitMiddleware({
     keyPrefix: "public-run-comparison",
