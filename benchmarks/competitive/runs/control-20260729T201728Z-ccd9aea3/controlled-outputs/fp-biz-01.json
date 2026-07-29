@@ -1,0 +1,99 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to bring on outside investors or stay bootstrapped is a major decision that can significantly shape the future of your company. Based on the details, I'll address several key factors to help you weigh your options.\n\n### The Situation\n1. **Your current metrics**: You're at $180K ARR, growing 15% MoM. Sustaining 15% monthly growth is stellar, indicating healthy product-market fit. If this growth continues, your ARR could increase exponentially in the coming months.\n   \n2. **The offer**: The investor is proposing $500K for 20% equity, valuing your business at $2.5M post-money. You also stated that their term sheet includes clauses giving them **board control** at 20% ownership and the right to **force a sale in 3 years**.\n\n3. **Need for capital**: You’re considering the investment to hire and fuel growth. It's unclear which roles you need to hire for, but presumably, they are critical positions that would help you manage growth and increase scalability.\n\n---\n\n### Key Considerations\n#### 1. The Valuation and Equity Stake\n- **Pros**: $500K can provide meaningful runway and allow you to hire the right people to scale your business faster. At a $2.5M valuation, the dilution isn't outrageous, but it's significant at this stage.\n- **Cons**: The equity stake (20%) is on the higher side for such an early stage, especially given your strong growth. If your MoM growth even approximates its current rate, your valuation could increase significantly in a few months, meaning this deal could undervalue your potential substantially.\n  \nIt's worth considering whether you can use interim solutions (e.g., lines of credit, strategic partnerships, or customer prepayments) to grow without giving up so much equity now.\n\n#### 2. Growth vs. Control\n- **Control**: At 20%, the investor can demand board control and force critical decisions like a sale in 3 years, giving you less autonomy over the long-term direction of your company. This may not align with your vision, especially if you'd prefer to grow steadily for more than a few years or wait for a better exit opportunity.\n- **Growth**: Taking the capital now might help you accelerate hiring and outpace competition. But consider the possibility that your 15% MoM growth could continue even with limited or scrappy hiring strategies, allowing you to retain full control.\n\n#### 3. Future Fundraising\n- If the investor already wants 20% for $500K, future rounds could dilute you further and chip away at your control. With your current growth rate, you might be able to bootstrap until your valuation is substantially higher, raising at better terms later if you still need outside capital.\n\n#### 4. Investors’ Ownership Rights\nIt's critical to carefully review the legal and practical implications of the board control and forced-sale provisions:\n- **Board control**: Giving the investor control at 20% ownership could lead to your losing strategic decision-making power earlier than desired. This is not necessarily \"standard\" — these terms are negotiable.\n- **Forced sale**: This is a significant loss of control over your exit timeline. Investors often include such provisions to ensure liquidity, but it may pressure you to sell prematurely before maximizing the company's value.\n\nIf you take the deal, consider negotiating these points to retain control over your company's future.\n\n#### 5. Alternatives to Equity Financing\nGiven your growth trajectory and need for hiring capital, explore options like:\n- **Revenue-based financing (RBF)**: Non-dilutive financing that uses a percentage of your recurring revenue to repay the loan.\n- **Bank loans or lines of credit**: More feasible for steady-growth SaaS with predictable revenue.\n- **Grants or competitions**: Industry-specific programs or pitch competitions might provide cash without equity.\n- **Customer prepayments**: Encourage key customers to pay upfront for discounted annual subscriptions to get the cash you need.\n  \nBootstrapping further may give you more leverage for better investor terms in the future.\n\n---\n\n### Example Financial Perspective\nIf you grow at 15% MoM, your ARR could reach $1M+ in about 12 months, which may secure a significantly higher valuation. For example:\n- At $1M ARR with 10x ARR valuation (common SaaS multiple), your valuation could be $10M. Raising $500K at $2.5M today vs. $10M later means giving up 20% now vs. 5% later.\n\nBy waiting, you might maintain control and avoid excessive dilution.\n\n---\n\n### Recommendations\n1. **Negotiate Terms**: If you decide to raise, push back on board control and the forced-sale provision — these are NOT universal \"standards\" despite what some investors claim. Protect your autonomy.\n   \n2. **Validate Your Hiring Plan**: Assess how critical the hires are to sustain growth. If you can delay hiring or fund them creatively (through pre-sales, RBF, etc.), it may be worth remaining bootstrapped.\n\n3. **Calculate Opportunity Costs**: Compare growth scenarios: with and without external funding. Model how much equity you'd retain and what your company could look like in 12-24 months in each case.\n\n4. **Delay If Possible**: If you're confident in your growth (15% MoM), waiting could significantly increase your valuation and preserve your equity. Explore alternatives to equity investment for immediate cash needs.\n\n---\n\n### Final Thoughts\nThis decision hinges on how much immediate capital you need to sustain or accelerate growth, your appetite for sharing control, and your long-term vision. While raising $500K could provide a short-term boost for hiring, the high dilution, loss of control, and potential for a forced sale make it a double-edged sword. If you can find ways to delay raising capital until valuation is higher and terms are better, you'll likely be in a much stronger position.",
+      "collected_at_iso": "2026-07-29T20:19:24.264Z",
+      "duration_ms": 14815,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to take outside investment or continue bootstrapping is a pivotal decision for your business and involves weighing the pros and cons carefully. Let’s break it down:\n\n### **Key considerations for the equity offer:**\n1. **Valuation and Dilution:**\n   - The investor is valuing your business at $2.5M post-money ($500K for 20%). \n   - Selling 20% equity means giving up a significant slice of ownership and diluting your control, especially early in your startup’s journey.\n\n2. **Growth Metrics:**\n   - You're at $180K ARR, growing 15% month-over-month, which suggests you’ve achieved impressive early traction. If you sustain 15% MoM growth, you could 3x your ARR within the next 7 months.\n   - By staying bootstrapped for even a few more months, your valuation would increase substantially, giving you more negotiation leverage later if you pursue funding.\n\n3. **Capital Need for Hiring:**\n   - You mentioned needing capital to expand hiring. Estimate how many months of runway and new growth could be unlocked with thoughtful, lean hires—there might be non-dilutive ways to finance this (e.g., revenue-based financing, loans, or deferring salaries temporarily in exchange for equity agreements with new hires).\n\n4. **Investor Control & Forced Sale:**\n   - The term about investors gaining \"board control at 20%\" and potentially forcing a sale after 3 years is significant. While some control and liquidation clauses are standard, losing autonomy over major decisions could disrupt your long-term vision, especially if your goals differ from the investor’s exit timeline.\n\n---\n\n### **Pro-Bootstrapping Argument:**\n- **Control of Vision:** By staying bootstrapped, you retain full control over the business, its operations, and long-term goals. You’re not subject to external pressures for early exits or rapid scaling, which may not align with your vision for sustainable growth.\n  \n- **Higher Future Valuation:** If your growth rate continues at 15% MoM, you could potentially hit a $500K+ ARR milestone in 7–8 months. This would position you for a much higher valuation (~$5M–6M or more), thereby reducing dilution in a future raise.\n\n- **Leaner, Innovation-Driven Growth:** Bootstrapping forces a focus on profitability and efficiency. Hiring selectively and creatively leveraging revenue growth could alleviate the immediate need for a large cash infusion.\n\n---\n\n### **Pro-Investment Argument:**\n- **Fast Scaling with Capital:** The $500K injection could allow you to hire, expand faster, and capture current growth opportunities more aggressively. If the market is competitive, speed could provide an edge.\n\n- **Legitimacy and Network:** Bringing on reputable investors can add legitimacy and open doors to partnerships, advisors, talent, and additional capital down the line.\n\n---\n\n### **Suggestions:**\n1. **Negotiate Terms:** If you do take the investment, consider pushing back on the board control and forced sale clauses. For example:\n   - Retain majority voting rights or a veto on certain decisions.\n   - Insist on a longer runway before a potential forced sale (e.g., 5 years instead of 3).\n\n2. **Verify Alternate Funding Options:**\n   - Explore non-dilutive financing, such as revenue-based loans (e.g., Pipe, Capchase, Clearco), especially at your ARR level.\n   - Consider strategic partnerships or small pre-sales for funding sprint goals.\n\n3. **Assess Timing:** Does the urgency for hiring outweigh the potential upside of bootstrapping to a higher valuation? If not, waiting even 3–6 months could yield much better terms.\n\n---\n\n### **Final Thought:**\nIf you believe capital is urgently required to maintain or accelerate your momentum and the market opportunity is time-sensitive, taking investment makes sense. But if you can sustain your growth through clever resource management, bootstrapping might be a better option to preserve ownership and control over your company.\n\nWould you regret giving away 20% in hindsight if your company was worth 5–10x more in just a year or two? If hesitation arises, that might signal the value of waiting.",
+      "collected_at_iso": "2026-07-29T20:19:35.209Z",
+      "duration_ms": 10277,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to take outside investment or bootstrap is a pivotal moment for your business. Let's break this down:\n\n### Key Considerations:\n1. **Growth Mode and the Need for Capital:**\n   - You're growing 15% month-over-month, which is a strong growth rate on $180K ARR. However, you mentioned needing capital to hire, which suggests you're constrained by resources right now. Lack of capital could slow down growth, so funding might be critical to maintain momentum.\n\n2. **Valuation and Ownership:**\n   - They're valuing your company at $2.5M pre-money, and offering $500K for 20%. That’s within typical seed funding ranges, though note that giving away 20% early on is a meaningful dilution. If future rounds dilute you further, it could reduce your control and earning potential over time.\n   - Bootstrapping keeps 100% equity in your hands and maintains control but comes at the potential cost of slower growth. Evaluate if growth is possible via other means (reinvestment of revenue, non-dilutive funding, etc.).\n\n3. **Board Control and Forced Sale Clause:**\n   - Giving up board control and agreeing to terms that allow the investor to force a sale after three years is **not universally \"standard\"** — though some investors push for these provisions. Forced sale rights (drag-along rights) may put you in a situation where you lose autonomy over your long-term vision and goals.\n   - If maintaining control is important to you, such terms deserve careful scrutiny. Consider negotiating alternate structures (e.g., advisory board roles instead of board seats or veto provisions rather than full control).\n\n4. **The Trade-offs Between Bootstrapping and Investment:**\n   - Bootstrapping: You retain full control, but growth may be slower without additional resources. Hiring might require more creative solutions or slower scaling.\n   - Investment: With external capital, you can execute your growth plans more quickly, but you will be giving up equity, some control, and potentially aligning your business with investor timelines rather than your preferred trajectory.\n\n### To Help Decide:\n1. **Do You Need to Optimize for Speed?**\n   - If your market opportunity is significant and moving quickly (e.g., other competitors could dominate if you don’t act fast), raising external funding could help you capitalize and gain an advantage now. Delay might put you at risk of missing your window.\n\n2. **What's Your Long-Term Vision?**\n   - If you're building for long-term independence and total control, bootstrapping can be more attractive. If you're open to eventual exit opportunities (selling the business or going public), investors’ interests may align better with yours.\n\n3. **Have You Explored Other Non-Dilutive Options?**\n   - Before taking equity investment, explore options like bank loans, revenue-based financing, grants, or even pre-selling services or products to customers to fund hiring.\n\n4. **Negotiate Those Term Sheet Clauses:**\n   - The \"standard\" claim of forced sale rights and full board control isn’t universal or mandatory. Push back on these terms if you can — negotiate for a seat or veto rights to retain some control. These terms have major long-term implications for your business.\n\n### Final Thoughts:\nIf the capital injection is critical to capitalize on fast growth and prevent stagnation, and you're comfortable with the potential downside risks of dilution and investor control, taking the deal might make sense (especially with strategic investors who bring value). However, if you're committed to control, autonomy, and long-term independence, explore alternative funding options or see if you can grow incrementally by reinvesting revenues for scaling.\n\nMid-ground: Consider negotiating the terms to protect yourself — e.g., preventing forced sale rights, getting a say on major decisions, or lowering the equity percentage slightly — while still accessing the funding you need. Look at negotiations as part of the opportunity evaluation process.",
+      "collected_at_iso": "2026-07-29T20:19:46.367Z",
+      "duration_ms": 10459,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:19:24.932Z",
+      "duration_ms": 289,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:19:35.907Z",
+      "duration_ms": 313,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:19:47.041Z",
+      "duration_ms": 267,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:19:47.041Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T201728Z-ccd9aea3"
+}

@@ -65,16 +65,16 @@
     },
     "judge_b_calibration": {
       "name": "judge_b_calibration",
-      "status": "running",
+      "status": "passed",
       "startedAt": "2026-07-29T20:18:11.567Z",
-      "completedAt": null,
-      "exitCode": null,
+      "completedAt": "2026-07-29T20:19:07.126Z",
+      "exitCode": 0,
       "notes": null
     },
     "collection": {
       "name": "collection",
-      "status": "pending",
-      "startedAt": null,
+      "status": "running",
+      "startedAt": "2026-07-29T20:19:07.127Z",
       "completedAt": null,
       "exitCode": null,
       "notes": null

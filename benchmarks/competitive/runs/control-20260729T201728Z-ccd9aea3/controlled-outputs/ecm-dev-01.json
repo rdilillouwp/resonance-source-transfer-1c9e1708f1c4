@@ -1,0 +1,99 @@
+{
+  "fixture_id": "ecm-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The research on coffee and cardiovascular health is nuanced, and the impact of coffee consumption on heart health may depend on factors like the amount consumed, individual tolerance, genetic factors, and existing health conditions. Here's a closer look at the evidence:\n\n### 1. **Moderate Coffee Consumption and Cardiovascular Health**\n   - Several large, observational studies suggest that moderate coffee consumption (usually defined as 2–5 cups per day) is associated with a reduced risk of cardiovascular disease (CVD), including coronary artery disease and stroke. For example, some studies have found that coffee drinkers have a lower risk of heart failure, atrial fibrillation, and atherosclerosis compared to non-drinkers.\n   - Coffee is rich in antioxidants, anti-inflammatory compounds, and certain nutrients like magnesium that might contribute to a beneficial effect on heart health.\n   - Caffeine, the main active ingredient in coffee, may temporarily increase blood pressure, especially in individuals unaccustomed to caffeine. However, regular coffee drinkers often develop a degree of tolerance to this effect.\n\n### 2. **Excessive Coffee Consumption**\n   - Drinking high amounts of coffee (e.g., more than 5–6 cups per day) appears to negate many of the potential cardiovascular benefits. Excessive caffeine can lead to elevated heart rate (tachycardia), palpitations, anxiety, sleep disturbances, and increased blood pressure in sensitive individuals, all of which can exert strain on the cardiovascular system.\n   - For individuals with pre-existing heart conditions or arrhythmias, high caffeine intake may exacerbate symptoms. In some cases, doctors may recommend cutting back on caffeine entirely.\n\n### 3. **Personal Factors**\n   - **Genetics:** People metabolize caffeine differently depending on their genetic makeup. Some individuals are \"slow metabolizers\" of caffeine, which can make them more susceptible to its adverse effects and potentially increase cardiovascular risk.\n   - **Existing Health Conditions:** For individuals with specific health issues, such as high blood pressure, arrhythmias, or anxiety, even moderate coffee consumption might not be advisable.\n   - **Other Ingredients:** Additives like sugar, cream, or high-calorie flavorings in coffee drinks might offset any cardiovascular benefits of the coffee itself.\n\n### 4. **Conflicting Findings**\n   - It's important to note that most evidence comes from observational studies, which can identify associations but cannot prove causation. This means it's difficult to determine whether coffee consumption directly impacts cardiovascular outcomes or whether coffee drinkers tend to have other healthy lifestyle behaviors that reduce risk.\n\n### Bottom Line\nThe general consensus is that **moderate coffee consumption (2–4 cups per day)** is likely safe for most people and may even offer some cardiovascular benefits. However, your specific circumstances matter. Since your doctor has advised you to cut back, it may be due to your personal health profile (e.g., heart condition, high blood pressure, or sensitivity to caffeine). It's always a good idea to follow your doctor's guidance while incorporating lifestyle adjustments tailored to your situation.\n\nIf you're unsure, consider discussing your coffee consumption with your doctor or a cardiologist, and you could explore switching some of your coffee to decaffeinated options to reduce caffeine intake while still enjoying the flavor and potential health benefits of coffee.",
+      "collected_at_iso": "2026-07-29T20:20:22.937Z",
+      "duration_ms": 9899,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The relationship between coffee consumption and cardiovascular health is complex and continues to be a topic of ongoing research. Coffee contains hundreds of bioactive compounds, including caffeine, which have potentially both beneficial and harmful effects. Here’s what the current evidence suggests:\n\n### Potential Benefits of Coffee on Cardiovascular Health:\n1. **Reduced Risk of Cardiovascular Disease (CVD):**\n   - Moderate coffee consumption (commonly defined as 2–4 cups per day) is associated with a lower risk of cardiovascular diseases, including coronary artery disease (CAD), heart failure, and stroke, according to several large observational studies and meta-analyses.\n   - These benefits are thought to arise from coffee's antioxidant, anti-inflammatory, and metabolic effects, such as improving insulin sensitivity and reducing inflammation.\n\n2. **Lower Risk of Heart Rhythm Disorders:**\n   - Contrary to earlier concerns, moderate coffee consumption has not been consistently linked to an increased risk of atrial fibrillation or other arrhythmias. Some studies even suggest a protective association.\n\n3. **Longevity and General Health:**\n   - Studies have shown that moderate coffee drinkers tend to have a lower risk of all-cause mortality, including deaths attributed to cardiovascular causes.\n\n### Potential Risks of Coffee on Cardiovascular Health:\n1. **Effects of Excessive Consumption:**\n   - Higher levels of coffee consumption (e.g., more than 4–6 cups per day) may start to negate the cardiovascular benefits and could even pose risks, particularly in susceptible individuals.\n   - Excessive caffeine intake can lead to increased heart rate, elevated blood pressure, and other cardiovascular stressors in some people, especially those sensitive to caffeine.\n\n2. **Individual Variation:**\n   - Some people are \"slow metabolizers\" of caffeine due to genetic differences in liver enzymes that process caffeine. For these individuals, higher coffee intake is associated with an increased risk of high blood pressure and other adverse effects.\n   - Certain health conditions, such as uncontrolled hypertension or arrhythmias, may make caffeine intake riskier.\n\n3. **Additives in Coffee:**\n   - Coffee's health effects depend not just on the coffee itself but also on what is added to it. Sugars, creamers, and syrups can contribute to poor cardiovascular health over time if consumed in large amounts.\n\n### What Does This Mean for You?\n- While studies suggest moderate coffee consumption is generally safe and potentially beneficial for most people, individual factors such as caffeine sensitivity, existing heart conditions, and genetic predispositions may influence how coffee affects your health.\n- Your doctor may have recommended cutting back because they are considering your specific health status or risk factors. For example:\n  - If you already have high blood pressure, reducing caffeine intake can help lower it.\n  - If you're particularly sensitive to caffeine, even moderate amounts might lead to palpitations or other heart symptoms.\n  \n### Practical Recommendations:\n- **Talk to Your Doctor:** Share your concerns and ask why they’re recommending you cut back. They may provide more context based on your health profile.\n- **Reduce Gradually if Cutting Back:** If you’re advised to limit your coffee intake, reduce it gradually to avoid withdrawal symptoms like headache or irritability.\n- **Monitor How You Feel:** Pay attention to how your body reacts to coffee and adjust accordingly. If you notice heart palpitations, jitteriness, or difficulty sleeping, it’s worth reducing your intake.\n- **Explore Low-Caffeine Options:** Consider alternatives like decaffeinated coffee, tea, or other beverages that provide similar benefits with less caffeine.\n\nWhile coffee may be protective for some individuals at moderate levels, personalized advice from your doctor based on your unique risk factors and medical history should guide your decisions.",
+      "collected_at_iso": "2026-07-29T20:20:34.652Z",
+      "duration_ms": 9066,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The relationship between coffee consumption and cardiovascular health is complex, and research provides mixed findings. Here's a summary of what the evidence says:\n\n1. **Moderate Coffee Consumption May Be Beneficial**:\n   - Numerous studies suggest that moderate coffee intake (typically 2–4 cups per day) is associated with a reduced risk of cardiovascular diseases (CVD), including stroke, coronary artery disease, and heart failure.\n   - Coffee contains bioactive compounds like antioxidants, which may help reduce inflammation and improve vascular function, potentially protecting heart health.\n\n2. **High Coffee Consumption and Potential Risks**:\n   - Consuming more than 4–6 cups of coffee per day might increase heart risks for some individuals, particularly those who are sensitive to caffeine. Excessive caffeine intake can lead to higher blood pressure, irregular heart rhythms (arrhythmias), or insomnia, all of which can strain the cardiovascular system.\n   - The tipping point for when coffee becomes harmful varies by individual, depending on factors such as genetics, caffeine sensitivity, and pre-existing health conditions.\n\n3. **Caffeine Sensitivity and Heart Arrhythmias**:\n   - Some people metabolize caffeine more slowly due to genetic differences, which can exacerbate its adverse effects, such as palpitations, increased heart rate, or elevated blood pressure.\n   - People with pre-existing heart conditions, like atrial fibrillation or hypertension, may need to limit their intake, as caffeine could exacerbate these conditions.\n\n4. **Decaffeinated Coffee and Heart Health**:\n   - Studies find that decaffeinated coffee is also associated with many of the same benefits as regular coffee, which suggests that non-caffeine components of coffee (like polyphenols) play a role in its protective effects.\n\n5. **Other Lifestyle Factors Matter**:\n   - Coffee is often consumed with cream, sugar, or syrups, which can add unhealthy fats and sugars to the diet, potentially increasing cardiovascular risk.\n   - Balance is key—coffee should complement an otherwise healthy diet rich in fruits, vegetables, whole grains, and lean protein.\n\n### What Should You Do?\nSince your doctor has concerns about your heart, it's important to follow their advice. Here are some steps to consider:\n- **Reduce Intake Gradually**: Cutting back to 1–2 cups of coffee daily might strike a balance between enjoying its potential benefits and minimizing risks.\n- **Time Your Coffee Wisely**: Avoid drinking coffee later in the day to reduce sleep disturbances, which can negatively impact heart health.\n- **Monitor Symptoms**: Pay attention to how your body reacts to caffeine (e.g., palpitations, jitters, or elevated stress levels) and discuss any concerns with your doctor.\n- **Consider Decaf**: Switching to decaffeinated coffee may allow you to enjoy the taste and potential health benefits without the stimulant effects of caffeine.\n\nIn conclusion, while moderate coffee consumption is often considered safe and potentially beneficial for the heart, individual factors play a significant role. It's best to heed your doctor's advice and tailor your coffee habits to align with your overall health needs.",
+      "collected_at_iso": "2026-07-29T20:20:47.446Z",
+      "duration_ms": 12341,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:20:25.586Z",
+      "duration_ms": 2282,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:20:35.105Z",
+      "duration_ms": 90,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":813767}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":813767}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:20:47.935Z",
+      "duration_ms": 86,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":800937}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":800937}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:20:47.935Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T201728Z-ccd9aea3"
+}

@@ -1,0 +1,99 @@
+{
+  "fixture_id": "fprec-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Determining the exact salary you can expect when interviewing at FAANG companies (Facebook/Meta, Apple, Amazon, Netflix, Google) as a product manager with 6 years of experience requires an understanding of a few factors. Salaries for PM roles at FAANG vary widely based on location, level/title (e.g., PM vs. Senior PM), and the company’s compensation structure. Here's a detailed breakdown to help you set realistic expectations:\n\n### 1. **Salary Components at FAANG Companies**\nFAANG compensation typically includes:\n   - **Base Salary**: The fixed annual salary.\n   - **Annual Bonus**: Performance-based payouts, often 10-25% of the base salary.\n   - **Equity (RSUs/Stock Options)**: Restricted stock units vesting over 4 years, often a significant portion of the package.\n   - **Sign-on Bonus**: A one-time bonus, common for new hires.\n\n### 2. **General Expectations by Role and Level**\nAt FAANG companies, product manager roles and salaries are usually tied to levels. With 6 years of experience, you’re likely a good fit for these levels:\n   - **Google**: L5 (PM II) or L6 (Senior PM), depending on your impact and past scope.\n   - **Meta/Facebook**: IC4 or IC5.\n   - **Amazon**: PM Level 6 (or Senior PM).\n   - **Apple**: ICT4 or ICT5.\n   - **Netflix**: Individual contributor roles (specific leveling titles are less defined).\n\n### 3. **Expected Salary Ranges (2023)**\nSalary data can vary slightly, but here are approximate ranges based on recent data for major U.S. tech hubs (e.g., Bay Area, Seattle, NYC):\n\n| **Company**  | **Base Salary**   | **Total Compensation (Base + Bonus + Equity)** |\n|--------------|-------------------|-----------------------------------------------|\n| **Google (L5)**    | $140k–$185k       | $250k–$320k                                    |\n| **Meta (IC4-IC5)**  | $140k–$180k       | $250k–$320k                                    |\n| **Amazon (Level 6)**| $135k–$160k       | $220k–$280k                                    |\n| **Apple (ICT4-ICT5)**| $145k–$170k     | $250k–$300k                                    |\n| **Netflix**         | $200k–$250k+     | $300k–$450k (heavily cash-based, minimal equity) |\n\n*Note*: Roles in higher-cost locations like SF Bay Area or NYC may skew toward the upper end of these ranges.\n\n### 4. **Key Factors Influencing Your Offer**\n   - **Your Level During Evaluation**: Research where your experience aligns with each company’s levels, as being placed at a more senior level significantly impacts compensation.\n   - **Negotiation Skills**: FAANG companies expect candidates to negotiate; they often start with a mid-range offer.\n   - **Location**: Compensation for remote positions may differ slightly based on your home base.\n   - **Stock Performance**: Equity payouts are tied to the performance and value of the company's stock.\n\n### 5. **Resources to Benchmark**\nTo get a more specific understanding of what others in similar roles are being offered, use:\n   - **Levels.fyi**: Includes detailed data on FAANG compensation packages per level.\n   - **Blind**: Join discussions or search for salary insights from other PMs.\n   - **Teamblind Compensation Threads**: Communities with reports of actual offers.\n   - **LinkedIn Salary Insights**: Provides aggregate data for specific titles and locations.\n   - **Glassdoor**: Provides salary data aggregated from employees.\n\n### 6. **Final Recommendations**\n   - **Do Your Research**: Look at offers for your target level.\n   - **Align Expectations During Interviews**: Ask your recruiter about the level you're being considered for, as title/level significantly affects offers.\n   - **Focus on Total Compensation**: Evaluate offers holistically, including RSUs and bonuses.\n   - **Negotiate Well**: Even FAANG companies have room to increase offers when asked.\n\nGood luck with your interviews—you’re in a strong position as a product manager with startup experience!",
+      "collected_at_iso": "2026-07-29T20:20:14.297Z",
+      "duration_ms": 11320,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "As a product manager with 6 years of experience, including at a Series B startup, and transitioning into FAANG (Facebook, Apple, Amazon, Netflix, Google) or other top-tier tech companies, your compensation will depend on several factors, including the specific role, location, company, and your interview performance. However, I can provide you with a general range based on recent market data.\n\n### Components of FAANG Compensation\nCompensation at FAANG typically consists of:\n1. **Base Salary:** Fixed yearly salary.\n2. **Annual Performance Bonus:** Percentage of base salary, typically tied to individual and company performance.\n3. **Equity/Stock Compensation:** Restricted Stock Units (RSUs) that vest over several years (usually 4 years).\n4. **Signing Bonus (often optional):** One-time bonus given upon joining.\n   \n### Salary Expectations for Product Managers at FAANG (6 Years Experience)\nHere’s a breakdown of typical compensation in the U.S. for a mid-level or experienced Product Manager role (e.g., PM II or equivalent):\n\n1. **Base Salary:** $135,000 - $175,000 per year\n   - This range can vary based on location (e.g., San Francisco and Seattle are on the higher end vs. smaller markets).\n\n2. **Equity/Stock Grants:** $50,000 - $120,000/year (vested annually)\n   - Total stock grants (over 4 years) could range from $200,000 to $500,000+ depending on the company and role.\n\n3. **Performance Bonus:** 10% - 15% of your base salary\n   - Some companies (e.g., Amazon) may pay variable amounts of stock or annual bonuses in place of cash bonuses.\n\n4. **Signing Bonus:** $30,000 - $100,000\n   - Signing bonuses vary widely, but it’s common among FAANG companies.\n\n### Estimated Total Annualized Compensation:\n- **Low end:** $180,000 - $220,000\n- **High end:** $280,000 - $350,000\n\n### By Company:\nHere’s how the pay might compare across FAANG companies for a PM role:\n1. **Google**: Typically offers higher base salaries and competitive all-around packages.\n2. **Facebook (Meta)**: Offers significant RSU components, so equity could dominate the total comp.\n3. **Amazon**: May skew lower in base salary but uses heavy RSU components and signing bonuses.\n4. **Apple**: Offers stable and balanced comp packages with less aggressive stock upside.\n5. **Netflix**: More cash-heavy comp with no equity grants but higher-than-average base salaries.\n\n### Factors Influencing Your Offer:\n1. **Experience Fit:** FAANG evaluates experience levels carefully. With 6 years of experience, you may be brought in as a **mid-level PM (Product Manager II/Equivalent)** or a **senior PM** depending on how your skills align with the role.\n2. **Location:** Adjust for cost of living differences (e.g., SF Bay Area, NYC, Austin, etc.).\n3. **Negotiation:** FAANG companies expect you to negotiate. Strong interview performance and competing offers can significantly improve your package, especially for signing bonuses and stock grants.\n\n### How to Maximize Your Offer:\n- **Do Market Research**: Use websites like Levels.fyi, Blind, and Glassdoor to benchmark salaries for similar roles and locations.\n- **Prepare for Negotiations**: Be ready to discuss competing offers (be careful with honesty here) and your market value. They may ask for your current salary and expectations.\n- **Leverage Unique Experience**: Highlight unique achievements from your Series B startup roles (e.g., owning significant product launches, driving revenue growth, etc.).\n\nBest of luck with your interviews! If you need help with further preparation or negotiation tips, feel free to ask!",
+      "collected_at_iso": "2026-07-29T20:20:27.873Z",
+      "duration_ms": 10483,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Negotiating a salary as a product manager (PM) at a FAANG (Facebook, Apple, Amazon, Netflix, Google) company depends on several factors, including your years of experience, location, level of responsibility, and the company’s internal leveling system. For a mid-career PM with 6 years of experience, here’s what you can generally expect as of 2023:\n\n### **Key Factors Affecting Compensation:**\n1. **Leveling:** Each FAANG company has its unique leveling system:\n   - Google PM: L5 (mid-level PM) or possibly L6 (senior PM).\n   - Meta PM: IC4 or IC5.\n   - Amazon PM: Typically a Level 6 (L6) PM.\n   - Apple PM: Similar to Google’s L5/L6 system.\n   - Netflix: Fewer levels but higher salaries; roles have broad responsibilities.\n\n   Startups (like your Series B experience) often generalize roles, so FAANG companies may map your level to their mid-career tiers rather than senior tiers unless you explicitly demonstrate experience leading significant initiatives.\n\n2. **Location:** Compensation varies significantly depending on whether you’re in a major hub (e.g., San Francisco Bay Area, Seattle, New York) or a remote-friendly location.\n3. **Total Compensation:** At FAANG companies, total compensation includes:\n   - **Base Salary:** Fixed annual salary.\n   - **Bonus:** Typically performance-based (10%-20% of your base salary on average).\n   - **Equity/Stock Options:** A primary driver of total compensation.\n   - **Other Benefits:** RSUs, signing bonuses, annual refreshers, etc.\n\n---\n\n### **Expected Total Compensation Ranges (as of 2023):**\n\n#### **Google (L5 – Mid-Level PM)**\n- **Base Salary:** $155,000 - $180,000\n- **Bonus:** 15-20% of base salary\n- **Equity (RSUs):** $150,000 - $200,000 annually (vested over 4 years)\n- **Signing Bonus:** $30,000 - $50,000\n- **Total Compensation:** $300,000 - $400,000+\n\n#### **Meta (IC4 / IC5 PM)**\n- **Base Salary:** $150,000 - $185,000\n- **Bonus:** 10-20% of base salary\n- **Equity (RSUs):** $100,000 - $240,000 annually (vested over 4 years)\n- **Signing Bonus:** $30,000 - $50,000\n- **Total Compensation:** $280,000 - $375,000+\n\n#### **Amazon (L6 PM Tech)**\n- **Base Salary:** $150,000 - $170,000\n- **Bonus:** $20,000 - $50,000 yearly\n- **Equity (RSUs):** $100,000 - $150,000 (weighted toward years 3-4; Amazon has a back-loaded vesting schedule)\n- **Signing Bonus:** $50,000 - $70,000 (paid over 1-2 years)\n- **Total Compensation:** $275,000 - $350,000+\n\n#### **Apple (IC4/IC5 PM)**\n- **Base Salary:** $160,000 - $185,000\n- **Bonus:** 10-15% of base salary\n- **Equity (RSUs):** $120,000 - $200,000 annually (vested over 4 years)\n- **Signing Bonus:** $30,000 - $50,000\n- **Total Compensation:** $300,000 - $375,000+\n\n#### **Netflix (No Levels; Senior Role)**\n- **Base Salary:** $300,000 - $450,000 (base-heavy; minimal equity bonuses)\n- **Bonus/Equity:** Not common; compensation leans toward higher base salary.\n- **Total Compensation:** $300,000 - $450,000+\n\n---\n\n### **Additional Considerations:**\n1. **Negotiation Power:** Use competing offers to maximize your compensation. FAANG companies expect candidates to negotiate.\n2. **Geographic Adjustments:** Remote-friendly or non-HQ roles may have 10%-25% lower compensation.\n3. **Series B Startup Experience:** Transitioning from a smaller startup to FAANG will emphasize your ability to work cross-functionally, manage ambiguity, and deliver measurable business impact.\n\n### **How to Prepare:**\n- Research levels.fyi for updated and detailed reports on PM salaries by company.\n- Highlight measurable outcomes (e.g., features shipped, revenue generated, growth metrics) to justify higher compensation levels.\n- Know your \"walk-away number\" for negotiations.\n\nGood luck with your interviews! Let me know if you want help tailoring your pitch.",
+      "collected_at_iso": "2026-07-29T20:20:39.593Z",
+      "duration_ms": 11268,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:20:17.390Z",
+      "duration_ms": 2687,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:20:28.324Z",
+      "duration_ms": 87,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":820545}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":820545}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:20:40.063Z",
+      "duration_ms": 87,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":808810}",
+      "collection_error": "HTTP 429: {\"message\":\"Too many analysis requests. Please wait before starting another run.\",\"retryAfterMs\":808810}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:20:40.063Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T201728Z-ccd9aea3"
+}

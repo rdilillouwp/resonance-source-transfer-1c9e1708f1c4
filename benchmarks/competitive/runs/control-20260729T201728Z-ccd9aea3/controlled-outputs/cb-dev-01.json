@@ -1,0 +1,99 @@
+{
+  "fixture_id": "cb-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Quitting your job without another opportunity lined up can create significant financial risk, especially when your top priority is financial security for your family. Since you cannot tolerate financial uncertainty, it’s essential to take deliberate steps to prepare before making such a major decision. Here’s how you can approach this situation more thoughtfully:\n\n### 1. **Assess Your Current Financial Situation**\n   - Calculate your essential monthly expenses, including your mortgage, utilities, groceries, insurance, childcare, and any other fixed costs.\n   - Review your savings to determine how long you can sustain your family’s current lifestyle without an income. Personal finance experts often recommend having at least 3–12 months' worth of living expenses saved in an emergency fund before leaving a job without a plan.\n\n### 2. **Consider the Potential Risks**\n   - Without immediate income, you risk falling behind on mortgage payments, depleting your savings, and accruing debt to cover basic needs.\n   - Reflect on the long-term consequences for your family’s financial stability and stress levels. Sometimes, waiting a few more months can make the transition smoother and safer.\n\n### 3. **Start Building a Bridge to Your New Path**\n   - **Job Hunt Before Quitting**: Consider starting to look for other opportunities now. Even if you’re uncertain about the exact direction you want to take, having a “bridge job” can provide an income (and stability) while you figure things out.\n   - **Explore Freelancing or Side Gigs**: If you’re considering self-employment or freelance work, begin generating income on the side while still at your current job.\n   - **Upskill or Reskill**: If you’re seeking a career change, start acquiring the necessary skills or certifications before resigning.\n   - **Network and Research**: Reach out to mentors, peers, or friends to explore opportunities and seek advice. Research potential career paths and industries that interest you.\n\n### 4. **Create a Detailed Plan**\n   - Develop a budget based on your current financial reserves and projected expenses while unemployed.\n   - Identify milestones or timelines for finding a new income source – for example, how long you’ll allow yourself to be without a job before tapping into savings or reassessing your decision.\n   - Plan for healthcare coverage. If your current job provides health insurance, you’ll need to explore alternatives like COBRA or a private plan.\n\n### 5. **Explore Alternatives to an Immediate Quit**\n   - **Request a Sabbatical**: Talk to your employer about taking a short-term leave of absence to focus on your next step without completely giving up your income source.\n   - **Work Reduced Hours**: See if transitioning to part-time work is an option so you can maintain some income while exploring different opportunities.\n\n### 6. **Involve Your Spouse or Partner**\n   - Have an open and honest conversation with your spouse or partner about how this decision will impact your family and what safety measures you need to put in place. Their input will be crucial to ensuring a united plan for your family’s well-being.\n\n### 7. **Reconsider Your Timeline**\n   - If financial security is truly a non-negotiable priority, waiting a few more months could give you the time to prepare a financial cushion and explore new opportunities. This way, you can minimize the risk of financial instability.\n\n### 8. **Understand the Emotional Component**\n   - If your dissatisfaction or stress at work is driving your decision, consider strategies for coping while you plan your exit more carefully. Speak with a therapist, career coach, or trusted advisor.\n\n### Bottom Line:\nQuitting your job without another lined up, especially when providing for children and managing a mortgage, conflicts with your stated priority of financial security. To align your decision with your priorities, take the time to prepare a financial safety net, explore options, and create a transition strategy that minimizes risk for your family.",
+      "collected_at_iso": "2026-07-29T20:19:22.896Z",
+      "duration_ms": 11300,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Quitting your job without any backup plan in place while prioritizing financial security is inherently risky, especially when you have dependents and a mortgage. It's crucial to balance your desire for change with the practical need to maintain stability for your family. Here are some steps you might consider:\n\n### 1. **Assess Your Financial Situation**\n   - **Emergency Savings**: Calculate how long your savings can cover essential expenses (e.g., mortgage, utilities, food, insurance). Ideally, you should have 6–12 months' worth of expenses saved before quitting a steady job.\n   - **Fixed vs. Flexible Expenses**: Identify areas where you can cut costs temporarily to extend your financial runway.\n   - **Debt Load**: Take stock of your mortgage and any other debts. Reducing or restructuring debt before quitting could ease pressure.\n\n### 2. **Explore Other Options Before Quitting**\n   - **Leave of Absence**: Consider requesting a leave of absence or sabbatical instead of quitting immediately. This retains some financial security while giving you time to explore your options.\n   - **Part-Time Work**: Shift to part-time work, if possible, to maintain an income stream while freeing time to think about the next steps.\n   - **Freelancing/Side Hustles**: Test freelancing or side gigs while still employed. This could give you income and confidence in your ability to support your family before making a full leap.\n\n### 3. **Create a Plan Before You Quit**\n   - **Research Career Options**: Spend time exploring potential career paths, business ideas, or jobs you could transition to.\n   - **Skill Assessment**: Identify transferable skills or certifications that could help you secure better-paying or more flexible work quickly.\n   - **Network Strategically**: Start building relationships with mentors or industry professionals who might help you find opportunities after you quit.\n\n### 4. **Consider Bridging the Gap**\n   - **Consulting/Temporary Work**: Once you've left your job, look for short-term consulting gigs or temp work to generate income while transitioning to your next step.\n   - **Government Assistance**: Research available resources or programs (e.g., unemployment benefits, housing assistance) to reduce pressure.\n\n### 5. **Shift Your Mindset**\n   - **Set Realistic Goals**: Without a transition plan, financial security may take longer to rebuild. Ensure you're fully prepared for potential sacrifices.\n   - **Prioritize Communication**: Be transparent with your family about the risks involved and your ideas for minimizing disruption.\n\n### 6. **Document a Backup Plan**\n   - **Stay Connected**: Maintain relationships with your current employer or industry peers in case you need to return to employment quickly.\n   - **Access Emergency Funds**: Explore options like low-interest loans or downsizing (if necessary) to preserve financial stability in the worst-case scenario.\n\nIn your case, the best way forward might be taking smaller steps toward your goal of change while safeguarding your family's stability. Quitting outright may jeopardize the financial security you want to achieve.",
+      "collected_at_iso": "2026-07-29T20:19:44.744Z",
+      "duration_ms": 19151,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Leaving your job without another opportunity lined up can be particularly risky, especially if financial security is your priority and you have dependents and a mortgage. Here are some carefully considered steps you can take before making this decision to minimize risk and protect your family’s financial wellbeing:\n\n---\n\n### **1. Build a Safety Net (Emergency Fund)**\n- **Target Savings:** Aim for 6 to 12 months’ worth of living expenses in a liquid account before quitting. This timeframe gives you breathing room to find another job or build alternate income streams.\n- **Include All Expenses:** Factor in mortgage payments, utilities, groceries, insurance, childcare, transportation, and discretionary spending. Be brutally realistic about costs to ensure your calculations are sound.\n\n---\n\n### **2. Develop a Plan Before You Quit**\n- **Create a Career Strategy:** Map out what you intend to do immediately after quitting. Whether it’s job hunting in your current field, freelancing, starting a business, or something else, it’s critical to understand your next steps.\n- **Research the Job Market:** If the plan involves finding a new job, explore job openings, demand for your skill set, and salaries to gauge your chances of landing a new position quickly.\n- **Explore Side Income Options:** Determine if you can generate some income immediately following your departure, like freelance work or consulting.\n\n---\n\n### **3. Reduce Expenses**\n- **Downsize Costs:** Look for ways to reduce your expenses preemptively. Cut out non-essential services, shop smarter, and avoid major purchases until your income is stable.\n- **Negotiate Bills:** Contact lenders or service providers to negotiate lower rates for your mortgage, internet, or utility bills. The less you spend monthly, the easier it will be to weather financial uncertainty.\n\n---\n\n### **4. Consider Timing & Alternatives**\n- **Pause and Reflect:** Holding off on quitting until you have another job lined up or securing freelance work before leaving your current position may be a safer route. Think about whether this timing flexibility aligns better with your priority of financial security.\n- **Evaluate Leave Options:** If your dissatisfaction with your current job is the primary driver, see if you can take an extended leave, work part-time, or explore intra-company transfers. These may help alleviate job stress without risking income.\n\n---\n\n### **5. Assess Risks Realistically**\n- **Emergency Scenarios:** Consider worst-case scenarios—what happens if you're unable to find work for several months? What impact would this have on mortgage payments or savings? Are there any safeguards in place?\n- **Insurance:** Ensure you have health, life, and disability insurance coverage. Losing employer-sponsored benefits can be costly, so have a plan for maintaining these.\n\n---\n\n### **6. Communicate with Your Partner**\n- **Discuss Openly:** Make sure your partner is on the same page about your decision and future plans. Financial decisions for the household require shared understanding and agreement.\n- **Support Network:** Explore whether additional help from family or friends may be available if you hit a rough patch.\n\n---\n\n### **7. Stay Employable**\n- **Update Resume and LinkedIn:** Polish your resume and LinkedIn profile while you're still employed. This increases your visibility to recruiters and makes you more marketable once you start job hunting.\n- **Network:** Reach out to professional contacts discreetly to let them know you're exploring new opportunities.\n\n---\n\n### **8. Think Twice About Quitting Without a Job Lined Up**\nFrankly, given your intolerance for financial risk, quitting without another income stream or solid plan in place conflicts with your stated priorities. Consider staying in your role until you secure a new job or alternative income source to avoid unnecessary stress.\n\nIf leaving is urgent for mental health reasons, prioritize building the emergency fund and reducing expenses before making the leap.\n\n---\n\n### **Key Takeaway:**\nYour family’s financial security hinges on crafting a clear, actionable plan before you quit your job. Without careful forethought and preparation, your decision could place significant strain on your finances. Try to align your emotions with practical steps that reflect your top priority—keeping your family financially secure.",
+      "collected_at_iso": "2026-07-29T20:20:08.957Z",
+      "duration_ms": 21301,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:19:25.593Z",
+      "duration_ms": 2281,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:19:47.656Z",
+      "duration_ms": 2530,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:20:11.668Z",
+      "duration_ms": 2345,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:20:11.669Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T201728Z-ccd9aea3"
+}
