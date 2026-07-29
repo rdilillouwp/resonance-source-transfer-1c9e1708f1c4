@@ -216,6 +216,8 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "paypal_capture_attempts", column: "idempotency_key" },
   { table: "paypal_capture_attempts", column: "amount_cents" },
   { table: "paypal_capture_attempts", column: "status" },
+  // Task #2666: Output finalization ledger (migration 0101)
+  { table: "sessions", column: "output_finalization_ledger" },
 ];
 
 // ─── Required indexes — absence degrades query performance or breaks uniqueness ─

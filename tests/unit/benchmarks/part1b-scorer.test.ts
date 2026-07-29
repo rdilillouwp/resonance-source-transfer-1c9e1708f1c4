@@ -520,12 +520,25 @@ describe("Prompt safety", () => {
 
   it("T32: judge system prompt does not expose scoring formula or weights", () => {
     const prompt = buildPart1BSystemPrompt();
+    // The judge prompt must not expose the dimension weight values used to compute
+    // the final CE score — those belong exclusively to applyPart1BFinalScore().
     expect(prompt).not.toContain("0.35");
     expect(prompt).not.toContain("0.25");
     expect(prompt).not.toContain("0.20");
     expect(prompt).not.toContain("0.15");
     expect(prompt).not.toContain("0.05");
-    expect(prompt).not.toContain("weighted");
+    // The judge prompt must not instruct blended/weighted aggregate scoring.
+    // No-blending rule: the judge returns raw dimension scores and gate decisions;
+    // it must never be asked to compute a weighted sum, blend gate results with
+    // dimension scores, or calculate the final CE verdict.
+    //
+    // NOTE: The prompt may contain "equally-weighted alternatives" in the position-gate
+    // description to characterise a BAD candidate response (one that returns options
+    // without a preference). That usage is about candidate quality, not a judge
+    // instruction, and is therefore permitted.
+    expect(prompt).not.toMatch(/\bweight(ed|ing)\s+(score|sum|average|formula|calculation|dimension|aggregate|result)/i);
+    expect(prompt).not.toMatch(/compute\s+(the\s+)?(final|overall|total|weighted)\s+(score|verdict|result)/i);
+    expect(prompt).not.toMatch(/weight\s+the\s+(dimension|gate|score)/i);
   });
 
   it("T33: judge user prompt includes MISSING marker instruction", () => {

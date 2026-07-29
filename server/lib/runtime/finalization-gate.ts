@@ -1,4 +1,5 @@
 import { storage } from "../../storage";
+import { createHash } from "crypto";
 import { logSessionEvent } from "./audit-logger";
 import { isSynthesisRecoveryProactive, getSynthesisRecoveryMode, getSynthesisRecoveryShadowSampleRate, featureFlags } from "./feature-flags";
 import { selectBestPublicationCandidate, buildRecoveryQualityDimensions } from "./output/recovery-candidate-selector";
@@ -5647,6 +5648,40 @@ export async function applyFinalizationGate(
     }
     console.warn(
       `[TERMINAL-AUTHORITY] Session ${sessionId}: enforcement failed — ${(taErr as Error).message}`,
+    );
+  }
+
+  // Task #2666 — Output finalization ledger.
+  // Captures pre-gate and post-gate synthesis body SHA-256 hashes, advisory
+  // recovery flag, and terminal outcome for every finalized session. Enables
+  // benchmark collection to verify that the body it received matches the body
+  // RESONANCE persisted at finalization time. Fail-open — any error here must
+  // never block the gate's own terminal write.
+  try {
+    const _preGateSynthBody = session?.synthesizedOutput ?? null;
+    // Re-read to get the post-gate canonical body (may differ from pre-gate if
+    // advisory recovery or truth-integrity candidate selection ran).
+    const _postGateSession = await storage.getSession(sessionId);
+    const _finalBody = _postGateSession?.synthesizedOutput ?? null;
+    const _sha256 = (text: string | null | undefined): string | null => {
+      if (!text) return null;
+      return createHash("sha256").update(text, "utf8").digest("hex");
+    };
+    await storage.writeOutputFinalizationLedger(sessionId, {
+      pre_gate_synthesis_body_sha256: _sha256(_preGateSynthBody),
+      pre_gate_synthesis_body_len: _preGateSynthBody?.length ?? null,
+      advisory_recovery_triggered: sessionAI.advisoryRecoveryFlaggedForGate === true,
+      chosen_source: (sessionAI as Record<string, unknown>).hierarchySelectedSource as string ?? null,
+      final_public_body_sha256: _sha256(_finalBody),
+      final_public_body_len: _finalBody?.length ?? null,
+      terminal_status: result.finalStatus,
+      publication_state: result.outputStatus,
+      finalized_at: new Date().toISOString(),
+    });
+  } catch (ledgerErr) {
+    console.warn(
+      `[OUTPUT-LEDGER] Session ${sessionId}: ledger write failed (non-fatal) — ` +
+      `${ledgerErr instanceof Error ? ledgerErr.message : String(ledgerErr)}`,
     );
   }
 

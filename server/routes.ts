@@ -6737,6 +6737,32 @@ export async function registerRoutes(
 
   // Task #1712 — Grounding sources for a session (admin-only)
   // Returns: retrieval_grounding audit events + research_citations rows.
+  // Task #2666 — Output finalization ledger endpoint.
+  // Returns the per-session output-provenance record written by applyFinalizationGate.
+  // Enables benchmark collection to verify that the body it observed matches the
+  // canonical body RESONANCE persisted at finalization time. Admin-only.
+  app.get("/api/admin/sessions/:id/output-provenance", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      if (!Number.isFinite(sessionId)) {
+        return res.status(400).json({ message: "Invalid session id" });
+      }
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      const ledger = (session as unknown as Record<string, unknown>).outputFinalizationLedger ?? null;
+      res.json({
+        sessionId,
+        output_finalization_ledger: ledger,
+      });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sessions/:id/grounding-sources", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {

@@ -297,6 +297,13 @@ export const sessions = pgTable("sessions", {
   // on every sequential-governor hard-restart reroute. Phase results whose captured
   // generation differs from this value are stale and must be discarded without write.
   routeExecutionGeneration: integer("route_execution_generation").notNull().default(0),
+  // Task #2666: Output finalization ledger — captures the pre-gate synthesis
+  // body SHA-256, advisory recovery flag, chosen source, final public body
+  // SHA-256, terminal status, and publication state at finalization time.
+  // Enables benchmark collection to verify that the collected body matches
+  // the canonical body RESONANCE persisted. NULL on sessions finalized before
+  // this column was added.
+  outputFinalizationLedger: jsonb("output_finalization_ledger").$type<Record<string, unknown>>(),
 }, (table) => ({
   statusIdx: index("idx_sessions_status").on(table.status),
   createdAtIdx: index("idx_sessions_created_at").on(table.createdAt),

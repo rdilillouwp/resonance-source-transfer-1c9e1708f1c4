@@ -35,6 +35,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as https from "https";
 import * as http from "http";
+import { createHash } from "crypto";
 import { callRawBenchmarkModel } from "../../../server/lib/benchmark/counterfactual-runner";
 import {
   bootstrapCsrf,
@@ -685,6 +686,45 @@ async function collectControlledRun(
       };
     }
 
+    // Task #2666 — Output finalization provenance verification.
+    // Fetch the ledger written by applyFinalizationGate and cross-check the
+    // collected public output against the persisted SHA-256. A mismatch is
+    // logged as a non-fatal warning so collection continues — mismatches
+    // indicate a delivery race or collection-path inconsistency worth auditing
+    // but should not discard an otherwise valid pair.
+    let _provenanceSha256: string | null = null;
+    let _provenanceVerified: boolean | null = null;
+    if (sessionId != null) {
+      try {
+        const _provenanceResp = await httpGet(
+          `${baseUrl}/api/admin/sessions/${sessionId}/output-provenance`,
+          auth.cookieHeader,
+          10_000,
+        );
+        if (_provenanceResp.statusCode === 200) {
+          const _provData = JSON.parse(_provenanceResp.body) as Record<string, unknown>;
+          const _ledger = _provData.output_finalization_ledger as Record<string, unknown> | null;
+          _provenanceSha256 = (_ledger?.final_public_body_sha256 as string | null) ?? null;
+          if (_provenanceSha256) {
+            const _collectedSha256 = createHash("sha256")
+              .update(publicOutput ?? "", "utf8")
+              .digest("hex");
+            _provenanceVerified = _collectedSha256 === _provenanceSha256;
+            if (!_provenanceVerified) {
+              console.warn(
+                `[PROVENANCE-MISMATCH] fixture=${fixture.id} rep=${repetitionIndex} ` +
+                `session=${sessionId}: collected SHA-256 ${_collectedSha256.slice(0, 12)}… ` +
+                `≠ finalized SHA-256 ${_provenanceSha256.slice(0, 12)}… ` +
+                `(delivery-race or collection-path inconsistency — non-fatal)`,
+              );
+            }
+          }
+        }
+      } catch {
+        // Non-fatal: provenance fetch is diagnostic only
+      }
+    }
+
     return {
       arm: "controlled",
       fixture_id: fixture.id,
@@ -700,6 +740,12 @@ async function collectControlledRun(
       publication_state: publicationState,
       valid: true,
       sessionId,
+      ...((_provenanceSha256 != null) && {
+        output_provenance: {
+          finalized_sha256: _provenanceSha256,
+          collected_sha256_matches: _provenanceVerified,
+        },
+      }),
     };
   } catch (err) {
     return {

@@ -669,6 +669,14 @@ export interface IStorage {
 
   updateSessionStandardOutput(sessionId: number, output: string, sourceType?: string, request?: Record<string, unknown>): Promise<void>;
   updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<{ written: boolean }>;
+  /**
+   * Task #2666 — Output finalization ledger.
+   * Writes the provenance record for a finalized session. Captures the
+   * pre-gate synthesis body SHA-256, advisory recovery flag, chosen source,
+   * final public body SHA-256, terminal status, and publication state.
+   * Fail-open: callers wrap in try/catch and log non-fatal errors.
+   */
+  writeOutputFinalizationLedger(sessionId: number, data: Record<string, unknown>): Promise<void>;
   updateSessionStandardError(sessionId: number, error: string): Promise<void>;
   updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void>;
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
@@ -4704,6 +4712,14 @@ export class DatabaseStorage implements IStorage {
         .where(eq(sessions.id, sessionId));
     }, 3, `updateSessionSynthesizedOutput(${sessionId})`);
     return { written: true };
+  }
+
+  async writeOutputFinalizationLedger(sessionId: number, data: Record<string, unknown>): Promise<void> {
+    await retryQuery(async () => {
+      await db.update(sessions)
+        .set({ outputFinalizationLedger: data })
+        .where(eq(sessions.id, sessionId));
+    }, 2, `writeOutputFinalizationLedger(${sessionId})`);
   }
 
   async updateSessionStandardError(sessionId: number, error: string): Promise<void> {

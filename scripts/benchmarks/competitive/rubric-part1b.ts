@@ -423,11 +423,21 @@ export function validateEvidenceQuotations(
 ): string[] {
   const fabricated: string[] = [];
 
-  // Gate evidence: only validate when the gate is "fail".
-  // For "pass" or "not_applicable" gates the evidence is supplementary context and
-  // may not quote verbatim — the score impact is already determined by the gate decision.
-  // Validating non-failing gate evidence would incorrectly reject valid judge responses
-  // where the judge notes context for passing gates using paraphrased language.
+  // Gate evidence validation — two modes by gate decision:
+  //
+  //   "fail" gates: exact substring check (judge must quote verbatim).
+  //     The evidence supports a gate failure that caps the score, so it must appear
+  //     literally in the candidate text. No paraphrasing tolerated.
+  //
+  //   "pass" gates: lenient phrase-grounding check (≥4 contiguous words must appear
+  //     verbatim). This allows minor truncation at quote boundaries while still
+  //     catching gross hallucination where NO real phrase from the response is present.
+  //     A judge that fabricates evidence for a passing gate is unreliable even though
+  //     the gate decision itself may not be wrong.
+  //
+  //   "not_applicable" gates: skip (no evidence expected).
+  //
+  // The lenient check is the same algorithm used for dimension evidence fields.
   const gateEvidenceFields: Array<[string, string, string]> = [
     ["gate_direct_answer_evidence", result.gate_direct_answer_evidence, result.gate_direct_answer],
     ["gate_required_deliverable_evidence", result.gate_required_deliverable_evidence, result.gate_required_deliverable],
@@ -438,10 +448,19 @@ export function validateEvidenceQuotations(
   ];
 
   for (const [field, evidence, gateDecision] of gateEvidenceFields) {
-    if (gateDecision !== "fail") continue;
+    if (gateDecision === "not_applicable") continue;
     if (evidence === "MISSING" || evidence.trim() === "") continue;
-    if (!candidateText.includes(evidence)) {
-      fabricated.push(field);
+    if (gateDecision === "fail") {
+      // Failing-gate evidence must appear verbatim (exact substring).
+      if (!candidateText.includes(evidence)) {
+        fabricated.push(field);
+      }
+    } else {
+      // Passing-gate evidence: lenient grounding — catches complete hallucination
+      // while tolerating minor paraphrasing at quote boundaries.
+      if (!evidencePhraseGrounded(evidence, candidateText)) {
+        fabricated.push(field);
+      }
     }
   }
 
