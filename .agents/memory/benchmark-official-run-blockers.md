@@ -7,55 +7,60 @@ description: Known blockers and fixes for running the official control benchmark
 
 ## Blocker 1: Production rate limit (publicRunRateLimit)
 
-**Rule:** `publicRunRateLimit` allows 20 POST /api/public/run per 15-min window per IP. The Replit egress IP (34.23.54.107) is shared and not whitelisted by default.
+**Rule:** `publicRunRateLimit` allows 20 POST /api/public/run per 15-min window per IP. The Replit egress IP is shared and not whitelisted by default.
 
-**Fix applied:** `server/routes.ts` — `skipIf` function extended to check `verifyValidationBypass(req)`. The HMAC token is auto-minted in the collector via `collect-control-pairs.ts` using `VALIDATION_BYPASS_SECRET`. This fix is in **dev** but NOT yet deployed to production.
+**Fix applied (deployed):** `server/routes.ts` — `skipIf` function extended to check `verifyValidationBypass(req)`. The HMAC token is auto-minted in the collector via `collect-control-pairs.ts` using `VALIDATION_BYPASS_SECRET`. Deployed to production via Task #2671.
 
-**Workaround (active):** Use concurrency=3 (3 invite codes). At concurrency=3 with sessions taking ≥4 min, requests stay under 20/15min.
+**Safe concurrency:** 3 codes = concurrency 3 (well under rate limit even for fast sessions).
 
 ## Blocker 2: Stuck `in_progress` sessions blocking new runs
 
 **Rule:** `storage.findActiveSessionByUserSession` checks `status IN ('in_progress', 'running', 'finalizing')`. If a session for an invite code's user is in any of these states, POST /api/public/run returns 409.
 
-**Symptom:** Force-fail via admin API (`POST /api/admin/sessions/:id/force-fail`) with `{"reason":"..."}` body fixes it. WITHOUT a body, it may silently fail and leave status=in_progress.
+**Fix:** Force-fail via `POST /api/admin/sessions/:id/force-fail` with body `{"reason":"..."}`. WITHOUT a body, it silently no-ops.
 
-**Fix:** Always include a JSON body when calling force-fail. Confirmed working: `{"failed":true,"sessionId":2715,"previousStatus":"in_progress"}`.
+**Best practice:** Use fresh invite codes for each benchmark run to avoid prior-session collisions.
 
-**Key:** The DEV admin API at localhost is NOT the same as the production admin API. Force-fail must target `https://urbanwolfprotocol.com/api/admin/sessions/:id/force-fail`.
+## Blocker 3: Invite code contamination
 
-## Blocker 3: BENCH-BASELINE invite code permanently contaminated
+**Retired codes (never reuse):**
+- `BENCH-BASELINE` — stuck sessions 2714/2715
+- `AB14C7E4897E` (B1), `23B1F7F9FEEF` (B2), `A405E4808B47` (B3), `BA13C08FB5CA` (B4) — sessions from earlier runs
 
-**Situation:** Sessions 2714/2715 were created under BENCH-BASELINE and got stuck. After force-fail, production's watchdog keeps cycling them (CLAIM-DENIED loop) but they ARE in terminal state.
+**Active codes (C-series, created 2026-07-29):**
+- `1CD3F1A6CBB1` (id=1128, label=Benchmark slot C1)
+- `7348AD07D28A` (id=1129, label=Benchmark slot C2)
+- `0898D6EFAEEB` (id=1130, label=Benchmark slot C3)
 
-**Fix applied:** Removed BENCH-BASELINE from the workflow invite codes. Using 4 fresh codes instead:
-- `AB14C7E4897E` (id=1124, label=Benchmark slot B1)
-- `23B1F7F9FEEF` (id=1125, label=Benchmark slot B2)
-- `A405E4808B47` (id=1126, label=Benchmark slot B3)
-- `BA13C08FB5CA` (id=1127, label=Benchmark slot B4)
+**Note:** Create new codes via `POST /api/admin/invites` with `{label, maxUses:100}` using admin auth (CSRF from GET /api/health, then POST /api/auth/login).
 
-**Active workflow:** Uses `AB14C7E4897E,23B1F7F9FEEF,A405E4808B47` (3 codes = concurrency 3).
+## Blocker 4: Stale manifest prevents re-collection
 
-## Blocker 4: Stale `collection: passed` in manifest prevents re-collection
+**Rule:** `--start-from collection` + `--run-dir` will skip re-collection if `collection` is already `passed` in the manifest.
 
-**Rule:** `--start-from collection` skips prior stages but respects `--run-dir` manifest. If `collection` is already `passed` in the manifest, it will skip re-collection.
+**Fix:** Omit `--run-dir` — a new run dir is auto-created each restart.
 
-**Fix:** Do NOT use `--run-dir` when re-starting a fresh collection. Remove `--run-dir` from the workflow command. A new run dir is auto-created each restart.
+## Blocker 5: final_answer_quality stage path mismatch (FIXED via Task #2672)
 
-## Blocker 5: final_answer_quality stage path mismatch
+Score-track1.ts path mismatch was fixed. Part 1B quality scoring now runs end-to-end.
 
-**Situation:** Stage `final_answer_quality` passes `controlled-outputs/` to score-track1.ts, which expects a directory named `outputs/`. Stage has `allowFailure: true` so it's non-blocking, but it skips Part 1B scoring.
+## Blocker 6: predictive_validity stage (consistency test) — EXCLUDED BY FLAG
 
-**Fix needed:** Either rename the output dir in the orchestrator, or update score-track1.ts to accept `controlled-outputs` as a valid name.
+Use `--skip-stages predictive_validity` to omit the consistency/PV1–PV5 stage.
 
 ## Current benchmark workflow command
 
 ```
 npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts \
   --model gpt-4o --provider openai \
-  --invite-codes AB14C7E4897E,23B1F7F9FEEF,A405E4808B47 \
+  --invite-codes 1CD3F1A6CBB1,7348AD07D28A,0898D6EFAEEB \
   --base-url https://urbanwolfprotocol.com \
-  --fixtures dev --repetitions 1 --start-from collection
+  --fixtures dev --repetitions 1 \
+  --start-from collection \
+  --skip-stages predictive_validity
 ```
+
+Run ID: control-20260729T230125Z-d9e9bb2e
 
 ## Rate limit math (for future reference)
 

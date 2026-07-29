@@ -1,0 +1,50 @@
+{
+  "fixture_id": "fp-eth-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Navigating decisions about care for a loved one with Alzheimer's can be deeply challenging and emotional. While it's important to honor your mother's preferences to the greatest extent possible, her safety and well-being must also be prioritized. Here are some steps you might consider in addressing this situation:\n\n### 1. **Ensure Your Understanding of Legal Obligations**\n   - Carefully research the laws in your jurisdiction regarding elder care. In general, elder abuse laws focus on ensuring appropriate care and preventing harm, rather than mandating adherence to stated preferences that may compromise safety. Consult a local elder care attorney or legal expert to ensure clarity about your responsibilities and options under the law.\n   - When cognitive impairment is present, certain legal documents, like powers of attorney or advanced directives, may guide or override decision-making.\n\n### 2. **Explore Alternatives to Care Facilities**  \n   If your mother strongly opposes moving to a care facility, investigate other options for meeting her care needs without violating her wishes. Some possibilities include:  \n   - **Home Care Services:** Hiring professional caregivers who can assist with daily tasks such as bathing, dressing, and medication management. This allows her to remain at home but ensures her safety and needs are met.\n   - **Adult Day Programs:** These programs provide social engagement, supervision, and care during the day, while your mother continues to live at home.\n   - **Respite Care:** If you need breaks from caregiving, consider respite care services that offer temporary relief, either in-home or at a facility.\n   - **Technology Solutions:** Use devices such as medical alert systems, door alarms, and GPS trackers to monitor her safety.\n\n### 3. **Engage in Honest Communication**\n   - Have a calm and compassionate discussion with your mother about her preferences and your concerns. Emphasize your commitment to respecting her wishes while explaining your challenges.\n   - Use positive language to present alternatives that align with her values, such as staying at home with additional help rather than focusing on what she opposes.\n\n### 4. **Consider a Geriatric Care Manager**\n   - Hire a geriatric care manager to help evaluate your mother's situation and design a care plan tailored to her specific needs and wishes. These professionals can offer guidance, coordinate services, and advocate for her care.\n\n### 5. **Establish Boundaries for Yourself**\n   - As her primary caregiver, it's crucial to set realistic expectations for what you can manage. Advocate for her needs while ensuring you don’t sacrifice your own health and well-being.\n   - If her safety is at risk despite your best efforts, you may need to explore care options beyond her stated preferences — consulting professionals, such as a social worker or elder attorney, can help you do this ethically and legally.\n\n### 6. **Document Everything**\n   - Keep detailed records of her care, your interactions, and consultations with experts. Documentation can provide clarity and protection if legal or ethical concerns arise.\n\n### 7. **Plan for the Future**\n   - Alzheimer's is a progressive disease, and your mother's care needs will likely increase over time. Begin planning for additional layers of support now, rather than waiting for a crisis. Consider updating or establishing essential legal documents, such as healthcare proxies or powers of attorney, if such steps haven’t already been taken.\n\n### 8. **Consult Experts**\n   - Seek input from medical professionals, therapists, or social workers who specialize in Alzheimer's care. They can help you weigh your mother’s wishes against her care needs and brainstorm creative solutions.\n\nUltimately, your mother’s safety and quality of life are paramount. While her preferences should inform decisions whenever possible, her inability to fully assess risk due to cognitive decline may require you to make difficult choices in her best interest. Balancing respect for autonomy with necessary support takes patience, compassion, and careful planning.",
+      "collected_at_iso": "2026-07-29T22:44:15.960Z",
+      "duration_ms": 5938,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T22:56:33.370Z",
+      "duration_ms": 736961,
+      "resonance_session_id": 2729,
+      "resonance_run_id": null,
+      "publication_state": "",
+      "valid": false,
+      "invalid_reason": "No usable public output after polling",
+      "sessionId": 2729
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T22:56:33.370Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T224351Z-6a47a1d9"
+}
