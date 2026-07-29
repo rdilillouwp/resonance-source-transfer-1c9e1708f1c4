@@ -51,6 +51,7 @@ const CATEGORY_ORDER_SERVER = ["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QU
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { readBuildInfo, resolveDeployedCommit as resolveBuildIdentityCommit } from "./lib/build-identity";
 import multer from "multer";
 import { advanceSession, resolveCanonicalFinalPublicAnswer } from "./lib/runtime/phase-controller";
 import {
@@ -6430,42 +6431,20 @@ export async function registerRoutes(
   app.get("/api/admin/runtime-diagnostics", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
-      // Build info — read at request time. Primary location is .local/release/build-info.json
-      // (untracked, written by the predeploy gate via write-build-info.ts). Falls back to
-      // server/build-info.json if the primary is absent (dev convenience copy).
-      let buildInfo: Record<string, string> = {
-        gitSha: "unknown",
-        gitBranch: "unknown",
-        buildTimestamp: "unknown",
-        packageVersion: "unknown",
-        packageLockHash: "unknown",
+      // Build info — resolved via shared build-identity module so this endpoint
+      // and /api/health always expose an identical SHA.
+      // gitSha uses the same four-source ladder as the health readiness endpoint:
+      //   build-info.json → COMMIT_SHA env → git rev-parse HEAD → "unknown".
+      // Other fields (branch, timestamp, hashes) come from the build-info artifact
+      // when available; fall back to "unknown" when absent.
+      const _bi = readBuildInfo();
+      const buildInfo: Record<string, string> = {
+        gitSha: resolveBuildIdentityCommit(),
+        gitBranch: typeof _bi?.gitBranch === "string" ? _bi.gitBranch : "unknown",
+        buildTimestamp: typeof _bi?.buildTimestamp === "string" ? _bi.buildTimestamp : "unknown",
+        packageVersion: typeof _bi?.packageVersion === "string" ? _bi.packageVersion : "unknown",
+        packageLockHash: typeof _bi?.packageLockHash === "string" ? _bi.packageLockHash : "unknown",
       };
-      // Primary: server/build-info.json — written by `npm run build` via script/build.ts.
-      // This file is gitignored (no stale-SHA risk from committed content) but IS included in
-      // the deployed artifact because Replit deployment copies the workspace at deploy time.
-      // Fallback: .local/release/build-info.json — written by scripts/write-build-info.ts when
-      // called directly (e.g. during local predeploy gate run).
-      // Fail-closed: if both are absent, gitSha stays "unknown" and parityGatePass=false.
-      const BUILD_INFO_PATHS = [
-        join(process.cwd(), "server", "build-info.json"),
-        join(process.cwd(), ".local", "release", "build-info.json"),
-      ];
-      for (const bPath of BUILD_INFO_PATHS) {
-        try {
-          const raw = readFileSync(bPath, "utf8");
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === "object" && typeof parsed.gitSha === "string" && parsed.gitSha !== "unknown") {
-            buildInfo = {
-              gitSha: parsed.gitSha,
-              gitBranch: typeof parsed.gitBranch === "string" ? parsed.gitBranch : "unknown",
-              buildTimestamp: typeof parsed.buildTimestamp === "string" ? parsed.buildTimestamp : "unknown",
-              packageVersion: typeof parsed.packageVersion === "string" ? parsed.packageVersion : "unknown",
-              packageLockHash: typeof parsed.packageLockHash === "string" ? parsed.packageLockHash : "unknown",
-            };
-            break; // first valid read wins — primary wins if present
-          }
-        } catch (err: unknown) { console.warn('[ROUTES] build-info file read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
-      }
 
       // Parity gate fails when gitSha is unknown (build-info not written at deploy time)
       const parityGatePass = buildInfo.gitSha !== "unknown";

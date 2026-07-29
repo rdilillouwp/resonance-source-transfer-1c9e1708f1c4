@@ -16,7 +16,7 @@ import { REPAIR_TERMINAL_STATUS_SET, STATUS_TO_PUBLICATION_STATE as TAXONOMY_STA
 import { featureFlags } from "./lib/runtime/feature-flags";
 import { validateProductionReadiness } from "./lib/runtime/production-readiness";
 import fs from "fs";
-import { execSync as _gitExecSync } from "child_process";
+import { resolveDeployedCommit } from "./lib/build-identity";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
 // Task #1554 — all HTTP timeout and watchdog values resolved from env-configurable
@@ -248,13 +248,8 @@ let bootError: string | null = null;
 const PROCESS_START_TIME = Date.now();
 
 // Resolve deployed commit SHA at startup — used by /api/health and /healthz.
-const DEPLOYED_COMMIT: string = (() => {
-  try {
-    return _gitExecSync("git rev-parse HEAD", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return process.env.COMMIT_SHA ?? "unknown";
-  }
-})();
+// Uses the shared four-source ladder: build-info.json → COMMIT_SHA env → git → "unknown".
+const DEPLOYED_COMMIT: string = resolveDeployedCommit();
 
 // Live runtime flag snapshot — reported verbatim so benchmarks can verify
 // what was actually active (not rely on source-code defaults).
