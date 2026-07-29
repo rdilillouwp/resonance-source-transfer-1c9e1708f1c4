@@ -620,7 +620,12 @@ function pickRecoveryReason(ctx: RecoveryContext): RecoveryReason {
 }
 
 function sanitize(s: string): string {
-  return stripPublicBodyScaffold(s, 0) ?? "";
+  if (!s) return "";
+  // stripPublicBodyScaffold calls finalizePublicAnswerCandidate which may
+  // return status:"rejected" for plain-text signal strings that lack BLOCK_*
+  // delivery markers. In that case, fall back to the trimmed original so short
+  // grounded signals (e.g. "burnout vs misalignment") are never silently discarded.
+  return stripPublicBodyScaffold(s, 0) ?? s.trim();
 }
 
 function isForbiddenContent(s: string): boolean {

@@ -897,7 +897,12 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
     expect(result.publicationState).not.toBe("advisory");
   });
 
-  test("quality-gate withhold reverts advisory promotion: emitRescuePathPromoted is NOT called", async () => {
+  test("quality-gate withhold is non-blocking: emitRescuePathPromoted IS called (rescue_quality_gate_breach logged)", async () => {
+    // Task #1972 step 8: the failed→advisory FOQG check is OBSERVATIONAL only.
+    // A quality-gate withhold on the rescue path must NOT revert v2Pub back to
+    // "failed" — the rescue path must always guarantee publication. Instead it
+    // emits a rescue_quality_gate_breach audit event and keeps v2Pub = "advisory",
+    // so emitRescuePathPromoted fires as normal.
     vi.mocked(storage.getSession).mockResolvedValue(MOCK_SESSION_WITH_INPUT as never);
     vi.mocked(storage.getAuditLogs).mockResolvedValue([
       {
@@ -915,7 +920,7 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
       reason: "test_revert",
       failedChecks: ["test"],
     } as never);
-    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "failed" } as never);
+    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
 
     await persistCanonicalTerminalState(
       SESSION_ID,
@@ -924,11 +929,11 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
       "failed",
     );
 
-    // emitRescuePathPromoted fires only when v2Pub stays "advisory" after the quality
-    // gate.  Since the gate reverted v2Pub to "failed", the emit must not fire.
-    expect(vi.mocked(emitRescuePathPromoted)).not.toHaveBeenCalled();
-    // emitRescuePathManifest is in the same conditional block and must also be silent.
-    expect(vi.mocked(emitRescuePathManifest)).not.toHaveBeenCalled();
+    // FOQG withhold is non-blocking: v2Pub stays "advisory" so emitRescuePathPromoted
+    // fires (rescue_quality_gate_breach is logged for observability instead).
+    expect(vi.mocked(emitRescuePathPromoted)).toHaveBeenCalled();
+    // emitRescuePathManifest is in the same conditional block and also fires.
+    expect(vi.mocked(emitRescuePathManifest)).toHaveBeenCalled();
   });
 
   // ── Task #2609: withheld→advisory parallel branch ────────────────────────────

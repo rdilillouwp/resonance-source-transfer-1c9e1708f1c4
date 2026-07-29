@@ -1309,9 +1309,19 @@ export async function executeWithRetry(
       // Task #2504 — exception: a managed-key 429 (ctx.managedKeyRateLimitedThisSession)
       // also enters the failover gate to skip to the direct-key credential immediately;
       // the 60 s window applies per-credential, not globally.
+      // Task #2464 — ordinary transient 429 (rate-limit) retries on the SAME
+      // provider with Retry-After-aware backoff; it must NOT trigger immediate
+      // failover to an alternate provider while the primary circuit is still
+      // closed.  Only permanent failures (credit exhaustion, quota exhaustion,
+      // circuit-open after 5+ non-transient failures) and non-rate-limit
+      // retryable errors (e.g. timeouts, 5xx) enter the failover gate.
+      // NOTE: the managedKeyRateLimitedThisSession clause that previously
+      // entered the failover gate for ordinary 429s on managed keys has been
+      // removed: the no_failover else-branch below already handles backoff
+      // correctly, and entering the gate caused spurious failover to any
+      // secondary provider in the chain (not just anthropic emergency path).
       if ((isCreditExhaustion || isQuotaExhausted || circuitOpenForcedFailover ||
-           (!isRateLimitError(error) && isRetryableProviderError(error)) ||
-           (ctx.managedKeyRateLimitedThisSession === true && isRateLimitError(error) && !isQuotaExhausted)) && hasFailoverCandidates) {
+           (!isRateLimitError(error) && isRetryableProviderError(error))) && hasFailoverCandidates) {
         let failedOver = false;
         // Task #1358 Step 8 — mark this session as fallback-eligible now
         // that we know the primary provider has a retryable error and

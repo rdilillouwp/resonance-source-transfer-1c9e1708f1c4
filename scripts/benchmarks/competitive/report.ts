@@ -56,22 +56,31 @@ function getArg(flag: string): string | undefined {
   return idx !== -1 ? args[idx + 1] : undefined;
 }
 
-const _rawScoresDir = getArg("--scores");
-const _rawOutputDir = getArg("--output");
-if (!_rawScoresDir || !_rawOutputDir) {
-  console.error(
-    "[ERROR] --scores and --output are required. " +
-      "Use the score and report directories for one specific benchmark run.",
-  );
-  process.exit(1);
+// Deferred to _initDirectories() so module-scope evaluation cannot call
+// process.exit(1) at import time — which would kill vitest when tests import
+// buildReport or assessPanelComparability from this module.
+let SCORES_DIR: string = "";
+let OUTPUT_DIR: string = "";
+let CONTROL_SUMMARY_PATH: string = "";
+
+function _initDirectories(): void {
+  const _rawScoresDir = getArg("--scores");
+  const _rawOutputDir = getArg("--output");
+  if (!_rawScoresDir || !_rawOutputDir) {
+    console.error(
+      "[ERROR] --scores and --output are required. " +
+        "Use the score and report directories for one specific benchmark run.",
+    );
+    process.exit(1);
+  }
+  SCORES_DIR = _rawScoresDir;
+  OUTPUT_DIR = _rawOutputDir;
+  CONTROL_SUMMARY_PATH =
+    getArg("--control-summary") ??
+    path.join(path.dirname(OUTPUT_DIR), "control", "control-effectiveness-summary.json");
+  assertRunScopedDirectory(SCORES_DIR, "scores");
+  assertRunScopedDirectory(OUTPUT_DIR, "report");
 }
-const SCORES_DIR: string = _rawScoresDir;
-const OUTPUT_DIR: string = _rawOutputDir;
-const CONTROL_SUMMARY_PATH: string =
-  getArg("--control-summary") ??
-  path.join(path.dirname(OUTPUT_DIR), "control", "control-effectiveness-summary.json");
-assertRunScopedDirectory(SCORES_DIR, "scores");
-assertRunScopedDirectory(OUTPUT_DIR, "report");
 
 const DIMENSIONS = RUBRIC_DIMENSIONS.map((d) => d.id as keyof RubricScores);
 
@@ -1219,6 +1228,7 @@ export function buildMarkdown(
 // ── Main ──────────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
+  _initDirectories();
   ensureDir(OUTPUT_DIR);
 
   const scores = loadScores();

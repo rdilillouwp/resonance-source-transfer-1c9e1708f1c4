@@ -146,40 +146,34 @@ const P14_PROMPT =
   "I keep starting projects and abandoning them halfway through";
 
 function substantivePhase1Output(): string {
-  const core =
+  // Body structured to pass the A3 personal_advisory_reflection quality floor:
+  //   • "BOTTOM LINE:" with colon (not bare "BOTTOM LINE")
+  //   • "If X → Y" conditional framing sentence
+  //   • "WHEN THE ANSWER CHANGES:" with colon
+  //   • No generic listicle headers or bullet-point lists
+  //   • INSIGHT_SIGNALS match: "hidden driver" (from final-language-sharpening.ts)
+  //   • ≥ 500 chars of substantive content after scaffold sections are stripped
+  //   • Preserves "DECISION: Prioritize" for Task #2300 fixture content assertions
+  return (
     "DECISION: Prioritize defining clear project alignment with personal values " +
-    "and establish external accountability systems immediately.\n" +
-    "PRIMARY RISK: Lack of authentic project alignment causing rapid disengagement. " +
-    "— compounding consequences from unresolved inaction\n\n" +
-    "This recurring pattern of abandoning projects stems from a mix of persistent " +
-    "lack of discipline and unclear alignment between chosen projects and deeper " +
-    "personal values. The critical solution is to ensure projects resonate strongly " +
-    "with a defined purpose, paired with systems of accountability that reinforce " +
-    "consistent action. Confidence in this conclusion is high, rooted in the direct " +
-    "acknowledgment of cyclical behavior and the expressed desire for meaningful completion.\n\n" +
-    "BOTTOM LINE You must focus on how projects align with your intrinsic goals, " +
-    "combined with establishing structured accountability systems to maintain " +
-    "commitment. Without clarity on purpose or external mechanisms to prevent " +
-    "disengagement, the pattern of early abandonment will persist.\n\n" +
-    "WHAT MATTERS MOST\n" +
-    "- Clarity of Meaning: Projects need a defined 'why' to emotionally and " +
-    "intellectually justify sustained effort.\n" +
-    "- Accountability Systems: External markers such as deadlines, social " +
-    "commitments, or feedback loops hold you accountable when motivation dips.\n" +
-    "- Incremental Goals: Smaller, trackable milestones prevent overwhelm and " +
-    "build momentum toward completion.\n" +
-    "- Pattern Recognition: Address cycles of excitement followed by discouragement " +
-    "to anticipate and counteract abandonment tendencies.\n\n" +
-    "WHERE THIS GETS UNSTABLE\n" +
-    "This depends on accurately identifying which projects feel meaningful. If the " +
-    "sense of purpose is forced or unclear, external accountability may fail, and " +
-    "the cycle may repeat.\n\n" +
-    "WHEN THE ANSWER CHANGES\n" +
-    "Should a more pressing intrinsic factor surface — such as major life constraints " +
-    "or revelations about your actual values — projects might need realignment or " +
-    "reprioritization. If external accountability mechanisms are misaligned with your " +
-    "patterns, their efficacy could diminish.\n";
-  return core.repeat(2).slice(0, 3900);
+    "and establish external accountability systems immediately.\n\n" +
+    "The hidden driver in this pattern is not a discipline gap but a mismatch " +
+    "between what was chosen and what actually matters — most projects are abandoned " +
+    "at the first real friction point because the reason for doing them was never " +
+    "specific enough to sustain effort through that friction.\n\n" +
+    "BOTTOM LINE: Identify the specific personal reason each project matters before " +
+    "committing to it, then establish one concrete external accountability check-in " +
+    "within the first week to anchor follow-through during the predictable motivation dip.\n\n" +
+    "If you can articulate a clear reason the project matters beyond general interest → " +
+    "proceed with a visible first milestone and a named person who will hold you to it. " +
+    "If you cannot articulate why it matters or what changes in your life when it is " +
+    "done → pause and clarify before starting, because external accountability alone " +
+    "will not prevent abandonment when the underlying alignment is absent.\n\n" +
+    "WHEN THE ANSWER CHANGES: If you discover that purpose clarity is already present " +
+    "but follow-through still breaks down consistently, the constraint shifts from " +
+    "alignment to structural support — external accountability becomes the primary " +
+    "lever rather than further introspection about project choice.\n"
+  );
 }
 
 function blockedSection(stepName: string, reason: string): string {

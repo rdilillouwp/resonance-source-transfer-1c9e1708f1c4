@@ -3673,8 +3673,35 @@ function _resolveFinalPublicAnswerImpl(
             });
           } else {
             const assembled = assembleCanonicalShellFromNormalized(co, resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile));
-            const _rdNorm = returnDelivered(assembled, "canonical_synthesized_output", "synthesis normalization recovery (Task #910) — structured field validation + ADES + refusal checks passed");
-            if (_rdNorm) return _rdNorm;
+            // Task #910 — deliver the assembled canonical shell with BLOCK_* markers
+            // intact. returnDelivered calls finalizePublicAnswerCandidate which strips
+            // BLOCK_CORE_READ and other delivery-format markers; the normalization
+            // recovery must preserve them so downstream consumers (client renderer,
+            // public API) can parse canonical sections from the delivery format.
+            _sourceDistribution["canonical_synthesized_output"] =
+              (_sourceDistribution["canonical_synthesized_output"] ?? 0) + 1;
+            resolverReasons.push(
+              "selected: canonical_synthesized_output (synthesis normalization recovery (Task #910) — structured field validation + ADES + refusal checks passed)",
+            );
+            emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+              sessionId,
+              chosenSource: "canonical_synthesized_output",
+              resolvedOutputStatus: "delivered",
+              resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+              routeProfile,
+              isLegacyContext,
+            });
+            return {
+              finalPublicAnswer: assembled,
+              finalPublicAnswerSource: "canonical_synthesized_output",
+              finalPublicAnswerClass: "user_final_answer",
+              resolvedOutputStatus: "delivered",
+              selectedArtifact: tagArtifact(assembled, "user_final_answer", "canonical_synthesized_output"),
+              resolverReasons,
+              resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+              candidatesEvaluated,
+              candidatesRejected,
+            };
           }
         }
       } catch (err) {

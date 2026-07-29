@@ -1279,38 +1279,42 @@ export async function persistCanonicalTerminalState(
               sessionId,
             });
             if (_foqgFailedResult.action === "withhold") {
-              // Blocking: revert the failed→advisory promotion when quality gate rejects the rescue body
-              v2Pub = "failed";
+              // Non-blocking (Task #1972 step 8): the rescue path must NEVER become a
+              // publication blocker — its purpose is to guarantee some output reaches
+              // users in edge cases where synthesis failed. Log the breach for
+              // observability and continue with v2Pub = "advisory".
               console.warn(
-                `[RESCUE-QUALITY-GATE][BLOCKED] session=${sessionId}: failed→advisory rescue body did not ` +
-                `pass quality gate — reverting to failed. ` +
+                `[RESCUE-QUALITY-GATE][OBSERVATIONAL] session=${sessionId}: failed→advisory rescue body ` +
+                `did not pass quality gate — logging breach but keeping advisory publication. ` +
                 `reason=${_foqgFailedResult.reason} failedChecks=[${_foqgFailedResult.failedChecks.join(",")}]`,
               );
               storage.createAuditLog({
                 sessionId,
-                action: "rescue_quality_gate_blocked",
+                action: "rescue_quality_gate_breach",
                 details: {
                   rescuePath: "failed_to_advisory",
-                  blockReason: _foqgFailedResult.reason,
+                  breachReason: _foqgFailedResult.reason,
                   failedChecks: _foqgFailedResult.failedChecks,
+                  observationalOnly: true,
                 },
               }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
             }
           } catch (_foqgFailedErr) {
-            // Blocking: revert the failed→advisory promotion when quality gate throws
-            v2Pub = "failed";
-            console.error(
-              `[RESCUE-QUALITY-GATE][BLOCKED] session=${sessionId}: quality gate threw during ` +
-              `failed→advisory rescue — reverting to failed:`,
+            // Non-blocking (Task #1972 step 8): quality gate threw — log the breach but
+            // keep advisory. A thrown gate must not revert an already-vetted rescue body.
+            console.warn(
+              `[RESCUE-QUALITY-GATE][OBSERVATIONAL] session=${sessionId}: quality gate threw during ` +
+              `failed→advisory rescue — logging breach but keeping advisory publication:`,
               _foqgFailedErr instanceof Error ? _foqgFailedErr.message : String(_foqgFailedErr),
             );
             storage.createAuditLog({
               sessionId,
-              action: "rescue_quality_gate_blocked",
+              action: "rescue_quality_gate_breach",
               details: {
                 rescuePath: "failed_to_advisory",
-                blockReason: "quality_gate_threw",
+                breachReason: "quality_gate_threw",
                 errorMessage: _foqgFailedErr instanceof Error ? _foqgFailedErr.message : String(_foqgFailedErr),
+                observationalOnly: true,
               },
             }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
           }
@@ -3118,7 +3122,13 @@ export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefin
   // below remains as an additional defense for bodies that shrink after sanitization.
   // Task #2550 — same constant now also guards the inner audit-log rescue entry
   // gate in persistCanonicalTerminalState so both sites share one source of truth.
-  if (!rawBody || rawBody.trim().length < RESCUE_ATTEMPT_FLOOR) return { rescued: "", isSubstantive: false };
+  if (!rawBody) return { rescued: "", isSubstantive: false };
+  const _rescuedTrimmed = rawBody.trim();
+  if (_rescuedTrimmed.length < RESCUE_ATTEMPT_FLOOR) {
+    // Sanitize before returning even for below-floor bodies so BLOCKED sections
+    // are stripped from the returned `rescued` value (callers inspect the content).
+    return { rescued: sanitizePublicOutput(_rescuedTrimmed), isSubstantive: false };
+  }
   const rescued = sanitizePublicOutput(rawBody);
   // Task #1968: Lowered from 500 to 300 chars. Phase outputs in the decision_ethics route
   // can produce substantive ~350-char advisory answers that are genuine content, not canned stubs.
