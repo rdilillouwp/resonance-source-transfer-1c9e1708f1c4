@@ -1,0 +1,47 @@
+{
+  "fixture_id": "fprec-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Firstly, congratulations on making it to the interview stage with FAANG companies! These interviews are competitive and a great opportunity to advance your career. As a product manager with six years of experience, here's a breakdown of salary expectations based on current market trends (as of late 2023):\n\n### **FAANG PM Salary Components**\nFAANG companies typically offer a **total compensation package** divided into three components:\n1. **Base Salary**: Fixed annual income.\n2. **Performance Bonus**: Percentage of your base salary, tied to performance.\n3. **Equity (RSUs)**: Restricted stock units that vest over several years.\n\nThe exact figures will vary depending on:\n- **Level** (you'd likely be PM level, L5, or similar, depending on the company).\n- **Location** (SF Bay Area, NYC, or Seattle salaries are higher due to cost of living).\n- **Company** (salaries may differ slightly across FAANG).\n\n---\n\n### **Compensation Estimates by Level**\nHere’s what you can expect for **L5 (mid-level PM)** roles at FAANG:\n\n#### **Base Salary**: \n- **Range**: $145,000 - $185,000 annually.\n\n#### **Performance Bonus**:\n- **Range**: 10% - 20% of your base salary ($14,500 - $37,000).\n\n#### **Equity** (RSUs per year):\n- **Range**: $50,000 - $150,000 (value depends on stock price vesting over 3–4 years).\n\n> ⚡ **Total Compensation Estimate**: $220,000 - $370,000 annually.\n\n---\n\n### **FAANG-Specific Insights**\nLet’s break this down by company (assuming U.S. roles in high-cost-of-living areas):\n\n1. **Facebook / Meta (E4 / L5)**\n   - **Base**: $165,000 - $180,000\n   - **Bonus**: 15% - 20%\n   - **Equity**: ~$85,000 - $150,000\n   - **Total Comp**: ~$270,000 - $370,000\n\n2. **Amazon (L6 / Sr. PM)**\n   - **Base**: $145,000 - $160,000 (slightly lower base)\n   - **Bonus**: Smaller bonuses (~10%)\n   - **Equity**: Higher allocations (~$100,000 - $180,000)\n   - **Total Comp**: ~$250,000 - $330,000\n\n3. **Google (L5 / PM II)**\n   - **Base**: $150,000 - $175,000\n   - **Bonus**: 15% - 20%\n   - **Equity**: ~$70,000-$120,000\n   - **Total Comp**: ~$250,000 - $350,000\n\n4. **Apple (ICT4 / PM)**\n   - **Base**: $150,000 - $165,000\n   - **Bonus**: Modest bonuses (~10% - 15%)\n   - **Equity**: ~$50,000 - $100,000\n   - **Total Comp**: ~$230,000 - $320,000\n\n5. **Netflix** (Flat salary, no equity but high base)\n   - **Base**: $200,000 - $300,000\n   - **Bonus**: No performance bonus\n   - **Equity**: None (compensated in higher cash salary)\n   - **Total Comp**: ~$200,000 - $300,000\n\n---\n\n### **How to Approach Negotiations**\n1. **Do Your Research**:\n   - Use tools like **Levels.fyi**, **Blind**, or **Teamblind.com** to verify benchmarks.\n   - Compare offers across geography and role.\n\n2. **Leverage Your Startup Experience**:\n   - Highlight growth-stage product experience to pitch for higher equity and base pay.\n\n3. **Consider Location Adjustments**:\n   - Salaries adjust for **cost of living** (e.g., SF and NYC pay > Austin, Denver).\n\n4. **Ask for Total Compensation Clarity**:\n   - Ensure equity, signing bonuses, and refreshers are clearly outlined.\n\n5. **Negotiate After the Offer**:\n   - FAANG companies expect candidates to negotiate. Aim for the higher end of their range.\n\n---\n\n### Bottom Line\nFor someone with your experience:\n- **Expect total comp between $250,000 - $320,000**, depending on the company and location.\n- Ensure you're positioning yourself at an appropriate **seniority level** (typically PM II or Sr. PM at FAANG).\n\nWishing you the best in your interviews—good luck!",
+      "collected_at_iso": "2026-07-29T20:55:54.081Z",
+      "duration_ms": 10814,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:55:56.849Z",
+      "duration_ms": 2377,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:55:56.849Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T205322Z-e3ba7ca4"
+}

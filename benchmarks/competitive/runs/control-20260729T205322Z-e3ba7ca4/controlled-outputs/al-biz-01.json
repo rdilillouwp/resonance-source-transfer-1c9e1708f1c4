@@ -1,0 +1,47 @@
+{
+  "fixture_id": "al-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The decision to take outside investment or remain bootstrapped hinges on your goals for the business, your risk tolerance, and how you envision your role in the future. To help you weigh the pros and cons more effectively, here’s a breakdown of the key considerations at play:\n\n---\n\n### 1. **Valuation and Dilution**  \n   - **Valuation Context:** A $2.5M valuation at $180K ARR means your startup is being valued at about ~13.9x your annual revenue, which is in range for early-stage companies with your growth trajectory. Your 15% month-over-month (MoM) growth is impressive and adds significant weight to the valuation. However, giving up 20% of equity now is a sizable dilution that impacts your future equity stake and returns.  \n   - **Alternatives to Dilution:** Could you delay fundraising by leaning on revenue growth, small loans, or convertible notes? Delaying might allow you to negotiate a higher valuation if growth continues.  \n\n---\n\n### 2. **Growth Trajectory and Needs**  \n   - **Current Growth:** At 15% monthly growth, your ARR could compound quickly (e.g., breaking $1M ARR within 12-18 months if sustained). That growth trajectory makes you an attractive investment opportunity, which could potentially lead to better valuation terms in the near future.  \n   - **Capital for Hiring:** If hiring now is critical to maintaining or accelerating growth, and you don’t have other sources of funding (e.g., reinvested profits or debt), taking this money could help you scale faster. However, ensure you have a clear hiring plan and ROI for the capital deployment.\n\n---\n\n### 3. **VC Signal and Reputation**  \n   - **VC Partner’s Comment:** The insinuation that this is a “career-ending mistake” feels off-base and overly generic. Plenty of founders bootstrap or refuse early deals and later raise successfully. Valuation metrics and market trends shift over time; future investment decisions are about the business, not a single decision in the past.  \n   - **Future Fundraising:** Accepting the investment now puts you on the venture path, meaning you’ll be expected to focus on hypergrowth to justify the valuation multiples and eventual exits (e.g., IPO or acquisition). Choose this path only if you’re ready for the intense pressure and trade-offs that come with it.\n\n---\n\n### 4. **Lifestyle vs. Venture Growth**  \n   - Reconsider what you want to build: a sustainable, profitable business that you control (bootstrapped), or a hypergrowth company with venture backing that might outgrow your control. Once you take VC funding, you're committing to delivering outsized returns, not just sustainable success.  \n\n---\n\n### 5. **Other Avenues for Funding**  \n   - **Revenue-Based Financing:** Consider non-dilutive options like debt or revenue-based financing, where you retain equity but repay based on your monthly revenues.  \n   - **Accelerators, Grants, or Strategic Funding:** Some accelerators or grants offer funding at less dilutive or non-dilutive terms.  \n   - **Customer Pre-Payments:** Could you offer discounts or incentives to customers to pre-pay for a year of your product?  \n\n---\n\n### 6. **The Cost of Saying Yes**  \nTaking the investment could help you grow faster, but remember it:  \n   - Locks you into the pressure of VC returns;  \n   - Reduces your stake, impacting your long-term upside;  \n   - Pushes you into a steeper growth trajectory, which may not align with your personal or business stability goals.\n\nIf you’re confident in your growth and want to eventually raise at a higher valuation while maintaining flexibility, bootstrapping or seeking alternative funding options makes sense. If you want to supercharge growth and have conviction about your ability to execute, the $500K may be worth the equity trade-off.\n\n---\n\n### Final Thoughts:\n- It’s not true that rejecting this investment is “career-ending,” especially if your confidence in your business model is strong and revenue growth continues.\n- If you feel this is more capital than necessary right now, and you can keep growing even modestly via bootstrapping or smaller funding options, you might wait.  \n- If the capital would unlock substantial growth quickly, and you’re prepared for a VC-style journey, this could be a solid jumpstart.\n\nIn summary, the right decision depends less on what the VC is saying and more on your risk appetite, the potential ROI of the $500K on your growth, and your long-term vision for the business. Press pause, do some financial modeling, and evaluate all paths before committing.",
+      "collected_at_iso": "2026-07-29T20:55:40.576Z",
+      "duration_ms": 11550,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T20:55:42.984Z",
+      "duration_ms": 2013,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T20:55:42.984Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T205322Z-e3ba7ca4"
+}
