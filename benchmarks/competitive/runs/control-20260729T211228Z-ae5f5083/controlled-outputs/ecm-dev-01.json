@@ -1,0 +1,47 @@
+{
+  "fixture_id": "ecm-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The relationship between coffee consumption and cardiovascular health is complex and may depend on several factors, including the amount consumed, individual differences, and the overall context of a person's health.\n\n### What the evidence says:\n1. **Moderate Coffee Consumption Is Often Associated with Health Benefits**:\n   - Numerous studies and meta-analyses suggest that moderate coffee consumption (usually 2–5 cups per day) is associated with a reduced risk of various chronic diseases, including cardiovascular disease (CVD).\n   - Research has also found that coffee intake at moderate levels is associated with lower risks of coronary artery disease, heart failure, and stroke. Some of these benefits are thought to be due to the antioxidants and anti-inflammatory compounds in coffee.\n\n2. **High Levels of Coffee May Have Risks**:\n   - Consistent evidence suggests that drinking very high amounts of coffee (e.g., more than 5–6 cups daily) could lead to negative health effects, especially if it results in excessive caffeine intake. High caffeine intake can lead to elevated blood pressure, increased heart rate, heart palpitations, and disrupted sleep—all of which can affect cardiovascular health.\n   - If you have certain medical conditions, such as high blood pressure, arrhythmias, or anxiety disorders, excessive coffee consumption may exacerbate symptoms.\n   - The tolerance for caffeine and its effects vary greatly among individuals due to genetic differences in how caffeine is metabolized.\n\n3. **Individual Factors Matter**:\n   - Genetic differences can impact how the body processes caffeine, and people who metabolize caffeine slowly might be at a higher risk of adverse cardiovascular effects when drinking coffee.\n   - People with existing heart conditions, such as arrhythmias (irregular heartbeats), may need to exercise more caution, as caffeine can sometimes trigger these episodes.\n\n4. **Decaffeinated Coffee**:\n   - Studies show that decaffeinated coffee retains many of the health benefits of regular coffee, such as antioxidant properties, without posing the potential risks of high caffeine intake. It may be a good substitute if your doctor has advised you to limit caffeine.\n\n### Suggestions Based on Evidence:\n- **Moderation Is Key**: For most people, 2–4 cups of coffee per day is considered a moderate amount and is unlikely to harm heart health. However, since you are already drinking 4 cups daily, reducing slightly (e.g., to 2–3 cups) could be worth trying to ease any strain on your heart, especially if your doctor recommended it.\n- **Be Mindful of Additives**: The health benefits typically cited in studies assume black coffee without added sugar, heavy cream, or high-calorie syrups. These additives can counteract coffee's potential cardiovascular benefits.\n- **Monitor Your Body's Response**: Pay attention to how coffee makes you feel. If you notice increased heart rate, jitteriness, or trouble sleeping after drinking coffee, you may benefit from reducing your intake further.\n- **Consult Your Doctor**: Recommendations from medical professionals take into account your specific health history, genetic factors, and any conditions that might make caffeine more risky for you.\n\nIn short, while moderate coffee consumption is associated with cardiovascular benefits in general, it's important to tailor your intake to your individual health needs. If your doctor has advised caution, it's best to follow their advice and discuss any questions or new research findings with them.",
+      "collected_at_iso": "2026-07-29T21:14:45.768Z",
+      "duration_ms": 9120,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T21:14:49.003Z",
+      "duration_ms": 2861,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T21:14:49.003Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T211228Z-ae5f5083"
+}

@@ -33,48 +33,48 @@
   "stages": {
     "preflight": {
       "name": "preflight",
-      "status": "passed",
-      "startedAt": "2026-07-29T21:12:28.691Z",
-      "completedAt": "2026-07-29T21:12:29.420Z",
+      "status": "skipped",
+      "startedAt": "2026-07-29T21:16:09.169Z",
+      "completedAt": "2026-07-29T21:16:09.170Z",
       "exitCode": 0,
-      "notes": null
+      "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "validation": {
       "name": "validation",
-      "status": "passed",
-      "startedAt": "2026-07-29T21:12:29.421Z",
-      "completedAt": "2026-07-29T21:12:30.108Z",
+      "status": "skipped",
+      "startedAt": "2026-07-29T21:16:09.170Z",
+      "completedAt": "2026-07-29T21:16:09.171Z",
       "exitCode": 0,
-      "notes": null
+      "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_smoke": {
       "name": "judge_smoke",
-      "status": "passed",
-      "startedAt": "2026-07-29T21:12:30.109Z",
-      "completedAt": "2026-07-29T21:12:34.543Z",
+      "status": "skipped",
+      "startedAt": "2026-07-29T21:16:09.171Z",
+      "completedAt": "2026-07-29T21:16:09.171Z",
       "exitCode": 0,
-      "notes": null
+      "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_a_calibration": {
       "name": "judge_a_calibration",
-      "status": "passed",
-      "startedAt": "2026-07-29T21:12:34.543Z",
-      "completedAt": "2026-07-29T21:13:01.551Z",
+      "status": "skipped",
+      "startedAt": "2026-07-29T21:16:09.171Z",
+      "completedAt": "2026-07-29T21:16:09.172Z",
       "exitCode": 0,
-      "notes": null
+      "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_b_calibration": {
       "name": "judge_b_calibration",
-      "status": "running",
-      "startedAt": "2026-07-29T21:13:01.552Z",
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "skipped",
+      "startedAt": "2026-07-29T21:16:09.172Z",
+      "completedAt": "2026-07-29T21:16:09.172Z",
+      "exitCode": 0,
+      "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "collection": {
       "name": "collection",
-      "status": "pending",
-      "startedAt": null,
+      "status": "running",
+      "startedAt": "2026-07-29T21:16:09.173Z",
       "completedAt": null,
       "exitCode": null,
       "notes": null

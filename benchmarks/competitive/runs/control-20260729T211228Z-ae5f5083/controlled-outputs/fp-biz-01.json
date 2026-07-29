@@ -1,0 +1,47 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to take outside investment or stay bootstrapped depends on your specific goals, risk tolerance, and the trade-offs you're willing to accept. Let's break it down and consider key factors:\n\n### Advantages of Taking the Investment\n1. **Immediate Capital to Scale Faster**: The $500K can help fund essential hires, accelerate your growth trajectory, and potentially achieve much larger ARR (Annual Recurring Revenue) milestones in a shorter timeframe.\n2. **Strategic Guidance**: Experienced investors sometimes bring industry connections, mentorship, and strategic advice that can benefit your business growth. However, their value beyond the capital depends on the investor’s track record.\n3. **Validation**: Securing investment at a $2.5M valuation could serve as an external signal of progress and credibility to clients, future investors, and talent.\n\n### Disadvantages of Taking the Investment\n1. **Loss of Control**: At 20% equity plus board control, investors will have significant influence over your business decisions. You mentioned the standard practice of forcing a sale after 3 years regardless of founder preference. This means you lose autonomy over your long-term vision and could be pushed into decisions that prioritize short-term returns over sustainable growth.\n2. **Dilution**: Once you part with 20% equity, you've reduced your ownership stake, which could compound in future funding rounds if further dilution occurs. This could materially impact your wealth and control over time.\n3. **Pressure to Achieve Rapid Growth**: Investors may push for aggressive growth targets which could prioritize scalability over sustainable or organic growth at your comfortable pace, potentially increasing risks for your team, product, and operations.\n\n### Bootstrapping Considerations\nAt a $180K ARR and growing 15% month-over-month, you’re on a potentially strong trajectory without external investment:\n1. **15% Month-over-Month Growth**: If you maintain this growth, your revenue could surpass $1M ARR in approximately 12 months, assuming your churn and unit economics are solid.\n2. **Hiring Challenges**: Bootstrapping could limit your ability to hire quickly, but there are alternative strategies:\n   - Employing contractors or freelancers rather than full-time staff.\n   - Leveraging revenue to finance hires incrementally as ARR grows.\n   - Seeking non-dilutive funding options (e.g., SBA loans, revenue-based financing, prepaid contracts).\n\n### Key Questions to Ask Yourself\n1. **What is your long-term vision for the business?** If your goal is to grow and sustain the company over the long term while retaining control, bootstrapping may be the better route. If your goal is to scale rapidly and achieve a liquidity event within the next few years, then investment could align better.\n2. **Do you trust the investors?** Investor motivations can vary widely. Ensure their goals align with yours. If board control and a potential forced sale in three years make you uncomfortable, clarify or negotiate terms before committing.\n3. **How soon do you need capital?** If hiring quickly is critical to maintaining your growth momentum, investment might make sense. If you have some breathing room, find ways to reinvest revenue into the business.\n\n### Alternative Approaches\n1. **Revenue-Based Financing**: Non-dilutive funding options give you capital in exchange for a percentage of monthly revenue until repayment.\n2. **Partnerships or Pre-Sale Agreements**: If applicable, secure upfront payments or strategic partnerships to fund growth without diluting equity.\n3. **Crowdfunding**: Depending on your business, raising smaller amounts via platforms like Kickstarter or equity crowdfunding may split the difference between bootstrapping and VC investment.\n\n### Conclusion\nAt 15% month-over-month growth and $180K ARR, you're in a promising position with leverage. Whether or not to accept the investment comes down to:\n- How much control you’re comfortable giving up.\n- Your confidence in sustaining bootstrapped growth.\n- The investor’s alignment with your long-term vision.\n\nIf you want to retain autonomy and are confident in your ability to maintain growth without immediate funding, bootstrapping might be the better path. However, if scaling quickly is crucial—or you feel the funding and investor expertise could materially accelerate progress—it may be worth accepting the investment, potentially negotiating better terms.",
+      "collected_at_iso": "2026-07-29T21:14:44.674Z",
+      "duration_ms": 37894,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T21:14:45.371Z",
+      "duration_ms": 327,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2715}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T21:14:45.371Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T211228Z-ae5f5083"
+}

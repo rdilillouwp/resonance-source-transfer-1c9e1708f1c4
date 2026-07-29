@@ -98,12 +98,12 @@ outputType = "console"
 name = "benchmark-official-part1"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --base-url https://urbanwolfprotocol.com --fixtures dev --repetitions 1"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --base-url https://urbanwolfprotocol.com --fixtures dev --repetitions 1 --run-dir benchmarks/competitive/runs/control-20260729T211228Z-ae5f5083 --start-from collection"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

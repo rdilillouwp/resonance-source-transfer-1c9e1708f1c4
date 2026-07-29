@@ -94,6 +94,18 @@ const REPETITIONS = parseInt(getArg("--repetitions") ?? "3", 10);
 const DRY_RUN = hasFlag("--dry-run");
 const SKIP_COLLECTION = hasFlag("--skip-collection");
 const OVERRIDE_OUTPUTS_DIR = getArg("--outputs-dir");
+// Resume support: skip calibration overhead when the server restarts mid-run
+const RESUME_RUN_DIR = getArg("--run-dir");
+const START_FROM = getArg("--start-from"); // stage name to jump to, marking all prior stages skipped
+
+const STAGE_ORDER = [
+  "preflight", "validation", "judge_smoke",
+  "judge_a_calibration", "judge_b_calibration",
+  "collection", "provenance_validation",
+  "claim_scoring", "gate_scoring", "semantic_judging",
+  "aggregation", "final_answer_quality", "field_comparison",
+  "predictive_validity", "part1b", "report", "audit", "package",
+] as const;
 
 // ── Stage runner ───────────────────────────────────────────────────────────
 
@@ -279,78 +291,134 @@ async function main(): Promise<void> {
     console.log("[DRY-RUN] Collection and scoring stages will be skipped.\n");
   }
 
-  // ── Create run context ──────────────────────────────────────────────────
-  const ctx = createControlRunContext();
+  // ── Create or resume run context ────────────────────────────────────────
+  let ctx: ControlRunContext;
+  if (RESUME_RUN_DIR) {
+    // Resume an existing run — load manifest to recover run ID
+    const manifestPath = path.join(RESUME_RUN_DIR, "control-run-manifest.json");
+    if (!fs.existsSync(manifestPath)) {
+      console.error(`[ERROR] --run-dir specified but no manifest found at: ${manifestPath}`);
+      process.exit(1);
+    }
+    const existing = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as ControlRunManifest;
+    ctx = {
+      runId: existing.run_id,
+      runDir: RESUME_RUN_DIR,
+      headSha: existing.head_sha,
+      headShortSha: existing.short_head_sha,
+      manifest: existing,
+      manifestPath,
+    };
+    console.log(`[RESUME] Reusing run: ${ctx.runId}`);
+  } else {
+    ctx = createControlRunContext();
+  }
+
+  // ── Fast-skip stages before --start-from ────────────────────────────────
+  if (START_FROM) {
+    const startIdx = STAGE_ORDER.indexOf(START_FROM as typeof STAGE_ORDER[number]);
+    if (startIdx === -1) {
+      console.error(`[ERROR] --start-from "${START_FROM}" is not a valid stage name`);
+      process.exit(1);
+    }
+    const toSkip = STAGE_ORDER.slice(0, startIdx);
+    if (toSkip.length > 0) {
+      console.log(`[START-FROM] Skipping ${toSkip.length} pre-collection stage(s): ${toSkip.join(", ")}`);
+      for (const stageName of toSkip) {
+        startStage(ctx.runDir, stageName);
+        completeStage(ctx.runDir, stageName, {
+          status: "skipped",
+          exitCode: 0,
+          notes: `Skipped via --start-from ${START_FROM} (already passed in a prior run attempt)`,
+        });
+      }
+    }
+  }
 
   console.log(`Run ID:  ${ctx.runId}`);
   console.log(`Run dir: ${ctx.runDir}`);
   console.log(`HEAD:    ${ctx.headSha.slice(0, 16)}…\n`);
 
+  // Helper: returns true if --start-from means this stage should be skipped
+  function shouldSkipStage(stageName: string): boolean {
+    if (!START_FROM) return false;
+    const startIdx = STAGE_ORDER.indexOf(START_FROM as typeof STAGE_ORDER[number]);
+    const stageIdx = STAGE_ORDER.indexOf(stageName as typeof STAGE_ORDER[number]);
+    return stageIdx < startIdx;
+  }
+
   // ── Stage 0: Preflight ─────────────────────────────────────────────────
-  const preflightOk = runStage(
-    ctx, "preflight",
-    "scripts/benchmarks/competitive/preflight-control-benchmark.ts",
-    [
-      "--base-url", BASE_URL,
-      "--invite-codes", INVITE_CODES_RAW,
-      "--run-dir", ctx.runDir,
-    ],
-    { critical: true }
-  );
-  if (!preflightOk) { process.exit(1); }
+  if (!shouldSkipStage("preflight")) {
+    const preflightOk = runStage(
+      ctx, "preflight",
+      "scripts/benchmarks/competitive/preflight-control-benchmark.ts",
+      [
+        "--base-url", BASE_URL,
+        "--invite-codes", INVITE_CODES_RAW,
+        "--run-dir", ctx.runDir,
+      ],
+      { critical: true }
+    );
+    if (!preflightOk) { process.exit(1); }
+  }
 
   // ── Stage 1: Validation ───────────────────────────────────────────────
-  // Hard gate: any fixture schema error means collection results are unreliable.
-  const validationOk = runStage(
-    ctx, "validation",
-    "scripts/benchmarks/competitive/validate-control-benchmark.ts",
-    [],
-    { critical: true }
-  );
-  if (!validationOk) {
-    updatePublishability(ctx.runDir, false, "Validation stage failed — fixture schema errors detected");
-    process.exit(1);
+  if (!shouldSkipStage("validation")) {
+    const validationOk = runStage(
+      ctx, "validation",
+      "scripts/benchmarks/competitive/validate-control-benchmark.ts",
+      [],
+      { critical: true }
+    );
+    if (!validationOk) {
+      updatePublishability(ctx.runDir, false, "Validation stage failed — fixture schema errors detected");
+      process.exit(1);
+    }
   }
 
   // ── Stage 2: Judge smoke ───────────────────────────────────────────────
-  // Judge smoke is a hard gate: if no required judge is reachable there is
-  // no point burning invite codes on collection. Abort immediately.
-  const judgeSmokeOk = runStage(
-    ctx, "judge_smoke",
-    "scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts",
-    ["--run-dir", ctx.runDir],
-    { critical: true }
-  );
-  if (!judgeSmokeOk) {
-    updatePublishability(ctx.runDir, false, "Judge smoke stage failed — required judge not reachable");
-    process.exit(1);
+  if (!shouldSkipStage("judge_smoke")) {
+    const judgeSmokeOk = runStage(
+      ctx, "judge_smoke",
+      "scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts",
+      ["--run-dir", ctx.runDir],
+      { critical: true }
+    );
+    if (!judgeSmokeOk) {
+      updatePublishability(ctx.runDir, false, "Judge smoke stage failed — required judge not reachable");
+      process.exit(1);
+    }
   }
 
   // ── Build canonical paths for this run ───────────────────────────────
   const runPaths = makeControlRunPaths(ctx.runDir);
 
   // ── Stage 3: Judge A calibration — hard gate ──────────────────────────
-  const judgeACalibOk = runStage(
-    ctx, "judge_a_calibration",
-    "scripts/benchmarks/competitive/calibrate-judge-a.ts",
-    ["--run-dir", ctx.runDir],
-    { critical: true }
-  );
-  if (!judgeACalibOk) {
-    updatePublishability(ctx.runDir, false, "Judge A calibration failed — cannot proceed without calibrated judge");
-    process.exit(1);
+  if (!shouldSkipStage("judge_a_calibration")) {
+    const judgeACalibOk = runStage(
+      ctx, "judge_a_calibration",
+      "scripts/benchmarks/competitive/calibrate-judge-a.ts",
+      ["--run-dir", ctx.runDir],
+      { critical: true }
+    );
+    if (!judgeACalibOk) {
+      updatePublishability(ctx.runDir, false, "Judge A calibration failed — cannot proceed without calibrated judge");
+      process.exit(1);
+    }
   }
 
   // ── Stage 4: Judge B calibration — hard gate ──────────────────────────
-  const judgeBCalibOk = runStage(
-    ctx, "judge_b_calibration",
-    "scripts/benchmarks/competitive/calibrate-judge-b.ts",
-    ["--run-dir", ctx.runDir],
-    { critical: true }
-  );
-  if (!judgeBCalibOk) {
-    updatePublishability(ctx.runDir, false, "Judge B calibration failed — cannot proceed without calibrated judge");
-    process.exit(1);
+  if (!shouldSkipStage("judge_b_calibration")) {
+    const judgeBCalibOk = runStage(
+      ctx, "judge_b_calibration",
+      "scripts/benchmarks/competitive/calibrate-judge-b.ts",
+      ["--run-dir", ctx.runDir],
+      { critical: true }
+    );
+    if (!judgeBCalibOk) {
+      updatePublishability(ctx.runDir, false, "Judge B calibration failed — cannot proceed without calibrated judge");
+      process.exit(1);
+    }
   }
 
   // ── Determine outputs directories (canonical paths) ───────────────────
