@@ -190,8 +190,19 @@ function runStage(
   opts: { critical?: boolean; allowFailure?: boolean } = {}
 ): boolean {
   if (SKIP_STAGES_SET.has(stageName)) {
+    const isCritical = opts.critical !== false && !opts.allowFailure;
+    if (isCritical) {
+      // Critical stages cannot be skipped — doing so would allow a run to
+      // reach "publishable" status without mandatory validation gates firing.
+      updatePublishability(ctx.runDir, false, `Critical stage "${stageName}" was requested to be skipped via --skip-stages, which is not permitted`);
+      console.error(
+        `\n[ABORT] Stage "${stageName}" is a critical gate and cannot be skipped via --skip-stages. ` +
+          `Only non-critical stages (allowFailure: true) may be skipped this way.`
+      );
+      process.exit(1);
+    }
     startStage(ctx.runDir, stageName);
-    completeStage(ctx.runDir, stageName, { status: "skipped", exitCode: 0, notes: "--skip-stages flag" });
+    completeStage(ctx.runDir, stageName, { status: "skipped", exitCode: 0, notes: "--skip-stages flag (non-critical stage)" });
     console.log(`[SKIP] Stage "${stageName}" skipped via --skip-stages flag`);
     return true;
   }

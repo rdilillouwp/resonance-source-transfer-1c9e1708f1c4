@@ -1116,7 +1116,7 @@ async function main(): Promise<void> {
   }
   INPUTS_DIR = _rawInputsDir;
   OUTPUT_DIR = _rawOutputDir;
-  assertRunScopedDirectory(INPUTS_DIR, "outputs");
+  assertRunScopedDirectory(INPUTS_DIR, ["outputs", "controlled-outputs"]);
   assertRunScopedDirectory(OUTPUT_DIR, "scores");
 
   ensureDir(OUTPUT_DIR);

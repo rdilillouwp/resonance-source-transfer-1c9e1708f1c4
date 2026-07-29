@@ -123,24 +123,27 @@ export function atomicWriteJson(filePath: string, data: unknown): void {
  * required shape; throws (not process.exit) so callers can catch in tests.
  *
  * @param dir          The directory path to validate (relative or absolute).
- * @param expectedLeaf The final path segment expected: "outputs", "scores", or "report".
+ * @param expectedLeaf The final path segment expected: "outputs", "controlled-outputs",
+ *                     "scores", or "report". Pass an array to accept multiple valid leaves.
  */
 export function assertRunScopedDirectory(
   dir: string,
-  expectedLeaf: "outputs" | "scores" | "report",
+  expectedLeaf: "outputs" | "controlled-outputs" | "scores" | "report" | readonly ("outputs" | "controlled-outputs" | "scores" | "report")[],
 ): void {
   const resolved = path.resolve(dir);
   const parts = resolved.split(path.sep);
   const runsIndex = parts.lastIndexOf("runs");
   const leaf = parts[parts.length - 1];
+  const validLeaves = Array.isArray(expectedLeaf) ? expectedLeaf : [expectedLeaf];
   if (
     runsIndex === -1 ||
     runsIndex >= parts.length - 2 ||
-    leaf !== expectedLeaf
+    !validLeaves.includes(leaf as typeof validLeaves[number])
   ) {
+    const leafDisplay = validLeaves.length === 1 ? validLeaves[0] : `(${validLeaves.join("|")})`;
     throw new Error(
-      `Expected a run-scoped ${expectedLeaf} directory, received: ${dir}. ` +
-        `Required shape: benchmarks/competitive/runs/<run-id>/${expectedLeaf}`,
+      `Expected a run-scoped ${leafDisplay} directory, received: ${dir}. ` +
+        `Required shape: benchmarks/competitive/runs/<run-id>/${leafDisplay}`,
     );
   }
 }
