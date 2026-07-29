@@ -97,6 +97,9 @@ const OVERRIDE_OUTPUTS_DIR = getArg("--outputs-dir");
 // Resume support: skip calibration overhead when the server restarts mid-run
 const RESUME_RUN_DIR = getArg("--run-dir");
 const START_FROM = getArg("--start-from"); // stage name to jump to, marking all prior stages skipped
+const SKIP_STAGES_SET = new Set(
+  (getArg("--skip-stages") ?? "").split(",").map((s) => s.trim()).filter(Boolean)
+); // comma-separated list of stage names to skip entirely (e.g. --skip-stages predictive_validity)
 
 const STAGE_ORDER = [
   "preflight", "validation", "judge_smoke",
@@ -186,6 +189,13 @@ function runStage(
   scriptArgs: string[],
   opts: { critical?: boolean; allowFailure?: boolean } = {}
 ): boolean {
+  if (SKIP_STAGES_SET.has(stageName)) {
+    startStage(ctx.runDir, stageName);
+    completeStage(ctx.runDir, stageName, { status: "skipped", exitCode: 0, notes: "--skip-stages flag" });
+    console.log(`[SKIP] Stage "${stageName}" skipped via --skip-stages flag`);
+    return true;
+  }
+
   const result = runScript(ctx, stageName, scriptPath, scriptArgs);
   const passed = result.exitCode === 0;
 
