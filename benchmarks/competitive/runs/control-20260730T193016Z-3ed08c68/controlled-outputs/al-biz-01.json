@@ -1,0 +1,51 @@
+{
+  "fixture_id": "al-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to take outside investment or remain bootstrapped is a significant choice, especially given your promising growth metrics and need for capital to scale. Let’s break this down step-by-step.\n\n---\n\n### Key Considerations:\n\n#### 1. **Your Current Growth Trajectory**\n- You're at $180K ARR with 15% month-over-month (MoM) growth. At this rate, you could potentially reach ~$1.3M ARR in 12 months if sustained. That's impressive for a company at your stage.\n- The question is whether you can maintain this growth trajectory without external funding. You mentioned needing capital for hiring—does this mean you're currently constrained and hitting growth bottlenecks?\n\n#### 2. **Valuation and Dilution**\n- A $2.5M post-money valuation means you're giving up 20% of your company for $500K. This isn't an unreasonable offer for an early-stage business, especially if the investor has strong connections, strategic value, or can help you scale faster and smarter.\n- The trade-off is dilution: You give up 20% of future upside. Ask yourself if the capital and investor can help you grow faster than you would on your own.\n\n#### 3. **Bootstrapping vs. Taking Investment**\n- **Staying Bootstrapped**: If you keep growing at your current pace, you'll retain 100% ownership while showing potential for additional leverage later. That said, it might require slower growth, lean operations, or more personal financial risk in the short term.\n- **Taking Investment**: The capital could unlock growth opportunities (e.g., hiring, product development, marketing) that you wouldn't otherwise have access to. However, you'll lose some control and need to ensure the investor relationship is beneficial in the long term.\n\n#### 4. **The Investor’s Perspective**\n- The partner at the VC firm is suggesting that rejecting a $2.5M valuation signals you don't understand \"how the game works.\" However, this statement is overly simplistic.\n  - Just because you're turning down this deal doesn't mean you're unviable or \"unserious.\" If you continue demonstrating strong growth, future investors will likely queue up regardless.\n  - On the flip side, if raising strategically now can create a larger business sooner, that argument holds weight.\n\n#### 5. **Capital Allocation**\n- You're raising primarily to hire. Have you outlined exactly how the $500K will supercharge growth? For instance:\n  - At 15% MoM, your current efforts may suggest a very lean and efficient approach. If hiring unleashes unbounded growth potential (e.g., sales, product development), the $500K might pay outsized dividends.\n  - But if the capital doesn't demonstrably accelerate revenue growth beyond expectations, the dilution may not be worth it.\n\n#### 6. **Strategic Fit of the Investor**\n- What does the investor bring beyond the money? Do they have experience with companies like yours, a strong network, or unique insights to help you execute better? Their input will determine whether giving up equity is a smart tradeoff.\n\n---\n\n### Red Flags and Context\n- **Investor Message Feels Pressured**: Be cautious of \"career-ending mistake\" rhetoric. This sounds like pressure rather than a thoughtful argument. Credible investors will want you to make the right decision for your business without forcing artificial urgency.\n- **Impact on Future Fundraising**: If you're growing rapidly and hitting milestones, investors often don't care about past decisions (like turning this offer down). Many companies raise later at higher valuations because they focused on building value first.\n\n---\n\n### Decision Framework:\nHere are a series of questions that can help you decide:\n\n1. **Do You Absolutely Need the Money To Sustain Momentum?**\n   - If you're confident you can maintain or even accelerate growth without this $500K, it may make sense to stay bootstrapped for now. But if this funding is critical to prevent growth from stalling or slowing, taking the deal might be necessary.\n\n2. **Do You Have Leverage to Negotiate Better Terms or Alternatives?**\n   - A 20% equity stake is a significant portion to give away. Can you negotiate a lower equity cut or raise capital from other investors at a higher valuation? What about non-dilutive options (e.g., loans, revenue-based financing)?\n\n3. **What Will $500K Enable?**\n   - Create a specific plan for the funding. Can the $500K drive metrics like customer acquisition, retention, or product development to an entirely new level? Will this directly translate into higher ARR and thus justify the dilution?\n\n4. **How Will the Investor Help You Beyond Money?**\n   - Evaluate the investor’s added value. Will their involvement lead to better outcomes than you could achieve on your own? Would you want them on your cap table for the long term?\n\n5. **Are You Comfortable Giving Up 20% This Early?**\n   - While early-stage dilution can be rational, it sets the tone for future funding (e.g., losing 20% now means less flexibility in future raises). Only take the deal if you‘re confident the tradeoff is worth it.\n\n---\n\n### Potential Paths:\n\n#### Scenario 1: You Take the Investment\n- Use this capital to accelerate hiring, expand your team, and grow faster.\n- Ensure metrics improve dramatically in the next 6–12 months to justify the dilution.\n\n#### Scenario 2: You Stay Bootstrapped\n- Focus on growing with your current resources. Delay hiring until ARR or cash flow supports it.\n- Consider alternatives like revenue-based financing, partnerships, or self-funding growth if possible.\n\n#### Scenario 3: Negotiate the Deal\n- Push for better terms (e.g., $500K for 15%). If justified by your growth, the investor may adjust.\n\n---\n\n### Recommendation:\nOnly take this deal if your current growth is constrained and the $500K will unlock significant value that you couldn’t achieve bootstrapped. Raising capital at a $2.5M valuation isn't inherently a \"career-ending\" decision, but it's equally not a necessity if you're confident in your ability to scale without outside funding. Do what's best for your business, not what someone else tells you “looks” good.",
+      "collected_at_iso": "2026-07-30T19:42:51.718Z",
+      "duration_ms": 13876,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T19:55:10.544Z",
+      "duration_ms": 738241,
+      "resonance_session_id": 2844,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2844
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T19:55:10.545Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}

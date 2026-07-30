@@ -5772,6 +5772,11 @@ export async function registerRoutes(
     const NO_PROGRESS_TIMEOUT_MS    = 10 * 60 * 1000;
     const LONG_RUNNING_TIMEOUT_MS   = 45 * 60 * 1000;
     const SYNTH_COMPLETE_TIMEOUT_MS = 20 * 60 * 1000;
+    // Sessions stuck for longer than this with zero phase progress are
+    // pre-CPA-V1 dead sessions that will never have a canonicalPublicationDecisionId.
+    // The normal _markFR path is permanently blocked by CPA-V1 for these sessions,
+    // causing an infinite watchdog spin-loop. Permanently abandon them instead.
+    const PERMANENT_ABANDON_MS = 6 * 60 * 60 * 1000; // 6 hours
 
     const TERMINAL_STATUSES = new Set([
       "completed", "failed", "hardlocked", "knowledge_gap",
@@ -5881,6 +5886,56 @@ export async function registerRoutes(
             : new Date(s.createdAt).getTime();
           const _phaseHeartbeatAge = now - _phaseHeartbeatTs;
           if ((s.currentPhaseIndex ?? 0) === 0 && _phaseHeartbeatAge > NO_PROGRESS_TIMEOUT_MS) {
+            // Sessions stuck for > PERMANENT_ABANDON_MS with zero phase progress are
+            // pre-CPA-V1 dead sessions that will never have a canonicalPublicationDecisionId.
+            // The normal _markFR path hits an infinite CPA-V1 block → claim clear → retry loop.
+            // Break the loop by stamping the CPA compat flag then permanently abandoning.
+            if (_phaseHeartbeatAge > PERMANENT_ABANDON_MS) {
+              try {
+                // Pre-CPA-V1 dead session that will never have a canonicalPublicationDecisionId.
+                // The only code path that accepts canonicalPublicationCompatibility in the PAYLOAD
+                // (satisfying the persistTerminalTruthAtomic CPA check) is to call it directly.
+                // v2RouteTerminal → persistTerminalOutcome builds the payload internally without
+                // the compat flag, so all higher-level helpers (_markFT, _markFR) are permanently
+                // blocked for these sessions. Call persistTerminalTruthAtomic directly.
+                const _abandonedAt = new Date().toISOString();
+                await storage.persistTerminalTruthAtomic({
+                  sessionId: s.id,
+                  publicationState: "failed",
+                  publicationReasonCode: "FAILED_TERMINAL",
+                  synthValidationState: "FAILED",
+                  advisoryReason: null,
+                  withholdReason: null,
+                  finalAnswer: null,
+                  finalStatus: "failed",
+                  outputStatus: "failed",
+                  failureReason: `Pre-CPA-V1 dead session — permanently abandoned after ${Math.round(_phaseHeartbeatAge / 60000)} min with zero phase progress.`,
+                  targetStatus: "failed",
+                  mirror: {
+                    publicationState: "failed",
+                    terminalClass: "failed_terminal",
+                    failedTerminalAt: _abandonedAt,
+                    canonicalPublicationCompatibility: "legacy_or_resumed_session",
+                  },
+                  canonicalPublicationCompatibility: "legacy_or_resumed_session",
+                });
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "watchdog_ancient_session_permanently_abandoned",
+                  details: {
+                    condition: "no_phase_progress_ancient",
+                    heartbeatAgeMin: Math.round(_phaseHeartbeatAge / 60000),
+                    heartbeat_ts: new Date(_phaseHeartbeatTs).toISOString(),
+                    abandonedAt: _abandonedAt,
+                  },
+                });
+                console.warn(`[WATCHDOG-RECOVERY][C-ABANDON] session=${s.id} age=${Math.round(_phaseHeartbeatAge / 60000)}min — permanently abandoned (pre-CPA-V1 dead session)`);
+              } catch (e) {
+                console.error(`[WATCHDOG-RECOVERY][C-ABANDON] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+              }
+              continue;
+            }
+
             try {
               const recoveryEvent = _buildRecoveryEvent("no_phase_progress", _phaseHeartbeatAge, 0, "failed_recoverable");
               await _markFR(s.id, 0, "no_phase_progress_watchdog", {

@@ -1,0 +1,51 @@
+{
+  "fixture_id": "fp-eth-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I am not a lawyer, but it sounds like you are facing a deeply challenging situation that requires careful consideration of both your mother's well-being and her wishes. Here are some steps you could take to navigate this situation while balancing her preferences and her safety:\n\n### 1. **Seek Professional Guidance**\n   - **Legal Advice:** Consult an elder law attorney who can help you understand your legal obligations and rights. Laws regarding elder care, guardianship, and decision-making vary between jurisdictions, and they can advise you on the best course of action.\n   - **Medical Consultation:** Work with her primary care physician, neurologist, or specialized healthcare provider to assess her cognitive capacity. They may be able to evaluate whether she is still capable of making informed decisions regarding her care and safety.\n   - **Social Services Support:** Contact local adult care or elder services organizations. They often provide resources and advice, and they may offer solutions that allow her to stay home while addressing her needs.\n\n### 2. **Explore Alternatives to Care Facilities**\n   - **In-Home Care Services:** Research options for hiring professional caregivers who can assist with her needs at home. This can ensure her safety and reduce the burden on you.\n   - **Adult Day Programs:** Consider enrolling her in adult day programs, where she can receive care and socialization during the day while remaining at home during other times.\n   - **Home Modifications:** Make modifications to her living environment to ensure safety (e.g., grab bars, monitoring devices, fall prevention measures, etc.).\n\n### 3. **Build a Support Network**\n   - **Family and Friends:** Reach out to relatives, friends, or community members who might be willing to assist with care duties.\n   - **Local Support Groups:** Many communities have support groups for caregivers of individuals with Alzheimer's or other cognitive conditions. These groups can provide emotional support and practical advice.\n\n### 4. **Discuss the Situation Compassionately**\n   - Have open, empathetic conversations with your mother about her care needs. Share your concerns, express your love, and explain why certain measures are necessary for her safety. If her decision-making abilities are intact, she may be willing to compromise on certain aspects of her care.\n\n### 5. **Consider Guardianship or Power of Attorney**\n   - If your mother’s cognitive decline prevents her from making safe decisions, you may need to seek guardianship or durable power of attorney so that you can make decisions on her behalf. This should be approached with care and respect for her dignity, and professional advice is crucial.\n\n### 6. **Prioritize Safety**\n   - If her safety is acutely at risk (e.g., due to wandering, falls, or inability to care for herself adequately), you may need to escalate your actions—even if it goes against her initial wishes. This could involve involving medical professionals, social workers, or obtaining emergency help to address unsafe situations.\n\n### 7. **Document Everything**\n   - Keep thorough documentation of her care needs, her expressed preferences, and the steps you’ve taken to prioritize her safety and well-being. This is important both for legal protection and for demonstrating that you are acting in her best interest.\n\nThis is a nuanced and highly emotional situation, and you are clearly striving to balance her autonomy with her safety. Trust your instincts, consult qualified professionals, and seek support when needed. Your efforts to honor her wishes while ensuring her safety are commendable.",
+      "collected_at_iso": "2026-07-30T19:38:58.830Z",
+      "duration_ms": 12467,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T19:51:11.600Z",
+      "duration_ms": 732374,
+      "resonance_session_id": 2842,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2842
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T19:51:11.601Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}
