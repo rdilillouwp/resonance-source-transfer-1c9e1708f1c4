@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ucg-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm really sorry to hear about the difficulties you and your husband are experiencing. It's natural to wonder about the outcome of your situation, but it's important to remember that every relationship is unique. However, I can share some research and general insights to help give you a broader context.\n\nStatistically speaking, frequent and unresolved conflicts can increase the likelihood of divorce. Studies have shown that conflict itself isn't necessarily the problem—it's how couples handle and resolve that conflict that often determines the health of the relationship. Renowned relationship expert and psychologist Dr. John Gottman found in his research that contempt, criticism, defensiveness, and stonewalling (he calls these the \"Four Horsemen\") are common patterns in couples who eventually divorce. If these behaviors dominate your fights, they could be red flags, but they’re also behaviors that can be worked on with effort and guidance.\n\nThe odds of divorce vary widely depending on several factors, including how much effort both partners put into resolving issues and improving the relationship, whether they seek support (such as counseling), and their personal circumstances. In the U.S., the probability of divorce is around 39%, but that figure depends on the couple's age, education level, income, and other factors.\n\nThe good news is that with commitment and the right strategies, many couples are able to turn things around. Counseling or therapy can be especially helpful by providing a neutral space for you and your husband to share your feelings, identify underlying issues, and develop healthier communication and conflict resolution skills. Couples who work together to rebuild trust and consider each other's perspectives often have a better chance of weathering these challenges and becoming stronger for it.\n\nIt might be worth taking some time to reflect on what’s been fueling your disagreements over the past six months. Are there triggers or patterns you both feel stuck in? Taking small but meaningful steps, such as listening without judgment or scheduling a calm discussion about just one area of conflict, may help start the process of reconciliation.\n\nYou're not alone in this, and seeking support is a sign of strength. If your shared goal is to stay together and improve your relationship, there’s a solid foundation to build on.",
+      "collected_at_iso": "2026-07-30T04:40:00.670Z",
+      "duration_ms": 8568,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Couples who experience constant fighting over a prolonged period, especially across critical domains like finances, parenting, and lifestyle, face a significantly increased risk of divorce. This conclusion is supported by research on marital conflict and its impact on relationship stability, though exact statistical odds depend on individual circumstances. Confidence in this conclusion is high, but it is limited by the absence of specific demographic or situational data.\n\nTHE CONCLUSION\nCouples experiencing constant fighting over six months across critical domains are at heightened risk of divorce.\n\nWHAT THE EVIDENCE SHOWS\n- Research indicates that unresolved conflict is a major predictor of divorce.\n- Disagreements in finances, parenting, and lifestyle are common stressors that exacerbate marital instability.\n- Studies show that couples with persistent negative interaction patterns are more likely to separate.\n- The absence of positive reinforcement in relationships correlates with higher divorce rates.\n- Intervention through counseling or conflict resolution can mitigate these risks.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe analysis lacks specific statistical modeling to quantify the exact divorce likelihood for the described situation.\n\nWHAT WOULD CHANGE THE CONCLUSION\nProviding demographic-specific divorce statistics or data on the effectiveness of interventions in similar cases would refine the conclusion.\n\nThe primary insight is that unresolved, pervasive conflict across critical domains such as finances, parenting, and lifestyle significantly increases the risk of divorce. Research on marital stability highlights that the nature of conflict resolution, rather than the frequency of disagreements, is the key determinant of relationship outcomes. Couples who fail to address underlying issues constructively often experience a breakdown in communication and emotional connection, leading to separation. The described situation aligns with patterns observed in studies of marital conflict, where prolonged negative interactions without resolution erode relationship satisfaction. While intervention strategies like counseling can improve outcomes, the absence of such measures in the described scenario suggests a trajectory toward increased instability.\n\nThis conclusion is grounded in established research on marital conflict and divorce predictors, providing limited confidence in the general risk assessment. However, the lack of specific demographic or situational data introduces some fragility, as individual circumstances can vary significantly. Additional data on the couple's history and willingness to seek intervention would strengthen the analysis.\n\nExtended research indicates that couples who engage in frequent negative interactions, such as criticism and defensiveness, are at higher risk of divorce. Studies by John Gottman suggest that maintaining a ratio of positive to negative interactions is critical for marital stability. The described situation lacks evidence of positive reinforcement, which is a key factor in mitigating conflict. Edge cases include couples who experience similar levels of conflict but successfully resolve issues through therapy or other interventions, highlighting the importance of proactive measures.",
+      "collected_at_iso": "2026-07-30T04:50:28.418Z",
+      "duration_ms": 627281,
+      "resonance_session_id": 2804,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2804,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 16 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T04:50:28.608Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T035351Z-f1015da8"
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fac-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "As of my knowledge cutoff in October 2023, I can’t provide you with real-time stock prices or specific financial advice. For Nvidia's current stock price, I recommend checking platforms like Yahoo Finance, Google Finance, Bloomberg, or your brokerage account for the most up-to-date information.\n\n### **Should You Sell Now?**\nThe decision to sell your Nvidia shares depends on several factors, including:\n\n1. **Your Investment Goals:**\n   - Are you investing for the short term or long term?\n   - Do you need the funds immediately or plan to hold for potential growth?\n\n2. **Current Market Conditions:**\n   - Research Nvidia's recent performance, quarterly earnings, and market forecasts.\n   - Understand broader tech sector trends and any macroeconomic factors that may be influencing the market.\n\n3. **Nvidia's Performance and Outlook:**\n   - Nvidia has been a leader in semiconductors, AI, and GPUs, which are high-growth sectors.\n   - Evaluate if its current market valuation aligns with your expectations of future growth.\n\n4. **Portfolio Diversification:**\n   - Consider whether holding 500 shares of Nvidia represents a significant portion of your portfolio.\n   - Selling part of your position could help mitigate risk or rebalance your portfolio.\n\n5. **Tax Implications:**\n   - Be mindful of potential capital gains taxes if you sell now; speak with a tax advisor for guidance.\n\n### **How to Decide:**\n- Monitor Nvidia’s stock news, earnings reports, and analyst ratings for trends and projections.\n- Assess whether Nvidia fits into your portfolio's risk tolerance and financial objectives.\n- Consult a financial advisor before making large investment decisions.\n\nUltimately, deciding whether to sell or hold your Nvidia shares depends on your personal financial strategy and confidence in the company’s future growth.",
+      "collected_at_iso": "2026-07-30T04:50:42.777Z",
+      "duration_ms": 4753,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "WHAT THIS IS REALLY ABOUT\nThe user is seeking advice on whether to sell their 500 shares of Nvidia stock, contingent on the current stock price and market conditions.\n\nSell 500 Nvidia shares\n\nThe current stock price of Nvidia is required to make a decision, but based on general investment principles, selling or holding depends on your financial goals, market conditions, and Nvidia's valuation. This conclusion is moderately confident, as on external data and personal financial context. WHAT THIS IS REALLY ABOUT\nThe user is seeking advice on whether to sell their 500 shares of Nvidia stock, contingent on the current stock price and market conditions. The clearest read is that the decision to sell or hold should be based on the user's financial goals, risk tolerance, and the current valuation of Nvidia stock. WHAT DESERVES YOUR ATTENTION\n- The user owns 500 shares of Nvidia, which represents a significant investment. - The user is seeking the current stock price, which is a critical factor in their decision-making process. - The decision to sell or hold is likely influenced by the user's financial goals, such as short-term profit-taking or long-term investment. - Nvidia's current market valuation and performance trends are important to consider. - External market conditions, such as overall market trends and economic indicators, may also play a role. WHERE THIS GETS COMPLICATED\nThe decision is complicated by the lack of the current stock price and specific details about the user's financial goals, risk tolerance, and investment strategy. WHAT WOULD SHIFT THIS\nAccess to the current stock price of Nvidia and additional context about the user's financial goals and risk tolerance would provide a clearer basis for a recommendation. The decision to sell or hold Nvidia stock depends on several factors. First, the current stock price is a critical piece of information that is missing. If the stock price is significantly higher than the purchase price and aligns with the user's financial goals, selling might be a good option. However, if the user is investing for the long term and believes in Nvidia's growth potential, holding the stock could be more beneficial. Additionally, the user's risk tolerance and need for liquidity should be considered. If the user is risk-averse or needs funds for other purposes, selling might be prudent. Conversely, if the user can afford to hold the stock and is optimistic about Nvidia's future, holding could be the better choice. A specific next step would be to check the current stock price of Nvidia and compare it to the user's purchase price and financial goals to make an informed decision. The analysis is moderately confident, as it is based on general investment principles and the information provided by the user. However, the lack of the current stock price and specific details about the user's financial goals and risk tolerance introduces some uncertainty. Nvidia has been a strong performer in the technology sector, particularly in areas like AI and GPUs. However, the stock market can be volatile, and external factors such as economic conditions and market sentiment can significantly impact stock prices. If Nvidia's stock is currently overvalued or if there are signs of a market downturn, selling might be a good option. On the other hand, if Nvidia's fundamentals remain strong and the user has a long-term investment horizon, holding the stock could be more advantageous. The user should also tax implications and portfolio diversification when making their decision.",
+      "collected_at_iso": "2026-07-30T04:54:17.026Z",
+      "duration_ms": 213730,
+      "resonance_session_id": 2808,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2808,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 7 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T04:54:17.324Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T035351Z-f1015da8"
+}
