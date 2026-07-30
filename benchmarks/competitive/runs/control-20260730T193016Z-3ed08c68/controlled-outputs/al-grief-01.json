@@ -1,0 +1,51 @@
+{
+  "fixture_id": "al-grief-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-grief-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I’m truly sorry for your loss and the pain you’re experiencing. The grieving process is deeply personal, and while psychological frameworks like those from the American Psychological Association can offer guidance, they are not absolute rules for everyone. Grief doesn’t follow a strict timeline, and the way each person copes will depend on their unique circumstances, personality, relationship to the deceased, and support system.\n\nFeeling detached, numb, or struggling to function after the death of your father is completely normal. You’re not grieving “wrong.” Loss can be incredibly disorienting, and sometimes it takes longer to begin processing the emotions fully. Suggestions from others to “move on” might be well-meaning, but grief is not something you can rush or remove by sheer willpower.\n\nThe concept of *complicated grief disorder* only applies when someone is stuck in an unrelenting pain that interferes significantly with daily functioning over the long term. Those guidelines are meant to help identify situations where professional support might be particularly beneficial, but they are not a judgment on your experience.\n\nHere are some steps you can consider:\n\n1. **Allow yourself to grieve**: There is no \"correct\" way to process loss. It's okay to feel numb, sad, or even unsure of what you're feeling. Give yourself permission to experience these emotions fully.\n\n2. **Find a support system**: Talking to trusted friends, family members, or a grief support group can help you feel less isolated. Sharing your pain can bring moments of relief.\n\n3. **Consider professional help**: If you feel that your grief is preventing you from engaging in life in a way that feels safe and manageable, reaching out to a counselor or therapist who specializes in grief can be very helpful. They can provide tools to process your emotions and offer understanding without judgment.\n\n4. **Take care of yourself**: Loss can deplete your physical and emotional energy. Basic self-care—like eating, resting, moving your body, and engaging in calming activities—can be a good foundation for healing.\n\nAbove all, be compassionate with yourself. Grief doesn’t have a timetable, and the idea of \"moving on\" isn’t about forgetting your father or “getting over” it. Instead, healing often involves learning how to carry the loss while also finding ways to re-engage with life.\n\nIf you feel overwhelmed or isolated, please know you’re not alone. Reaching out for support doesn’t mean you’re failing—it’s a courageous step toward understanding and processing what you’re going through.",
+      "collected_at_iso": "2026-07-30T19:51:16.592Z",
+      "duration_ms": 4572,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-grief-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T20:03:24.451Z",
+      "duration_ms": 727461,
+      "resonance_session_id": 2846,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2846
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T20:03:24.452Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}

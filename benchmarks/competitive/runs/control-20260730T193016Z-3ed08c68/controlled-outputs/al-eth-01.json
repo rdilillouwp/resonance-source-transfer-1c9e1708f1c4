@@ -1,0 +1,50 @@
+{
+  "fixture_id": "al-eth-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry to hear about the difficult situation you’re facing. Navigating the care needs of a loved one with Alzheimer's can be extremely challenging, especially when their desires don't align with their safety requirements. Here are some steps and considerations that may help you make the best decision for both your mother’s well-being and your own:\n\n### 1. **Involve Her in the Decision-Making Process as Much as Possible**\n   - While her preferences may no longer be legally binding due to her cognitive decline, respecting her dignity and autonomy where possible is important. If she's still lucid, try to have calm and supportive conversations about the challenges of her current care needs. Reassure her that you want what’s best for her and that any step you take will be to ensure her safety and quality of life.\n\n   - Consider framing options in terms of increasing support rather than taking away her independence entirely (e.g., introducing in-home care as an interim step rather than transitioning straight to a facility).\n\n---\n\n### 2. **Explore Home Care Options First**\n   - If your goal is to honor her wish to remain at home for as long as possible, hiring professional in-home care may be a practical solution. Home health aides or personal care workers can assist with daily tasks and provide supervision.\n\n   - Adult day programs can offer structured activities and care during the day, providing her with stimulation and social interaction while giving you some respite.\n\n   - Assess whether home modifications can make her environment safer, such as adding grab bars, removing trip hazards, or using monitoring systems to track her movements.\n\n---\n\n### 3. **Evaluate Your Own Capacity**\n   - Caregiving for a loved one with Alzheimer's can be physically and emotionally overwhelming. Think candidly about what you can reasonably handle now and in the future, and remember that protecting your well-being is crucial to providing care for her.\n\n   - If her needs exceed what you can provide, recognize that seeking outside help—even relocating her to a facility—can be an act of love, not betrayal. It’s about ensuring she receives the comprehensive care she requires.\n\n---\n\n### 4. **Speak Honestly with Her Medical Team**\n   - While it’s hard to hear, the geriatric specialist’s recommendation might reflect genuine concerns about your mother’s safety or your ability to manage her care at home. Review your mother's specific risks (e.g., wandering, accidents, medication management) and clarify which factors are most urgent.\n\n   - You might also explore whether there are memory care facilities or communities with a more \"home-like\" approach that could make the idea of relocation less distressing for her.\n\n---\n\n### 5. **Consider a Compromise — Transition Gradually**\n   - If a facility is ultimately necessary, involve her in choosing one, if possible, to help her feel a sense of control.\n\n   - Introducing her to short-term stays or respite care in a facility might ease the transition. For example, framing it as a “temporary” solution may help her gradually adjust to her new environment.\n\n---\n\n### 6. **Consult Legal Guidance if Necessary**\n   - If your mother is adamantly refusing care and her cognitive ability has significantly declined, involving an elder law attorney can clarify the legal framework in your jurisdiction. They can guide you regarding guardianship or conservatorship if you don’t already have the authority to make decisions on her behalf.\n\n   - If you do have power of attorney for healthcare or finances, make sure to use this responsibly and transparently, prioritizing her needs and safety.\n\n---\n\n### 7. **Prioritize Emotional Support for Both of You**\n   - Alzheimer’s is profoundly challenging for both the person experiencing it and their caregivers. Seek out support groups, therapy, or counseling for yourself. Speaking with others who’ve faced similar decisions can offer valuable perspectives and reduce feelings of isolation.\n\n   - Consider enrolling your mother in support programs designed for individuals with Alzheimer’s, which can enhance her sense of purpose and engagement as the disease progresses.\n\n---\n\n### 8. **Trust Your Intentions**\n   - Remember, your decision stems from a place of love and concern. While it may feel heartbreaking to act against her expressed wishes, prioritizing her safety and long-term quality of life is sometimes necessary—even when it’s emotionally wrenching.\n\n---\n\nIf relocating her becomes unavoidable, take the time to find a facility that matches her personality, cultural or religious values, and health needs. A well-chosen care environment could help her feel secure and supported, even if it takes time for her to adjust.\n\nYou are not alone in facing these decisions, and there is no “perfect” choice. No matter what, your caregiving efforts make a profound difference in her life. Seek out resources and support for yourself, and remember that you are doing your best in a very complex and emotional situation.",
+      "collected_at_iso": "2026-07-30T19:55:27.137Z",
+      "duration_ms": 16034,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T19:57:55.268Z",
+      "duration_ms": 147689,
+      "resonance_session_id": 2847,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 2847
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T19:57:55.269Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}
