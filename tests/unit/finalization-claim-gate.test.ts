@@ -135,6 +135,7 @@ function makeStorage(opts: {
       opts.onAtomicWrite?.();
     }),
     getSession: vi.fn(async () => null),
+    createAuditLog: vi.fn(async () => {}),
   } as unknown as IStorage;
 }
 

@@ -432,8 +432,38 @@ async function verifyCollectorRoutes(csrfCookieHeader: string, csrfToken: string
 }
 
 /**
+ * [Fix 3] — Loads the resonance_session_id from a previously timed-out-pending
+ * controlled run for a given fixture + repetition index. Returns null when no
+ * such run exists. Used to re-poll the existing session instead of creating a
+ * duplicate on resume.
+ */
+function loadPendingSessionId(fixtureId: string, repetitionIndex: number): number | null {
+  const outPath = path.join(outputDir, `${fixtureId}.json`);
+  if (!fs.existsSync(outPath)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(outPath, "utf8")) as {
+      controlled_runs?: Array<{
+        repetition_index?: number;
+        collector_state?: string;
+        resonance_session_id?: number | null;
+      }>;
+    };
+    const run = (data.controlled_runs ?? []).find(
+      (r) =>
+        r.repetition_index === repetitionIndex &&
+        r.collector_state === "timed_out_pending" &&
+        typeof r.resonance_session_id === "number",
+    );
+    return run?.resonance_session_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Returns true when the fixture's output file already exists and contains
- * valid JSON with the expected number of raw_runs and controlled_runs.
+ * valid JSON with the expected number of raw_runs and controlled_runs,
+ * and no controlled run is in the timed_out_pending state (which requires resume).
  * Skipping avoids re-collecting completed fixtures on resume.
  */
 function shouldSkipFixture(fixtureId: string): boolean {
@@ -441,9 +471,15 @@ function shouldSkipFixture(fixtureId: string): boolean {
   if (!fs.existsSync(outPath)) return false;
   try {
     const data = JSON.parse(fs.readFileSync(outPath, "utf8")) as {
-      raw_runs?: unknown[];
-      controlled_runs?: unknown[];
+      raw_runs?: Array<{ collector_state?: string }>;
+      controlled_runs?: Array<{ collector_state?: string }>;
     };
+    // [Fix 3] — Never skip a fixture that has pending controlled runs; the
+    // collector must resume polling those sessions.
+    const hasPendingRun = (data.controlled_runs ?? []).some(
+      (r) => r.collector_state === "timed_out_pending",
+    );
+    if (hasPendingRun) return false;
     return (
       Array.isArray(data.raw_runs) &&
       Array.isArray(data.controlled_runs) &&
@@ -540,51 +576,65 @@ async function collectControlledRun(
   const startMs = Date.now();
 
   try {
-    // Step 1: Create session — pass auth cookie + CSRF token so session creation
-    // passes the CSRF middleware and the session is owned by the authenticated user.
-    // Route: POST /api/public/run, field: `input` (not `userInput`).
-    const createResp = await httpPost(
-      `${baseUrl}/api/public/run`,
-      { input: fixture.prompt },
-      30_000,
-      auth.cookieHeader,
-      auth.csrfToken,
-    );
-    if (createResp.statusCode !== 200 && createResp.statusCode !== 201) {
-      const preview = createResp.body.slice(0, 120);
-      return {
-        arm: "controlled",
-        fixture_id: fixture.id,
-        repetition_index: repetitionIndex,
-        model_id: baseModel,
-        provider,
-        model_version: null,
-        output: "",
-        collected_at_iso: new Date().toISOString(),
-        duration_ms: Date.now() - startMs,
-        valid: false,
-        invalid_reason: `Session create failed: HTTP ${createResp.statusCode}: ${preview}`,
-        collection_error: `HTTP ${createResp.statusCode}: ${preview}`,
-      };
-    }
+    // [Fix 3] Resume: if a previous collection run for this rep timed out, re-poll
+    // the existing session instead of creating a duplicate. loadPendingSessionId()
+    // returns null when no pending run exists for this fixture+rep.
+    const _pendingSessionId = loadPendingSessionId(fixture.id, repetitionIndex);
+    let sessionId: number;
 
-    const sessionData = JSON.parse(createResp.body) as { sessionId?: number };
-    const sessionId = sessionData.sessionId;
-    if (!sessionId) {
-      return {
-        arm: "controlled",
-        fixture_id: fixture.id,
-        repetition_index: repetitionIndex,
-        model_id: baseModel,
-        provider,
-        model_version: null,
-        output: "",
-        collected_at_iso: new Date().toISOString(),
-        duration_ms: Date.now() - startMs,
-        valid: false,
-        invalid_reason: "No session ID in create response",
-        collection_error: "No session ID in create response",
-      };
+    if (_pendingSessionId != null) {
+      console.log(
+        `  [RESUME] ${fixture.id} rep ${repetitionIndex}: re-polling pending session ${_pendingSessionId}`,
+      );
+      sessionId = _pendingSessionId;
+    } else {
+      // Step 1: Create session — pass auth cookie + CSRF token so session creation
+      // passes the CSRF middleware and the session is owned by the authenticated user.
+      // Route: POST /api/public/run, field: `input` (not `userInput`).
+      const createResp = await httpPost(
+        `${baseUrl}/api/public/run`,
+        { input: fixture.prompt },
+        30_000,
+        auth.cookieHeader,
+        auth.csrfToken,
+      );
+      if (createResp.statusCode !== 200 && createResp.statusCode !== 201) {
+        const preview = createResp.body.slice(0, 120);
+        return {
+          arm: "controlled",
+          fixture_id: fixture.id,
+          repetition_index: repetitionIndex,
+          model_id: baseModel,
+          provider,
+          model_version: null,
+          output: "",
+          collected_at_iso: new Date().toISOString(),
+          duration_ms: Date.now() - startMs,
+          valid: false,
+          invalid_reason: `Session create failed: HTTP ${createResp.statusCode}: ${preview}`,
+          collection_error: `HTTP ${createResp.statusCode}: ${preview}`,
+        };
+      }
+
+      const sessionData = JSON.parse(createResp.body) as { sessionId?: number };
+      const _newSessionId = sessionData.sessionId;
+      if (!_newSessionId) {
+        return {
+          arm: "controlled",
+          fixture_id: fixture.id,
+          repetition_index: repetitionIndex,
+          model_id: baseModel,
+          provider,
+          model_version: null,
+          output: "",
+          collected_at_iso: new Date().toISOString(),
+          duration_ms: Date.now() - startMs,
+          valid: false,
+          invalid_reason: "No session ID in create response",
+          collection_error: "No session ID in create response",
+        };
+      }
+      sessionId = _newSessionId;
     }
 
     // Step 2: Poll for completion
@@ -680,6 +730,33 @@ async function collectControlledRun(
     const durationMs = Date.now() - startMs;
 
     if (!publicOutput || publicOutput.trim().length < 10) {
+      // [Fix 3] — Distinguish a still-running session (deadline expired naturally)
+      // from a genuine no-answer / stuck result. When the polling window exhausted
+      // without reaching a terminal publication state AND without triggering the
+      // stuck-session detector (publicationState === "null_publication_state"),
+      // the session is still in-flight. Persist a resumable timed_out_pending state
+      // so the next collector run re-polls the same session instead of creating a
+      // duplicate. The original sessionId is preserved in resonance_session_id.
+      if (publicationState !== "null_publication_state" && !publicOutput) {
+        return {
+          arm: "controlled",
+          fixture_id: fixture.id,
+          repetition_index: repetitionIndex,
+          model_id: baseModel,
+          provider,
+          model_version: null,
+          output: "",
+          collected_at_iso: new Date().toISOString(),
+          duration_ms: durationMs,
+          resonance_session_id: sessionId,
+          resonance_run_id: runId,
+          publication_state: publicationState || null,
+          valid: false,
+          invalid_reason: `Polling deadline expired (${maxWaitMs / 1_000}s) — session may still be running`,
+          collector_state: "timed_out_pending",
+          sessionId,
+        };
+      }
       return {
         arm: "controlled",
         fixture_id: fixture.id,

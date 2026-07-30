@@ -1409,6 +1409,13 @@ export interface ControlPairArmRun {
   /** Whether this run produced a valid, scorable output */
   valid: boolean;
   invalid_reason?: string;
+  /**
+   * RESONANCE-only: pending collector state.
+   * "timed_out_pending" — the polling window expired before the session reached
+   * a terminal publication state. resonance_session_id is preserved for resume.
+   * Absent or "complete" — collection finished.
+   */
+  collector_state?: "timed_out_pending" | "complete";
 }
 
 /** The full output record for one control-pair group (all repetitions, both arms). */

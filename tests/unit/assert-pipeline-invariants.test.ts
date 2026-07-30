@@ -23,6 +23,7 @@ vi.mock("../../server/storage", () => ({
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
     reclaimStaleFinalization: vi.fn(async () => 0),
     getSession: vi.fn(async () => null),
+    createAuditLog: vi.fn(async () => {}),
   },
 }));
 
@@ -539,6 +540,7 @@ describe("persistTerminalOutcome composite invariant gate", () => {
       mergeRoutingDecisionTrace: async () => {},
       reclaimStaleFinalization: async () => 0,
       getSession: async () => null,
+      createAuditLog: async () => {},
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
 
     await expect(
@@ -559,6 +561,7 @@ describe("persistTerminalOutcome composite invariant gate", () => {
       mergeRoutingDecisionTrace: async () => {},
       reclaimStaleFinalization: async () => 0,
       getSession: async () => null,
+      createAuditLog: async () => {},
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
 
     const result = await persistTerminalOutcome(fakeStorage, baseOutcome());
@@ -623,6 +626,7 @@ describe("persistTerminalOutcome composite invariant gate", () => {
       mergeRoutingDecisionTrace: async () => {},
       reclaimStaleFinalization: async () => 0,
       getSession: async () => null,
+      createAuditLog: async () => {},
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
 
     await expect(
@@ -645,6 +649,7 @@ describe("persistTerminalOutcome composite invariant gate", () => {
       mergeRoutingDecisionTrace: async () => {},
       reclaimStaleFinalization: async () => 0,
       getSession: async () => null,
+      createAuditLog: async () => {},
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
 
     // hasBypassBug=true: enforcePipelineInvariants skips and returns

@@ -337,6 +337,7 @@ describe("Fix A — advisory+canned-envelope gate-body substitution (behavioral)
     const reclaimStaleFinalization = vi.fn(async () => 0);
     const clearFinalizationClaim = vi.fn(async () => {});
     const mergeRoutingDecisionTrace = vi.fn(async () => {});
+    const createAuditLog = vi.fn(async () => {});
     return {
       persistTerminalTruthAtomic,
       getSession,
@@ -344,6 +345,7 @@ describe("Fix A — advisory+canned-envelope gate-body substitution (behavioral)
       reclaimStaleFinalization,
       clearFinalizationClaim,
       mergeRoutingDecisionTrace,
+      createAuditLog,
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
   }
 

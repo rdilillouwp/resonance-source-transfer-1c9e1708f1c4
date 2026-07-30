@@ -111,6 +111,7 @@ import {
 import type { QuantitativeGroundingArtifact } from "./types";
 import { formatQuantitativeGroundingContext as _formatQGContext2377 } from "./quantitative-grounding-engine";
 import { evaluatePromptCoverage as _evalPromptCoverage2393 } from "./advisory/advisory-obligation-validator";
+import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -11495,6 +11496,31 @@ export function applySynthesisCandidateContract(result: SynthesisResult, input: 
       synthesisFailureDetail: result.synthesisFailureReason
         ? `empty synthesizedOutput; upstream reason: ${result.synthesisFailureReason}`
         : "empty synthesizedOutput",
+    };
+  }
+
+  // [Fix 1] — Reject the canonical canned no-usable-answer envelope before
+  // validateSynthesisCandidate can treat it as a successful synthesis result.
+  // isCannedNoUsableAnswerEnvelope() detects the exact canonical lead from
+  // shared/source-precedence.ts. Routing through boilerplate_abstain_generated
+  // preserves the existing advisory recovery flow unchanged.
+  if (isCannedNoUsableAnswerEnvelope(result.synthesizedOutput)) {
+    authorizeAnswerDiscard(
+      "repair_drift",
+      "final-answer-synthesizer:applySynthesisCandidateContract:canned_envelope",
+      `canned no-usable-answer envelope detected; candidateLen=${result.synthesizedOutput.length}`,
+    );
+    return {
+      ...result,
+      synthesizedOutput: "",
+      qualityPass: false,
+      synthesisFailureClass: "boilerplate_abstain_generated",
+      synthesisFailureDetail:
+        `Synthesis returned canonical canned no-usable-answer envelope ` +
+        `(len=${result.synthesizedOutput.length}); blocked before validateSynthesisCandidate`,
+      synthesisFailureReason:
+        result.synthesisFailureReason ??
+        "canned_no_usable_answer_envelope_at_candidate_contract",
     };
   }
 

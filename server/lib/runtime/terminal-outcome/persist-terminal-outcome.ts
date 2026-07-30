@@ -77,6 +77,7 @@ import {
   type SynthesisState,
 } from "../terminalization-eligibility";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { hashText } from "../proof/step-hash";
 
 function isNoEligibleCandidateResult(
   result: SelectedAnswer | NoEligibleCandidateResult,
@@ -2032,6 +2033,32 @@ export async function persistTerminalOutcome(
     recommendationPosition: _recPos,
     advisoryRecoveryTriggered: _advRecov,
     publicationRecoveryTriggered: _pubRecov,
+  });
+
+  // [Fix 4] — synthesis_terminal_written: one definitive post-persistence audit
+  // event emitted ONLY after persistTerminalTruthAtomic returns successfully.
+  // Cannot fire twice: persistTerminalTruthAtomic is write-once (terminalStateLocked
+  // guard throws on any second call). Fire-and-forget to avoid blocking the
+  // finalization path on the audit write.
+  void storage.createAuditLog({
+    sessionId: outcome.sessionId,
+    action: "synthesis_terminal_written",
+    details: {
+      publicationState: outcome.publicationState,
+      finalStatus,
+      outputStatus,
+      finalAnswerHash: _effectiveFinalAnswer.length > 0
+        ? hashText(_effectiveFinalAnswer)
+        : null,
+      finalAnswerLength: _effectiveFinalAnswer.length,
+      synthesisRoute: _synthesisRoute ?? null,
+      via: "persistTerminalTruthAtomic",
+    },
+  }).catch((e: unknown) => {
+    console.warn(
+      `[persist-terminal-outcome] Session ${outcome.sessionId}: synthesis_terminal_written audit write failed (non-fatal):`,
+      e instanceof Error ? e.message : String(e),
+    );
   });
 
   // Task #1267 Phase 1 — top-of-session aggregate at the post-atomic-write

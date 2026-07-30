@@ -22,6 +22,7 @@ import {
 } from "./terminal-outcome";
 import {
   runCanonicalPublicationForSession,
+  type CandidateInventoryEntry,
 } from "./terminal-outcome/canonical-publication-decision";
 import {
   evaluateTerminalizationEligibility,
@@ -5074,11 +5075,35 @@ export async function applyFinalizationGate(
   }
 
   if (featureFlags.canonicalPublicationAuthorityV1) {
+    // [Fix 2] — When the newly synthesized body has not yet been flushed to
+    // the session row, runCanonicalPublicationForSession's fresh getSession()
+    // call sees no eligible candidates and throws terminalization_evidence_incomplete.
+    // Supply the already-substantive, quality-approved in-memory body as an
+    // advisory-only extra candidate so a canonical decision ID is created and
+    // the full answer is persisted. semanticClass "substantive" → advisory (never
+    // certified). Empty or below-300-char bodies are excluded so the original
+    // failure path is preserved for empty or unsafe bodies.
+    const _cpaInMemorySynth = ((session as Record<string, unknown> | null)?.synthesizedOutput ?? "") as string;
+    const _cpaExtraCandidates: CandidateInventoryEntry[] =
+      _cpaInMemorySynth.trim().length >= 300
+        ? [{
+            artifactId: "session:synthesizedOutput:finalization_gate_extra",
+            source: "synthesized_output",
+            body: _cpaInMemorySynth,
+            bodyLength: _cpaInMemorySynth.trim().length,
+            semanticClass: "substantive",  // maps to advisory in decideCanonicalPublication (not certified)
+            deliveryEligible: true,
+            exclusionReason: null,
+            isSafetyCompatible: true,      // body passed applySynthesisCandidateContract + OCG gate
+            provenance: { site: "computeFinalizationGate_cpa_v1_extra" },
+          }]
+        : [];
     const { decision, persisted } = await runCanonicalPublicationForSession(storage, sessionId, {
       userInput:
         (session as unknown as Record<string, unknown> | null)?.originalInput as string | undefined ??
         (sessionAI.userInput as string | undefined) ??
         "",
+      extraCandidates: _cpaExtraCandidates,
     });
     const cpaFinalStatus: FinalStatus =
       decision.publicationState === "certified" ? "certified"
