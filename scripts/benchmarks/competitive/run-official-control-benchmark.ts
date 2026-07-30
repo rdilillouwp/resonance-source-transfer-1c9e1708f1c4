@@ -300,6 +300,55 @@ function validateOutputProvenance(
   return true;
 }
 
+// ── Auto-resume helper ─────────────────────────────────────────────────────
+
+/**
+ * Scan benchmarks/competitive/runs/ for the most recent control run that is
+ * still in-progress (completed_at === null and package stage not yet passed).
+ * Returns the run directory path, or null if no resumable run exists.
+ *
+ * This is used automatically when --run-dir is not supplied — prevents the
+ * orchestrator from spawning a fresh run on every container restart.
+ */
+function findMostRecentIncompleteRun(): string | null {
+  const runsDir = path.join(process.cwd(), "benchmarks/competitive/runs");
+  if (!fs.existsSync(runsDir)) return null;
+
+  const entries = fs.readdirSync(runsDir, { withFileTypes: true });
+  const candidates: Array<{ dir: string; startedAt: string }> = [];
+
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    if (!CONTROL_RUN_ID_REGEX.test(entry.name)) continue;
+
+    const runDir = path.join(runsDir, entry.name);
+    const manifestPath = path.join(runDir, "control-run-manifest.json");
+    if (!fs.existsSync(manifestPath)) continue;
+
+    let manifest: ControlRunManifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as ControlRunManifest;
+    } catch {
+      continue; // corrupt manifest — skip
+    }
+
+    // Skip runs that are already fully complete
+    if (manifest.completed_at !== null) continue;
+    // Skip runs whose package stage already passed (completed but not marked)
+    if (manifest.stages?.package?.status === "passed") continue;
+    // Skip runs whose collection stage hard-failed (not a transient restart)
+    if (manifest.stages?.collection?.status === "failed") continue;
+
+    candidates.push({ dir: runDir, startedAt: manifest.started_at });
+  }
+
+  if (candidates.length === 0) return null;
+
+  // Most recent by started_at
+  candidates.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return candidates[0].dir;
+}
+
 // ── Main orchestrator ──────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
@@ -314,9 +363,13 @@ async function main(): Promise<void> {
 
   // ── Create or resume run context ────────────────────────────────────────
   let ctx: ControlRunContext;
-  if (RESUME_RUN_DIR) {
+
+  // Resolve the run directory: explicit --run-dir > auto-detect > create new
+  const resolvedRunDir = RESUME_RUN_DIR ?? findMostRecentIncompleteRun();
+
+  if (resolvedRunDir) {
     // Resume an existing run — load manifest to recover run ID
-    const manifestPath = path.join(RESUME_RUN_DIR, "control-run-manifest.json");
+    const manifestPath = path.join(resolvedRunDir, "control-run-manifest.json");
     if (!fs.existsSync(manifestPath)) {
       console.error(`[ERROR] --run-dir specified but no manifest found at: ${manifestPath}`);
       process.exit(1);
@@ -324,13 +377,14 @@ async function main(): Promise<void> {
     const existing = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as ControlRunManifest;
     ctx = {
       runId: existing.run_id,
-      runDir: RESUME_RUN_DIR,
+      runDir: resolvedRunDir,
       headSha: existing.head_sha,
       headShortSha: existing.short_head_sha,
       manifest: existing,
       manifestPath,
     };
-    console.log(`[RESUME] Reusing run: ${ctx.runId}`);
+    const resumeSource = RESUME_RUN_DIR ? "--run-dir" : "auto-detected";
+    console.log(`[RESUME] Reusing run (${resumeSource}): ${ctx.runId}`);
   } else {
     ctx = createControlRunContext();
   }
