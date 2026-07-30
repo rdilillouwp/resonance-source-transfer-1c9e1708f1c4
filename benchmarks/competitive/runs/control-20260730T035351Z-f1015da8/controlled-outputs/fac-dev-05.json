@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fac-dev-05",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Certainly, let’s calculate your runway and assess your situation.\n\n### Step 1: Determine Runway\nThe formula for calculating runway is:\n\n\\[\n\\text{Runway (in months)} = \\frac{\\text{Cash in the bank}}{\\text{Burn rate}}\n\\]\n\nHere:\n- Cash in the bank = **$2.3M**\n- Burn rate = **$140K/month**\n\n\\[\n\\text{Runway} = \\frac{2,300,000}{140,000} = 16.43 \\text{ months}\n\\]\n\nYour **runway is approximately 16.4 months**.\n\n### Step 2: Consider Fundraising Timelines\nIf you're concerned about your next raise, typical funding cycles can take **6–9 months or longer**, depending on investor interest, market conditions, and readiness of your team (e.g., traction, financials, pitch deck). With 16.4 months of runway, you have some time, but it’s important to act early.\n\n### Step 3: Are You Okay?\nHere are some considerations:\n1. **Time to Start Fundraising**: Start your fundraising efforts at least **6-9 months before your runway ends**. For now, this would mean starting immediately if you're within a 7-10 month range of your goal.\n   \n2. **Cost Management**: If you're worried about not making it, consider:\n   - Reducing your burn rate by cutting non-essential expenses.\n   - Adding sources of revenue (if feasible).\n   \n3. **Scenario Planning**:\n   - If you continue burning $140K/month, you have until about **Month 16** to operate.\n   - If you reduce your burn (e.g., to $100K/month), your runway extends to:\n     \\[\n     \\frac{2,300,000}{100,000} = 23 \\text{ months.}\n     \\]\n     This buys you more time.\n\n---\n\n### What to Do Next\n- Start planning for fundraising now if you haven’t already.\n- Prepare contingencies to reduce expenses if needed.\n- Monitor your burn rate closely so you can adjust your plans based on how quickly you’re spending.\n\nWhile you have a bit of breathing room, taking action now can make the difference between a successful raise and running into financial trouble.",
+      "collected_at_iso": "2026-07-30T04:56:17.195Z",
+      "duration_ms": 4555,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Your startup has approximately 16.4 months of runway based on your current burn rate of $140K per month and $2.3M in the bank. This calculation assumes a constant burn rate and no additional income or expenses. You should plan your next funding round accordingly, ideally starting the process when you have 6-12 months of runway left.\n\nBOTTOM LINE\nYour startup has a financial runway of approximately 16.4 months, calculated by dividing your current cash reserves ($2.3M) by your monthly burn rate ($140K). This means you have until approximately 16 months from now to secure additional funding or adjust your expenses to extend your runway.\n\nWHAT MATTERS MOST\n- Current cash reserves: $2.3M is the total amount available to sustain operations.\n- Monthly burn rate: $140K per month is the rate at which cash is being spent.\n- Fundraising timeline: Fundraising typically takes 3-6 months, so starting early is critical.\n- Operational adjustments: Reducing expenses or increasing revenue can extend the runway.\n\nWHERE THIS GETS UNSTABLE\nIf your burn rate increases or unexpected expenses arise, the runway will shorten. Conversely, any additional revenue or cost reductions will extend it.\n\nWHEN THE ANSWER CHANGES\nThe answer changes if your burn rate changes significantly, if you secure additional funding, or if you encounter unexpected financial obligations.\n\nThe financial runway of your startup is calculated by dividing the total cash reserves by the monthly burn rate. With $2.3M in the bank and a burn rate of $140K per month, the runway is approximately 16.4 months. This calculation assumes that the burn rate remains constant and that no additional income or expenses occur during this period. To ensure financial stability, it is advisable to start planning your next funding round well before the runway is exhausted. Typically, startups begin fundraising when they have 6-12 months of runway left, as the process can take several months to complete. Additionally, exploring ways to reduce expenses or increase revenue can help extend the runway and provide more flexibility in timing your next raise.\n\nThe calculation of the runway is highly reliable given the provided data, as it is a straightforward division of cash reserves by the burn rate. However, the confidence in the exact duration of the runway is moderate, as it depends on the assumption that the burn rate remains constant and no unexpected financial changes occur.\n\nThe calculation assumes no changes in the burn rate or cash inflow. If your startup's expenses increase or decrease, or if you secure additional funding or revenue, the runway will adjust accordingly. It is also important to consider that fundraising can be unpredictable, and starting the process earlier than necessary is often safer to avoid running out of funds.",
+      "collected_at_iso": "2026-07-30T05:01:36.147Z",
+      "duration_ms": 318505,
+      "resonance_session_id": 2810,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2810,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 10 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T05:01:36.357Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T035351Z-f1015da8"
+}

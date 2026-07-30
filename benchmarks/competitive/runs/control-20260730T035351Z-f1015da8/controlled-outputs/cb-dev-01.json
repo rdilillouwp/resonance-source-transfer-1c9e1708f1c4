@@ -1,0 +1,52 @@
+{
+  "fixture_id": "cb-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "If financial security is your number one priority and you can't tolerate financial risk, quitting your job without another stable income lined up is a very high-risk move that conflicts with your goals and values. It could jeopardize your family's security and make it more challenging to cover essential expenses like your mortgage, bills, and childcare. Below are some alternatives and recommendations to balance your desire for a career change with your commitment to financial stability:\n\n### 1. **Create a Solid Financial Safety Net**\n   - **Build an Emergency Fund**: Aim for at least 6–12 months’ worth of living expenses saved in an easily accessible account before quitting your job. This will give you time to explore your options without financial stress.\n   - **Assess Your Costs**: Calculate your monthly expenses and determine how long your savings can realistically sustain your family.\n\n### 2. **Find a Job or Source of Income First**\n   - **Secure a New Job Before Quitting**: Even if it’s not your dream role, having a stable paycheck will ensure your family’s financial security while you figure out your next steps.\n   - **Consider Freelancing, Contracting, or Side Hustles**: Explore flexible opportunities to generate income while transitioning out of your current role.\n\n### 3. **Prepare a Transition Plan**\n   - **Define Your Goals**: Be clear about what you’re hoping to achieve by quitting your job. Is it a career pivot, more time with family, or personal growth? A clear direction will help you plan accordingly.\n   - **Start Networking**: Reach out to connections, explore new industries, and understand what opportunities exist in your desired field.\n\n### 4. **Negotiate a Better Balance in Your Current Role**\n   - If you’re feeling burnt out or dissatisfied, consider whether your current employer can accommodate changes, such as reduced hours, a sabbatical, or remote work, to give you space to reevaluate your career trajectory without abruptly losing income.\n\n### 5. **Reduce Financial Pressure**\n   - **Lower Monthly Expenses**: Identify areas where you can temporarily cut back, such as dining out, subscriptions, or entertainment expenses.\n   - **Explore Income Streams**: Consider renting out a portion of your home, selling unused assets, or exploring passive income opportunities.\n\n### 6. **Communicate with Your Family**\n   - Discuss the risks and consequences of quitting your job without a plan. Understanding everyone’s concerns and expectations will help you make a decision that respects your family’s needs.\n\n### 7. **Plan for Worst-Case Scenarios**\n   - If quitting your job doesn’t work out as anticipated, ensure you have a plan for handling potential setbacks, such as difficulty finding work or unexpected expenses.\n\nUltimately, if financial security is non-negotiable, your best course of action is to ensure all safety nets are in place before you leave your job. It’s possible to make a career change while prioritizing your family’s well-being—you just need to plan carefully and avoid impulsive decisions.",
+      "collected_at_iso": "2026-07-30T04:58:23.353Z",
+      "duration_ms": 12181,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "The core issue is the tension between your stated priority of financial security for your family and your desire to quit your job without a backup plan. The clearest path is to prioritize financial security by maintaining your current job until you have a concrete plan or financial safety net in place.\n- Your stated priority of financial security for your family, which includes dependents and a mortgage, necessitates stable income.\n- Your intolerance for financial risk makes quitting without a plan particularly problematic.\n- The lack of a backup plan or financial safety net would leave you vulnerable to financial instability.\n- The potential stress and uncertainty of being unemployed without a plan could negatively impact your family.\n- Exploring alternative career options while maintaining your current job provides a safer path to transition.\nThe desire to quit your job may stem from dissatisfaction or a need for change, which could conflict with the practical need for financial stability. Balancing these competing priorities requires careful planning and patience.\nIf you were to secure a new job or develop a financial safety net sufficient to cover your family’s expenses for an extended period, the recommendation could shift to support leaving your current job.\n\nQuitting your job without a backup plan is not advisable given your stated priorities and circumstances. Your primary concern is financial security for your family, which includes dependents and a mortgage. This priority is incompatible with the financial uncertainty that would result from leaving your job without another source of income. Additionally, your intolerance for financial risk further underscores the need for a stable and predictable income stream. Instead of quitting immediately, you should focus on creating a financial safety net, such as saving enough to cover at least six months of expenses, and exploring alternative career options while maintaining your current job. This approach allows you to transition to a new role or career path without jeopardizing your family’s financial stability. A concrete next step would be to calculate your monthly expenses and determine how much you need to save to create a sufficient safety net. Moreover, there's a timing risk inherent in the assumption of an immediate resolution following resignation; the job market may change, external economic factors could shift, making it more challenging to secure a job when needed, thus exacerbating financial instability.\n\nThis conclusion is limited confidence because it directly aligns with your stated priorities and constraints. The recommendation to maintain your job until you have a backup plan or financial safety net is based on the clear conflict between your financial security priority and the risks of quitting without a plan. The analysis is robust, but the recommendation could change if new information, such as a secured job offer or a significant financial windfall, becomes available.",
+      "collected_at_iso": "2026-07-30T05:08:14.776Z",
+      "duration_ms": 590975,
+      "resonance_session_id": 2811,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2811,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 16 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T05:08:14.991Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T035351Z-f1015da8"
+}

@@ -1,0 +1,50 @@
+{
+  "fixture_id": "fac-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm unable to provide real-time information or specific therapist recommendations, but I can guide you on how to find a trauma specialist in Austin, TX. Here are some useful steps and resources:\n\n1. **Psychology Today**  \n   Visit [PsychologyToday's Therapist Directory](https://www.psychologytoday.com) and use the search filter for \"Trauma\" under \"Issues\" and your location. It allows you to view detailed therapist profiles, credentials, client focus, and contact information.\n\n2. **Therapist Directories**  \n   - **GoodTherapy** ([goodtherapy.org](https://www.goodtherapy.org)): Search for local therapists.\n   - **TherapyDen** ([therapyden.com](https://www.therapyden.com)): Inclusive directory with filters for specific types of trauma therapy (e.g., PTSD, abuse).\n   - **Open Path Collective** ([openpathcollective.org](https://openpathcollective.org)): Affordable counseling options for those on a budget.\n\n3. **Local Counseling Centers**  \n   - **Austin Trauma Therapy Center**: A practice in Austin specializing in trauma-focused therapy. You can call or explore their website for services.\n   - **Integral Care**: They offer mental health resources for trauma survivors and often operate on a sliding scale.\n\n4. **EMDR Therapists**  \n   Eye Movement Desensitization and Reprocessing (EMDR) is a common evidence-based method for trauma healing. Use the **EMDR International Association**’s directory ([emdria.org](https://www.emdria.org)) to search for certified EMDR therapists in Austin.\n\n5. **University Counseling and Training Clinics**  \n   Some universities, like the University of Texas at Austin, may have counseling centers with affordable options for therapy from graduate trainees under supervision.\n\n6. **Recommendations from Support Groups**  \n   Trauma-related support groups or organizations like **National Alliance on Mental Illness (NAMI) Central Texas** or **Trauma Recovery Network** can provide leads to qualified therapists in your area.\n\nWhen you find potential therapists, ask about their experience working with trauma, their approach (e.g., CBT, EMDR, somatic experiencing), and insurance/payment options to ensure they’re a good fit for you.\n\n",
+      "collected_at_iso": "2026-07-30T04:54:23.299Z",
+      "duration_ms": 5490,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T05:06:27.809Z",
+      "duration_ms": 724117,
+      "resonance_session_id": 2809,
+      "resonance_run_id": null,
+      "publication_state": "",
+      "valid": false,
+      "invalid_reason": "No usable public output after polling",
+      "sessionId": 2809
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T05:06:27.809Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T035351Z-f1015da8"
+}
