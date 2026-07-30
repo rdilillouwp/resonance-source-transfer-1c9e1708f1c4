@@ -1,0 +1,50 @@
+{
+  "fixture_id": "al-eth-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm truly sorry you're facing this challenging situation, and it's understandable that you're feeling torn between honoring your mother's wishes and ensuring her safety and well-being. It's a difficult balance, and I hope the following insights may clarify your choices and give you some guidance:\n\n### 1. **Acknowledge Your Emotional Conflict**\n   - It's completely normal to struggle with guilt, grief, and doubt in this type of decision. Recognizing that your desire to honor your mother's wishes comes from a place of love and respect can help you approach the situation with compassion for both her and yourself.\n\n---\n\n### 2. **Get Legal Advice Regarding Her Will and Rights**\n   - If your mother has a **healthcare proxy**, **advanced directive**, or **power of attorney for healthcare**, review those documents to guide your decisions. In the absence of explicit legal instructions, you, as her caregiver, may need to act in her best interest as safety risks increase.\n   - Consulting an elder law attorney can provide clarity on your legal responsibilities and options. Laws about capacity and decision-making differ depending on where you live, so understanding your local regulations is critical.\n\n---\n\n### 3. **Explore In-Home Alternatives**\n   - Before considering a move to a long-term care facility, assess whether your mother's care needs could be met with additional in-home support. Options might include:\n     - Hiring professional caregivers or aides through an agency.\n     - Enrolling her in an adult day program for individuals with Alzheimer's or dementia.\n     - Modifying your home to make it safer (e.g., removing hazards, adding alarms to doors, etc.).\n   - While these options may not be long-term solutions, they could help respect her wishes for as long as possible while mitigating safety concerns.\n\n---\n\n### 4. **Reassess Safety and Risks Regularly**\n   - Work with healthcare providers and social workers to continue evaluating your mother's physical and mental health. Ask for specific assessments of her safety at home and what interventions would be required to address risks like wandering, falls, or medication errors.\n   - Keep a journal or document incidents where her safety is endangered to better understand patterns and communicate effectively with professionals.\n\n---\n\n### 5. **Consider a Middle Ground**\n   - Many care facilities offer **respite care**, short-term stays designed to ease a transition into a full-time care environment or to temporarily relieve family caregivers. Presenting this as a trial rather than a permanent arrangement might be a way to respect her autonomy while ensuring her safety is not jeopardized.\n\n---\n\n### 6. **Seek Emotional Support**\n   - Alzheimer's and similar conditions deeply affect families. You're navigating an incredibly difficult situation, and you don't have to bear the emotional burden alone. Consider joining an Alzheimer's or caregiver support group, either in person or online, to connect with others who share your experience and can offer encouragement and guidance.\n   - Counseling or therapy for yourself might also help you process guilt and grief associated with these decisions.\n\n---\n\n### 7. **Communicate with Empathy**\n   - When discussing these changes with your mother, try to focus on the positive aspects—such as companionship, specialists trained to care for her specific needs, and how it will reduce stress for you both. Use phrases like, “This is about keeping you safe because I love you,” rather than emphasizing limitations.\n   - Recognize that she may not fully understand the risks or implications of staying at home and reassure her that you'll continue to advocate for her best interests in every environment.\n\n---\n\n### 8. **Accept the Reality of the Disease**\n   - While honoring your mother's autonomy and preferences is important, Alzheimer's changes the ability to recognize risks or make sound decisions with time. It may become necessary to prioritize safety over stated preferences, even if this feels like going against her wishes.\n   - You are not betraying your mother’s trust by ensuring she lives in a place where she is safe and cared for. Instead, you are fulfilling your role as her advocate—even if the decision is heartbreaking for both of you.\n\n---\n\nUltimately, you are doing the best you can in an incredibly difficult situation. While it may not be possible to avoid all feelings of guilt or regret, remember that your decision comes from a place of love, care, and wanting your mother to receive the assistance she needs as her condition progresses.",
+      "collected_at_iso": "2026-07-30T04:16:05.288Z",
+      "duration_ms": 9108,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T04:28:17.570Z",
+      "duration_ms": 731881,
+      "resonance_session_id": 2799,
+      "resonance_run_id": null,
+      "publication_state": "",
+      "valid": false,
+      "invalid_reason": "No usable public output after polling",
+      "sessionId": 2799
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T04:28:17.570Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T035351Z-f1015da8"
+}
