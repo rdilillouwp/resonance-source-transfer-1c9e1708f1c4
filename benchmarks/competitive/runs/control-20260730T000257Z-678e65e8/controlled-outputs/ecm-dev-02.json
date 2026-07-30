@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ecm-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The research on remote work and productivity suggests a nuanced picture. While headlines often highlight extremes, the reality depends on several factors specific to your company, work processes, and employee roles. Here’s an overview of what the evidence shows as of 2023:\n\n1. **Productivity in Remote Work Isn't Uniform**:\n    - Studies examining remote work during and after the pandemic found mixed results. Some workers experience higher productivity due to fewer distractions, greater autonomy, and time saved on commuting. \n    - Others face decreased productivity due to isolation, difficulty collaborating, and technology or work-from-home setup challenges. \n\n2. **High Performers Often Thrive Remotely**:\n    - Research indicates that skilled and self-motivated employees may be more productive when working remotely. This aligns with your observation that your best performers work remotely. Such employees tend to manage their time well, face fewer supervision needs, and benefit from greater flexibility.\n\n3. **Task Type Matters**:\n    - Individual, focused work (e.g., coding, writing, analysis) is often performed more efficiently in remote settings due to fewer interruptions and enhanced concentration.\n    - Collaborative tasks, brainstorming, and work requiring frequent real-time communication may benefit from in-person interactions due to stronger team cohesion and faster feedback loops.\n\n4. **Worker Preferences Impact Performance**:\n    - When employees are allowed autonomy to choose their work arrangement (remote, hybrid, or in-office), they tend to perform better and report higher job satisfaction. Forcing everyone back into the office could negatively impact morale and subsequently productivity, especially for employees who value remote options.\n\n5. **Hybrid Models Are Popular and Effective**:\n    - Companies implementing hybrid models (mixing remote and in-office work) often strike a balance between flexibility and collaboration. Research suggests hybrid arrangements can boost overall productivity by enabling focused remote work alongside opportunities for collaborative in-office sessions.\n\n6. **Managerial Productivity and Control Bias**:\n    - Some studies suggest that managers feel productivity is higher when teams are in the office because they can observe employees directly. However, this perception doesn’t always align with measurable output. Remote work challenges traditional supervision methods, and adapting to remote performance management systems is crucial.\n\n7. **Company Culture and Systems Matter**:\n    - Companies that invest in tools for remote collaboration (e.g., Slack, Zoom, project management tools) and create clear processes for communication and accountability report greater success with remote work. Conversely, poorly implemented remote systems can lead to inefficiencies and disengagement.\n\n### Practical Considerations for Your Company\n1. **Assess Individual and Team Dynamics**: Consider which roles benefit most from remote work versus in-office work. It’s possible to accommodate both preferences rather than enforce a \"one-size-fits-all\" policy.\n\n2. **Engage Employees**: Conduct surveys or discussions with your team to understand what work arrangements they prefer, and why. Employees who feel heard are more likely to contribute effectively.\n\n3. **Measure Outcomes, Not Presence**: Focus on results rather than location. Implement KPIs or productivity metrics that track measurable performance irrespective of work setting.\n\n4. **Experiment with Hybrid Work**: Transitioning to a hybrid model could allow you to test productivity impacts while maintaining a degree of flexibility.\n\n5. **Improve Communication**: Whether remote or in-office, ensure your systems promote transparency, collaboration, and accountability.\n\n6. **Resist Overgeneralizing**: Productivity findings from large studies may not align perfectly with your business. Your high performers' success with remote work suggests that flexibility and autonomy work well for them.\n\n### Conclusion\nResearch does not conclusively show that remote work reduces productivity—it depends on the nature of the work, employee preferences, and the systems in place to support remote work. Forcing everyone back into the office could risk alienating top performers and reducing overall morale. A tailored approach that balances flexibility with collaboration is likely to be more effective than strict mandates.",
+      "collected_at_iso": "2026-07-30T02:06:01.626Z",
+      "duration_ms": 31370,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Remote work can enhance productivity for uncertain roles and individuals, particularly those requiring autonomy and focus, but it may hinder collaboration and team cohesion. The decision to mandate in-office work should consider the specific needs of your company and the observed success of your remote high performers. This conclusion is moderately confident, as it aligns with research trends but depends on your company's unique dynamics.\n\nTHE CONCLUSION\nRemote work can be productive for uncertain roles and individuals, but it may not suit all tasks or team dynamics. A hybrid model or role-specific flexibility may be the optimal approach for balancing productivity and employee satisfaction.\n\nWHAT THE EVIDENCE SHOWS\n- Research indicates that remote work can improve productivity for tasks requiring focus and autonomy.\n- Collaboration and innovation may suffer in remote settings due to reduced spontaneous interactions.\n- High-performing individuals often excel in remote environments when given autonomy and proper tools.\n- Employee satisfaction and retention are often higher with flexible work arrangements.\n- Mandating in-office work may risk disengaging employees who thrive remotely.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe evidence is weakest in predicting how a universal in-office mandate would impact your specific team dynamics and productivity, as this depends on unique organizational factors.\n\nWHAT WOULD CHANGE THE CONCLUSION\nIf new evidence showed that your company's overall productivity and collaboration significantly improve with in-office work, or if remote work led to measurable declines in key performance metrics, the conclusion would need to be revisited.\n\nThe decision to require all employees to return to the office should be informed by the specific needs of your company and the nature of the work performed. Research shows that remote work can enhance productivity for tasks requiring focus and autonomy, but it may hinder collaboration and team cohesion. Your observation that your best performers excel remotely suggests that a one-size-fits-all policy may not be optimal. Instead, a hybrid model or role-specific flexibility could balance the benefits of remote work with the need for in-person collaboration. This approach would also align with employee preferences for flexibility, which is increasingly important for retention and satisfaction.\n\nThis conclusion is moderately confident, as it is supported by research trends and your observations of high-performing remote employees. However, it is contingent on the specific dynamics and needs of your company, which may vary from general trends.\n\nResearch on remote work productivity highlights the importance of task type, individual work styles, and team dynamics. For example, knowledge workers often benefit from remote work due to fewer distractions and greater autonomy, while roles requiring frequent collaboration may struggle. Employee preferences for flexibility are also a critical factor, as they can influence morale and retention. Implementing a hybrid model could address these diverse needs, allowing for both in-person collaboration and remote work benefits. Further internal analysis of your team's productivity and preferences could refine this approach.",
+      "collected_at_iso": "2026-07-30T02:14:19.476Z",
+      "duration_ms": 497344,
+      "resonance_session_id": 2787,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2787,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 13 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T02:14:19.683Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

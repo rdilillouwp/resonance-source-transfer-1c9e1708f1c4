@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ecm-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry to hear you're going through a challenging time in your relationship. When it comes to couples therapy, there's a significant amount of research that provides insight into its effectiveness. Here's a summary of what the evidence suggests:\n\n### **1. Overall Effectiveness**\n- Couples therapy has been found to be effective for many couples in improving relationship satisfaction, communication, and problem-solving skills. Meta-analyses (studies that combine results from many other studies) generally show that couples therapy produces positive effects, particularly when a structured and evidence-based approach is used.\n- Studies suggest that **70-75% of couples who undergo therapy experience improvement in their relationship**.\n\n### **2. Evidence-Based Therapies**\nCertain approaches to couples therapy are specifically backed by strong research:\n- **Emotionally Focused Therapy (EFT)**: EFT is one of the most researched and successful forms of couples therapy, showing success rates of around **70-90%** for distressed couples. It focuses on emotional attachment and bonding.\n- **The Gottman Method**: Grounded in decades of research, this approach emphasizes conflict resolution, positive communication, and rebuilding trust. It has been shown to help couples significantly improve relationship stability.\n- **Behavioral Couples Therapy (BCT)**: This approach focuses on changing patterns of behavior and improving communication, and it has demonstrated effectiveness for many couples.\n\n### **3. Variability in Outcomes**\nIt's true that therapy doesn't work for everyone, and some couples may feel worse during or after therapy—though this is not the norm. Factors that can influence outcomes include:\n- **Motivation and Commitment**: Both partners need to be genuinely invested in making changes and engaging in therapy.\n- **Severity of Conflict or Issues**: If there is ongoing abuse, untreated addiction, or one partner is uncommitted to the relationship, therapy may be less effective.\n- **Therapist Skill**: A trained and experienced therapist who uses evidence-based methods can make a big difference in the success of therapy.\n- **Timing**: Couples who seek therapy early, before significant resentment builds, tend to have better outcomes.\n\n### **4. Therapy Can Feel Worse Before It Gets Better**\nYour friend may be basing their perspective on cases where therapy introduced difficult conversations, which temporarily increased tension. This is normal: confronting deep-rooted issues can be uncomfortable, sometimes causing strain early in the process. However, over time, therapy often helps couples work through these feelings constructively.\n\n### **5. Is Therapy \"Useless\" for Half of Couples?**\nThe claim that therapy makes things worse for half of couples does not align with research. While some couples might not experience improvement (or may ultimately break up), the majority of couples benefit from therapy.\n\n### **What Can You Do?**\nIf you're considering couples therapy:\n- Look for a therapist trained in evidence-based approaches (EFT, Gottman Method, or BCT).\n- Be open to the process and communicate your goals with your therapist.\n- Consider whether timing is right for both of you to engage fully.\n\nUltimately, the success of therapy depends on the unique dynamics of your relationship, the approach used, and the willingness of both partners to participate and make changes.\n\nIf your individual therapist believes couples therapy may help, it might be worth exploring this option with your husband, especially if you're feeling stuck.",
+      "collected_at_iso": "2026-07-30T02:07:28.049Z",
+      "duration_ms": 10993,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Couples therapy is generally effective for improving relationship satisfaction and communication for most couples, with success rates around 70-75%. The primary driver is the evidence from multiple studies and meta-analyses showing significant benefits for couples who engage in therapy, particularly when using evidence-based methods like EFT or the Gottman Method. This conclusion is limited confidence, though individual outcomes may vary based on factors like therapist skill and couple commitment.\n\nTHE CONCLUSION\nCouples therapy is effective for the majority of couples, with success rates of 70-75% in improving relationship satisfaction and communication.\n\nWHAT THE EVIDENCE SHOWS\n- Studies consistently show that couples therapy improves relationship satisfaction for most couples who engage in it.\n- Evidence-based methods like Emotionally Focused Therapy (EFT) and the Gottman Method have particularly strong support, with success rates often exceeding 70%.\n- Therapy outcomes are better when couples engage early, before conflicts become deeply entrenched.\n- Therapist skill and the couple's commitment to the process are critical factors in determining success.\n- Therapy can sometimes lead to separation, but this is often a reflection of underlying issues rather than therapy itself being harmful.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe claim that therapy \"makes things worse for half of couples\" is not supported by research, but individual cases where therapy is unhelpful or counterproductive do exist, often due to poor fit with the therapist or lack of commitment.\n\nWHAT WOULD CHANGE THE CONCLUSION\nIf new, large-scale studies showed that couples therapy consistently failed to improve outcomes or caused harm in a significant proportion of cases, this conclusion would need to be revised.\n\nCouples therapy has been extensively studied, and the evidence supports its effectiveness for most couples. Meta-analyses and longitudinal studies indicate that therapy improves communication, reduces conflict, and increases relationship satisfaction in about 70-75% of cases. Specific approaches like Emotionally Focused Therapy (EFT) and the Gottman Method are particularly effective, as they are grounded in research on relationship dynamics and emotional connection. However, therapy outcomes depend on factors such as the skill of the therapist, the couple's willingness to engage, and the timing of intervention. While therapy can sometimes lead to separation, this is typically due to the uncovering of irreconcilable differences rather than therapy itself being harmful. The claim that therapy \"makes things worse for half of couples\" is not supported by empirical evidence and likely reflects anecdotal or misinterpreted data.\n\nThis conclusion is limited confidence because it is based on a robust body of research, including meta-analyses and studies of evidence-based therapeutic methods. However, individual outcomes can vary, and the effectiveness of therapy depends on factors like therapist skill, couple engagement, and the specific issues being addressed.\n\nThe effectiveness of couples therapy is supported by decades of research. For example, Emotionally Focused Therapy (EFT) has been shown to help 70-75% of couples move from distress to recovery. The Gottman Method, based on extensive research into relationship dynamics, also demonstrates strong outcomes. Factors influencing success include the timing of therapy (earlier intervention is better), the couple's commitment to the process, and the therapist's expertise. While some couples may not benefit or may even separate after therapy, this is often due to pre-existing issues rather than therapy itself being harmful. The claim that therapy \"makes things worse for half of couples\" is not substantiated by credible research and likely stems from anecdotal evidence or misinterpretation of data.",
+      "collected_at_iso": "2026-07-30T02:16:58.609Z",
+      "duration_ms": 570082,
+      "resonance_session_id": 2788,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2788,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 16 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T02:16:58.830Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}
