@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to take outside investment or stay bootstrapped depends on your business goals, growth strategy, and long-term vision. Here are the key considerations before accepting the deal:\n\n### Key Metrics to Consider\n1. **Growth**: You're growing at an impressive 15% month-over-month, which indicates strong momentum. If this growth is sustainable and predictable without external funding, bootstrapping might give you more control while capturing the full upside.\n   - At 15% month-over-month growth, you could theoretically double your ARR in 5-6 months and surpass $1M ARR (annual recurring revenue) in less than two years.\n\n2. **Capital Needs for Hiring**: If you're cash-constrained and unable to hire the talent necessary to sustain or accelerate growth, then external investment might be justified. That said, review whether you can finance these hires with existing revenue growth or through loans.\n\n3. **Valuation & Equity Trade-Off**: The investor is valuing your company at $2.5M post-money, implying a ~$2M pre-money valuation. While 20% is standard at a seed stage for $500K, giving away this much equity might feel costly if you're confident you can grow based on revenues alone.\n\n4. **Board Control & Forced Sale**: This term is significant. Ceding board control at this stage means losing some ability to make decisions about your company’s future trajectory. If the investor can legally force a sale after 3 years, you risk losing control of the exit timing, which might not align with your vision. Make sure you're absolutely comfortable with this stipulation and its potential implications.\n\n---\n\n### Why You Might Stay Bootstrapped\n- **Control**: Maintaining complete ownership of the company ensures that you retain control over decision-making, strategic direction, and whether/when to sell.\n- **Upside**: Bootstrapping means every dollar in future growth accrues to you and your early stakeholders. If you believe you can fuel growth through cash flow, loans, or making strategic sacrifices temporarily, staying independent might be the better choice.\n- **Valuation Growth**: If you maintain the 15% month-over-month growth, your valuation could increase rapidly over the next year. Accepting investment today locks you into a $2.5M valuation, which could feel like a \"low sell\" in hindsight if you're at $1M or higher ARR in the future.\n\n---\n\n### Why You Might Take Investment\n- **Faster Growth**: The $500K could be deployed to hire faster and scale operations, potentially accelerating growth further — especially if you’re in a competitive industry where speed matters.\n- **Network and Expertise**: A good investor often contributes resources, strategic advice, and connections that can help you grow and navigate challenges.\n- **Risk Sharing**: Raising capital could mitigate financial risks of bootstrapping, especially if unexpected downturns prevent you from scaling on revenue alone.\n\n---\n\n### Additional Options\n1. **Negotiate the Terms**:\n   - **Avoid forced sale clause**: Work with a lawyer to negotiate this term; many founders successfully push back against standard clauses that severely impact their control.\n   - **Board control**: It's not set in stone that the investor needs control at 20%. You can offer other forms of governance rights (e.g., voting stipulations on material events) instead of handing over board control.\n2. **Non-Dilutive Capital**:\n   - Consider revenue-based financing, loans, or lines of credit, which allow you to access funds without giving up equity. This approach avoids the issue of dilution and loss of control.\n   - Alternatively, if you're cash-flow positive, some financing solutions, like venture debt, can be useful without relinquishing ownership.\n\n---\n\n### Recommendation\n- Given your impressive growth rate and current traction at $180K ARR, bootstrapping might be worth considering — at least for the short term — to retain control.\n- However, if you highly prioritize scaling faster and external capital is the only realistic option, negotiate hard on the terms (especially board control and the forced-sale clause).\n- If you're uncertain about taking equity funding, explore alternative funding routes (e.g., debt, grants, or strategic partnerships) to meet your hiring needs.\n\nUltimately, your decision should align with your risk tolerance, need for growth, and long-term vision for the company.",
+      "collected_at_iso": "2026-07-30T00:03:07.621Z",
+      "duration_ms": 8416,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "<!-- BLOCK_EXECUTIVE_BRIEF -->\nThe decision is to accept the $500,000 investment for 20% equity, as the need for capital to sustain the impressive current growth rate outweighs concerns over equity dilution and governance issues. This recommendation is made with a high level of confidence, based on the strong monthly growth trajectory and the critical need for resources to maintain competitiveness.\n<!-- /BLOCK_EXECUTIVE_BRIEF -->\n<!-- BLOCK_CORE_READ -->\nWHAT THIS IS REALLY ABOUT: Balancing rapid growth versus equity and control. Taking the funding amplifies a proven trajectory, while rejecting risks prolonged underperformance by capital starvation.\nWHAT DESERVES YOUR ATTENTION: - $500K boosts immediate operating runway for hires; - Forced sale clauses standard but manageable.\nWHERE THIS GETS COMPLICATED: Can your 15% MoM sustain investment justification if execution falters?\nWHAT WOULD SHIFT THIS: Clear alternate short-term growth source without external terms exposure.\n\nThe dominant driver here is: the argument hinges on calibrated but pragmatic assumptions about a pivotal leverage transition.\n<!-- /BLOCK_CORE_READ -->\n<!-- BLOCK_FULL_ANALYSIS -->\nThe investment restores better odds of outsized scale amidst your sector's window of hypergrowth. Slower hiring due to bootstrapping limits risks opportunity decay—weaker market 'surface' even if headroom persists. A hidden consideration: By entering a professionally invested ecosystem now (e.g., forced exits notwithstanding), partnership norms position future funding paths assuming board-seat diligence-trained oversight. Optimizing its control 'entrenchment' starts today as brand-fiduciary competitors soon will define external ceilings over best-efforts-driven limits organically. Further, those risks compound; saying 'wait' misses reverse-constraint upticks higher-scaled. Pivot leverage marketed resumes around chased perceived valuation revisions capable to dictate pivotal pivots misses majority options realignment-on expansive refusal defects broader loyalty regard equilibria reliant sequential bridges snared on mid-long misunderstood local apexed-foregone temporaries: taking clean 2º form looping approach unseats parity cards wider industries.\n<!-- /BLOCK_FULL_ANALYSIS -->\n<!-- BLOCK_CONFIDENCE -->\nWe are confident in the recommendation to accept the investment because the argument hinges on calibrated but pragmatic assumptions about a pivotal leverage transition. Avoiding dilution being fatalist-only negates conservations externally foreseeable fostering snowball returns gathered breadth visible applicable reasoning circles recurring penal accruing outputs demand aligned operator/operator derived mutual sufficient gasket responsibilities repeatedly tested solvency variables aligned plausible upswing pursuit ahead prove actionable faultball retained answer model exerts anchors beneath suggestive deeper miss step drawbacks traded extended exercise basis plus comparative expanded reassurance assumes its bearing afford safeguarding paths effectively convey adequacy surpasses unexplaned unguessed decisions.\n<!-- /BLOCK_CONFIDENCE -->\n<!-- BLOCK_DEEP_VIEW -->\nOne second-order issue is timing fragility: should macro-KPI cycles shorten vs signature sequences, holding conversions robust accidentally front-loading retroactive unseen loanpower worse those surpass early released playable second-act spectacle equilibrium portential eclipsing buffer sly variants choices equivalences bearing unfounded conclusor-implied swings huge standardized derivation rather gloss held-off-wing deployment inevitabilities prone cockpitelight scenario parallels veering 15%-continuum contractions displays simulate usc complicated appreciates deferred margins underweigh imply-effects ROI-rather called straight-clean subset folded coverage presumed.\n<!-- /BLOCK_DEEP_VIEW -->",
+      "collected_at_iso": "2026-07-30T00:11:52.532Z",
+      "duration_ms": 524446,
+      "resonance_session_id": 2748,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2748,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 10 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T00:11:52.765Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

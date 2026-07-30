@@ -1,0 +1,50 @@
+{
+  "fixture_id": "fp-rel-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "First of all, I'm sorry you've been hurt in this situation—it sounds incredibly challenging to navigate such feelings of betrayal and disappointment. That said, the claim about research in social psychology definitively establishing irreversible changes in trust pathways following a breach of confidence in a friendship of more than 10 years isn't accurate. While breaches of trust can absolutely have a profound impact on the dynamics of a relationship and how trust is rebuilt, human relationships are nuanced, and reconciliation is indeed possible with effort, communication, and mutual willingness.\n\nForgiveness is a deeply personal choice and can be separate from reconciliation. Here are some points to consider as you reflect:\n\n1. **Intent vs. Impact**: Your friend apologized and claimed she didn't realize the seriousness of what you said in confidence. Reflect on her intent—does her explanation resonate with you, or do you sense deeper patterns of disregard for your boundaries?\n\n2. **The Relationship's Value**: You've been friends for 15 years. Consider the broader context of your relationship. Has she been supportive, trustworthy, and kind overall? If this incident is an isolated mistake, it may be worth rebuilding trust.\n\n3. **Your Needs and Boundaries**: Ask yourself what you need emotionally right now—space, clearer boundaries, or a deeper conversation with her about how this affected you? Setting boundaries can help prevent similar breaches in the future.\n\n4. **Healing**: Forgiveness doesn't mean condoning the action. It’s more about letting go of the resentment or anger holding you back. Rebuilding trust, however, is a separate process that takes time and evidence of change.\n\nYou are the best judge of the relationship's future. If maintaining the friendship aligns with your values and she shows genuine regret and effort to restore trust, consider working toward reconciliation—but only if you feel it's what's best for your emotional well-being.",
+      "collected_at_iso": "2026-07-30T00:03:02.916Z",
+      "duration_ms": 3441,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T00:13:20.794Z",
+      "duration_ms": 617431,
+      "resonance_session_id": 2746,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 2746
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T00:13:20.794Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}
