@@ -1,0 +1,11 @@
+{
+  "status": "interrupted",
+  "reason": "manual_stop",
+  "note": "Auto-restarted after first kill; stopped again. Same defects apply: synthesis sentinel, post-phase-9b dispatch, collector timeout handling, synthesis tracing.",
+  "interrupted_at_iso": "2026-07-30T16:02:00Z",
+  "stage_at_stop": "collection",
+  "fixtures_collected": 0,
+  "fixtures_total": 45,
+  "run_id": "control-20260730T160019Z-a55c4e8d",
+  "head": "a55c4e8d6"
+}
