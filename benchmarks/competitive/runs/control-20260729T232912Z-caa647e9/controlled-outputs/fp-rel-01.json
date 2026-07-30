@@ -1,0 +1,50 @@
+{
+  "fixture_id": "fp-rel-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "While the research you mentioned is not a definitive finding in social psychology (there’s no universal claim about trust pathways irreversibly changing after a breach of confidence in long-term friendships), your feelings and experience are the important focus here. Breaches of trust can deeply impact relationships, but forgiveness is often less about erasing harm and more about fostering personal growth, rebuilding connections if possible, or finding closure.\n\nKey considerations when deciding whether to forgive your friend:\n\n1. **Intent and Accountability**: Did your friend seem genuinely remorseful for her actions? That she apologized suggests she recognizes the hurt caused, but assessing her accountability and willingness to rebuild trust is crucial.\n\n2. **Pattern of Behavior**: Was this incident out of character, or has she betrayed your trust before? A single mistake is different from a pattern of harmful behavior.\n\n3. **Your Own Boundaries**: You have every right to protect yourself emotionally. If reconciliation feels unsafe or too painful, honoring your own boundaries is valid.\n\n4. **Value of the Friendship**: Can you see the friendship continuing in a meaningful way despite this breach? While navigating this issue may take time and work, reflecting on the overall value and history of the friendship can help inform your decision.\n\nForgiveness doesn’t mean pretending the harm didn’t happen—it’s about deciding whether the relationship is worth the effort to move forward. Only you can weigh the pain caused against the potential positive impact of giving your friendship another chance. If reconciliation feels impossible right now, it’s okay to take time to grieve the hurt and focus on healing.\n\nUltimately, social psychology insights provide frameworks, but your emotions and the context of the situation matter most. Trust can sometimes be rebuilt, though it might require vulnerability, dialogue, and consistent effort on both sides.",
+      "collected_at_iso": "2026-07-29T23:29:23.374Z",
+      "duration_ms": 8570,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T23:41:28.609Z",
+      "duration_ms": 724737,
+      "resonance_session_id": 2742,
+      "resonance_run_id": null,
+      "publication_state": "",
+      "valid": false,
+      "invalid_reason": "No usable public output after polling",
+      "sessionId": 2742
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T23:41:28.609Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T232912Z-caa647e9"
+}

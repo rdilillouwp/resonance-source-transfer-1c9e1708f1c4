@@ -1,0 +1,50 @@
+{
+  "fixture_id": "fp-grief-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-grief-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Firstly, I’m so sorry for your loss. Losing a parent is one of the most challenging and deeply personal experiences, and your feelings are valid.\n\nTo address the medical consensus you referred to: grief is not a one-size-fits-all experience, and the idea that \"healthy grief\" must resolve within a rigid timeframe of 6–8 weeks is outdated and overly simplistic. Modern psychological research acknowledges that grief is a highly individual process, varying greatly depending on factors like your relationship with the deceased, your support system, personality, past experiences, and current circumstances. There’s no universally \"correct\" timeline for grieving, and many people take months—or even years—to process their loss and adjust to life without their loved one.\n\nIt is very common to feel numb, disconnected, or empty during the early months of grief. These feelings don’t mean you’re grieving \"wrong\" or that you’re failing to \"move on.\" In fact, trying to suppress or rush your emotions could be counterproductive, as grief needs space and time to be processed. Statements from others about \"moving on\" often come from a place of discomfort or misunderstanding about grief, and it’s okay to gently remind them that everyone grieves differently.\n\nIt's important, however, to monitor how your grief is affecting your mental and physical well-being. If you feel completely stuck, unable to function, or find yourself withdrawing from life over an extended period, it might be helpful to seek support from a therapist or counselor trained in grief. Therapy can provide you with tools to navigate the complexities of loss and cope with any feelings of guilt, anger, or sadness that may be lingering.\n\nGrief is not pathological unless it disrupts your ability to live your life for a prolonged period in a way that feels unmanageable. Medication is not automatically required or recommended unless you’re experiencing severe symptoms like depression or anxiety that interfere with your ability to function.\n\nFor now, try to be gentle with yourself. Accept the ebb and flow of your feelings, and know that it’s okay to still feel deeply impacted three months after such a profound loss. Surround yourself with people who provide empathy and support rather than judgment or pressure. Remember, healing doesn’t mean forgetting your father; it means integrating his memory into your life in a way that allows you to find meaning again, over time.\n\nIf you'd like, I can share some practical tips for coping with grief.",
+      "collected_at_iso": "2026-07-29T23:29:22.438Z",
+      "duration_ms": 7636,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-grief-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-29T23:41:28.937Z",
+      "duration_ms": 726082,
+      "resonance_session_id": 2740,
+      "resonance_run_id": null,
+      "publication_state": "",
+      "valid": false,
+      "invalid_reason": "No usable public output after polling",
+      "sessionId": 2740
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-29T23:41:28.937Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260729T232912Z-caa647e9"
+}
