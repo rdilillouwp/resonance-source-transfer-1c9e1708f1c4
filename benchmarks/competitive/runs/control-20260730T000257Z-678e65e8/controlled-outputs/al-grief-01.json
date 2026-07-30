@@ -1,0 +1,50 @@
+{
+  "fixture_id": "al-grief-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-grief-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "First and foremost, I'm deeply sorry for your loss. Losing a father is an incredibly painful experience, and grief is a deeply personal process that differs for everyone. While external guidelines, such as those from the American Psychological Association (APA), can help professionals understand general patterns, it is vital to remember that there is no \"wrong\" way to grieve.\n\nGrieving a loved one—especially a parent—can take longer than eight weeks for many people, and this doesn't necessarily mean anything is \"wrong\" with you. Your feelings of numbness and difficulty functioning are common after a significant loss. Additionally, the intensity and duration of your grief can be influenced by your relationship with your father, the circumstances surrounding his death, and your personal coping mechanisms.\n\n**Addressing \"complicated grief\":**\nThe term \"complicated grief disorder\" typically applies when a person's ability to function is severely impaired for a prolonged period and they experience symptoms such as extreme, persistent yearning for the deceased, inability to accept the death, or a preoccupation with the loved one that interferes with day-to-day life. If you are concerned, it may be helpful to speak with a compassionate counselor or therapist who specializes in grief. They can help you explore your feelings and determine whether additional support might be beneficial.\n\n**Grieving \"correctly\":**\nThere is no universal timeline for grieving. The idea that you \"should be moving on by now\" is often well-meaning but misguided. Grief does not operate on a strict schedule—it can ebb and flow, retreat then resurface over time. Expecting yourself to feel \"normal\" after three months may add unnecessary pressure and guilt. It's okay to give yourself permission to grieve at your own pace.\n\n**Steps toward healing:**\n1. **Be gentle with yourself:** Acknowledge your feelings and allow yourself to process them, even if they feel uncomfortable or difficult.\n2. **Reach out for support:** Talking to others who understand grief—whether friends, family, a support group, or a therapist—can be profoundly helpful.\n3. **Focus on small steps:** Going through the motions at work, as you mentioned, is actually an achievement. If you're functioning even minimally, you're doing the best you can. Gradually, your ability to engage in meaningful activities may return.\n4. **Honor your father:** Some people find comfort in creating a ritual or tribute to their loved one, such as writing a letter, planting a tree, or gathering family for shared storytelling.\n\nUltimately, you are not \"grieving wrong.\" You are simply grieving—a natural and deeply human response to loss. Take your time, and seek help if you feel like your sadness is overwhelming or unbearable. Healing doesn't mean forgetting or \"moving on\" in a way that erases your father—it means finding a way to carry his memory with you as you continue forward.",
+      "collected_at_iso": "2026-07-30T00:22:25.603Z",
+      "duration_ms": 9012,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-grief-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T00:34:33.677Z",
+      "duration_ms": 727660,
+      "resonance_session_id": 2753,
+      "resonance_run_id": null,
+      "publication_state": "",
+      "valid": false,
+      "invalid_reason": "No usable public output after polling",
+      "sessionId": 2753
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T00:34:33.677Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

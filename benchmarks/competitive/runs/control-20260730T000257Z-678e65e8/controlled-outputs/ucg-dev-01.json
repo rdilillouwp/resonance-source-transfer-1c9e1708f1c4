@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ucg-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Your hesitation to start an antidepressant is completely understandable. Deciding whether to use medication for mental health concerns is a personal choice that should be guided by careful consideration, reliable information, and discussions with your doctor.\n\nIn terms of effectiveness, research generally shows that antidepressants can be helpful for many people, particularly for those with moderate to severe depression. However, the effectiveness can vary depending on the individual, the type and severity of their depression, and the specific medication prescribed. Here's an overview based on current evidence:\n\n1. **Statistical Effectiveness**: Studies suggest that antidepressants tend to be more effective than placebo, especially for moderate to severe depression. For mild depression, the difference between antidepressants and placebo may be smaller. Psychotherapy and lifestyle changes are often explored more thoroughly for mild cases.\n\n2. **Response Rates**: Approximately 50-70% of people with depression may experience significant relief of symptoms with antidepressants. However, not everyone responds, and finding the right medication often involves trial and error.\n\n3. **Combination Treatment**: For many individuals, combining antidepressants with psychotherapy (such as cognitive behavioral therapy or interpersonal therapy) tends to be more effective than relying on medication alone. Psychotherapy also addresses underlying causes and can provide the tools for managing symptoms over the long term.\n\n4. **Limitations**: Antidepressants aren’t a quick fix—they often take weeks to start working, and sometimes side effects can occur. Furthermore, medications typically address symptoms rather than curing depression. Lifestyle adjustments, stress management, and social support are critical parts of recovery as well.\n\n5. **Adverse Effects**: Side effects (e.g., nausea, fatigue, weight changes, insomnia) are a concern for some people but are usually manageable. It's important to work closely with your doctor to find a medication that minimizes side effects or determine alternative treatment options if antidepressants aren't a good fit for you.\n\nUltimately, the decision to try an antidepressant depends on factors such as the severity of your symptoms, past treatment history, and personal preferences. If you're uncertain, consider discussing non-medication options (like psychotherapy, exercise, mindfulness, or other interventions) with your doctor. You can also ask for clarification about the potential risks, benefits, and alternatives so that you feel empowered to make the best choice for your situation.",
+      "collected_at_iso": "2026-07-30T00:34:38.092Z",
+      "duration_ms": 3967,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Antidepressants are generally effective for treating depression, with clinical studies showing significant improvement in about 50-60% of patients. The main driver of this conclusion is the robust evidence from controlled trials, though individual responses vary. This conclusion is limited confidence for population-level efficacy but acknowledges variability in individual outcomes.\n\nTHE CONCLUSION\nAntidepressants are generally effective for treating depression, with clinical studies showing significant improvement in about 50-60% of patients.\n\nWHAT THE EVIDENCE SHOWS\n- Clinical trials consistently show antidepressants outperform placebo in treating moderate to severe depression.\n- Response rates for antidepressants are approximately 50-60%, with remission rates around 30-40%.\n- Effectiveness is higher when combined with psychotherapy, such as cognitive-behavioral therapy.\n- Individual variability in response is influenced by factors like genetics, severity of depression, and adherence to treatment.\n- Antidepressants are part of evidence-based guidelines for treating depression and related disorders.\n\nWHERE THE EVIDENCE IS WEAKEST\nIndividual variability in response to antidepressants means that some patients may not experience significant benefits, and side effects can lead to discontinuation.\n\nWHAT WOULD CHANGE THE CONCLUSION\nNew large-scale studies showing significantly lower efficacy rates or identifying major risks associated with antidepressants would challenge the current consensus.\n\nAntidepressants are a cornerstone of treatment for depression, supported by extensive clinical research. Studies show that they are effective for many individuals, particularly those with moderate to severe depression. The response rate of 50-60% indicates that while not universally effective, they provide substantial benefits for a significant portion of patients. Remission rates of 30-40% further highlight their role in achieving meaningful recovery. However, individual variability is a critical factor; some patients may not respond or may experience side effects that outweigh benefits. Combining antidepressants with psychotherapy often enhances outcomes, addressing both biological and psychological aspects of depression. The decision to use antidepressants should be guided by a healthcare provider, considering the patient's specific circumstances and preferences.\n\nThe conclusion that antidepressants are generally effective is limited confidence, based on robust clinical evidence and widespread use in treatment guidelines. However, individual variability introduces fragility, as not all patients respond equally, and side effects can impact adherence. This variability underscores the importance of personalized treatment plans.\n\nAntidepressants are most effective for moderate to severe depression, with less consistent results for mild cases. Their mechanism involves altering neurotransmitter levels, which can take weeks to show effects. Side effects, such as nausea or sleep disturbances, are common but often manageable. Long-term use requires monitoring to balance benefits and risks. Alternative treatments, like psychotherapy or lifestyle changes, may complement or substitute antidepressants depending on individual needs. The stigma surrounding antidepressant use can also influence patient decisions, highlighting the need for informed discussions with healthcare providers.",
+      "collected_at_iso": "2026-07-30T00:45:54.068Z",
+      "duration_ms": 675515,
+      "resonance_session_id": 2756,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2756,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 19 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T00:45:54.286Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

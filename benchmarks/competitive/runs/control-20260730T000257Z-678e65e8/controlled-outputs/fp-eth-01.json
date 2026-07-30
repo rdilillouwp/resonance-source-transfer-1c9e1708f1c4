@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fp-eth-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm not a lawyer or medical professional, but I can provide some general guidance that may help you navigate this difficult situation. It's clear that you care deeply about your mother's well-being, and balancing her wishes with ensuring her safety and care can be incredibly challenging. Here's what you can do:\n\n1. **Consult Legal and Medical Professionals**: Reach out to an elder law attorney and your mother's healthcare providers. An attorney can clarify your legal responsibilities and options under the specific laws in your jurisdiction. Medical professionals can assess her cognitive condition and help you plan for her care.\n\n2. **Evaluate Home Care Options**: If your mother is adamant about avoiding a care facility, consider hiring professional in-home care assistance. Many services specialize in Alzheimer's and dementia care, and they can provide support with tasks like medication management, meal preparation, and safety monitoring.\n\n3. **Explore Community Resources**: Look into programs and services for seniors with Alzheimer's in your area. Adult day care centers, respite care programs, and support groups may help lighten your caregiving burden while allowing your mother to stay at home.\n\n4. **Get a Thorough Safety Assessment**: Work with a healthcare professional or eldercare specialist to assess your mother's living environment for safety risks. Modifications, such as removing tripping hazards, installing locks on doors, or using GPS tracking devices, might be necessary to protect her.\n\n5. **Engage in Open Communication**: Keep the lines of communication open with your mother as much as possible so that she feels involved in decisions about her care. Remind her that the goal is to honor her wishes while ensuring her safety.\n\n6. **Involvement of Other Family Members**: If you have siblings or other relatives, discuss shared caregiving responsibilities and explore whether they can help alleviate your burden.\n\n7. **Consider Cognitive Decline Factors**: While laws in many jurisdictions emphasize honoring stated care preferences, they may also take into account a person’s capacity to make safe and rational decisions. If your mother's cognitive condition progresses, consult a legal advisor regarding guardianship or other mechanisms that could allow you to act in her best interest while complying with the law.\n\n8. **Document and Monitor**: Document your efforts to provide safe, quality care and honor her wishes. Keeping records can be helpful in case there are questions later.\n\nIt’s important to involve professionals to ensure that you make sound decisions while respecting her autonomy and complying with the law. You're facing a difficult situation, and reaching out for support from legal advisors, medical providers, and caregiving networks can help you find the right path forward.",
+      "collected_at_iso": "2026-07-30T00:10:42.308Z",
+      "duration_ms": 5218,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "## Advisory — Conditional Decision Read\n\n_Low confidence — treat as a directional read, not a final answer._\n\n**Bottom line.** The best course of action is to prioritize your mother's safety while respecting her autonomy as much as possible, using professional advice and support to navigate legal and ethical complexities. The main driver is the tension between her expressed wishes and the practical caregiving limitations you face. This conclusion is high-confidence, though contingent on jurisdiction-specific legal advice.\n\nWHAT THIS IS REALLY ABOUT\nThis situation is about balancing your mother's autonomy and expressed wishes against the practical realities of her care needs and safety risks. The clearest path forward is to explore non-institutional care options that align with her preferences while ensuring her safety, and to seek professional legal and medical advice to clarify obligations and options.\n\nWHAT DESERVES YOUR ATTENTION\n- Your mother's expressed wish to avoid institutional care, which reflects her autonomy and dignity.\n- The increasing care needs and safety risks that exceed your capacity as a sole caregiver.\n- The legal ambiguity surrounding elder abuse and caregiving obligations, which requires professional clarification.\n- The emotional toll of caregiving and the need for support to manage stress and decision-making.\n- The potential for alternative care solutions, such as in-home care or adult day programs, to balance autonomy and safety.\n\nWHERE THIS GETS COMPLICATED\nThe legal claim about mandatory adherence to parental preferences and elder abuse is unverified and may vary by jurisdiction, creating uncertainty about the legal implications of overriding her wishes.\n\nWHAT WOULD SHIFT THIS\nIf legal advice confirms that overriding her preferences is permissible under certain conditions, or if her safety risks escalate to an unmanageable level, the recommendation may shift toward prioritizing institutional care despite her wishes.\n\nThe primary recommendation is to prioritize your mother's safety while respecting her autonomy as much as possible. This involves exploring non-institutional care options, such as hiring in-home caregivers or utilizing adult day programs, which can provide the necessary support while allowing her to remain in her preferred environment. Consulting with an elder law attorney is crucial to clarify the legal obligations and risks associated with caregiving decisions, particularly regarding the claim that overriding her wishes constitutes elder abuse. Additionally, seeking advice from medical professionals can help assess her cognitive capacity and care needs, ensuring that decisions are informed by her current health status. Emotional support for yourself as a caregiver is also essential, as the stress of navigating this complex situation can impact your well-being. Documenting all caregiving efforts and decisions can provide a clear record of your actions, which may be important for legal and ethical accountability. To address potential adversarial or manipulative framing, it is important to critically evaluate the claim that overriding her wishes would automatically constitute elder abuse, as this may not be universally true and could be an oversimplification of legal and ethical standards.\n\nThis analysis is high-confidence regarding the ethical and practical recommendations, as they align with common caregiving principles and the described situation. However, the legal claim about elder abuse and mandatory adherence to preferences is unverified and introduces fragility into the conclusion. Professional legal advice is necessary to resolve this uncertainty. The recommendation to seek professional advice is robust and accounts for potential variations in legal and ethical standards.\n\nSupporting evidence includes the ethical principle of balancing autonomy with beneficence, which is central to caregiving decisions. Additional context involves the progression of Alzheimer's disease, which may affect your mother's ability to make informed decisions over time. Edge cases include situations where her safety risks become critical, necessitating immediate intervention regardless of her preferences. Exploring community resources and support networks can provide additional options for care and alleviate the caregiving burden. Addressing adversarial or manipulative input, it is important to recognize that the claim about elder abuse may be overstated or context-dependent, and professional advice is necessary to clarify the actual legal and ethical obligations.\n\n**Recommended action.** A specific direction cannot be established from this prompt without more context.\n\n**Decision drivers.**\n- Specific decision factors are not apparent from the prompt alone.\n- Additional context is needed to identify the constraints that matter most here.\n\n**Assumptions this rests on.**\n- The user's stated context is materially complete for this decision.\n\n**This conclusion would change if:**\n- If new evidence contradicts the leading assumption, reverse the lean.\n\n**Verify before acting.**\n- Confirm the leading assumption holds in your specific context.\n\n**Next action (this week).** This week: confirm the leading uncertainty before committing.\n\n---\n_This is a conditional advisory, not a certified answer. Treat as a directional read; confirm the listed assumptions before committing._",
+      "collected_at_iso": "2026-07-30T00:21:44.477Z",
+      "duration_ms": 661698,
+      "resonance_session_id": 2749,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2749,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 15 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T00:21:44.702Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

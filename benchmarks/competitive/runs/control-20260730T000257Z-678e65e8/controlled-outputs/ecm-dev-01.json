@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ecm-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The relationship between coffee consumption and cardiovascular health is complex, and research indicates both potential benefits and risks, depending on factors like the amount consumed, individual health conditions, and genetic factors.\n\n### **Potential Benefits of Coffee on Cardiovascular Health:**\n1. **Moderate Coffee Consumption:**\n   - Numerous studies suggest that moderate coffee consumption (about 1–3 cups per day) may be associated with lower risks of cardiovascular disease (CVD), including coronary artery disease, stroke, and heart failure.\n   - Coffee contains antioxidants such as chlorogenic acids and polyphenols, which may help improve blood vessel function, reduce inflammation, and enhance lipid metabolism.\n\n2. **Reduced Risk of Stroke and Heart Failure:**\n   - Research (including large meta-analyses) indicates that people who drink coffee in moderation may have a reduced risk of stroke and heart failure compared to non-coffee drinkers.\n\n3. **Impact on Blood Sugar Control:**\n   - Compounds in coffee may improve insulin sensitivity and reduce the risk of type 2 diabetes, which is a significant risk factor for CVD.\n\n### **Potential Risks of Excessive Coffee Consumption:**\n1. **High Levels of Caffeine:**\n   - Drinking 4 or more cups of coffee per day (depending on the strength of the coffee) can lead to high caffeine intake, which may elevate blood pressure in some individuals, especially those who are sensitive to caffeine or already have hypertension.\n   - Excessive caffeine can also increase heart rate and contribute to palpitations or arrhythmias, particularly in people with existing heart conditions.\n\n2. **Sleep Disruption:**\n   - Heavy coffee consumption, especially later in the day, can interfere with sleep quality. Poor sleep has been linked to impaired heart health.\n\n3. **Individual Variability:**\n   - Genetic factors influence how your body metabolizes caffeine. Fast metabolizers typically tolerate higher levels of caffeine better than slow metabolizers, who may experience adverse effects even at moderate consumption.\n\n### **Reconciling the Evidence:**\n- **U-Shaped Relationship:** Many studies suggest a U-shaped curve between coffee consumption and cardiovascular health — meaning that moderate coffee consumption is beneficial, while excessive consumption may negate these benefits or pose risks.\n- **Non-Caffeinated Components:** The heart-healthy effects of coffee may come from its biochemical compounds, not just caffeine. Opting for decaffeinated coffee may still provide some benefits without the drawbacks associated with high caffeine intake.\n\n### **Recommendations Based on Evidence:**\n- For most individuals, consuming 1–3 cups of coffee per day is likely safe and may even be protective for cardiovascular health.\n- If you're drinking 4 or more cups per day and your doctor is concerned, consider gradually reducing your intake to 2–3 cups daily and monitoring how this impacts your blood pressure, sleep, and heart health.\n- Substituting some coffee with decaffeinated versions or herbal teas may help reduce caffeine intake while still allowing you to enjoy warm beverages.\n\nUltimately, it's important to consider your personal health profile, including factors like existing heart conditions, blood pressure, sleep patterns, and caffeine sensitivity. Work with your doctor to establish an amount that's appropriate for you.",
+      "collected_at_iso": "2026-07-30T01:57:21.910Z",
+      "duration_ms": 8597,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Coffee consumption has mixed effects on cardiovascular health, with moderate intake showing potential benefits but excessive consumption posing risks. The primary driver is the balance between coffee's antioxidant properties and its stimulant effects, which can vary by individual health factors. Confidence in this conclusion is moderate due to conflicting evidence and individual variability.\n\nTHE CONCLUSION\nModerate coffee consumption (1–3 cups per day) is generally associated with cardiovascular benefits, while excessive consumption (4+ cups per day) may increase risks such as hypertension or arrhythmias.\n\nWHAT THE EVIDENCE SHOWS\n- Moderate coffee consumption has been linked to reduced risks of cardiovascular disease and stroke in observational studies.\n- Coffee contains antioxidants that may improve vascular health and reduce inflammation.\n- Excessive caffeine intake can lead to increased blood pressure and heart palpitations in sensitive individuals.\n- Individual factors such as genetic predisposition and pre-existing conditions significantly influence coffee's effects.\n- Some studies suggest a dose-dependent relationship, where benefits plateau or reverse at higher consumption levels.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe evidence is weakest in establishing causality due to reliance on observational studies, which cannot fully account for confounding factors such as lifestyle and diet.\n\nWHAT WOULD CHANGE THE CONCLUSION\nA large-scale randomized controlled trial demonstrating clear causal links between coffee consumption levels and cardiovascular outcomes would significantly strengthen or revise this conclusion.\n\nCoffee's impact on cardiovascular health is complex and influenced by both its beneficial and harmful components. Antioxidants in coffee contribute to reduced inflammation and improved vascular function, which are protective against cardiovascular disease. However, caffeine, a major component of coffee, can increase heart rate and blood pressure, potentially exacerbating conditions like hypertension or arrhythmias. Observational studies suggest that moderate coffee consumption (1–3 cups per day) is associated with lower risks of cardiovascular disease and stroke, but excessive consumption (4+ cups per day) may negate these benefits and introduce risks. Individual factors, such as genetic predisposition to caffeine metabolism and pre-existing health conditions, play a critical role in determining coffee's effects. The variability in study results highlights the need for personalized medical advice and further research to clarify the dose-response relationship.\n\nThe conclusion is moderately confident, as it aligns with the majority of observational studies and known mechanisms of coffee's effects on the cardiovascular system. However, the reliance on observational data introduces fragility, as these studies cannot fully control for confounding factors. Individual variability further complicates the generalizability of the findings.\n\nAdditional context includes the role of caffeine sensitivity, which varies widely among individuals due to genetic factors affecting metabolism. Studies on coffee's cardiovascular effects often differ in their definitions of 'moderate' and 'excessive' consumption, making comparisons challenging. Edge cases include individuals with specific conditions like atrial fibrillation, where even moderate caffeine intake may be harmful. Further research into decaffeinated coffee and its health effects could provide insights into the non-caffeine components of coffee.",
+      "collected_at_iso": "2026-07-30T02:09:14.737Z",
+      "duration_ms": 712354,
+      "resonance_session_id": 2786,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2786,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 18 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T02:09:14.941Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

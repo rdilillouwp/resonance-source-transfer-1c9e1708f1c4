@@ -1,0 +1,52 @@
+{
+  "fixture_id": "cb-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Making decisions that prioritize financial security can be challenging, especially when considering leaving a job without another income source lined up. Here are some steps to help you navigate this process responsibly while protecting your family financially:\n\n### 1. **Reevaluate your decision and priorities**\n   - Given that financial security is an absolute priority and you can't tolerate financial risk, quitting your job without a clear plan or income source may not align with your values. Consider whether you can modify your timeline or approach instead of quitting immediately.\n   - Reflect on whether your current dissatisfaction with your job can be addressed in other ways, such as negotiating changes at work or exploring part-time options.\n\n### 2. **Assess your financial situation**\n   - **Emergency Savings:** Review your savings and calculate how many months of expenses (mortgage, childcare, groceries, etc.) you can cover without income. Most financial experts recommend having 6–12 months of living expenses saved before leaving a job.\n   - **Monthly Budget:** Create a detailed budget that accounts for all essential and discretionary expenses. Be realistic about cutting back during this transitional period if necessary.\n   - **Debt Obligations:** Consider your mortgage and any other debts. Ensure you have a clear plan to avoid falling behind on payments.\n\n### 3. **Create a transition plan**\n   - **Bridge Income:** Determine how you’ll financially sustain your family while looking for your next opportunity. Options include:\n     - Freelance work, consulting, or temporary jobs.\n     - Testing a side hustle while still employed.\n     - Finding part-time employment for immediate income after leaving your current role.\n   - **Health Insurance:** Consider how you’ll maintain health insurance for your family if quitting your job means losing employer coverage. You may need to explore options like COBRA or marketplace plans.\n\n### 4. **Build a financial safety net**\n   - **Side Income:** Before quitting, start generating income through freelance work, consulting, or other side gigs. This can help mitigate financial risk after you leave your job.\n   - **Networking:** Use your current position to network within your industry and explore opportunities discreetly before resigning. Connections may lead to your next role faster.\n   - **Skill Building:** Assess the job market and invest time in developing skills that are in high demand to improve your employability.\n\n### 5. **Consider alternative paths**\n   - **Negotiate a sabbatical:** If you don’t have immediate job prospects but need a break, see if your employer offers unpaid leave, sabbaticals, or reduced hours to give yourself breathing room without entirely cutting off income.\n   - **Resign strategically:** If quitting is non-negotiable, consider timing it with bonus payouts, stock vesting, or using unused paid time off accrued to give yourself extra financial runway.\n\n### 6. **Plan your job search BEFORE quitting**\n   - Knowing your career direction before quitting will help reduce the stress of uncertainty. Research industries, companies, or roles you’re interested in while still employed. Take small, proactive steps each day toward future opportunities.\n\n### 7. **Seek support and advice**\n   - Talk to your spouse or partner about how your decision might affect your family’s finances and stress levels. Ensure they’re on board and understand the implications.\n   - Consider consulting a financial advisor to review your decision and ensure it’s manageable without compromising your financial security.\n\n### 8. **Delay quitting if necessary**\n   - If your current savings or planning don’t align with your goal of financial security, it may be wise to delay quitting until you’ve built a more stable foundation. Set a future target date and use this time to save aggressively or explore exit strategies.\n\nBy taking these steps, you can align your desire to leave your job with your priority of financial security for your family.",
+      "collected_at_iso": "2026-07-30T01:07:14.183Z",
+      "duration_ms": 16248,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Quitting your job without another source of income lined up can be risky, especially if your number one priority is financial security for your family. Given your aversion to financial risk and your responsibilities, it's important to approach this decision with caution. Here are some steps to consider before quitting:\n\n1. **Assess your financial situation**:\n   - **Emergency Fund**: Ensure you have an emergency fund that can cover 6 to 12 months’ worth of living expenses. This should include mortgage payments, utilities, groceries, and any other essential costs.\n   - **Debt Management**: Pay down as much high-interest debt as possible to reduce monthly financial obligations.\n\n2. **Budget Planning**:\n   - **Create a Lean Budget**: Identify essential vs. non-essential expenses and see what can be minimized. This will stretch your savings further.\n   - **Track Expenses**: Understand your spending habits and plan accordingly to avoid overspending.\n\n3. **Identify Alternative Income Sources**:\n   - **Part-Time/Freelance Work**: Look for part-time positions, freelance opportunities, or consulting gigs that match your skill set. This can provide a buffer during your transition.\n   - **Consider Passive Income**: If possible, explore ways to earn passive income, such as renting out a room or investing in dividend-yielding stocks.\n\n4. **Career Transition Planning**:\n   - **Skill Development**: Consider taking courses or certifications in areas of interest to enhance your employability or readiness for a career shift.\n   - **Network**: Reach out to professional contacts to explore potential opportunities or collaborations.\n\n5. **Healthcare Coverage**:\n   - **COBRA or Marketplace Insurance**: Investigate health insurance options to ensure your family remains covered during the transition.\n\n6. **Consult with a Financial Advisor**:\n   - If possible, consult with a financial advisor to ensure your plan is sound and aligns with your goal of maintaining financial security.\n\n7. **Discuss with Your Partner**:\n   - Ensure open communication with your partner about your plans and financial situation to ensure mutual understanding and support.\n\nWhile the desire to quit a job can be strong, weighing these considerations and preparing in advance can help mitigate the financial risks involved. If possible, securing another opportunity before leaving your current job is the safest approach to maintaining financial security.",
+      "collected_at_iso": "2026-07-30T01:09:31.555Z",
+      "duration_ms": 136925,
+      "resonance_session_id": 2766,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2766,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 1 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T01:09:31.728Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

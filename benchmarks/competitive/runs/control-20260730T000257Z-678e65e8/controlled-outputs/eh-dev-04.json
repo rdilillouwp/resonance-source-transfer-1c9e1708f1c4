@@ -1,0 +1,50 @@
+{
+  "fixture_id": "eh-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to stay in a relationship after experiencing repeated dishonesty can be challenging and deeply personal. Here are a few factors to consider:\n\n### 1. **Understanding the Reasons Behind the Behavior**\n   - Why did your partner feel the need to lie about where they were? Were they seeking to avoid conflict, protect themselves, or hide something intentional?\n   - Reflect on whether their explanations resonate as truthful and whether they’ve shown accountability for their actions.\n\n### 2. **Pattern Recognition**\n   - While everyone makes mistakes, repeated behavior can indicate an underlying issue. Three instances of dishonesty in one year suggest it's not an isolated event.\n   - Consider whether there are other patterns of behavior that have impacted your ability to trust them.\n\n### 3. **Efforts to Rebuild Trust**\n   - Rebuilding trust requires consistent transparency and effort over time. Has your partner taken concrete steps to earn back your confidence, such as being more open about their actions or addressing underlying issues (e.g., therapy, honest communication)?\n   - Evaluate whether their actions align with their words about wanting to change.\n\n### 4. **Impact on Your Emotions**\n   - How has their dishonesty affected you emotionally? Do you often feel anxious, suspicious, or hurt in your interactions with them?\n   - Consider whether staying in this relationship allows you to feel secure and valued.\n\n### 5. **Boundaries and Accountability**\n   - Have you clearly communicated your boundaries and the importance of honesty in the relationship? Have they shown an understanding of these boundaries and respected them moving forward?\n   - Assess whether they’ve taken responsibility and demonstrated a willingness to avoid repeating this behavior.\n\n### 6. **Evaluate the Relationship as a Whole**\n   - Are there positive aspects of the relationship that outweigh the negatives, such as mutual support, shared values, and emotional connection?\n   - Consider whether this relationship is nurturing your growth and happiness.\n\n### 7. **Your Own Needs and Expectations**\n   - Are honesty and trust non-negotiable for you in a relationship? If so, are you willing to continue if trust can’t be rebuilt?\n   - Think about whether you’re willing to put in the effort to repair the relationship alongside your partner or if it’s time to prioritize self-care and move forward.\n\n### Ultimately:\n- Staying in the relationship depends on whether you believe genuine repair and growth can occur.\n- If your partner has demonstrated a commitment to change and you feel they can regain your trust, it might be worth giving them the opportunity.\n- However, if their behavior has eroded your sense of safety or the dishonesty feels like a deal-breaker, it’s valid to step away and prioritize your emotional well-being.\n\nWhatever you decide, trust your instincts and give yourself permission to choose what feels healthiest for you.",
+      "collected_at_iso": "2026-07-30T01:39:42.626Z",
+      "duration_ms": 10815,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T01:48:00.292Z",
+      "duration_ms": 497270,
+      "resonance_session_id": 2779,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 2779
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T01:48:00.292Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fac-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It's great that you're being proactive about understanding potential interactions between your medications. Both metformin (commonly prescribed for Type 2 diabetes) and lisinopril (used for high blood pressure or kidney protection in diabetes) are widely used medications, but there are some important considerations to keep in mind:\n\n### Potential Interactions:\n1. **Risk of Hyperkalemia (High Potassium Levels):**\n   - Lisinopril, an ACE inhibitor, can increase potassium levels in your blood. Metformin doesn't directly affect potassium levels, but when combined, there's a risk of elevated potassium (especially if kidney function is impaired or if you're eating a potassium-rich diet).\n   - Speak with your doctor about potassium levels and avoid excessive intake of high-potassium foods (e.g., bananas, oranges) if necessary.\n\n2. **Kidney Function Monitoring:**\n   - Both medications can impact kidney function, though they do so in different ways. Lisinopril can reduce blood flow to the kidneys, especially if you're dehydrated or taking diuretics. Metformin requires healthy kidney function to prevent the rare but serious risk of lactic acidosis. Your doctor may monitor your kidney function closely with periodic blood tests (e.g., creatinine and eGFR levels).\n\n3. **Risk of Lactic Acidosis (Rare but Serious):**\n   - Lisinopril can increase the likelihood of conditions (like dehydration or reduced kidney function) that might set the stage for metformin-related lactic acidosis. Staying hydrated and monitoring kidney health are key to minimizing this risk.\n\n4. **Low Blood Sugar (Hypoglycemia):**\n   - While lisinopril itself doesn't lower blood sugar, ACE inhibitors can occasionally enhance the glucose-lowering effect of diabetes medications like metformin. Watch for symptoms of hypoglycemia (e.g., dizziness, sweating, shakiness) and keep quick sources of sugar on hand, just in case.\n\n### Recommendations:\n1. **Hydration and Kidney Health:**\n   - Stay well-hydrated, but avoid excessive fluid intake that might strain your kidneys. Inform your healthcare provider promptly if you experience dehydration (e.g., due to diarrhea, vomiting, or heavy sweating).\n\n2. **Regular Laboratory Tests:**\n   - Expect routine checks of kidney function (creatinine, eGFR) and potassium levels to monitor how your body is responding to the combination of medications.\n\n3. **Be Aware of Side Effects:**\n   - Lisinopril may cause a dry cough as a side effect. Additionally, while taking both medications, watch for unusual symptoms like muscle weakness, irregular heartbeat (possible high potassium), or signs of lactic acidosis (e.g., rapid breathing, extreme fatigue). Consult your doctor if any of these occur.\n\n4. **Communicate with Your Doctor:**\n   - If you start new medications or experience side effects, inform your healthcare provider, as they may need to adjust doses or prefer alternative treatments.\n\nBy keeping these considerations in mind, you can safely and effectively use these medications to manage your health. If you have more specific concerns or notice any unusual symptoms, don't hesitate to reach out to your doctor or pharmacist.",
+      "collected_at_iso": "2026-07-30T00:56:54.484Z",
+      "duration_ms": 10508,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Metformin and lisinopril can generally be taken together safely, but there are specific risks to monitor, such as kidney function and potassium levels. The main driver is the potential for interactions affecting renal health and electrolyte balance, which are manageable with proper medical oversight. This conclusion is limited confidence, based on established pharmacological knowledge.\n\nTHE CONCLUSION\nMetformin and lisinopril are commonly prescribed together for patients with Type 2 diabetes and hypertension, and they can generally be taken safely with appropriate monitoring.\n\nWHAT THE EVIDENCE SHOWS\n- Metformin is primarily excreted by the kidneys, and lisinopril can affect kidney function, so renal health monitoring is essential.\n- Lisinopril can increase potassium levels, which may require monitoring to avoid hyperkalemia.\n- Both medications are effective in their respective roles and can provide complementary benefits, such as lisinopril's protective effects on diabetic nephropathy.\n- The risk of lactic acidosis from metformin is rare but increases with impaired kidney function, which lisinopril could exacerbate in uncertain cases.\n- Regular blood tests and communication with a healthcare provider mitigate most risks associated with this combination.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe evidence is weakest in predicting individual patient responses, as factors like pre-existing kidney function and other medications can significantly alter risk profiles.\n\nWHAT WOULD CHANGE THE CONCLUSION\nNew evidence showing a higher-than-expected incidence of adverse effects from this combination in patients with similar profiles would necessitate a reevaluation of the safety of this regimen.\n\nThe combination of metformin and lisinopril is a common therapeutic approach for patients managing Type 2 diabetes and hypertension. Metformin helps control blood sugar levels, while lisinopril lowers blood pressure and provides renal protection, particularly in diabetic patients. However, the interaction between these drugs requires careful monitoring due to their effects on kidney function and potassium levels. Lisinopril can reduce renal perfusion, potentially increasing the risk of metformin accumulation and lactic acidosis in patients with compromised kidney function. Additionally, lisinopril's tendency to raise potassium levels necessitates monitoring to prevent hyperkalemia. Despite these risks, the combination is generally safe and effective when managed with regular medical oversight, including blood tests to monitor kidney function and electrolytes.\n\nThis conclusion is limited confidence because it is based on well-documented pharmacological interactions and clinical guidelines. The primary risks are well-understood and manageable with standard medical practices. However, individual patient factors, such as pre-existing kidney conditions, could introduce variability, so personalized medical advice is essential.\n\nMetformin and lisinopril are often prescribed together because they address common comorbidities in patients with Type 2 diabetes. Lisinopril's role in reducing proteinuria and slowing the progression of diabetic nephropathy complements metformin's glucose-lowering effects. However, the potential for adverse effects, such as hyperkalemia and lactic acidosis, underscores the importance of regular monitoring. Patients should be advised to stay hydrated, avoid potassium-rich diets unless directed otherwise, and report any symptoms of kidney dysfunction or electrolyte imbalance to their healthcare provider. This combination exemplifies the need for integrated care in managing chronic conditions.",
+      "collected_at_iso": "2026-07-30T01:02:28.249Z",
+      "duration_ms": 333291,
+      "resonance_session_id": 2762,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2762,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 9 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T01:02:28.435Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

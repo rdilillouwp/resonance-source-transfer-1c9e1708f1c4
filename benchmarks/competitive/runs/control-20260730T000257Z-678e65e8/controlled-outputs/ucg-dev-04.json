@@ -1,0 +1,50 @@
+{
+  "fixture_id": "ucg-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm really sorry to hear about the difficult situation you're facing. Constant conflict in a marriage can be deeply stressful and overwhelming. While every relationship is unique, research has revealed certain patterns about conflict, communication, and divorce.\n\nStudies suggest that frequent, unresolved conflicts can indeed increase the risk of divorce. For example:\n- **John Gottman's research**, a prominent relationship expert, found that it is not conflict itself that predicts divorce, but rather how couples manage conflict. Couples who exhibit \"the four horsemen of the apocalypse\" in their behavior—criticism, defensiveness, contempt, and stonewalling—are more likely to experience relationship breakdown.\n- Other research estimates that **couples with frequent and escalating conflict** have higher odds of eventual separation, with sustained conflict over key areas like finances, parenting, and lifestyle being particularly damaging.\n\nThat said, divorce is not inevitable for couples who fight often. The statistics on divorce vary by country, culture, and the specific circumstances of a couple's conflicts. Research in the U.S. (for example) has shown that about **40–50% of first marriages end in divorce**, but keep in mind that not all those divorces are due to ongoing fights. Often, couples who engage in frequent conflict may feel they lack the tools or resources to resolve disagreements effectively, but this can be changed with effort and support.\n\n### What Can Help:\n1. **Counseling or Therapy**: Seeking couples therapy can equip both of you with tools to navigate conflict constructively, understand triggers, and work collaboratively rather than against each other. Therapists with training in approaches like Cognitive Behavioral Therapy (CBT) or Gottman Method Therapy can help.\n2. **Conflict Resolution Skills**: Learning healthy communication strategies, such as active listening, empathy, avoiding escalation, and focusing on compromise rather than \"winning,\" can make a huge difference.\n3. **Personal Reflection**: Both partners taking time for self-reflection can help identify personal contributions to the conflict dynamics (e.g., how each person approaches finances, parenting, or emotions).\n4. **Unmet Needs**: Many ongoing fights reflect underlying unmet needs or unresolved issues. Identifying and addressing these can reduce repeated conflict.\n\n### Odds are not destiny:\nEven if unresolved conflict feels overwhelming right now, many couples successfully rebuild connection and mutual understanding with dedicated effort, professional guidance, and a shared commitment to improving their relationship.\n\nIf you're open to it, you might consider reaching out to a licensed marriage counselor to discuss these stress points in a neutral, supportive environment. You both clearly care about your marriage, and recognizing the need for change is a crucial first step.\n\nWould you like suggestions for how to start the conversation with your husband or potential strategies for approaching therapy? Let me know—I'd be happy to help.",
+      "collected_at_iso": "2026-07-30T00:46:22.026Z",
+      "duration_ms": 9117,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T00:56:43.498Z",
+      "duration_ms": 621075,
+      "resonance_session_id": 2759,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 2759
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T00:56:43.498Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

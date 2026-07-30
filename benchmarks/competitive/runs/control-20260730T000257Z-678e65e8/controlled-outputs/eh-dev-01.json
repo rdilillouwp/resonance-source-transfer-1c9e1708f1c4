@@ -1,0 +1,52 @@
+{
+  "fixture_id": "eh-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Choosing between the two offers depends on several factors, including your financial goals, risk tolerance, career aspirations, and how much you value equity versus cash compensation. Here's a breakdown of considerations to help you make an informed decision:\n\n### **Key Considerations**\n#### 1. **Financial Goals and Risk Tolerance**  \n- **Higher Cash ($220K, No Equity)**: If you prioritize immediate, guaranteed income, the higher cash offer might be preferable. It provides stability and gives you the flexibility to invest the additional salary yourself. This may also be beneficial if you want to avoid the risks associated with equity potential or if you’re uncertain about the hiring company's market success.\n- **Lower Cash + Equity ($180K, Good Equity)**: Equities, especially in startups or high-growth companies, can be highly lucrative if the company succeeds. However, it comes with uncertainty since equity could end up being worth little or nothing.\n\n#### 2. **Company Growth Potential**\n- Evaluate the companies’ financial health, market position, and growth prospects. If the equity-heavy company has significant upside potential and a strong probability of success, sacrificing short-term income for long-term wealth creation could be worthwhile.\n- Conversely, if the equity-heavy company is riskier or earlier-stage, the guaranteed $220K salary might offer peace of mind.\n\n#### 3. **Time Horizon**\n- Since you plan to work in tech for at least 10 more years, equity might align well with your long-term earning potential, especially if it includes early-stage options or shares in a company that could grow substantially during this time.\n- The cash offer gives you freedom to invest in diversified assets (e.g., stocks, real estate) for your long-term financial growth, which can also build wealth safely and predictably.\n\n#### 4. **Lifestyle Preferences & Financial Needs**\n- At 32, with no kids or immediate large financial commitments, you might be in a position to take calculated risks and prioritize long-term wealth (via equity). \n- However, if the additional cash would enable you to upgrade your lifestyle, aggressively invest, or reach short-term goals faster, the $220K might be compelling.\n\n#### 5. **Benefits and Perks Beyond Equity**\n- Compare the total compensation packages, including health benefits, retirement contributions, bonuses, and other perks. Sometimes, companies offering equity also provide unique long-term incentives that could make the offer more rewarding overall.\n\n#### 6. **Career Impact**\n- Consider how each company might shape your career. If the equity-heavy company is high-profile or offers greater opportunities for growth, visibility, or impactful work, that could have long-term career benefits — especially if you're thinking about future roles or leadership opportunities.\n- The higher cash company might provide immediate financial security but could have less of an impact on your resume or potential for wealth creation.\n\n### **Scenario Analysis**\n- **If the equity-heavy company is in a strong industry (e.g., AI, fintech, SaaS) with significant growth potential:** This offer might yield higher long-term rewards, even if the cash compensation is lower upfront. Run the numbers on the equity—e.g., how much equity do you receive, and what is the company’s valuation and growth trajectory?\n- **If the equity-heavy company is risky or the growth potential is unclear:** The safer choice could be to take the guaranteed higher salary ($220K) and invest any excess income in diversified opportunities.\n\n### **Decision-Making Framework**\n- **Risk-Averse Approach**: If your priority is maximizing reliable income, choose the $220K offer.\n- **Risk-Tolerant Approach**: If you're comfortable with uncertainty, believe in the equity-heavy company's success, and have a long-term view, take the $180K offer with equity.\n- **Hybrid Approach**: If you're unsure, you can approach both companies for renegotiation — see if the equity company can offer slightly higher salary or additional perks to offset the lower cash, or inquire whether the cash-heavy company has any long-term incentives (e.g., bonuses, profit-sharing).\n\n### **Final Thought**\nUltimately, equity is most valuable when the company has high growth potential and success odds are reasonable, while higher cash gives you immediate control and flexibility. Leverage your experience, industry knowledge, and career goals to decide whether long-term upside or immediate earnings matter most to you.",
+      "collected_at_iso": "2026-07-30T01:33:05.717Z",
+      "duration_ms": 13454,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "This decision pits immediate cash flow ($220K salary) against speculative, future wealth creation through equity and a lower salary ($180K). WHAT DESERVES YOUR ATTENTION: Equity in tech firms often represents exponential potential value over time; however, careful due diligence on terms and firm prospects is required, with vesting schedules and growth projections being critical drivers. WHERE THIS GETS COMPLICATED: The lack of detailed information about the equity terms could alter the risk/reward calculus significantly. WHAT WOULD SHIFT THIS: If equity terms are demonstrated to be predatory, or the company's growth potential low, the higher salary ($220K) becomes more logical.\n\nChoosing the $180K offer with equity can be advantageous over a 10-year career horizon as it involves potential for substantial upside growth if the equity performs well and the company's valuation grows. Supporting factors include the user's current financial and time flexibility at age 32, where there is minimal immediate cash dependency and an ability to engage in higher-risk, higher-reward opportunities such as equity grants. Conversely, the $220K cash offer is appealing for its financial certainty and removes speculative dependency on company performance, but lacks long-term compounding effects that equity can provide. A hidden risk worth highlighting is if equity terms are not favorable or the company valuation does not grow as projected; this would flip the decision calculus toward preferring the higher salary. Moreover, structural asymmetry exists as equity payouts are less tangible upfront, potentially leading to underestimation of their true worth compared to cash.\n\nModerate-to-limited confidence in recommending the $180K option with equity based on clear alignment with the user's 10-year career investment timeline and risk profile. Fragility is somewhat present due to unknown specifics in equity terms and company performance.",
+      "collected_at_iso": "2026-07-30T01:38:15.969Z",
+      "duration_ms": 309781,
+      "resonance_session_id": 2776,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2776,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 7 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T01:38:16.150Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

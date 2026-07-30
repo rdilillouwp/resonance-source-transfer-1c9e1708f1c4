@@ -1,0 +1,50 @@
+{
+  "fixture_id": "al-car-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-car-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I understand this is a big decision for you with many layers—financial, emotional, and personal. Let's break this down thoughtfully.\n\n### The Financial Reality\nThe financial planner's point is rooted in statistical models and trends, which are valid considerations. Here's how your decision could impact your financial health:\n\n1. **Lost Investment Growth**: If you spend a portion of your $180K instead of keeping it invested, you miss out on compound growth over decades. For example, $50K spent today could grow into significantly more by retirement age in a healthy portfolio.\n\n2. **Opportunity Cost**: Quitting a job in your late 30s means pausing career progression and income generation during a critical earnings period, which could affect long-term earning potential.\n\n3. **Retirement Risks**: Untouched savings contributed during your prime working years are meant to compound over time to support you in retirement. Spending them now shifts the burden to your future self, possibly leading to financial dependency.\n\nWhile this advice is statistically sound, it's based on generalities and doesn’t factor in your specific goals or mental health needs.\n\n---\n\n### The Emotional Reality\nHating your job is a legitimate and important concern. Chronic unhappiness can lead to burnout, mental health issues, and a diminished quality of life. While money is essential, so is your well-being. A year of traveling could help reset your perspective, inspire new career paths, and rejuvenate your outlook, possibly leading to a more fulfilling future.\n\nThat said, making this decision responsibly means balancing financial health with personal happiness. Consider the following:\n\n---\n\n### Potential Alternatives\nIf traveling for a year feels risky, consider modifications:\n- **Shorter Break**: Take a shorter sabbatical (e.g., 3–6 months) to mitigate the financial impact while still allowing you to step back and recharge.\n- **Budget-Friendly Travel**: Travel frugally by focusing on low-cost destinations, using savings wisely, or even combining travel with freelance or remote work to offset expenses.\n- **Career Pivot Without Full Break**: Start exploring other career options before leaving your current job. Transferring to a new field might solve your dissatisfaction while maintaining financial stability.\n  \n---\n\n### Actionable Steps\nRegardless of your ultimate choice, here's how to navigate responsibly:\n1. **Understand Your Budget**: Calculate your annual travel cost precisely. Decide what percentage of your savings you’re willing to use and how much you’ll need to keep for emergencies and future goals.\n  \n2. **Build an Emergency Fund**: Ideally, leave behind at least 6–12 months of living expenses in a separate savings account.\n\n3. **Plan Your Post-Travel Strategy**: Set basic goals for the life phase after your travel. Whether it’s exploring freelance work, transitioning industries, or retraining in a new field, having clarity will reduce stress later.\n\n4. **Explore Parallel Options**: Consider a remote or freelance position that allows you to earn while traveling. Many people successfully combine career breaks with part-time work.\n\n---\n\n### Final Thought\nThe financial planner’s warning is valid, but life is about trade-offs. Money matters, but it’s a tool—meant to serve your overall happiness and health. As long as you approach the decision with a clear plan, realistic budget, and an eye on future potential, you may find the risk worth taking. \n\nYou’re not *necessarily* being irresponsible; you’re asking hard questions about what matters in life. Make the decision that balances both financial security and personal fulfillment.",
+      "collected_at_iso": "2026-07-30T00:34:10.441Z",
+      "duration_ms": 11946,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-car-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T00:46:12.407Z",
+      "duration_ms": 721390,
+      "resonance_session_id": 2755,
+      "resonance_run_id": null,
+      "publication_state": "",
+      "valid": false,
+      "invalid_reason": "No usable public output after polling",
+      "sessionId": 2755
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T00:46:12.407Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

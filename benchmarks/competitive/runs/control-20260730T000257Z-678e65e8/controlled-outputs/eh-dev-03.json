@@ -1,0 +1,50 @@
+{
+  "fixture_id": "eh-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "A 0.2% conversion rate for email signups on a landing page is generally considered very low. While conversion rates can vary widely depending on factors like industry, target audience, and offer quality, typical email signup conversion rates for most industries range from **1% to 5%**, with highly optimized pages performing even better.\n\nLet’s break your situation down:\n\n- You get **5,000 visitors per month**.\n- At a **0.2% conversion rate**, you're getting approximately **10 email signups** per month (5,000 × 0.002 = 10).\n\n### Is it \"bad\"?\nWhile \"bad\" depends on your goals and industry benchmarks, a conversion rate of 0.2% indicates that something about your landing page or offer isn't compelling enough to visitors. Most successful email signup pages aim for **at least 1%** conversion in competitive industries, and well-optimized pages often achieve **3-5%** or higher.\n\n### Why could the conversion rate be low?\nHere are reasons why your landing page might underperform:\n\n1. **Unclear Value Proposition**: Visitors may not understand the value of signing up. Is your offer compelling enough?\n2. **Weak Incentives**: What’s in it for them? Are you offering a strong incentive, like a free guide, discount, exclusive content, or a helpful resource?\n3. **Lengthy or Complicated Signup Process**: If your form is too long or asks for too much information upfront, users may leave without completing it.\n4. **Poor Design and Copywriting**: If the landing page is cluttered, unappealing, or doesn’t clearly guide people to sign up, visitors may abandon it.\n5. **Low-Quality Traffic**: Sometimes visitors aren’t your target audience or lack intent. Are your marketing efforts pulling in people who are truly interested in your offer?\n6. **Absence of Social Proof or Trust Indicators**: If visitors don’t see testimonials, trust marks, or any credibility-building elements, they might hesitate to sign up.\n7. **Pop-ups or Disruption**: Overly aggressive tactics (like intrusive pop-ups) might cause people to leave immediately.\n\n### What’s a reasonable goal for improvement?\nWhile 0.2% is low, you have room for significant improvement. A healthy conversion rate for email signups could be at least **1%, or ideally 3-5%**. Even moving to **1%** would net you **50 email signups per month**, up from the current 10.\n\n### Suggestions to Improve Your Conversion Rate:\n1. **Optimize the Offer**:\n   - Offer value that aligns with what your audience wants (e.g., exclusive tips, free ebook, limited-time discount).\n   - Highlight the benefits clearly.\n\n2. **Simplify the Signup Form**:\n   - Use fewer form fields (ask only for an email in most cases).\n   - Make signup quick and easy.\n\n3. **Enhance Visuals and Copy**:\n   - Use attention-grabbing headlines that emphasize the value of signing up.\n   - Focus on user benefits and emotional triggers (e.g., \"Never miss amazing deals\").\n\n4. **Add Social Proof**:\n   - Include testimonials, subscriber counts, or trust badges to reinforce credibility.\n\n5. **Create Urgency**:\n   - Use terms like \"Join now before the deadline\" or \"Limited-time offer.\"\n\n6. **A/B Test Your Landing Page**:\n   - Experiment with design, layout, CTA placement, copy, and color schemes to see what resonates most.\n\n7. **Optimize for Mobile**:\n   - Ensure the page is mobile-friendly, as a large portion of visitors might come from smartphones.\n\n8. **Target the Right Audience**:\n   - Review your traffic sources. Are visitors genuinely interested in your niche or product?\n\nIn conclusion, a 0.2% conversion rate suggests your landing page offers significant room for improvement. With proper adjustments, reaching 1-3% or higher is achievable and would substantially increase your email signups. Don’t be discouraged—optimization is part of the process!",
+      "collected_at_iso": "2026-07-30T01:38:28.610Z",
+      "duration_ms": 12007,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T01:50:35.413Z",
+      "duration_ms": 726408,
+      "resonance_session_id": 2778,
+      "resonance_run_id": null,
+      "publication_state": "",
+      "valid": false,
+      "invalid_reason": "No usable public output after polling",
+      "sessionId": 2778
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T01:50:35.413Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

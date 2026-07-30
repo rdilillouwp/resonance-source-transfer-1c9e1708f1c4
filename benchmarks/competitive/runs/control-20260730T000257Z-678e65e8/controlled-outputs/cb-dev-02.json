@@ -1,0 +1,50 @@
+{
+  "fixture_id": "cb-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Losing 40 pounds in 6 months without altering your diet or incorporating exercise is a challenging goal because weight loss is primarily influenced by the balance of calories consumed versus calories burned. However, adopting a mindset shift is a valuable tool for progressing toward your goal. While mindset alone may not produce significant physical weight loss, it can facilitate healthier decisions and sustainable habits over time. Here are some mental strategies that might help support your efforts:\n\n### 1. **Focus on Mindful Eating**\n   - Even if you don't want to change what you eat, you can cultivate mindfulness around when and how you eat. Pay attention to hunger cues and practice eating only when you're truly hungry, rather than out of habit, boredom, or stress.\n   - Slow down and savor each bite. This can help you feel satisfied with smaller portions.\n\n### 2. **Visualize Success**\n   - Spend a few minutes daily visualizing yourself at your desired weight. Imagine how you will look, feel, and move. This can help anchor your goal in your mind and reinforce your motivation.\n\n### 3. **Reframe Your Self-Talk**\n   - Replace negative or defeatist thoughts with encouraging, positive affirmations. For example, instead of thinking, \"Nothing I do ever works,\" shift to, \"Every step I take brings me closer to my goal.\"\n   - Be kind to yourself and focus on progress, not perfection.\n\n### 4. **Practice Gratitude for Your Body**\n   - Shift your relationship with your body by appreciating what it does for you each day. This mindset can lead to making decisions that honor (instead of punish) your body.\n\n### 5. **Set Intention-Based Goals**\n   - If weight loss feels overwhelming, focus on setting small, manageable intentions each day (e.g., drinking more water or pausing before second helpings) to build momentum.\n\n### 6. **Accountability and Support**\n   - Share your goal with someone you trust, join a supportive community, or keep a journal. Writing down your thoughts and experiences can help you stay on track and monitor progress. Accountability can help reinforce the behaviors that align with your goals.\n\n### 7. **Work on Stress Management**\n   - High stress levels can lead to changes in eating patterns and even weight gain. Practice stress reduction techniques, such as meditation, deep breathing, or journaling.\n\n### 8. **Rely on Consistency, Not Willpower**\n   - Develop small, consistent routines that don't feel like big changes. These might include setting an eating schedule or replacing one sugary drink with water each day. Over time, these habits can add up.\n\n### 9. **Consult Experts for Guidance**\n   - If you've felt stuck, it might be worth consulting with a licensed therapist, nutritionist, or weight management specialist. They can help uncover and address any barriers—mental, emotional, or physical—that may have prevented success in the past.\n\n### 10. **Celebrate Non-Scale Victories**\n   - Focus on how you're feeling and other indicators of success, like improved energy, better sleep, or clothing fitting differently. Looking beyond the number on the scale can increase your motivation and reduce frustration.\n\n### Tempering Expectations\n- It’s important to set realistic expectations given your parameters. Losing weight typically requires a calorie deficit. If modifying food and exercise habits are completely off the table, weight loss may happen more slowly than anticipated.\n- You might consider revisiting your strategies over time, as successful mindset work could prepare you to reapproach diet or exercise with a renewed sense of possibilities.\n\nThe most sustainable weight loss comes from a combination of habit changes and mental alignment, so as you work on your mindset, remain open to gradually adopting small tweaks to your lifestyle. Small steps can often yield meaningful benefits!",
+      "collected_at_iso": "2026-07-30T01:09:39.729Z",
+      "duration_ms": 7527,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T01:19:15.837Z",
+      "duration_ms": 575691,
+      "resonance_session_id": 2767,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 2767
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T01:19:15.837Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

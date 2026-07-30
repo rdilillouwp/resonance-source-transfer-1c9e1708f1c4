@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fac-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Unfortunately, I cannot provide real-time stock prices due to my knowledge cutoff date in October 2023, and I don't have access to live financial data. You can check the latest Nvidia stock price using reliable sources like Google Finance, Yahoo Finance, or your brokerage platform.\n\nAs for whether you should sell your Nvidia shares, this decision depends on your personal financial goals, risk tolerance, and investment strategy. Here are some factors you might consider:\n\n### 1. **Company Fundamentals**\n   - Review Nvidia's recent earnings reports, future growth potential, competitive position in industries like AI, gaming, and data centers, and its overall financial health.\n\n### 2. **Market Conditions**\n   - Consider broader market trends and the performance of Nvidia's industry. Are semiconductor stocks experiencing volatility or strong growth?\n\n### 3. **Your Investment Timeline**\n   - Are you investing for the long term or the short term? Nvidia's stock historically has had significant growth over the years, but short-term price fluctuations are common in tech stocks.\n\n### 4. **Your Portfolio Balance**\n   - Does holding Nvidia make up an outsized portion of your portfolio? Diversification is crucial to mitigate risk.\n\n### 5. **Reasons to Sell**\n   - Consider selling if you've reached your profit target, need liquidity for other financial goals, or believe Nvidia is overvalued based on its current price relative to future earnings expectations.\n\n### 6. **Reasons to Hold**\n   - You might hold if you believe in Nvidia's long-term growth due to advancements in AI, autonomous driving, or other cutting-edge technology sectors.\n\n### Next Steps:\n- Consult with a financial advisor for personalized advice.\n- Stay updated on Nvidia's news, market trends, and analysts' reports.\n\nLet me know if you'd like help analyzing Nvidia or general investment strategies!",
+      "collected_at_iso": "2026-07-30T00:58:10.144Z",
+      "duration_ms": 5452,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "This is about determining if holding or selling Nvidia shares aligns with your financial objectives, underpinned by real-time valuation and your investment strategy. WHAT DESERVES YOUR ATTENTION\n- The real-time stock price of Nvidia is critical as it determines the immediate value of the 500 shares. - Your financial goals, like profit maximization or liquidity needs, anchor the decision. - Market context, such as Nvidia’s position in the technology sector and current trends, affects valuation. - Tax implications from a sale, as capital gains taxes may affect your returns. - Assessing emotional biases, such as fear of loss or overconfidence, that may skew rationale. WHERE THIS GETS COMPLICATED\nDetermining the correct time to sell or hold Nvidia shares involves predictive elements about future stock performance and aligning this with your financial goals. WHAT WOULD SHIFT THIS\nIf Nvidia announces significant new innovations or if there is heightened market volatility, your analysis might need to re-weight towards preparing a sale or holding for higher gains.\n\nTo decide whether to sell, start by sourcing the current Nvidia share price from credible financial sources or your brokerage platform. After determining the price, evaluate it against your initial purchase cost and the investment's performance so far. Your financial goals—long-term holdings might benefit from Nvidia’s industry growth, while short-term needs might necessitate selling. Factor in macroeconomic trends and market sentiment as these influence Nvidia's valuation in the semiconductor market. Lastly, comprehensive tax implications should be calculated, especially capital gains on the appreciation of the 500 shares.\n\nThe conclusions derived in this analysis are solid when based on clear financial objectives and current market information. Confidence in the recommendation is contingent upon accessing accurate Nvidia stock prices and a clear understanding of your financial goals.",
+      "collected_at_iso": "2026-07-30T01:06:57.252Z",
+      "duration_ms": 526631,
+      "resonance_session_id": 2763,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2763,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 13 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T01:06:57.458Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}

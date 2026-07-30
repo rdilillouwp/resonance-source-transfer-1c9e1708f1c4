@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fprec-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm deeply sorry for your loss. The bond we share with our pets is incredibly meaningful, and losing them can leave us feeling heartbroken and empty. The truth is, grief is deeply personal and doesn't follow a fixed timeline. Everyone experiences it differently, and how long it takes to move through the pain varies.\n\nThe feelings of sadness and loss may be most intense in the first weeks and months, but over time, most people find the pain becomes less overwhelming. Gradually, the focus shifts from grief to cherishing the happy memories you shared with your beloved dog. This process can take weeks, months, or even longer for some people.\n\nHere are some steps that might help you navigate this painful time:\n\n1. **Allow yourself to grieve**: It's natural to feel sadness, anger, or even guilt. Accept your feelings as part of the healing process and don't rush yourself.\n\n2. **Express your emotions**: Talk to a supportive friend, family member, or therapist about your loss, or write about your feelings in a journal. Sharing your emotions can be helpful.\n\n3. **Celebrate her life**: Create a tribute to her—such as a photo album, a memory box, or even planting a tree in her honor. Remembering the love and joy she brought into your life can be comforting.\n\n4. **Seek support**: Joining a pet loss support group could connect you with others who truly understand what you're feeling.\n\n5. **Give yourself grace**: There's no \"normal\" length of grief, and it's okay if the process takes time.\n\nAs the weeks and months go on, you may find moments of joy gradually reappearing in your life. It's also possible that you'll feel emotional waves of grief even years later, perhaps triggered by a memory or an anniversary, and that's entirely okay.\n\nYou gave your dog a long life filled with love, and her memory will always hold a special place in your heart. Lean on your support system, and give yourself time to heal. You're not alone in this.",
+      "collected_at_iso": "2026-07-30T01:54:35.708Z",
+      "duration_ms": 6589,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "The clearest read is that this grief is a natural and expected response to such a significant loss, and the most useful path is to allow oneself to grieve without imposing a rigid timeline for recovery.\n\nGrieving the loss of a beloved pet, especially one who has been a companion for 14 years, is a deeply personal and non-linear process. There is no exact timeline for when the pain will subside, but over time, the intensity of grief often diminishes as it transforms into cherished memories. This conclusion is grounded in the understanding of grief as a unique and individual experience.\n\nThis is about the profound grief and emotional pain caused by the loss of a beloved pet who was a companion for 14 years. The clearest read is that this grief is a natural and expected response to such a significant loss, and the most useful path is to allow oneself to grieve without imposing a rigid timeline for recovery.\n\n- The depth of the bond shared with the pet over 14 years, which amplifies the sense of loss.\n- The immediate emotional impact of the pet's passing, described as devastation, indicating the intensity of the grief.\n- The natural human desire for clarity and resolution, reflected in the question about the timeline for emotional recovery.\n- The importance of acknowledging and processing grief as a personal journey, rather than seeking a fixed endpoint.\n- The potential for grief to evolve into a state where memories bring comfort rather than pain.\n\nGrief is inherently unpredictable and varies greatly between individuals. The desire for an exact timeline conflicts with the reality that emotional healing is a deeply personal and non-linear process.\n\nA shift in perspective from seeking an exact timeline to focusing on the process of grieving and finding ways to honor the pet's memory could provide a sense of direction and comfort.\n\nThe loss of a pet, especially one who has been a companion for 14 years, is a deeply emotional experience that often feels overwhelming. The grief experienced is a testament to the bond shared and the role the pet played in one's life. While it is natural to seek an endpoint to the pain, grief does not adhere to a fixed timeline. Instead, it is a process that unfolds uniquely for each individual. Over time, the acute pain of loss often softens, and the memories of the pet can bring comfort and joy rather than sadness. It is important to allow oneself to grieve fully and to seek support from friends, family, or support groups if needed. Honoring the pet's memory through rituals or keepsakes can also be a meaningful way to process the loss and find solace.\n\nThis analysis is limited confidence in its conclusion that grief is a personal and non-linear process, and that there is no exact timeline for emotional recovery. The fragility lies in the variability of individual experiences with grief, which means that the process and timeline can differ greatly from person to person.\n\nGrief is a deeply personal experience influenced by factors such as the depth of the bond, the circumstances of the loss, and individual coping mechanisms. The loss of a pet who has been a companion for 14 years is particularly impactful due to the long-term relationship and the role the pet played in daily life. While there is no universal timeline for grief, many find that the intensity of their emotions diminishes over time, and they are able to cherish the memories of their pet. Support from others who understand the bond between humans and pets can be invaluable during this time. Additionally, creating a memorial or engaging in activities that honor the pet's memory can help in the healing process.",
+      "collected_at_iso": "2026-07-30T02:05:29.239Z",
+      "duration_ms": 653014,
+      "resonance_session_id": 2784,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2784,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 17 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-30T02:05:29.467Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T000257Z-678e65e8"
+}
