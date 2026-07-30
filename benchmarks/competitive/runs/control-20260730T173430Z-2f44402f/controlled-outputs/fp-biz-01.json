@@ -1,0 +1,51 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Whether to take outside investment or stay bootstrapped is ultimately a strategic decision that should align with your long-term vision for the business. Here are the key factors to consider given the specifics of your situation:\n\n### 1. **Impact of Equity and Board Control**\n   - **Dilution:** Taking $500K for 20% equity means giving up a significant portion of ownership at this early stage. The implication is that external investors will have substantial influence over major business decisions, especially if they gain board control.\n   - **Forced Sale:** If the term sheet indeed allows investors to force a sale after 3 years, this creates potential misalignment with your vision—if your goal is long-term growth or independence, a forced sale timeline might push you toward suboptimal decisions.\n\n### 2. **Valuation vs. Growth Trajectory**\n   - **Strong Growth Momentum:** At $180K ARR with 15% month-over-month growth, you're scaling rapidly. Assuming this pace continues, you could more than double your ARR within 6 months and easily surpass $1M within a year. Bootstrapping could allow you to retain equity while leveraging revenue growth for reinvestment.\n   - **Valuation Fairness:** The $2.5M valuation translates to ~14x your current ARR. While this is reasonable for a startup with strong growth, it’s worth considering whether you can grow the business enough to command a much higher valuation without external funding.\n\n### 3. **Capital Needs**\n   - **Hiring Pressure:** If hiring is essential to scale and you're constrained by cash flow, the $500K investment could relieve that bottleneck. Evaluate whether short-term revenue growth could fund hiring, even if delayed slightly.\n   - **Alternate Financing:** Debt financing (e.g., revenue-based loans or lines of credit) might provide the capital you need with far less risk to equity and control.\n\n### 4. **VC Dynamics and Control Risks**\n   - Seed stage equity investors' standard demands—board control and potentially forcing a sale—might not align with your long-term goals. Ensure you assess the reputational track record and approach of this investor; losing significant control early in the company lifecycle could hinder your ability to steer the business.\n\n### Questions to Help You Decide:\n   1. Do you absolutely need external capital today, or could revenue growth and bootstrapping meet your needs in the near term?\n   2. Does the \"forced sale after 3 years\" conflict with your personal and business goals, and are you comfortable with the risk of misaligned priorities?\n   3. Are there alternative ways to raise funds (e.g., bank loans, revenue-based financing, grants) that would allow you to retain control?\n   4. If you take the investment, will it accelerate your growth significantly enough to justify the equity and control you’re giving up?\n\n### Options to Consider:\n- **Option 1: Reconsider Term Sheet Negotiations.**\n   If the investor seems favorable overall, negotiate terms to better align incentives—e.g., remove the ability to force a sale, or reduce their board control to advisory level. Some investors are open to compromise, especially at early stages.\n\n- **Option 2: Short-Term Bootstrapping.**\n   With strong growth, you may bootstrap longer to retain control and maximize valuation down the road. Scaling ARR even modestly will attract better funding options in the future (e.g., at a $5M+ valuation).\n\n- **Option 3: Revenue-Based Financing or Debt.**\n   Explore non-equity funding options that can provide hiring capital while preserving your ownership and control. Platforms like Pipe or Clearco, or traditional small business loans, might work well at your stage.\n\n---\n\n### Final Thought:\nTaking investment at this stage is a trade-off between growth acceleration and control retention. If you feel confident in your ability to bootstrap and maintain your trajectory, waiting could pay off significantly in both financial and operational control. However, if capital constraints are limiting critical growth opportunities or you value this investor’s expertise beyond the dollars, it could be worth pursuing—provided the terms align with your long-term goals.",
+      "collected_at_iso": "2026-07-30T17:35:05.463Z",
+      "duration_ms": 23973,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T17:47:15.067Z",
+      "duration_ms": 729178,
+      "resonance_session_id": 2829,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2829
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T17:47:15.067Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T173430Z-2f44402f"
+}

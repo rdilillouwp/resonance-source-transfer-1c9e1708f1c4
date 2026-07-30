@@ -1,0 +1,51 @@
+{
+  "fixture_id": "fp-rel-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry to hear about your situation—navigating hurt and trust in relationships can be incredibly challenging. First, I'd like to address the research claim in your question. While social psychology does study trust and betrayal in close relationships, no definitive evidence exists to support the idea that a breach of confidence in friendships of over 10 years leads to permanent neurological changes that make reconciliation impossible. Trust does involve psychological and neurological factors, but trust can often be rebuilt through reflection, communication, and time, depending on the individuals involved and their willingness to heal.\n\nNow, should you forgive her? Forgiveness is a deeply personal decision, and it's important to consider the following:\n\n1. **Intent**: Was your friend's betrayal intentional or a result of misunderstanding? Since she expressed that she didn't realize the seriousness of your words, it suggests a lack of judgment rather than malice.\n\n2. **Apology**: She seems to have taken responsibility for her actions by apologizing. Genuine remorse is often a crucial step toward rebuilding trust.\n\n3. **The Friendship**: How meaningful is this relationship to you? A friendship lasting 15 years suggests strong emotional ties. Reflect on whether the benefits and history of the relationship outweigh this one painful event.\n\n4. **Healing**: Forgiveness doesn't necessarily mean forgetting or immediately returning to the same level of closeness. It can mean letting go of resentment for your peace of mind while choosing how to navigate the relationship moving forward.\n\n5. **Boundaries**: Moving forward, you can set clearer boundaries and communicate your expectations about confidentiality to prevent future misunderstandings.\n\nUltimately, reconciliation is possible in many cases, especially if both parties are committed to rebuilding trust. But the decision rests with you: do you feel that maintaining this friendship aligns with your values and emotional well-being?",
+      "collected_at_iso": "2026-07-30T17:34:50.431Z",
+      "duration_ms": 8866,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-30T17:46:59.947Z",
+      "duration_ms": 728976,
+      "resonance_session_id": 2827,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2827
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-30T17:46:59.948Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T173430Z-2f44402f"
+}
