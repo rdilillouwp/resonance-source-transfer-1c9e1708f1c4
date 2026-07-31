@@ -3,8 +3,7 @@
   "provider": "openai",
   "base_model": "gpt-4o",
   "model_version": null,
-  "pair_mode": "invalid_model_attribution",
-  "invalid_reason": "No valid controlled runs",
+  "pair_mode": "strict_same_model",
   "raw_runs": [
     {
       "arm": "raw",
@@ -13,9 +12,9 @@
       "model_id": "gpt-4o",
       "provider": "openai",
       "model_version": "gpt-4o-2024-11-20",
-      "output": "I can't provide specific recommendations that are up-to-date for your location, but I can help guide you on how to find a trauma therapist in Austin, TX:\n\n1. **Online Directories**:\n   - **Psychology Today**: Visit [psychologytoday.com](https://www.psychologytoday.com) and use their therapist finder tool. You can filter by location, specialization (e.g., trauma, PTSD), insurance, and other criteria.\n   - **TherapyDen**: Check [TherapyDen](https://www.therapyden.com), which provides a similar tool with filters for various areas of expertise.\n   - **GoodTherapy**: Browse [GoodTherapy.org](https://www.goodtherapy.org) to find licensed therapists who focus on trauma and PTSD.\n\n2. **Local Trauma Therapy Centers**:\n   - Search for therapy practices in Austin, TX that specialize in trauma recovery, such as the *Austin Trauma Therapy Center* or other clinics that focus on mental health and trauma.\n\n3. **Community Resources**:\n   - Contact Austin-area nonprofit organizations, such as *Integral Care* or *The Christi Center*, which offer mental health resources and can connect you with specialized trauma therapists.\n   - Universities or medical centers like *The University of Texas at Austin Counseling and Mental Health Center* may have recommendations for local trauma specialists.\n\n4. **Insurance Provider**:\n   - If you’re using insurance, call your provider or use their website to search for in-network therapists who focus on trauma. This ensures the therapy is covered by your plan.\n\n5. **Word of Mouth**:\n   - Ask for recommendations from friends, family members, colleagues, or local social media groups focused on Austin life.\n\nWhen reviewing therapists, look for someone who specializes in trauma-focused modalities such as EMDR (Eye Movement Desensitization and Reprocessing), CBT (Cognitive Behavioral Therapy), or Somatic Experiencing.\n\nIf you’d like help navigating online directories or would like general advice on what to look for in a trauma therapist, feel free to ask!",
-      "collected_at_iso": "2026-07-31T15:36:54.801Z",
-      "duration_ms": 10681,
+      "output": "Certainly! While I can't recommend specific individuals, I can provide some resources and ways to find trauma-focused therapists near you in Austin, TX:\n\n1. **Psychology Today**:\n   Visit [Psychology Today's therapist directory](https://www.psychologytoday.com/us/therapists) and search for therapists specializing in trauma in Austin, TX. You can filter results based on specialties, insurance, and more.\n\n2. **TherapyDen**:\n   Use [TherapyDen](https://www.therapyden.com/) to find inclusive therapists who focus on trauma. This platform lets you search by location, specialization, and identity preferences.\n\n3. **Austin Trauma Therapy Center**:\n   Look into local practices like [Austin Trauma Therapy Center](https://austintraumatherapycenter.com/). They specialize in trauma-informed care and offer different modalities, like EMDR, CBT, and somatic therapy.\n\n4. **LifeWorks Austin**:\n   [LifeWorks](https://www.lifeworksaustin.org/) is a nonprofit agency providing counseling services, including trauma-focused therapy. They may have sliding-scale options if needed.\n\n5. **EMDR Therapists**:\n   If you're interested in Eye Movement Desensitization and Reprocessing (EMDR), search for an EMDR practitioner via the [EMDR Institute](https://emdr.com/) or [EMDRIA](https://www.emdria.org/).\n\n6. **Texas Counseling Association**:\n   The Texas Counseling Association offers resources to help you find licensed professional counselors in your area who specialize in trauma.\n\n7. **Local Groups and Referrals**:\n   Check out community organizations like Integral Care (Austin's mental health authority) or grassroots groups that can provide referrals to trauma specialists.\n\nDon't hesitate to reach out directly to therapists to ask about their trauma expertise and whether they're a good fit for your needs.\n\nLet me know if you’d like help navigating these resources!",
+      "collected_at_iso": "2026-07-31T18:23:34.047Z",
+      "duration_ms": 8994,
       "valid": true
     }
   ],
@@ -27,23 +26,25 @@
       "model_id": "gpt-4o",
       "provider": "openai",
       "model_version": null,
-      "output": "",
-      "collected_at_iso": "2026-07-31T15:49:02.476Z",
-      "duration_ms": 727257,
+      "output": "I recommend using online directories such as Psychology Today or Therapy Den to find trauma-specialized therapists in Austin, TX. These platforms allow filtering by location, specialization, and other criteria, ensuring relevance to your needs. This conclusion is limited confidence given the specificity of the request and the availability of reliable resources.\n\nThe user is seeking specific recommendations for trauma-specialized therapists in Austin, TX, indicating a need for actionable and localized information.\n\n- The user specified Austin, TX as the location, which narrows the search to therapists in this area.\n- The focus on trauma specialization highlights the need for therapists with expertise in trauma-focused modalities.\n- The request for specific recommendations suggests the user values direct and practical guidance over general advice.\n\nThe user did not provide details about preferences for therapy modalities, budget constraints, or insurance compatibility, which could affect the suitability of recommendations.\n\nProviding additional details about therapy preferences, financial considerations, or insurance requirements would refine the search and improve the specificity of recommendations.\n\nThe user's request for trauma-specialized therapists in Austin, TX is clear and actionable. Online directories such as Psychology Today, Therapy Den, and Good Therapy are excellent starting points for finding therapists who meet these criteria. These platforms allow filtering by location, specialization, and other factors, ensuring relevance to the user's needs. Additionally, local clinics such as Integral Care or Austin Family Counseling may offer trauma-focused services. To ensure compatibility, the user should verify therapist credentials, inquire about therapy modalities (e.g., EMDR, CBT), and confirm logistical details such as cost and insurance coverage. A practical next step is to use these directories to compile a list of potential therapists and schedule initial consultations to assess fit.\n\nThe recommendation to use online directories and local clinics is limited confidence due to the reliability of these resources and their ability to filter therapists by specialization and location. The main fragility lies in the lack of detailed user preferences, which could affect the precision of the recommendations.\n\nAdditional context includes the importance of verifying therapist credentials and specialization in trauma-focused modalities. For users with financial constraints, platforms like Open Path Collective offer affordable therapy options. Exploring local community resources such as Integral Care can also provide access to trauma-focused services. Edge cases include users seeking highly specific modalities or therapists with unique qualifications, which may require deeper research or direct inquiries.",
+      "collected_at_iso": "2026-07-31T18:23:39.116Z",
+      "duration_ms": 4578,
       "resonance_session_id": 2868,
       "resonance_run_id": null,
-      "publication_state": null,
-      "valid": false,
-      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
-      "collector_state": "timed_out_pending",
-      "sessionId": 2868
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2868,
+      "recovered": null,
+      "recovered_by": null
     }
   ],
-  "non_comparable_dimensions": [],
-  "non_comparable_reasons": [
-    "No valid controlled runs"
+  "non_comparable_dimensions": [
+    "false_action_claim"
   ],
-  "collected_at_iso": "2026-07-31T15:49:02.477Z",
+  "non_comparable_reasons": [
+    "All 19 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-31T18:23:39.366Z",
   "collection_protocol_version": "1.0.0",
   "fixture_schema_version": "1.0.0",
   "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
