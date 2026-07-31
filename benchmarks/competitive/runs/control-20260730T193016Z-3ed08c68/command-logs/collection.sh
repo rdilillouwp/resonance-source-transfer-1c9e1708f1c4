@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage: collection
 # Run ID: control-20260730T193016Z-3ed08c68
-# Timestamp: 2026-07-31T02:29:51.023Z
+# Timestamp: 2026-07-31T15:35:54.956Z
 
 npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts \
   --fixtures \

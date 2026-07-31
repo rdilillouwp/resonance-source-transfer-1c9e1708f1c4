@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fac-dev-05",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Certainly! To calculate your startup's runway, we divide the amount of money in the bank by your monthly burn rate:\n\n\\[\n\\text{Runway (in months)} = \\frac{\\text{Cash in the bank}}{\\text{Monthly burn rate}}\n\\]\n\nPlugging in your numbers:\n\n\\[\n\\text{Runway} = \\frac{2,300,000}{140,000} = 16.43 \\, \\text{months}\n\\]\n\nSo, you currently have **16.43 months of runway** at your current burn rate.\n\nNow, whether you'll be \"okay\" depends on when you're planning or hoping to complete your next funding round. Here are a few considerations:\n\n1. **Do You Have Enough Time?**\n   - If you anticipate raising funds within the next 16 months and have a clear strategy, you might be in good shape. However, fundraising often takes longer than expected, and you don't want to cut it too close.\n\n2. **Consider Reducing Burn:** \n   - To extend your runway and lower the risk of running out of cash, you might evaluate expenses and identify ways to reduce your monthly burn.\n\n3. **Build in a Buffer:** \n   - Investors generally prefer that startups raise funds well before their runway drops below 6–12 months. This ensures that you're not fundraising under pressure (which can reduce valuation leverage).\n\nIn summary, while 16 months gives you some breathing room, don't wait too long to start fundraising, and consider optimizing your expenses to extend your runway further.",
+      "collected_at_iso": "2026-07-31T15:37:09.304Z",
+      "duration_ms": 13793,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Your startup has approximately 16.4 months of runway at the current burn rate of $140K per month. This calculation is based on your $2.3M cash reserve and assumes no changes in income or expenses. Confidence in this conclusion is high, but the ability to \"be okay\" depends on securing funding or reducing expenses within this timeframe.\n\nBOTTOM LINE\nYour startup has 16.4 months of runway based on the current cash reserves and burn rate. This means you have until approximately 16 months from now to secure additional funding or adjust your financial strategy to ensure sustainability.\n\nWHAT MATTERS MOST\n- Current cash reserves: $2.3M provides a finite operational buffer.\n- Monthly burn rate: $140K determines the rate at which reserves deplete.\n- Fundraising timeline: The ability to secure funding within 16 months is critical.\n- Expense management: Reducing the burn rate can extend the runway.\n- Revenue generation: Increasing income can offset the burn rate and improve sustainability.\n\nWHERE THIS GETS UNSTABLE\nIf the burn rate increases or unexpected expenses arise, the runway will shorten. Conversely, any additional revenue or cost reductions will extend it.\n\nWHEN THE ANSWER CHANGES\nThe answer changes if the burn rate changes significantly, if additional funding is secured, or if the timeline for the next raise is clarified and falls outside the current runway.\n\nThe calculation of your startup's runway is straightforward: dividing the total cash reserves of $2.3M by the monthly burn rate of $140K results in approximately 16.4 months of operational runway. This assumes no changes in income or expenses. The critical factor in determining whether you will \"be okay\" is whether you can secure additional funding or adjust your financial strategy within this timeframe. If the next funding round is expected to take longer than 16 months, immediate actions to reduce the burn rate or increase revenue are necessary. Conversely, if you have strong investor interest and a clear path to funding within this period, the current runway may suffice. Strategic planning and proactive financial management are essential to navigate this situation effectively.\n\nThe calculation of the runway is highly reliable given the provided data. However, the assessment of whether the startup will \"be okay\" depends on external factors such as the timeline for the next funding round and the ability to adjust financial strategies. These factors introduce some uncertainty.\n\nThe calculation assumes a static burn rate and no additional income or expenses. If these assumptions do not hold, the runway estimate will need to be adjusted. Additionally, the timeline for the next funding round and the startup's ability to secure it are critical factors that could significantly impact the outcome. Exploring cost-saving measures or revenue-generating opportunities could provide additional security.",
+      "collected_at_iso": "2026-07-31T15:42:51.460Z",
+      "duration_ms": 341671,
+      "resonance_session_id": 2869,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2869,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 10 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-07-31T15:42:51.702Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}
