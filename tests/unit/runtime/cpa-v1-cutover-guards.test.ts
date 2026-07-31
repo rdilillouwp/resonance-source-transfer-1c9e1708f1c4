@@ -84,15 +84,22 @@ describe("CPA-V1 cutover guards", () => {
     expect(atomicIndex).toBeGreaterThan(cpaIndex);
   });
 
-  it("finalization rescue delegates to CPA before V2 or atomic legacy rescue", () => {
+  it("finalization rescue is CPA-only: no flag guard, no V2 conditional, no atomicFinalizeSession", () => {
+    // After the V2 collapse, finalization-rescue.ts is unconditionally CPA-only.
+    // The flag guard, V2 conditional, and atomicFinalizeSession fallback were all
+    // physically deleted. This test verifies the CPA-only invariant.
     const source = readSource("server/lib/runtime/finalization-rescue.ts");
+    const cpaRunIndex = source.indexOf("runCanonicalPublicationForSession");
     const rescueIndex = source.indexOf("if (featureFlags.canonicalPublicationAuthorityV1)");
-    const v2Index = source.indexOf("if (isTerminalOutcomeV2Enabled())", rescueIndex);
-    const atomicIndex = source.indexOf("storage.atomicFinalizeSession", rescueIndex);
+    const v2Index = source.indexOf("if (isTerminalOutcomeV2Enabled())");
+    const atomicIndex = source.indexOf("storage.atomicFinalizeSession");
 
-    expect(rescueIndex).toBeGreaterThanOrEqual(0);
-    expect(v2Index).toBeGreaterThan(rescueIndex);
-    expect(atomicIndex).toBeGreaterThan(rescueIndex);
+    // CPA call must be present
+    expect(cpaRunIndex).toBeGreaterThanOrEqual(0);
+    // Flag guard, V2 conditional, and legacy fallback must be absent
+    expect(rescueIndex).toBe(-1);
+    expect(v2Index).toBe(-1);
+    expect(atomicIndex).toBe(-1);
   });
 
   it("startup stuck-session recovery delegates finalizing sessions to CPA before V2 recovery", () => {

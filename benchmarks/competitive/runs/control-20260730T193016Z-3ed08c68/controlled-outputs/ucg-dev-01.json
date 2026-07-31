@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ucg-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It's understandable to have reservations about starting an antidepressant, especially when there is so much information—and misinformation—circulating about their effectiveness. Let’s explore this in a balanced way:\n\n1. **General Effectiveness**:\n   - Antidepressants are generally effective for many people, particularly those with moderate to severe depression. A significant body of research shows that these medications can help reduce the symptoms of depression by balancing certain neurotransmitters in the brain, such as serotonin and norepinephrine.\n   - For mild depression, the evidence is less clear, as psychotherapy or lifestyle changes may provide similar benefits without medication. However, every individual’s response to treatment is unique.\n\n2. **Who They Work Best For**:\n   - Antidepressants tend to be most effective for individuals whose symptoms are significantly interfering with daily life—e.g., those experiencing intense sadness, fatigue, hopelessness, or changes in appetite or sleep patterns.\n   - They are also commonly prescribed for anxiety disorders, chronic pain conditions, and other mental health challenges, and can be very helpful for those conditions.\n\n3. **Response Rates**:\n   - Not all antidepressants work for everyone. Around 30–60% of people experience meaningful benefits from the first antidepressant they try. If one medication doesn't work, others might be more effective, or combinations of therapy and medication may work better.\n   - Many people experience improvement in symptoms over time, even if they don’t feel an immediate change. It may take 4–6 weeks to notice significant benefits.\n\n4. **Limitations**:\n   - Some studies suggest that while antidepressants work better than placebos overall, the difference may be smaller for mild to moderate depression. Still, this varies based on the individual.\n   - Side effects may occur and can sometimes deter people from continuing the medication. It’s important to discuss possible side effects, concerns, and expectations with your doctor.\n\n5. **Holistic Approach**:\n   - Antidepressants are often most effective when used in combination with other treatments, such as psychotherapy (e.g., cognitive-behavioral therapy or CBT), exercise, and healthy lifestyle changes. These approaches together can help address both the biological and emotional aspects of depression.\n\n6. **Your Hesitation**:\n   - If your hesitancy comes from concerns about stigma, side effects, or specific fears (e.g., dependency or personality changes), these are valid concerns that should be discussed openly with your doctor. Many people benefit from learning more about why a certain medication is being recommended for them.\n\nUltimately, the decision to start an antidepressant is personal and should take into account your unique symptoms, preferences, and treatment goals. Consider having an honest conversation with your doctor or a mental health professional to weigh the potential benefits and drawbacks. You’re not alone in this, and many effective options exist for managing depression—whether with or without medication.",
+      "collected_at_iso": "2026-07-31T02:42:45.814Z",
+      "duration_ms": 6185,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "THE CONCLUSION\nAntidepressants are generally effective for treating moderate to severe depression, with clinical studies showing significant symptom improvement in a majority of patients.\n\nWHAT THE EVIDENCE SHOWS\n- Clinical trials indicate that antidepressants, particularly SSRIs and SNRIs, are effective for moderate to severe depression, with response rates of 50–70%.\n- Meta-analyses show that antidepressants outperform placebos in controlled studies, especially for severe cases.\n- Individual variability in response is significant, with some patients experiencing minimal benefit.\n- Combination therapy (antidepressants and psychotherapy) often yields better outcomes than medication alone.\n- Mild depression may not respond as effectively to antidepressants compared to severe cases.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe evidence is weakest in predicting individual responses to antidepressants due to variability in factors such as genetics, lifestyle, and specific mental health conditions.\n\nWHAT WOULD CHANGE THE CONCLUSION\nIf large-scale studies showed that antidepressants consistently fail to outperform placebos across diverse populations, or if evidence emerged of widespread adverse effects outweighing benefits, the conclusion would need revision.\n\nAntidepressants have been extensively studied, and the evidence supports their general efficacy for moderate to severe depression. Clinical trials and meta-analyses consistently show that antidepressants outperform placebos, particularly in severe cases. However, individual variability in response is a significant factor, with some patients experiencing minimal benefit. For mild depression, the effectiveness of antidepressants is less clear, and alternative treatments such as psychotherapy or lifestyle changes may be preferable. Combining antidepressants with psychotherapy often enhances outcomes, addressing both biological and psychological aspects of depression. While concerns about side effects and variability in response are valid, the overall evidence supports their use as a valuable treatment option for many individuals.\n\nThe conclusion that antidepressants are generally effective is high-confidence, supported by extensive clinical research and meta-analyses. However, individual variability in response introduces some fragility, as not all patients experience significant benefits. Further research into personalized treatment approaches could reduce this uncertainty.",
+      "collected_at_iso": "2026-07-31T02:53:19.308Z",
+      "duration_ms": 632959,
+      "resonance_session_id": 2856,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2856,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-11-20, gpt-4o-2024-08-06] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-07-31T02:53:19.555Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}

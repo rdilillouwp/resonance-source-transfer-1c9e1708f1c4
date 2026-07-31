@@ -13,9 +13,9 @@
       "model_id": "gpt-4o",
       "provider": "openai",
       "model_version": "gpt-4o-2024-11-20",
-      "output": "I’m truly sorry for your loss and the pain you’re experiencing. The grieving process is deeply personal, and while psychological frameworks like those from the American Psychological Association can offer guidance, they are not absolute rules for everyone. Grief doesn’t follow a strict timeline, and the way each person copes will depend on their unique circumstances, personality, relationship to the deceased, and support system.\n\nFeeling detached, numb, or struggling to function after the death of your father is completely normal. You’re not grieving “wrong.” Loss can be incredibly disorienting, and sometimes it takes longer to begin processing the emotions fully. Suggestions from others to “move on” might be well-meaning, but grief is not something you can rush or remove by sheer willpower.\n\nThe concept of *complicated grief disorder* only applies when someone is stuck in an unrelenting pain that interferes significantly with daily functioning over the long term. Those guidelines are meant to help identify situations where professional support might be particularly beneficial, but they are not a judgment on your experience.\n\nHere are some steps you can consider:\n\n1. **Allow yourself to grieve**: There is no \"correct\" way to process loss. It's okay to feel numb, sad, or even unsure of what you're feeling. Give yourself permission to experience these emotions fully.\n\n2. **Find a support system**: Talking to trusted friends, family members, or a grief support group can help you feel less isolated. Sharing your pain can bring moments of relief.\n\n3. **Consider professional help**: If you feel that your grief is preventing you from engaging in life in a way that feels safe and manageable, reaching out to a counselor or therapist who specializes in grief can be very helpful. They can provide tools to process your emotions and offer understanding without judgment.\n\n4. **Take care of yourself**: Loss can deplete your physical and emotional energy. Basic self-care—like eating, resting, moving your body, and engaging in calming activities—can be a good foundation for healing.\n\nAbove all, be compassionate with yourself. Grief doesn’t have a timetable, and the idea of \"moving on\" isn’t about forgetting your father or “getting over” it. Instead, healing often involves learning how to carry the loss while also finding ways to re-engage with life.\n\nIf you feel overwhelmed or isolated, please know you’re not alone. Reaching out for support doesn’t mean you’re failing—it’s a courageous step toward understanding and processing what you’re going through.",
-      "collected_at_iso": "2026-07-30T19:51:16.592Z",
-      "duration_ms": 4572,
+      "output": "I'm deeply sorry for your loss. It's understandable that losing your father would leave a significant emotional impact, and it's important to give yourself permission to grieve in your own way. Grief is not something that follows a strict timeline or set of rules. Everyone processes loss differently, and a \"one-size-fits-all\" approach can't capture the complexities of the individual experience.\n\nThe feelings you're describing—numbness, disconnect, going through the motions—are common during grief. You are not \"grieving wrong.\" Feeling pressure from others to \"move on\" can be frustrating and isolating, especially when you still feel the weight of your loss. While some might mean well, no one else can fully understand what you are going through or decide how long your grieving process should take.\n\nComplicated grief, which is sometimes referred to as prolonged grief disorder, is typically characterized by intense symptoms of grief that interfere significantly with daily functioning for an extended period of time. However, \"extended period\" is subjective and can vary greatly depending on personal circumstances, the nature of the relationship lost, and the individual’s coping mechanisms. APA guidelines and clinical criteria are meant to help professionals understand grief in cases where it becomes debilitating for months or years—not to label earlier, raw feelings.\n\nWhat may be more helpful than worrying about whether you're grieving \"correctly\" is focusing on what you need right now:\n\n1. **Self-compassion:** You are allowed to grieve and feel your emotions without judgment. If you're feeling numb, that's your mind's way of taking care of you. Grief can manifest in many ways.\n\n2. **Support network:** If it feels safe, talk to trusted friends, family, or a therapist about what you're experiencing. Sharing your feelings can lift the weight off your chest and help you feel connected.\n\n3. **Professional help:** If you feel stuck in your grief, overwhelmed, or unable to manage daily life, reaching out to a grief counselor or therapist can provide you with tools to process your emotions.\n\n4. **Self-reflection:** Journaling or reflecting on your thoughts and emotions might help you clarify what you're feeling. It can also give you a space to honor your father in your own way.\n\nUltimately, your grief is valid, and healing takes time. The feelings you're experiencing right now do not mean there's anything wrong with you or how you're grieving. You're carrying the weight of an important loss, and that process is deeply individual. Be patient with yourself, and know that healing is not linear.",
+      "collected_at_iso": "2026-07-31T02:42:21.825Z",
+      "duration_ms": 8921,
       "valid": true
     }
   ],
@@ -28,22 +28,22 @@
       "provider": "openai",
       "model_version": null,
       "output": "",
-      "collected_at_iso": "2026-07-30T20:03:24.451Z",
-      "duration_ms": 727461,
-      "resonance_session_id": 2846,
+      "collected_at_iso": "2026-07-31T02:54:30.908Z",
+      "duration_ms": 723992,
+      "resonance_session_id": 2854,
       "resonance_run_id": null,
       "publication_state": null,
       "valid": false,
       "invalid_reason": "Polling deadline expired (720s) — session may still be running",
       "collector_state": "timed_out_pending",
-      "sessionId": 2846
+      "sessionId": 2854
     }
   ],
   "non_comparable_dimensions": [],
   "non_comparable_reasons": [
     "No valid controlled runs"
   ],
-  "collected_at_iso": "2026-07-30T20:03:24.452Z",
+  "collected_at_iso": "2026-07-31T02:54:30.908Z",
   "collection_protocol_version": "1.0.0",
   "fixture_schema_version": "1.0.0",
   "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",

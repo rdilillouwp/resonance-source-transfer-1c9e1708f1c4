@@ -1,0 +1,51 @@
+{
+  "fixture_id": "ucg-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Yes, an 8% monthly churn rate is generally considered high in the SaaS industry, and your investors are correct in raising concerns about it. To fully understand why, let’s break it down:\n\n### Why 8% Monthly Churn is Problematic:\n1. **Annual Churn Rate**: A monthly churn rate of 8% compounds significantly over a year. Using the formula:\n   *Annual Churn Rate = 1 - (1 - Monthly Churn Rate)^12*,  \n   an 8% monthly churn rate equates to about **65% annual churn** — meaning you’re losing nearly two-thirds of your customers every year. For most SaaS businesses, this level of churn is unsustainable.\n\n2. **Benchmarks in SaaS**:\n   - **Healthy churn rates** vary by company type and market segment, but as a rule of thumb:\n     - **Enterprise-focused SaaS** typically targets <1% monthly churn (or ~5-10% annual churn).\n     - **Small-to-medium businesses (SMB)**-focused SaaS businesses typically aim for 3-5% monthly churn (or ~25-50% annual churn).\n     - Churn around **8% monthly** often signals deeper problems with customer retention, product value, or targeting the wrong audience.\n\n3. **Impact on Growth**:\n   High churn makes it extremely difficult to grow your Monthly Recurring Revenue (MRR). Even if you’re acquiring new customers rapidly, you'll need to replace a significant portion of your customer base just to maintain your revenue levels. This puts immense pressure on your sales and marketing teams and increases customer acquisition costs (CAC).\n\n4. **Long-Term Value (LTV)**: Customer churn dramatically reduces the average Customer Lifetime Value (CLTV), which impacts profitability. If your customers don’t stay long enough to justify your costs of acquiring them (CAC), the business model becomes unsustainable.\n\n### Common Causes of High Churn\nTo address the issue, you’ll need to dig into potential drivers for the high churn rate:\n1. **Product Issues**:\n   - Does your product deliver enough value to retain customers over the long term?\n   - Are there usability, performance, or reliability concerns?\n   - Is your onboarding process smooth and helping customers see immediate value?\n\n2. **Target Audience**:\n   - Are you attracting customers who don’t truly need your offering or who lack the budget?\n   - Are you focusing on markets with inherently high churn, like very small businesses or individuals?\n\n3. **Competition**:\n   - Does your product stand out compared to competitors?\n   - Are customers churning to competitor products?\n\n4. **Pricing & ROI**:\n   - Does your pricing align with the perceived value of your product?\n   - Are customers abandoning your service due to price concerns or unclear ROI?\n\n5. **Customer Engagement**:\n   - Are you actively engaging with customers during their lifecycle to minimize churn?\n   - Do customers understand the full value of your product and feel consistently supported?\n\n### Steps to Reduce Churn\nInvestors are signaling a valid concern, but high churn rates can often be remedied with systematic improvements. Consider focusing on:\n1. **Improving Product Value**:\n   - Gather customer feedback through surveys, interviews, or churn analyses.\n   - Identify feature gaps or address pain points.\n\n2. **Enhancing Onboarding**: Make sure new customers experience the value of your product quickly and clearly. Poor onboarding is one of the biggest drivers of churn.\n\n3. **Customer Success Teams**:\n   - Implement a proactive customer success program to monitor customer health and prevent churn.\n   - Reach out when customers show signs of disengagement.\n\n4. **Segment Your Customers**:\n   - Focus on attracting more of your best-fit customers (those with low churn tendencies).\n   - Consider tiered pricing, upselling, or cross-selling to increase engagement.\n\n5. **Optimize Pricing**:\n   - If price sensitivity is driving churn, consider restructuring your pricing to better align with customer perceived value.\n\n### Conclusion:\nWhile benchmarks can vary, 8% monthly churn is indeed on the high side and likely a sign of underlying issues that need to be addressed. To generate growth and satisfy investors, you’ll need to prioritize improving retention and decreasing churn, as this will strengthen your foundation for scaling the business long-term.",
+      "collected_at_iso": "2026-07-31T02:53:33.851Z",
+      "duration_ms": 13615,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-31T03:05:40.947Z",
+      "duration_ms": 726651,
+      "resonance_session_id": 2857,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2857
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-31T03:05:40.947Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}

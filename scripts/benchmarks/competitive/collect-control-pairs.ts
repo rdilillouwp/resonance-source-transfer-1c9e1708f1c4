@@ -135,7 +135,13 @@ const repetitionsArg = isSmokeMode
   ? 1
   : parseInt(getArg("--repetitions") ?? String(REPETITIONS), 10);
 const baseUrl = getArg("--base-url") ?? "http://localhost:5000";
-const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(getArg("--concurrency") ?? "5");
+// Task #2659 — Default concurrency is 1 when no --concurrency flag is given.
+// Running 3+ concurrent sessions under a single managed key triggers cascading
+// 429s that degrade synthesis output to zero candidates and produce unwarranted
+// withholds (pair_mode=invalid_model_attribution). The --invite-codes pool size
+// still drives concurrency when explicitly supplied; pass --concurrency N to
+// override the default for workloads that need parallel controlled arms.
+const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(getArg("--concurrency") ?? "1");
 const CONSECUTIVE_FAIL_ABORT = 6;
 
 /** Shared mutable health state passed by reference to concurrent task closures. */
