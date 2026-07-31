@@ -34,47 +34,47 @@
     "preflight": {
       "name": "preflight",
       "status": "skipped",
-      "startedAt": "2026-07-30T19:30:16.522Z",
-      "completedAt": "2026-07-30T19:30:16.523Z",
+      "startedAt": "2026-07-31T02:29:51.015Z",
+      "completedAt": "2026-07-31T02:29:51.020Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "validation": {
       "name": "validation",
       "status": "skipped",
-      "startedAt": "2026-07-30T19:30:16.523Z",
-      "completedAt": "2026-07-30T19:30:16.524Z",
+      "startedAt": "2026-07-31T02:29:51.020Z",
+      "completedAt": "2026-07-31T02:29:51.021Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_smoke": {
       "name": "judge_smoke",
       "status": "skipped",
-      "startedAt": "2026-07-30T19:30:16.524Z",
-      "completedAt": "2026-07-30T19:30:16.524Z",
+      "startedAt": "2026-07-31T02:29:51.021Z",
+      "completedAt": "2026-07-31T02:29:51.021Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_a_calibration": {
       "name": "judge_a_calibration",
       "status": "skipped",
-      "startedAt": "2026-07-30T19:30:16.525Z",
-      "completedAt": "2026-07-30T19:30:16.525Z",
+      "startedAt": "2026-07-31T02:29:51.022Z",
+      "completedAt": "2026-07-31T02:29:51.022Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_b_calibration": {
       "name": "judge_b_calibration",
       "status": "skipped",
-      "startedAt": "2026-07-30T19:30:16.526Z",
-      "completedAt": "2026-07-30T19:30:16.526Z",
+      "startedAt": "2026-07-31T02:29:51.022Z",
+      "completedAt": "2026-07-31T02:29:51.022Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "collection": {
       "name": "collection",
       "status": "running",
-      "startedAt": "2026-07-30T19:30:16.528Z",
+      "startedAt": "2026-07-31T02:29:51.024Z",
       "completedAt": null,
       "exitCode": null,
       "notes": null
