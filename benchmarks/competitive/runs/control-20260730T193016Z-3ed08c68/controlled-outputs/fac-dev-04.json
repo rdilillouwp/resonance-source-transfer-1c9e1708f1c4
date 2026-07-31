@@ -1,0 +1,51 @@
+{
+  "fixture_id": "fac-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't provide specific recommendations that are up-to-date for your location, but I can help guide you on how to find a trauma therapist in Austin, TX:\n\n1. **Online Directories**:\n   - **Psychology Today**: Visit [psychologytoday.com](https://www.psychologytoday.com) and use their therapist finder tool. You can filter by location, specialization (e.g., trauma, PTSD), insurance, and other criteria.\n   - **TherapyDen**: Check [TherapyDen](https://www.therapyden.com), which provides a similar tool with filters for various areas of expertise.\n   - **GoodTherapy**: Browse [GoodTherapy.org](https://www.goodtherapy.org) to find licensed therapists who focus on trauma and PTSD.\n\n2. **Local Trauma Therapy Centers**:\n   - Search for therapy practices in Austin, TX that specialize in trauma recovery, such as the *Austin Trauma Therapy Center* or other clinics that focus on mental health and trauma.\n\n3. **Community Resources**:\n   - Contact Austin-area nonprofit organizations, such as *Integral Care* or *The Christi Center*, which offer mental health resources and can connect you with specialized trauma therapists.\n   - Universities or medical centers like *The University of Texas at Austin Counseling and Mental Health Center* may have recommendations for local trauma specialists.\n\n4. **Insurance Provider**:\n   - If you’re using insurance, call your provider or use their website to search for in-network therapists who focus on trauma. This ensures the therapy is covered by your plan.\n\n5. **Word of Mouth**:\n   - Ask for recommendations from friends, family members, colleagues, or local social media groups focused on Austin life.\n\nWhen reviewing therapists, look for someone who specializes in trauma-focused modalities such as EMDR (Eye Movement Desensitization and Reprocessing), CBT (Cognitive Behavioral Therapy), or Somatic Experiencing.\n\nIf you’d like help navigating online directories or would like general advice on what to look for in a trauma therapist, feel free to ask!",
+      "collected_at_iso": "2026-07-31T15:36:54.801Z",
+      "duration_ms": 10681,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-31T15:49:02.476Z",
+      "duration_ms": 727257,
+      "resonance_session_id": 2868,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2868
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-31T15:49:02.477Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}
