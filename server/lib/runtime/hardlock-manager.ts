@@ -1,9 +1,7 @@
 import { storage } from "../../storage";
-import { legacyWriteSessionStatusColumns } from "./terminal-outcome/legacy-fallback";
 import { logHardlock, logSessionEvent } from "./audit-logger";
 import { createHash } from "crypto";
 import {
-  isTerminalOutcomeV2Enabled,
   persistTerminalOutcome,
   buildFailureEnvelopeOutcome,
 } from "./terminal-outcome";
@@ -31,18 +29,13 @@ export async function triggerHardlock(
     // Under TERMINAL_OUTCOME_V2, hardlock terminal truth is written via
     // the single V2 chokepoint with a public-safe failure envelope. The
     // legacy direct status write is skipped to prevent dual writers.
-    if (isTerminalOutcomeV2Enabled()) {
-      // V2: chokepoint is sole writer; do not fall back to legacy updateSessionStatus on failure — throw.
-      const envelope = buildFailureEnvelopeOutcome({
-        sessionId,
-        errorMessage: reason || "hardlock_triggered",
-        errorClass: `Hardlock:${breachType}`,
-      });
-      await persistTerminalOutcome(storage, envelope);
-    } else {
-      // persistTerminalOutcome call above and never reaches here.
-      await legacyWriteSessionStatusColumns(sessionId, "hardlocked", session.currentPhaseIndex);
-    }
+    // V2 permanent path: persistTerminalOutcome is the sole terminal writer.
+    const envelope = buildFailureEnvelopeOutcome({
+      sessionId,
+      errorMessage: reason || "hardlock_triggered",
+      errorClass: `Hardlock:${breachType}`,
+    });
+    await persistTerminalOutcome(storage, envelope);
     await restoreTokenUsage(session);
   }
 

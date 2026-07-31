@@ -5,28 +5,17 @@
 // (every 60s) via `registerWorker({ name: "finalization-rescue-watchdog", ... })`.
 //
 // What it does (focused, narrow scope):
-//   - Reads sessions in `finalizing` status.
+//   - Reads sessions in `finalizing` status (via bounded retryQuery).
 //   - For any whose `updatedAt` is older than `staleThresholdMs` AND whose
-//     `synthesizedOutput` is non-empty, attempts an atomic finalize.
-//   - On success, applies the finalization gate and writes a
-//     `finalization_rescue_completed` audit row.
-//   - On atomicFinalizeSession returning success=false, leaves the
-//     follow-up handling to that function (it writes failed/degraded
-//     internally) and emits no extra audit row.
+//     `synthesizedOutput` is non-empty, resolves via the canonical arbiter.
+//   - Sessions without synthesizedOutput are skipped until a 30-minute
+//     hard-stuck threshold, then also resolved via the canonical arbiter.
 //
-// Sessions in `finalizing` WITHOUT synthesizedOutput are intentionally NOT
-// rescued here: atomicFinalizeSession would (correctly) downgrade them to
-// failed; the periodic worker should not race that path. The broader
-// stuck-session-watchdog records the failure cause once with full context.
+// Single permanent path: canonical publication authority (CPA) decides every
+// outcome via runCanonicalPublicationForSession. Legacy V2-only and legacy
+// atomicFinalizeSession paths have been permanently removed.
 
 import { storage } from "../../storage";
-import {
-  isTerminalOutcomeV2Enabled,
-  persistTerminalOutcome,
-  resolveTerminalOutcome,
-  buildFailureEnvelopeOutcome,
-} from "./terminal-outcome";
-import { featureFlags } from "./feature-flags";
 import { runCanonicalPublicationForSession } from "./terminal-outcome/canonical-publication-decision";
 
 export interface FinalizationRescueDeps {
@@ -58,6 +47,8 @@ export async function runFinalizationRescueTick(
     errors: 0,
   };
 
+  // getSessionsByStatuses is wrapped in retryQuery (storage.ts) — bounded
+  // pool-exhaustion retry is applied automatically; no extra wrapping needed.
   let finalizingSessions;
   try {
     finalizingSessions = await storage.getSessionsByStatuses(["finalizing"]);
@@ -82,49 +73,27 @@ export async function runFinalizationRescueTick(
 
     const hasSynth = !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0);
     if (!hasSynth) {
-      // BUG-22: Sessions stuck in `finalizing` with no synthesizedOutput are intentionally
+      // Sessions stuck in `finalizing` with no synthesizedOutput are intentionally
       // skipped at the short stale threshold so we don't race an active synthesis call.
-      // However, after a hard-stuck threshold (30 min), these sessions will never produce
-      // output and must be resolved as failed to prevent permanent stuck sessions.
+      // After a hard-stuck threshold (30 min), these sessions will never produce
+      // output and must be resolved via the canonical arbiter to prevent permanent
+      // stuck sessions.
       const HARD_STUCK_THRESHOLD_MS = 30 * 60 * 1000;
-      if (ageMs >= HARD_STUCK_THRESHOLD_MS && featureFlags.canonicalPublicationAuthorityV1) {
+      if (ageMs >= HARD_STUCK_THRESHOLD_MS) {
         try {
           const { decision } = await runCanonicalPublicationForSession(storage, s.id, {
             userInput: ((s as Record<string, unknown>).userInput as string | undefined) ?? "",
           });
           result.rescued += 1;
           console.warn(
-            `[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck (${Math.round(ageMs / 60000)} min, no synthesizedOutput) — CPA-V1 resolved to '${decision.publicationState}'`,
+            `[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck (${Math.round(ageMs / 60000)} min, no synthesizedOutput) — CPA resolved to '${decision.publicationState}'`,
           );
         } catch (hardStuckErr: unknown) {
           console.warn(
-            "[FINALIZATION-RESCUE] hard-stuck CPA-V1 resolve failed:",
+            "[FINALIZATION-RESCUE] hard-stuck CPA resolve failed:",
             hardStuckErr instanceof Error ? hardStuckErr.message : String(hardStuckErr),
           );
           result.errors += 1;
-        }
-      } else if (ageMs >= HARD_STUCK_THRESHOLD_MS && isTerminalOutcomeV2Enabled()) {
-        try {
-          const hardStuckOutcome = resolveTerminalOutcome({
-            sessionId: s.id,
-            userInput: ((s as Record<string, unknown>).userInput as string | undefined) ?? "",
-            standardOutput: s.standardOutput || null,
-            synthesizedOutput: null,
-            routeFamily: s.routeFamily ?? null,
-          });
-          await persistTerminalOutcome(storage, hardStuckOutcome);
-          result.rescued += 1;
-          console.warn(
-            `[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck (${Math.round(ageMs / 60000)} min, no synthesizedOutput) — force-resolved to '${hardStuckOutcome.publicationState}'`,
-          );
-        } catch (hardStuckErr: unknown) {
-          const msg = hardStuckErr instanceof Error ? hardStuckErr.message : String(hardStuckErr);
-          if (msg.includes("claim denied")) {
-            console.info(`[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck rescue skipped (claim denied)`);
-          } else {
-            console.warn("[FINALIZATION-RESCUE] hard-stuck force-resolve failed:", msg);
-            result.errors += 1;
-          }
         }
       } else {
         result.skippedNoSynth += 1;
@@ -133,105 +102,25 @@ export async function runFinalizationRescueTick(
     }
 
     try {
-      if (featureFlags.canonicalPublicationAuthorityV1) {
-        const { decision } = await runCanonicalPublicationForSession(storage, s.id, {
-          userInput: ((s as Record<string, unknown>).userInput as string | undefined) ?? "",
-        });
-        await storage.createAuditLog({
-          sessionId: s.id,
-          action: "finalization_rescue_completed",
-          details: {
-            ageMinutes: Math.round(ageMs / 60000),
-            recoveredAt: new Date().toISOString(),
-            source: "finalization-rescue-watchdog",
-            via: "canonical_publication_authority_v1",
-            publicationClass: decision.publicationClass,
-            publicationState: decision.publicationState,
-          },
-        }).catch((err: unknown) => console.warn('[FINALIZATION-RESCUE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-        result.rescued += 1;
-        console.log(
-          `[FINALIZATION-RESCUE] Session ${s.id}: rescued via CPA-V1 after ${Math.round(ageMs / 60000)} min — publicationState='${decision.publicationState}'`,
-        );
-        continue;
-      }
-
-      // V2: route through persistTerminalOutcome (sole writer); never call atomicFinalizeSession.
-      if (isTerminalOutcomeV2Enabled()) {
-        const userInput =
-          ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
-        const outcome = resolveTerminalOutcome({
-          sessionId: s.id,
-          userInput,
-          standardOutput: s.standardOutput || null,
-          synthesizedOutput: s.synthesizedOutput || null,
-          routeFamily: s.routeFamily ?? null,
-        });
-        const _rescueResult = await persistTerminalOutcome(storage, outcome);
-        if (_rescueResult.skipped === true) {
-          // Claim denied: another writer holds the finalization claim or the
-          // session is already terminal. Do NOT emit finalization_rescue_completed
-          // — the session was not rescued by this call. The watchdog will handle
-          // stale-claim reclaim on the next cycle if the session is truly stuck.
-          console.warn(
-            `[FINALIZATION-RESCUE] Session ${s.id}: persistTerminalOutcome skipped (claim denied) — no finalization_rescue_completed audit log written`,
-          );
-          result.errors += 1;
-          continue;
-        }
-        await storage.createAuditLog({
-          sessionId: s.id,
-          action: "finalization_rescue_completed",
-          details: {
-            ageMinutes: Math.round(ageMs / 60000),
-            recoveredAt: new Date().toISOString(),
-            source: "finalization-rescue-watchdog",
-            via: "persistTerminalOutcome",
-            v2: true,
-            // stash the outcome state under a non-canonical key
-            // so the build-time terminal-writer-uniqueness guard does not
-            // count this audit-log payload as a column write.
-            outcomeState: outcome.publicationState,
-          },
-        }).catch((err: unknown) => console.warn('[FINALIZATION-RESCUE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-        result.rescued += 1;
-        console.log(
-          `[FINALIZATION-RESCUE] Session ${s.id}: rescued via V2 chokepoint after ${Math.round(ageMs / 60000)} min — publicationState='${outcome.publicationState}'`,
-        );
-        continue;
-      }
-      const finalizeResult = await storage.atomicFinalizeSession(
-        s.id,
-        s.currentPhaseIndex ?? 0,
-        s.phaseRoute ?? undefined,
+      const { decision } = await runCanonicalPublicationForSession(storage, s.id, {
+        userInput: ((s as Record<string, unknown>).userInput as string | undefined) ?? "",
+      });
+      await storage.createAuditLog({
+        sessionId: s.id,
+        action: "finalization_rescue_completed",
+        details: {
+          ageMinutes: Math.round(ageMs / 60000),
+          recoveredAt: new Date().toISOString(),
+          source: "finalization-rescue-watchdog",
+          via: "canonical_publication_authority",
+          publicationClass: decision.publicationClass,
+          publicationState: decision.publicationState,
+        },
+      }).catch((err: unknown) => console.warn('[FINALIZATION-RESCUE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+      result.rescued += 1;
+      console.log(
+        `[FINALIZATION-RESCUE] Session ${s.id}: rescued via CPA after ${Math.round(ageMs / 60000)} min — publicationState='${decision.publicationState}'`,
       );
-      if (finalizeResult.success) {
-        try {
-          const { applyFinalizationGate } = await import("./finalization-gate");
-          await applyFinalizationGate(s.id);
-        } catch (gateErr) {
-          console.warn(
-            `[FINALIZATION-RESCUE] Session ${s.id}: finalization gate failed during rescue:`,
-            gateErr instanceof Error ? gateErr.message : String(gateErr),
-          );
-        }
-        await storage.createAuditLog({
-          sessionId: s.id,
-          action: "finalization_rescue_completed",
-          details: {
-            ageMinutes: Math.round(ageMs / 60000),
-            recoveredAt: new Date().toISOString(),
-            source: "finalization-rescue-watchdog",
-          },
-        }).catch((err: unknown) => console.warn('[FINALIZATION-RESCUE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-        result.rescued += 1;
-        console.log(
-          `[FINALIZATION-RESCUE] Session ${s.id}: rescued from finalizing after ${Math.round(ageMs / 60000)} min — atomically marked completed`,
-        );
-      }
-      // Non-success returns from atomicFinalizeSession are self-handling
-      // (the function writes failed/degraded internally); no extra audit
-      // log here to avoid double-writing on the next tick.
     } catch (err) {
       result.errors += 1;
       console.error(

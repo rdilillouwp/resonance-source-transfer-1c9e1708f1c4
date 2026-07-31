@@ -572,6 +572,10 @@ async function collectControlledRun(
   fixture: ControlBenchmarkFixture,
   repetitionIndex: number,
   auth: AuthState,
+  // [Fix 3b] Set to true on the single recursive retry after a resumed session
+  // turned out to be permanently failed. Prevents infinite loops: the retry
+  // skips the saved pending reference and creates a fresh session instead.
+  _pendingClearedForFresh: boolean = false,
 ): Promise<ControlPairArmRun & { sessionId?: number }> {
   const startMs = Date.now();
 
@@ -579,7 +583,11 @@ async function collectControlledRun(
     // [Fix 3] Resume: if a previous collection run for this rep timed out, re-poll
     // the existing session instead of creating a duplicate. loadPendingSessionId()
     // returns null when no pending run exists for this fixture+rep.
-    const _pendingSessionId = loadPendingSessionId(fixture.id, repetitionIndex);
+    // When _pendingClearedForFresh=true, skip the saved reference so a fresh
+    // session is created (dead-session retirement — Fix 3b).
+    const _pendingSessionId = _pendingClearedForFresh
+      ? null
+      : loadPendingSessionId(fixture.id, repetitionIndex);
     let sessionId: number;
 
     if (_pendingSessionId != null) {
@@ -782,6 +790,18 @@ async function collectControlledRun(
     const isNonDeliverable =
       publicationState.includes("withheld") || publicationState.includes("failed");
     if (isNonDeliverable) {
+      // [Fix 3b] Dead-session retirement: when a resumed timed_out_pending session
+      // is permanently failed/withheld, retire the stale pending reference and create
+      // exactly one fresh controlled session. The _pendingClearedForFresh flag
+      // prevents recursion — if the fresh session also fails, it is returned as-is.
+      // Without this, the non-deliverable result (lacking collector_state) causes
+      // shouldSkipFixture() to treat the fixture as complete and permanently skip it.
+      if (_pendingSessionId != null && !_pendingClearedForFresh) {
+        console.log(
+          `  [RESUME-RETIRE] ${fixture.id} rep ${repetitionIndex}: pending session ${_pendingSessionId} is permanently ${publicationState} — retiring pending reference, creating fresh session`,
+        );
+        return collectControlledRun(fixture, repetitionIndex, auth, /* _pendingClearedForFresh */ true);
+      }
       return {
         arm: "controlled",
         fixture_id: fixture.id,

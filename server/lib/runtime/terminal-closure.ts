@@ -15,7 +15,6 @@
 
 import { writeCanonicalTerminalStatus } from "./four-layer-contract";
 import {
-  isTerminalOutcomeV2Enabled,
   persistTerminalOutcome,
   buildFailureEnvelopeOutcome,
 } from "./terminal-outcome";
@@ -274,37 +273,21 @@ export async function ensureCanonicalTerminalClosure(
       }
     }
 
-    if (isTerminalOutcomeV2Enabled()) {
-      await writeCanonicalTerminalStatus({
-        sessionId,
-        reason: "infrastructure_failure",
-        inputs: {
-          hasDeliverable: false,
-          hardWithheld: false,
-          certificationBlocked: false,
-          infrastructureFailed: true,
-        },
-        storage: storageImpl as {
-          updateSessionStatus: (id: number, status: string, phaseIndex: number) => Promise<unknown>;
-        },
-        phaseIndex,
-      });
-    } else {
-      // Task #1661: Use markSessionFailedWithRetry (COALESCE guard) when available
-      // so publication_state = COALESCE(publication_state, 'failed') is always written.
-      // Falls back to updateSessionStatus only for legacy injected-storage test fixtures
-      // that have not yet been updated to expose markSessionFailedWithRetry.
-      if (typeof storageImpl.markSessionFailedWithRetry === "function") {
-        const didPersist = await storageImpl.markSessionFailedWithRetry(sessionId, phaseIndex);
-        if (didPersist === false) {
-          // All retries exhausted without a committed write — throw so the
-          // failure envelope path fires instead of falsely reporting success.
-          throw new Error("markSessionFailedWithRetry returned false: all retries exhausted without persisting canonical closure");
-        }
-      } else {
-        await storageImpl.updateSessionStatus(sessionId, "failed", phaseIndex);
-      }
-    }
+    // V2 permanent path: sole terminal writer via writeCanonicalTerminalStatus.
+    await writeCanonicalTerminalStatus({
+      sessionId,
+      reason: "infrastructure_failure",
+      inputs: {
+        hasDeliverable: false,
+        hardWithheld: false,
+        certificationBlocked: false,
+        infrastructureFailed: true,
+      },
+      storage: storageImpl as {
+        updateSessionStatus: (id: number, status: string, phaseIndex: number) => Promise<unknown>;
+      },
+      phaseIndex,
+    });
 
     await auditLog("TERMINAL_CLOSURE_GUARANTEE_APPLIED", {
       sessionId,
@@ -380,60 +363,44 @@ export async function ensureCanonicalTerminalClosure(
         }
       }
 
-      if (isTerminalOutcomeV2Enabled()) {
-        // Task #2445 — terminalization eligibility check (terminal-closure wiring).
-        // The stall path is a legitimate I-4 terminal blocker: providerExhausted=true
-        // makes step 1 fire (eligible:true) so this never blocks closure. The call
-        // provides the accountability trail required by the single-authority contract.
-        {
-          const _tcEligResult = evaluateTerminalizationEligibility({
-            sessionId,
-            reachablePlannedPhaseIds: [],
-            terminalPhaseIds: [],
-            unsettledPhaseIds: [],
-            canonicalEligibleArtifactIds: [],
-            rejectedArtifacts: [],
-            synthesisRequired: false,
-            synthesisState: "not_scheduled",
-            providerExhausted: true,
-            userCancelled: false,
-            hardSafetyBlocked: false,
-          });
-          if (!_tcEligResult.eligible) {
-            // Should never occur (providerExhausted=true → step 1 → proceed).
-            // Log and continue to preserve the terminal-closure guarantee.
-            console.error(
-              JSON.stringify({
-                event: "terminalization_evidence_incomplete",
-                site: "terminal-closure",
-                sessionId,
-                action: _tcEligResult.action,
-                reason: _tcEligResult.reason,
-              }),
-            );
-          }
-        }
-        const fullStorage = await import("../../storage");
-        const envelope = buildFailureEnvelopeOutcome({
+      // V2 permanent path: sole terminal writer via persistTerminalOutcome.
+      // providerExhausted=true makes the terminalization eligibility check pass
+      // (step 1 fires) so this never blocks closure.
+      {
+        const _tcEligResult = evaluateTerminalizationEligibility({
           sessionId,
-          errorMessage: errorMessage.slice(0, 500),
-          errorClass: "TerminalClosureGuaranteeEnvelope",
+          reachablePlannedPhaseIds: [],
+          terminalPhaseIds: [],
+          unsettledPhaseIds: [],
+          canonicalEligibleArtifactIds: [],
+          rejectedArtifacts: [],
+          synthesisRequired: false,
+          synthesisState: "not_scheduled",
+          providerExhausted: true,
+          userCancelled: false,
+          hardSafetyBlocked: false,
         });
-        await persistTerminalOutcome(fullStorage.storage as never, envelope);
-      } else {
-        // Task #1661: Use markSessionFailedWithRetry (COALESCE guard) when available.
-        if (typeof storageImpl.markSessionFailedWithRetry === "function") {
-          const envelopePersisted = await storageImpl.markSessionFailedWithRetry(sessionId, phaseIndex);
-          if (envelopePersisted === false) {
-            // Failure envelope write also exhausted all retries — throw so the
-            // outer catch emits TERMINAL_CLOSURE_FAILED_UNRECOVERABLE instead of
-            // falsely logging GUARANTEE_APPLIED with persisted=true.
-            throw new Error("failure_envelope markSessionFailedWithRetry returned false: all retries exhausted");
-          }
-        } else {
-          await storageImpl.updateSessionStatus(sessionId, "failed", phaseIndex);
+        if (!_tcEligResult.eligible) {
+          // Should never occur (providerExhausted=true → step 1 → proceed).
+          // Log and continue to preserve the terminal-closure guarantee.
+          console.error(
+            JSON.stringify({
+              event: "terminalization_evidence_incomplete",
+              site: "terminal-closure",
+              sessionId,
+              action: _tcEligResult.action,
+              reason: _tcEligResult.reason,
+            }),
+          );
         }
       }
+      const fullStorage = await import("../../storage");
+      const envelope = buildFailureEnvelopeOutcome({
+        sessionId,
+        errorMessage: errorMessage.slice(0, 500),
+        errorClass: "TerminalClosureGuaranteeEnvelope",
+      });
+      await persistTerminalOutcome(fullStorage.storage as never, envelope);
 
       await auditLog("TERMINAL_CLOSURE_GUARANTEE_APPLIED", {
         sessionId,

@@ -1695,9 +1695,14 @@ export class DatabaseStorage implements IStorage {
 
   async getSessionsByStatuses(statuses: string[], limit?: number): Promise<Session[]> {
     if (statuses.length === 0) return [];
-    return await db.select().from(sessions)
-      .where(sql`${sessions.status} IN (${sql.join(statuses.map(s => sql`${s}`), sql`, `)})`)
-      .limit(limit ?? 200);
+    return retryQuery(
+      async () =>
+        db.select().from(sessions)
+          .where(sql`${sessions.status} IN (${sql.join(statuses.map(s => sql`${s}`), sql`, `)})`)
+          .limit(limit ?? 200),
+      3,
+      `getSessionsByStatuses(${statuses.join(",")})`,
+    );
   }
 
   async getSession(id: number): Promise<Session | undefined> {

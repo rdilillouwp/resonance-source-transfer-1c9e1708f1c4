@@ -64,6 +64,7 @@ import {
   updatePublishability,
   recordSourceChanges,
   loadControlRunManifest,
+  CONTROL_RUN_ID_REGEX,
   type ControlRunContext,
   type ControlRunManifest,
 } from "./control-run-context";
