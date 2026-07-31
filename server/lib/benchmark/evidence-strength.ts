@@ -98,7 +98,8 @@ export function classifyEvidenceStrength(
     [...SYNTHESIS_PASS_ACTIONS].some((a) => actions.has(a)) ||
     (typeof adaptiveIntelligence?.synthesisMs === "number" &&
       adaptiveIntelligence.synthesisMs > 0 &&
-      adaptiveIntelligence.synthesisStatus === "succeeded");
+      (adaptiveIntelligence.synthesisStatus === "succeeded" ||
+        adaptiveIntelligence.synthesisStatus === "completed"));
 
   const recoveryInvoked = [...RECOVERY_ACTIONS].some((a) => actions.has(a)) ||
     adaptiveIntelligence?.advisoryRecoveryTriggered === true ||

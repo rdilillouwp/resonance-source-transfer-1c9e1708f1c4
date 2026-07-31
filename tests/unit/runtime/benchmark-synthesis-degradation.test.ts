@@ -2,13 +2,20 @@
 // REGRESSION SUITE — 429-under-concurrency → synthesis degradation → unwarranted
 // terminal outcome failure chain.
 //
-// Root cause: benchmark-official-part1 running 3 concurrent controlled sessions
+// Root cause (FIXED): benchmark-official-part1 running 3 concurrent controlled sessions
 // saturated the Replit managed key, causing 429s → 60 s backoff → re-attempt
 // inside the same window → synthesis returned empty body →
 // applySynthesisCandidateContract zeroed synthesizedOutput → CPA saw zero
-// candidates + synthesisStatus="succeeded" → missed _synthTerminatedAbnormally
-// guard → fell through isGenuineKnowledgeGap (no missingCriticalInputs) →
-// TERMINALIZATION_EVIDENCE_INCOMPLETE → runtime_failure (failed).
+// candidates + synthesisStatus="succeeded" (pre-Fix-B stamp) → _synthTerminatedAbnormally
+// guard fired (synthesisStatus !== "completed") → fell through isGenuineKnowledgeGap
+// (no missingCriticalInputs) → TERMINALIZATION_EVIDENCE_INCOMPLETE → runtime_failure (failed).
+//
+// Fixes applied:
+//   Fix A — collect-control-pairs: concurrency default → 1 (prevents cascading 429 storms)
+//   Fix B — phase-controller: synthesisStatus stamp "succeeded" → "completed"
+//           (CPA Step 6 guard checks !== "completed"; old stamp triggered false abnormal flag)
+//   Fix C — audit-logger + CPA: phaseOut_ stamps injected as verifiedPhaseArtifactIds
+//           (Step 4 fires before Step 6 for sessions with completed phase passes)
 //
 // This file registers 8 regression scenarios:
 //   S1 — CPA step 4: verifiedPhaseArtifactIds present → bounded advisory, not TERMINALIZATION_EVIDENCE_INCOMPLETE
@@ -16,18 +23,22 @@
 //   S3 — CPA step 6: synthesisStatus abnormal + no candidates → runtime_failure
 //   S4 — CPA step 6: provider unavailable → runtime_failure regardless of synthesis
 //   S5 — CPA step 7: genuine_knowledge_gap requires at least one missingCriticalInput
-//   S6 — CPA unreachable fallback: synthesisAttempted=true, status=succeeded, empty
-//        candidates, no artifacts, no missingInputs → TERMINALIZATION_EVIDENCE_INCOMPLETE
-//        (documents the defect, asserts runtime_failure/failed outcome)
+//   S6 — CPA legacy regression: synthesisStatus="succeeded" (pre-Fix-B) + empty candidates
+//        + no phaseOut_ artifacts → Step 6 still fires → runtime_failure/failed.
+//        Ensures CPA correctly handles legacy AI-blob data from before Fix B.
+//        In the normal post-fix path: phase-controller stamps "completed" and Fix C
+//        injects phaseOut_ candidates, so this code path is unreachable for new sessions.
 //   S7 — collect-control-pairs concurrency: defaults to 1 (not 5) when <2 invite codes
 //   S8 — collect-control-pairs concurrency: uses invite-codes pool size when ≥2 codes
 //
 // Invariants enforced here:
 //   - Any synthesized session with completed phase artifacts must never be
 //     terminalized as TERMINALIZATION_EVIDENCE_INCOMPLETE when those artifacts
-//     are visible to CPA via verifiedPhaseArtifactIds.
+//     are visible to CPA via verifiedPhaseArtifactIds (Fix C invariant).
+//   - phase-controller stamps synthesisStatus="completed" so Step 6
+//     _synthTerminatedAbnormally=false for sessions where synthesis ran normally (Fix B invariant).
 //   - A concurrency value of 1 (not 5) must be the default when --concurrency
-//     is unset and fewer than 2 invite codes are provided.
+//     is unset and fewer than 2 invite codes are provided (Fix A invariant).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi } from "vitest";
@@ -53,7 +64,7 @@ describe("S1 — verifiedPhaseArtifactIds present → bounded advisory (Step 4),
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
       synthesisAttempted: true,
-      synthesisStatus: "succeeded",      // stamped even when body was discarded
+      synthesisStatus: "completed",      // Fix B: phase-controller stamps "completed"
       providerAvailable: true,
       hardSafetyBlock: false,
       boundedAnswerPossible: false,
@@ -83,7 +94,7 @@ describe("S1 — verifiedPhaseArtifactIds present → bounded advisory (Step 4),
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
       synthesisAttempted: true,
-      synthesisStatus: "succeeded",
+      synthesisStatus: "completed",
       providerAvailable: true,
       hardSafetyBlock: false,
       boundedAnswerPossible: false,
@@ -109,7 +120,7 @@ describe("S2 — boundedAnswerPossible=true → bounded advisory (Step 4), not k
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
       synthesisAttempted: true,
-      synthesisStatus: "succeeded",
+      synthesisStatus: "completed",
       providerAvailable: true,
       hardSafetyBlock: false,
       boundedAnswerPossible: true,       // explicit flag (ai.boundedAnswerPossible=true)
@@ -142,7 +153,7 @@ describe("S2 — boundedAnswerPossible=true → bounded advisory (Step 4), not k
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
       synthesisAttempted: true,
-      synthesisStatus: "succeeded",
+      synthesisStatus: "completed",
       providerAvailable: true,
       hardSafetyBlock: false,
       boundedAnswerPossible: true,       // would be set by quantitativePrompt heuristic
@@ -186,26 +197,23 @@ describe("S3 — synthesis terminated abnormally → runtime_failure (Step 6)", 
     expect(decision.reasonCode).toBe("RUNTIME_FAILURE_NO_RECOVERY");
   });
 
-  it("_synthTerminatedAbnormally DOES fire when status is 'succeeded' (not 'completed') — Step 6 produces runtime_failure", () => {
-    // Critical: phase-controller stamps synthesisStatus="succeeded" (line 5456), NOT "completed".
-    // The Step 6 guard is `synthesisStatus !== "completed"`. Since "succeeded" !== "completed",
-    // _synthTerminatedAbnormally=true and Step 6 fires → runtime_failure/failed.
-    //
-    // This means 429-degraded sessions (empty synthesis body, no candidates, no artifacts)
-    // produce runtime_failure/failed, which is caught by the benchmark health counter
-    // and eventually triggers COLLECT ABORT after 6 consecutive failures.
-    // The concurrency-default-1 fix (Fix A) prevents cascading 429s from
-    // producing enough consecutive runtime failures to trigger the abort.
+  it("_synthTerminatedAbnormally does NOT fire when status is 'completed' — Fix B invariant", () => {
+    // Fix B: phase-controller now stamps synthesisStatus="completed" (not "succeeded").
+    // The Step 6 guard checks synthesisStatus !== "completed".
+    // With "completed" and no candidates but verifiedPhaseArtifactIds present (Fix C),
+    // Step 4 fires instead of Step 6. With "completed" but NO artifacts, Step 6 does
+    // NOT set _synthTerminatedAbnormally=true — so it falls through to step 7 / TERMINALIZATION.
+    // This test verifies _synthTerminatedAbnormally=false when status is "completed".
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 55006,
       userInput: "Help me decide about my career",
       candidateInventory: [],
-      verifiedPhaseArtifactIds: [],
+      verifiedPhaseArtifactIds: [],      // no phaseOut_ candidates either
       quantitativeArtifactIds: [],
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
       synthesisAttempted: true,
-      synthesisStatus: "succeeded",      // NOT "completed" → _synthTerminatedAbnormally=true
+      synthesisStatus: "completed",      // Fix B stamp — _synthTerminatedAbnormally=false
       providerAvailable: true,
       hardSafetyBlock: false,
       boundedAnswerPossible: false,
@@ -216,8 +224,9 @@ describe("S3 — synthesis terminated abnormally → runtime_failure (Step 6)", 
 
     const decision = decideCanonicalPublication(evidence);
 
-    // Step 6 fires: "succeeded" !== "completed" → _synthTerminatedAbnormally=true
-    expect(decision.reasonCode).toBe("RUNTIME_FAILURE_NO_RECOVERY");
+    // Step 6 does NOT fire (status="completed" → _synthTerminatedAbnormally=false).
+    // With no candidates, no artifacts, no missing inputs → TERMINALIZATION_EVIDENCE_INCOMPLETE.
+    expect(decision.reasonCode).toBe("TERMINALIZATION_EVIDENCE_INCOMPLETE");
     expect(decision.publicationClass).toBe("runtime_failure");
     expect(decision.publicationState).toBe("failed");
   });
@@ -265,7 +274,7 @@ describe("S5 — isGenuineKnowledgeGap requires missingCriticalInputs to be non-
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
       synthesisAttempted: true,
-      synthesisStatus: "succeeded",
+      synthesisStatus: "completed",
       providerAvailable: true,
       hardSafetyBlock: false,
       boundedAnswerPossible: false,
@@ -300,37 +309,31 @@ describe("S5 — isGenuineKnowledgeGap requires missingCriticalInputs to be non-
   });
 });
 
-// ── S6 — 429-degradation produces runtime_failure via Step 6 ─────────────────
-describe("S6 — synthesisStatus='succeeded' + empty candidates + no artifacts → runtime_failure via Step 6", () => {
-  it("429-degraded synthesis profile (status=succeeded, no candidates, no artifacts) → runtime_failure/failed", () => {
-    // This is the exact failure profile produced by the 429-under-concurrency chain:
-    //   1. Provider returned 429 → 60 s backoff (floor: 60_000 ms)
-    //   2. Re-attempt synthesized an empty or discarded body
-    //   3. applySynthesisCandidateContract zeroed synthesizedOutput (synthesisFailureClass=candidate_generation_empty)
-    //   4. phase-controller stamped synthesisAttempted=true, synthesisStatus="succeeded" (line 5455-5456)
-    //   5. synthResult.artifactGraph was null → _pc2384ArtifactGraph=null → ai.artifactGraph not patched
-    //   6. CPA evidence: no candidates, verifiedPhaseArtifactIds=[], synthesisStatus="succeeded"
-    //   7. Step 6: _synthTerminatedAbnormally = true && "succeeded" !== "completed" && [] && [] = TRUE
-    //   8. runtime_failure/failed → benchmark health counter increments
+// ── S6 — Legacy regression: pre-Fix-B "succeeded" stamp + no phaseOut_ artifacts ─
+describe("S6 — legacy synthesisStatus='succeeded' (pre-Fix-B) + empty candidates + no artifacts → runtime_failure (Step 6)", () => {
+  it("legacy 'succeeded' stamp with no candidates and no phaseOut_ artifacts → runtime_failure/failed", () => {
+    // LEGACY SCENARIO (pre-Fix-B only):
+    // Before Fix B, phase-controller stamped synthesisStatus="succeeded" (not "completed").
+    // CPA Step 6: _synthTerminatedAbnormally = synthesisAttempted && status !== "completed"
+    //   && candidateInventory.length === 0 && verifiedPhaseArtifactIds.length === 0
+    // = true && ("succeeded" !== "completed") && true && true = TRUE → runtime_failure.
     //
-    // KEY INSIGHT: "succeeded" !== "completed" (the Step 6 guard string), so _synthTerminatedAbnormally
-    // fires. The session lands as runtime_failure/failed (correct: it was an infrastructure failure),
-    // but the benchmark health counter treats it the same as a hard publication failure.
+    // Post-Fix-B: phase-controller stamps "completed" → _synthTerminatedAbnormally=false.
+    // Post-Fix-C: phaseOut_ candidates populate verifiedPhaseArtifactIds → Step 4 fires.
     //
-    // Fix A (applied): concurrency default → 1 prevents cascading 429s that produce
-    // consecutive runtime_failure outcomes and trigger COLLECT ABORT.
-    // Fix C (pending): stamp verifiedPhaseArtifactIds during phase execution so Step 4
-    // fires instead of Step 6 for sessions with successful phase passes.
+    // This test guards against CPA regressions with legacy AI-blob data where
+    // synthesisStatus="succeeded" and no phaseOut_ candidates were stamped.
+    // Without Fix C artifacts, Step 6 correctly surfaces runtime_failure (not a silent swallow).
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 55010,
       userInput: "Help me with my career decision",
       candidateInventory: [],              // synthesis body was empty / discarded
-      verifiedPhaseArtifactIds: [],        // artifactGraph was null → no phase outputs registered
+      verifiedPhaseArtifactIds: [],        // no phaseOut_ candidates (Fix C not yet applied for this session)
       quantitativeArtifactIds: [],
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
       synthesisAttempted: true,            // synthesizeFinalAnswer was called
-      synthesisStatus: "succeeded",        // stamped even when body was discarded (not "completed")
+      synthesisStatus: "succeeded",        // legacy pre-Fix-B stamp (not "completed")
       providerAvailable: true,             // provider was reachable (429 was transient)
       hardSafetyBlock: false,
       boundedAnswerPossible: false,        // no quantitative signal in prompt
@@ -341,15 +344,13 @@ describe("S6 — synthesisStatus='succeeded' + empty candidates + no artifacts �
 
     const decision = decideCanonicalPublication(evidence);
 
-    // Step 6 fires: _synthTerminatedAbnormally = true (synthesisStatus "succeeded" ≠ "completed")
+    // Step 6 fires: _synthTerminatedAbnormally=true ("succeeded" !== "completed", no candidates, no artifacts).
+    // For NEW sessions (post-Fix-B+C): phase-controller stamps "completed" and phaseOut_ stamps
+    // populate verifiedPhaseArtifactIds, preventing this path entirely.
     expect(decision.reasonCode).toBe("RUNTIME_FAILURE_NO_RECOVERY");
     expect(decision.publicationClass).toBe("runtime_failure");
     expect(decision.publicationState).toBe("failed");
     expect(decision.terminalStatus).toBe("failed");
-
-    // With Fix C applied (phase artifact stamping), this would instead be:
-    // verifiedPhaseArtifactIds non-empty → Step 4 fires before Step 6
-    // → publicationClass="bounded", publicationState="advisory"
   });
 });
 

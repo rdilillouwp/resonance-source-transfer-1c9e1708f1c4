@@ -377,7 +377,7 @@ export async function persistCanonicalTerminalState(
       // may not yet be committed to DB when the guard fires (async write ordering),
       // so we check the synthesis completion evidence as the reliable signal.
       const _guardSynthSucceeded =
-        _synthStatusValue === "succeeded" &&
+        (_synthStatusValue === "succeeded" || _synthStatusValue === "completed") &&
         _guardSynthMs !== null;
       const _routeFamilyEffectivelyMissing =
         !_guardRouteFamily &&

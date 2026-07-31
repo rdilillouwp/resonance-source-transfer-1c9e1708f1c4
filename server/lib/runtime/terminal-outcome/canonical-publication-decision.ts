@@ -59,6 +59,7 @@ import {
   type SourceAnswerType,
 } from "../../../../shared/terminal-outcome";
 import { logSessionEvent } from "../audit-logger";
+import { cleanOutputTail } from "../output-tail-cleanup";
 import type { IStorage } from "../../../storage";
 import type { ArtifactGraph, QuantitativeGroundingArtifact, SessionArtifact } from "../types";
 import {
@@ -1316,6 +1317,15 @@ export async function persistCanonicalPublicationDecision(
   }
   if (finalAnswer === null && decision.publicationState === "advisory") {
     finalAnswer = buildBoundedAnswerFromVerifiedArtifacts(decision.evidence);
+  }
+
+  // Sanitize: strip stop-token residue, dangling formatting, and assistant coda lines.
+  // Normal synthesis runs cleanOutputTail in phase-controller before storing synthesizedOutput.
+  // The CPA-V1 recovery path (phaseOut_ candidates, bounded synthesis) writes directly to
+  // persistTerminalTruthAtomic — it must sanitize here to maintain the same delivery guarantee.
+  if (finalAnswer !== null && finalAnswer.trim().length > 0) {
+    finalAnswer = cleanOutputTail(finalAnswer);
+    if (finalAnswer.trim().length === 0) finalAnswer = null;
   }
 
   const v2ReasonCode = mapToV2ReasonCode(decision);
