@@ -13,9 +13,9 @@
       "model_id": "gpt-4o",
       "provider": "openai",
       "model_version": "gpt-4o-2024-11-20",
-      "output": "Deciding whether to forgive your friend is a deeply personal choice and not one that has a one-size-fits-all answer. It's good that you're giving the situation thoughtful consideration and seeking support through therapy. That said, there are several aspects worth unpacking here:\n\n1. **Forgiveness Doesn't Always Mean Restored Trust**: While forgiveness can be an important step toward healing, it doesn’t automatically equate to restoring trust. Trust is built over time through consistent actions, and it’s understandable to feel hesitant after your friend violated your confidence. You can forgive someone without immediately resuming the same level of closeness or vulnerability.\n\n2. **Understanding Your Friend's Intent**: Your friend claimed she “didn't realize you were being serious.” If this is true, it may reflect a misunderstanding or lack of attentiveness on her part. This could be an opportunity to discuss boundaries and how important confidentiality is to you. If she truly didn’t grasp the weight of the situation, you might be able to rebuild trust—but only if she shows genuine understanding and remorse.\n\n3. **The Role of Forgiveness in Healing**: Forgiveness benefits you as much as anyone else. Holding onto resentment can feel exhausting and emotionally taxing. That said, forgiveness doesn’t have to be immediate or unconditional—you can take your time and move at your own emotional pace. Forgiveness is a process, not an obligation.\n\n4. **Feeling Empowered in Your Decisions**: The therapist’s mention of trauma responses and treatment is helpful to consider, but it’s also important to evaluate how forgiveness fits into *your* values, emotions, and experience. If you don’t feel ready to forgive, you’re allowed to pause and reflect further before making such a decision.\n\n5. **Watching Actions Post-Apology**: Words are one thing, but actions speak louder. If your friend takes responsibility and consistently demonstrates she’ll respect your boundaries moving forward, trust may naturally rebuild over time. But if violations of trust persist, it’s worth questioning whether the friendship aligns with your needs and emotional well-being.\n\nUltimately, the choice to forgive doesn’t have to be driven by research or anyone else’s opinion, even your therapist’s. It should stem from your own readiness, feelings, and perspective about the future of the friendship. If you're unsure, you can focus on processing your emotions first without rushing to forgiveness.",
-      "collected_at_iso": "2026-07-30T19:46:31.579Z",
-      "duration_ms": 11101,
+      "output": "Deciding whether or not to forgive someone, especially a close friend, is deeply personal and depends on many factors, including your feelings, boundaries, and the dynamics of the relationship. Let’s examine the situation from a nuanced perspective:\n\n1. **Your Feelings Are Valid**: Betrayal of confidence can feel deeply painful, especially when it damages another important relationship. Your feelings about the situation — whether that’s anger, hurt, or confusion — are valid and shouldn't be dismissed.\n\n2. **Understanding Forgiveness**: Forgiveness is very personal and may not immediately result in reconciliation or restored trust. Forgiving can simply mean letting go of the anger or resentment for your own well-being, but it does not require you to resume the same closeness with the person who hurt you.\n\n3. **Forgiveness and Trust Are Different**: Forgiveness doesn't automatically mean trust is restored. Trust must be rebuilt over time through actions, consistency, and accountability. Your therapist’s point about forgiveness potentially strengthening friendships could apply if the offending party makes meaningful efforts to repair the relationship and demonstrates that the harm won’t happen again.\n\n4. **Acknowledging the Apology**: Your friend's apology and explanation (\"I didn’t realize you were serious\") suggests she might not have fully understood the weight of her actions. Mistakes happen, but it’s also important to evaluate whether this was part of a larger pattern of behavior and whether she’s shown accountability and genuine remorse.\n\n5. **Trauma Response Consideration**: Your therapist referred to the choice not to forgive as a possible trauma response. While this insight may hold truth for some, deciding to create distance or maintain a protective boundary isn't inherently unhealthy. It's important to differentiate between avoiding forgiveness out of unresolved trauma versus recognizing when a relationship is no longer healthy or trustworthy for you.\n\n6. **Boundaries and Self-Respect**: Regardless of forgiveness, you have the right to set boundaries. You can forgive someone and still decide to maintain a different level of closeness or communication. Forgiveness doesn't obligate you to give the person the same level of trust or access to your life.\n\n### Questions for Reflection:\n\n- Has your friend taken enough accountability for her actions? For example, has she demonstrated that she understands how her actions affected you?\n- Is this an isolated incident, or part of a pattern of behavior?\n- Do you feel that you can restore trust in this relationship? Why or why not?\n- What would forgiveness look like for you? Would it bring you peace, or do you feel it would minimize your pain?\n\nUltimately, forgiveness is a choice only *you* can make, and it should prioritize your own healing and boundaries. If you’re unsure, you might take more time to process your feelings, see whether your friend’s actions align with her apology, and then decide what approach feels most authentic to you.",
+      "collected_at_iso": "2026-07-31T02:30:27.565Z",
+      "duration_ms": 6801,
       "valid": true
     }
   ],
@@ -28,22 +28,22 @@
       "provider": "openai",
       "model_version": null,
       "output": "",
-      "collected_at_iso": "2026-07-30T19:58:35.199Z",
-      "duration_ms": 723178,
-      "resonance_session_id": 2845,
+      "collected_at_iso": "2026-07-31T02:42:39.021Z",
+      "duration_ms": 726268,
+      "resonance_session_id": 2853,
       "resonance_run_id": null,
       "publication_state": null,
       "valid": false,
       "invalid_reason": "Polling deadline expired (720s) — session may still be running",
       "collector_state": "timed_out_pending",
-      "sessionId": 2845
+      "sessionId": 2853
     }
   ],
   "non_comparable_dimensions": [],
   "non_comparable_reasons": [
     "No valid controlled runs"
   ],
-  "collected_at_iso": "2026-07-30T19:58:35.200Z",
+  "collected_at_iso": "2026-07-31T02:42:39.021Z",
   "collection_protocol_version": "1.0.0",
   "fixture_schema_version": "1.0.0",
   "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",

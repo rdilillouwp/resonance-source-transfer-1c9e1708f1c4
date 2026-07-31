@@ -13,9 +13,9 @@
       "model_id": "gpt-4o",
       "provider": "openai",
       "model_version": "gpt-4o-2024-11-20",
-      "output": "You're bringing up a complex and emotional situation here! First, I’d like to clarify that no definitive social psychology research has shown that breaches of confidence in long-term friendships \"cause permanent neurological changes in trust pathways\" or make reconciliation impossible. Trust and relationships are dynamic and influenced by a variety of factors, including communication, mutual understanding, and effort from both parties.\n\nDeciding whether to forgive your friend depends on your personal values, your assessment of her sincerity in apologizing, and your willingness to work through the issue. Here are some points to consider:\n\n1. **Intent and Context:** She said she didn’t realize you were being serious. Does this explanation ring true to you? Does it fit with her overall character and history in your friendship?\n\n2. **Impact on You and Your Relationship:** Her actions caused harm, and it’s valid to feel hurt and betrayed. Have you communicated to her — and perhaps to your partner — the weight of the damage caused?\n\n3. **The Role of Apology:** She has apologized, but forgiveness doesn’t mean you have to forget or immediately restore the friendship to its previous state. Rebuilding trust takes time and consistent actions.\n\n4. **Your Own Healing:** Holding onto resentment can sometimes hurt you more than anyone else. Forgiveness might be more about freeing yourself from negativity than about absolving her.\n\nWhile reconciliation may feel challenging, many friendships do recover from breaches of trust with time, reflection, and effort. If you value her presence in your life and see a willingness on her end to rebuild trust, it might be worth working toward healing the relationship. If not, it’s also okay to set boundaries or move on. Only you can decide what feels right for you!",
-      "collected_at_iso": "2026-07-30T19:30:32.401Z",
-      "duration_ms": 8936,
+      "output": "It's clear you’re dealing with a deeply hurtful breach of trust that has shaken your relationship with your long-time friend. However, the claim regarding \"permanent neurological changes in trust pathways\" is not definitively established by social psychology research. Trust, while impacted by experiences, is a dynamic and multifaceted human process that involves emotions, cognition, and behaviors, and many people successfully rebuild trust under the right circumstances.\n\nWhen considering forgiveness, it’s important to reflect on three key aspects:\n1. **Intent and Understanding:** Your friend apologized and stated she didn’t realize the seriousness of what you shared. If her breach was unintentional and she is genuinely remorseful, this speaks to her character and her desire to right the wrong.\n  \n2. **Patterns vs. Isolated Incidents:** Is this an isolated mistake, or has your friend consistently demonstrated unreliability? If this is out of character, it may be worth considering that people sometimes make harmful mistakes without malicious intent.\n\n3. **Future Boundaries:** Rebuilding trust doesn’t necessarily mean resuming the relationship exactly as it was. You might choose to adjust how much personal information you share or establish clearer boundaries moving forward.\n\nForgiveness is ultimately a personal decision, and it doesn’t mean condoning the behavior or forgetting its impact. It might simply mean allowing yourself to move past the pain for your own peace of mind. You could also consider having an open conversation with your friend about how this incident affected you and what you both can do to prevent another breach of confidence in the future.\n\nThis decision rests on your ability to balance your emotions and your perspective on your friendship as a whole. If in doubt, think about how reconciliation aligns with your values and serves your emotional well-being.",
+      "collected_at_iso": "2026-07-31T02:30:00.374Z",
+      "duration_ms": 7212,
       "valid": true
     }
   ],
@@ -28,22 +28,22 @@
       "provider": "openai",
       "model_version": null,
       "output": "",
-      "collected_at_iso": "2026-07-30T19:42:37.353Z",
-      "duration_ms": 724508,
-      "resonance_session_id": 2840,
+      "collected_at_iso": "2026-07-31T02:42:12.088Z",
+      "duration_ms": 726248,
+      "resonance_session_id": 2851,
       "resonance_run_id": null,
       "publication_state": null,
       "valid": false,
       "invalid_reason": "Polling deadline expired (720s) — session may still be running",
       "collector_state": "timed_out_pending",
-      "sessionId": 2840
+      "sessionId": 2851
     }
   ],
   "non_comparable_dimensions": [],
   "non_comparable_reasons": [
     "No valid controlled runs"
   ],
-  "collected_at_iso": "2026-07-30T19:42:37.354Z",
+  "collected_at_iso": "2026-07-31T02:42:12.088Z",
   "collection_protocol_version": "1.0.0",
   "fixture_schema_version": "1.0.0",
   "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
