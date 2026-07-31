@@ -662,6 +662,44 @@ export async function logPhaseExecution(
     // completion path in routes.ts to ensure it runs for ALL completed sessions, not just
     // those where phase_24 specifically passes.
   }
+
+  // ── Task #2676 Fix C — per-phase artifact stamp for CPA advisory recovery ──
+  //
+  // When synthesis fails (throws, empty body, malformed, canned), ai.artifactGraph
+  // is never stamped because the stamp happens inside the synthesis success block.
+  // This leaves verifiedPhaseArtifactIds empty and forces CPA Step 6 (runtime_failure)
+  // even when substantive phase outputs exist.
+  //
+  // Fix: after every eligible phase_passed, stamp the output under a dedicated
+  // per-phase top-level key (phaseOut_{phaseId}) in adaptive_intelligence. Keys
+  // are per-phaseId so concurrent phase writes never overwrite each other — JSONB
+  // merge replaces only the named key, leaving all others intact. Fire-and-forget:
+  // synthesis success already stamps the full artifactGraph which supersedes these
+  // entries for normal sessions. buildTerminalDecisionEvidenceFromSession reads
+  // these keys and injects phase_output candidates when no graph artifacts exist.
+  if (
+    _lgAction === "phase_passed" &&
+    _lgSynthesisEligible &&
+    typeof result.output === "string" &&
+    result.output.length >= 100
+  ) {
+    const _fixCKey = `phaseOut_${result.phaseId}`;
+    const _fixCEntry: Record<string, unknown> = {
+      content: result.output.slice(0, 12000), // 12 KiB cap; advisory bodies don't need full text
+      synthesisEligible: true,
+      executionRunId: executionRunId ?? null,
+      phaseAttemptId: phaseAttemptId ?? null,
+      length: result.output.length,
+      capturedAt: Date.now(),
+    };
+    // Use storage directly — importing patchAdaptiveIntelligence from execution-context
+    // would create a circular dependency (execution-context imports logSessionEvent here).
+    storage.updateSessionAdaptiveIntelligence(sessionId, { [_fixCKey]: _fixCEntry })
+      .catch((e: unknown) => console.warn(
+        `[FIX-C] Session ${sessionId}: phaseOut stamp failed for ${result.phaseId}:`,
+        e instanceof Error ? e.message : String(e),
+      ));
+  }
 }
 
 export async function logHardlock(

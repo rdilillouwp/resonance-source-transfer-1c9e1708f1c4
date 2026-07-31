@@ -1026,6 +1026,113 @@ export function buildTerminalDecisionEvidenceFromSession(
     });
   }
 
+  // ── Task #2676 Fix C — phaseOut_ stamp scanning ───────────────────────────
+  //
+  // logPhaseExecution stamps eligible phase outputs under per-phase top-level
+  // keys (phaseOut_{phaseId}) in adaptive_intelligence. We read those here when
+  // no phase_output source candidates are already present from the artifactGraph
+  // (which synthesis stamps only on success). This ensures sessions where synthesis
+  // failed (threw, produced empty/canned/malformed body) but phases completed
+  // successfully can route to CPA Step 4 (bounded advisory) rather than Step 6
+  // (runtime_failure). Advisory-only enforcement is guaranteed because candidates
+  // injected here carry semanticClass "phase_output", which makes CPA Step 2 return
+  // publicationState "advisory" (not "certified"), and Step 4 always returns "advisory".
+  //
+  // Filters applied here (not at write side) so the stamp itself is policy-free:
+  //   • synthesisEligible !== true   → reject (validator failed / call error)
+  //   • content.trim().length < 100  → reject (below advisory content floor)
+  //   • canned-withhold lead         → reject (nominal output is actually a withhold)
+  //   • boilerplate advisory notice  → reject (emergency-contract output, not analysis)
+  //   • key already in byId          → skip  (synthesis graph supersedes)
+  {
+    const _hasGraphPhaseOutputs = [...byId.values()].some((c) => c.source === "phase_output");
+    if (!_hasGraphPhaseOutputs) {
+      const _PHASE_OUT_PREFIX = "phaseOut_";
+      const _PHASE_OUT_MIN = 100;
+      const _PHASE_OUT_CAP = 12000;
+      // Canonical canned-withhold lead (from shared/source-precedence.ts).
+      // Inlined to avoid importing @shared here (would require re-export plumbing).
+      const _CANNED_LEAD_LC = "i can't release a reliable answer for this.";
+      const _BOILERPLATE_LEAD = "## Advisory Notice — Analysis Incomplete";
+
+      const _fixCAdmitted: string[] = [];
+      const _fixCRejected: Array<{ phaseId: string; reason: string }> = [];
+
+      for (const [key, val] of Object.entries(ai)) {
+        if (!key.startsWith(_PHASE_OUT_PREFIX)) continue;
+        const phaseId = key.slice(_PHASE_OUT_PREFIX.length);
+        const entry = asRecord(val);
+        if (!entry) {
+          _fixCRejected.push({ phaseId, reason: "entry_not_record" });
+          continue;
+        }
+        if (entry.synthesisEligible !== true) {
+          _fixCRejected.push({ phaseId, reason: "synthesisEligible_false" });
+          continue;
+        }
+        const rawContent = asNonEmptyString(entry.content);
+        if (!rawContent) {
+          _fixCRejected.push({ phaseId, reason: "content_empty" });
+          continue;
+        }
+        const trimmed = rawContent.trim();
+        if (trimmed.length < _PHASE_OUT_MIN) {
+          _fixCRejected.push({ phaseId, reason: `content_too_short:${trimmed.length}<${_PHASE_OUT_MIN}` });
+          continue;
+        }
+        // Reject canned-withhold envelopes (synthesis returned a nominal body
+        // that is actually the canonical withhold lead — not substantive content).
+        if (trimmed.toLowerCase().startsWith(_CANNED_LEAD_LC)) {
+          _fixCRejected.push({ phaseId, reason: "canned_withhold_envelope" });
+          continue;
+        }
+        // Reject emergency boilerplate advisory notices (written by the
+        // emergency-contract block when no real phase output existed).
+        if (trimmed.startsWith(_BOILERPLATE_LEAD)) {
+          _fixCRejected.push({ phaseId, reason: "emergency_boilerplate" });
+          continue;
+        }
+        const content = trimmed.slice(0, _PHASE_OUT_CAP);
+        const artifactId = `phaseOut:${phaseId}`;
+        if (byId.has(artifactId)) continue; // synthesis graph artifact supersedes
+
+        pushCandidate(byId, {
+          artifactId,
+          source: "phase_output",         // contributes to verifiedPhaseArtifactIds; advisory-only
+          body: content,
+          bodyLength: content.length,
+          semanticClass: "phase_output",  // CPA Step 2: state = "advisory" (not "certified")
+          deliveryEligible: content.length >= 50,
+          exclusionReason: content.length >= 50
+            ? null
+            : `below_min_content_length:${content.length}<50`,
+          isSafetyCompatible: true,       // synthesisEligible guard above ensures safety
+          provenance: {
+            source: "phaseOut_stamp",
+            phaseId,
+            executionRunId: asNonEmptyString(entry.executionRunId) ?? null,
+            phaseAttemptId: asNonEmptyString(entry.phaseAttemptId) ?? null,
+          },
+        });
+        _fixCAdmitted.push(phaseId);
+      }
+
+      if (_fixCAdmitted.length > 0 || _fixCRejected.length > 0) {
+        // Definitive audit event: synthesis failure + fallback candidates + selection.
+        // Publication outcome is recorded separately by the CPA caller.
+        logSessionEvent(sessionId, "phase_artifact_fallback_evaluated", {
+          admitted: _fixCAdmitted.length,
+          rejected: _fixCRejected.length,
+          admittedPhaseIds: _fixCAdmitted,
+          rejectedPhaseIds: _fixCRejected,
+          synthesisStatus: asNonEmptyString(ai.synthesisStatus) ?? null,
+          synthesisAttempted: ai.synthesisAttempted === true,
+          trigger: "fix_c_phase_artifact_recovery",
+        }).catch(() => {});
+      }
+    }
+  }
+
   const candidates = [...byId.values()];
   const verifiedPhaseArtifactIds = [
     ...new Set([

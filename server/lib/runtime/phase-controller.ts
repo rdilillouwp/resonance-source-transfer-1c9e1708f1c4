@@ -5453,7 +5453,14 @@ Return ONLY the question text, nothing else.`,
         synthesisOutputChars: synthResult.synthesizedOutput.length,
         synthesisProvider: synthProviderReceipts.length > 0 ? synthProviderReceipts[0] : null,
         synthesisAttempted: true,
-        synthesisStatus: "succeeded",
+        // Task #2676 — stamp "completed" (the canonical CPA-Step-6 sentinel) so
+        // that CPA _synthTerminatedAbnormally fires ONLY for genuinely failed
+        // synthesis, not for every successful run. Phase-controller previously
+        // stamped "succeeded" but CPA Step 6 checks !== "completed"; treating
+        // "succeeded" as abnormal caused advisory-capable sessions with degraded
+        // synthesis to land as runtime_failure when candidateInventory was empty.
+        // output-integrity-gate.ts:342 already accepts both values as equivalent.
+        synthesisStatus: "completed",
         // Task #1701 — cognitive mode stored for admin review and accuracy auditing.
         ...(_1701CognitiveMode ? { cognitiveMode: _1701CognitiveMode } : {}),
         // Task #1696 — admin-only decision stack detail (Phases 3–5).
