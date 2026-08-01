@@ -305,59 +305,74 @@ export async function fetchWebEvidence(
   const openaiCreds = resolveOpenAIKey(byokKeys);
   if (openaiCreds) {
     providerAttempted = true;
+    // Task #2690 ext — provider-first: acquire the per-provider slot BEFORE calling
+    // withConcurrencyThrottle.  If the slot cannot be acquired (ProviderCapTimeoutError
+    // after 20 min) we skip the call entirely — never fall through to the network
+    // without a lease (fail-closed, not fail-open).
     const _releaseOpenAI = await acquireProviderSlot("openai").catch(() => null);
-    try {
-      // Task #2690 ext — schedule through the global throttle (BACKGROUND class
-      // so it never competes with synthesis/phase workloads) so web-grounding
-      // counts against global concurrency controls the same way phase calls do.
-      const result = await withConcurrencyThrottle(
-        () => searchWebOpenAI(searchQuery, openaiCreds.key, openaiCreds.baseURL),
-        { workloadClass: WorkloadClass.BACKGROUND },
-      );
-      if (result.items.length > 0) {
-        console.info(`[WEB-GROUNDING] OpenAI returned ${result.items.length} evidence items`);
-        return result.items;
-      }
-      if (result.errored) {
-        providerErrored = true;
-        if (result.rateLimitRetryAfterMs !== undefined) {
-          console.warn(`[WEB-GROUNDING] OpenAI rate-limited — grounding skipped (retry-after=${result.rateLimitRetryAfterMs}ms)`);
-        }
-      }
-    } catch (err) {
+    if (!_releaseOpenAI) {
+      console.warn("[WEB-GROUNDING] OpenAI provider slot unavailable — grounding skipped");
       providerErrored = true;
-      console.warn("[WEB-GROUNDING] OpenAI provider failed:", (err as Error).message);
-    } finally {
-      _releaseOpenAI?.();
+    } else {
+      try {
+        // Schedule through the global throttle (BACKGROUND class so it never
+        // competes with synthesis/phase workloads).
+        const result = await withConcurrencyThrottle(
+          () => searchWebOpenAI(searchQuery, openaiCreds.key, openaiCreds.baseURL),
+          { workloadClass: WorkloadClass.BACKGROUND },
+        );
+        if (result.items.length > 0) {
+          console.info(`[WEB-GROUNDING] OpenAI returned ${result.items.length} evidence items`);
+          return result.items;
+        }
+        if (result.errored) {
+          providerErrored = true;
+          if (result.rateLimitRetryAfterMs !== undefined) {
+            console.warn(`[WEB-GROUNDING] OpenAI rate-limited — grounding skipped (retry-after=${result.rateLimitRetryAfterMs}ms)`);
+          }
+        }
+      } catch (err) {
+        providerErrored = true;
+        console.warn("[WEB-GROUNDING] OpenAI provider failed:", (err as Error).message);
+      } finally {
+        _releaseOpenAI();
+      }
     }
   }
 
   const anthropicKey = resolveAnthropicKey(byokKeys);
   if (anthropicKey) {
     providerAttempted = true;
+    // Task #2690 ext — same fail-closed pattern as the OpenAI path above.
+    // If the Anthropic provider slot cannot be acquired, skip the call.
     const _releaseAnthropic = await acquireProviderSlot("anthropic").catch(() => null);
-    try {
-      // Task #2690 ext — global throttle (BACKGROUND class) so web-grounding
-      // counts against concurrency controls without blocking synthesis/phases.
-      const result = await withConcurrencyThrottle(
-        () => searchWebAnthropic(searchQuery, anthropicKey),
-        { workloadClass: WorkloadClass.BACKGROUND },
-      );
-      if (result.items.length > 0) {
-        console.info(`[WEB-GROUNDING] Anthropic returned ${result.items.length} evidence items`);
-        return result.items;
-      }
-      if (result.errored) {
-        providerErrored = true;
-        if (result.rateLimitRetryAfterMs !== undefined) {
-          console.warn(`[WEB-GROUNDING] Anthropic rate-limited — grounding skipped (retry-after=${result.rateLimitRetryAfterMs}ms)`);
-        }
-      }
-    } catch (err) {
+    if (!_releaseAnthropic) {
+      console.warn("[WEB-GROUNDING] Anthropic provider slot unavailable — grounding skipped");
       providerErrored = true;
-      console.warn("[WEB-GROUNDING] Anthropic provider failed:", (err as Error).message);
-    } finally {
-      _releaseAnthropic?.();
+    } else {
+      try {
+        // Global throttle (BACKGROUND class) so web-grounding counts against
+        // concurrency controls without competing with synthesis/phases.
+        const result = await withConcurrencyThrottle(
+          () => searchWebAnthropic(searchQuery, anthropicKey),
+          { workloadClass: WorkloadClass.BACKGROUND },
+        );
+        if (result.items.length > 0) {
+          console.info(`[WEB-GROUNDING] Anthropic returned ${result.items.length} evidence items`);
+          return result.items;
+        }
+        if (result.errored) {
+          providerErrored = true;
+          if (result.rateLimitRetryAfterMs !== undefined) {
+            console.warn(`[WEB-GROUNDING] Anthropic rate-limited — grounding skipped (retry-after=${result.rateLimitRetryAfterMs}ms)`);
+          }
+        }
+      } catch (err) {
+        providerErrored = true;
+        console.warn("[WEB-GROUNDING] Anthropic provider failed:", (err as Error).message);
+      } finally {
+        _releaseAnthropic();
+      }
     }
   }
 
