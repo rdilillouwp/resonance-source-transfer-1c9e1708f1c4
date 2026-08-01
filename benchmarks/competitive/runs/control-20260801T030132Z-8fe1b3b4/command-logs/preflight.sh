@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage: preflight
 # Run ID: control-20260801T030132Z-8fe1b3b4
-# Timestamp: 2026-08-01T03:14:21.460Z
+# Timestamp: 2026-08-01T03:59:47.810Z
 
 npx tsx scripts/benchmarks/competitive/preflight-control-benchmark.ts \
   --base-url \

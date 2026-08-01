@@ -4271,15 +4271,10 @@ export async function registerRoutes(
     message: "Too many analysis requests. Please wait before starting another run.",
     skipIf: (req) => {
       const ip = getClientIp(req);
-      if (ip === "127.0.0.1" || ip === "::1") return true;
-      // Allow QA/benchmark runners with a valid HMAC validation-bypass token to
-      // exceed this per-IP cap — they operate under a controlled harness and the
-      // bypass token already gates abuse.
-      const bypass = verifyValidationBypass(
-        readBypassHeader(req.headers as Record<string, unknown>),
-        ip,
-      );
-      return bypass.ok;
+      // Localhost only — no benchmark or QA bypass. All production traffic
+      // (including benchmark collection runs) must go through the real rate
+      // limiter so benchmark and user sessions are treated identically.
+      return ip === "127.0.0.1" || ip === "::1";
     },
   });
   const publicRunComparisonRateLimit = createRateLimitMiddleware({

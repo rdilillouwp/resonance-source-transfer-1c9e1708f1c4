@@ -868,6 +868,7 @@ async function _runStructuredModelLLM(
 ): Promise<QuantitativeGroundingArtifact> {
   const { callOpenAI } = await import("./providers/openai");
   const { OPENAI_MINI_MODEL } = await import("./providers/model-defaults");
+  const { withConcurrencyThrottle, WorkloadClass, acquireProviderSlot } = await import("./concurrency-throttle");
 
   const factsJson = JSON.stringify(facts.map(f => ({ name: f.name, value: f.value, unit: f.unit ?? null, source: f.source })));
   const profileJson = profileFacts && Object.keys(profileFacts).length > 0
@@ -889,7 +890,17 @@ Rules: only use numeric facts stated in the prompt or profileFacts; label every 
     content: `User question: ${prompt}\n\nDeterministically extracted facts: ${factsJson}\nDomain: ${domain}${profileLine}`,
   };
 
-  const llmResult = await callOpenAI([systemMsg, userMsg], OPENAI_MINI_MODEL, 2048, externalSignal);
+  // Per-provider cap: withConcurrencyThrottle acquires a global slot first; then
+  // acquireProviderSlot enforces the OpenAI ceiling so quantitative grounding
+  // LLM calls don't burst the provider alongside synthesis and phase calls.
+  const llmResult = await withConcurrencyThrottle(async () => {
+    const _relProvSlot = await acquireProviderSlot("openai");
+    try {
+      return await callOpenAI([systemMsg, userMsg], OPENAI_MINI_MODEL, 2048, externalSignal);
+    } finally {
+      _relProvSlot();
+    }
+  }, { sessionId: undefined, workloadClass: WorkloadClass.PHASE });
   const parsed = JSON.parse(llmResult.output) as Record<string, unknown>;
 
   const safeArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);

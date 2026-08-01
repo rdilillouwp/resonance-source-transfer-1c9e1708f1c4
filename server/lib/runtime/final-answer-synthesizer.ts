@@ -50,7 +50,7 @@ export async function withSynthesisReceiptCollection<T>(
   return { result, providerReceipts: [...ctx.receipts] };
 }
 import { resolveServerApiKey, isRetryableProviderError } from "./providers/index";
-import { withConcurrencyThrottle, WorkloadClass } from "./concurrency-throttle";
+import { withConcurrencyThrottle, WorkloadClass, acquireProviderSlot } from "./concurrency-throttle";
 import { featureFlags } from "./feature-flags";
 import { isPerfInstrumentation1267Enabled, recordSynthAttempt, recordSynthSummary } from "./perf-instrumentation-1267";
 
@@ -3927,7 +3927,17 @@ async function classifyPersonalAdvisoryDomainViaLLM(
     // timeout. Either source cancels the in-flight fetch.
     const _domainCallSig = buildSynthesisCallSignal(8_000);
     try {
-      const result = await callOpenAI(messages, OPENAI_MINI_MODEL, 20, _domainCallSig.signal);
+      // Per-provider cap: acquire OpenAI slot so this lightweight classification
+      // call counts against the same OpenAI ceiling as synthesis and phase calls.
+      // withConcurrencyThrottle provides the required global slot first.
+      const result = await withConcurrencyThrottle(async () => {
+        const _relProvSlot = await acquireProviderSlot("openai");
+        try {
+          return await callOpenAI(messages, OPENAI_MINI_MODEL, 20, _domainCallSig.signal);
+        } finally {
+          _relProvSlot();
+        }
+      }, { sessionId: undefined, workloadClass: WorkloadClass.PHASE });
       const raw = result.output
         .trim()
         .toLowerCase()
@@ -5220,7 +5230,17 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
 
   try {
     const result = await withConcurrencyThrottle(
-      () => callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature),
+      async () => {
+        // Per-provider cap: enforce OpenAI ceiling inside the global slot so
+        // three concurrent sessions each holding a global slot queue here rather
+        // than all bursting the same provider simultaneously.
+        const _relProvSlot = await acquireProviderSlot("openai");
+        try {
+          return await callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature);
+        } finally {
+          _relProvSlot();
+        }
+      },
       { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS },
     );
     pushSynthesisReceipt(result.providerRequestId);
@@ -5252,7 +5272,16 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
       const result = await withConcurrencyThrottle(
-        () => callAnthropic(messages, anthropicKey, ANTHROPIC_DEFAULT_MODEL, anthropicCallSignal.signal, undefined, anthropicTool, temperature),
+        async () => {
+          // Per-provider cap: enforce Anthropic ceiling inside the global slot
+          // (mirrors the OpenAI path above so all synthesis fallbacks are capped).
+          const _relProvSlot = await acquireProviderSlot("anthropic");
+          try {
+            return await callAnthropic(messages, anthropicKey, ANTHROPIC_DEFAULT_MODEL, anthropicCallSignal.signal, undefined, anthropicTool, temperature);
+          } finally {
+            _relProvSlot();
+          }
+        },
         { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS },
       );
       pushSynthesisReceipt(result.providerRequestId);

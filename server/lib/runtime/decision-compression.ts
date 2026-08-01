@@ -26,6 +26,7 @@
 
 import { callOpenAI } from "./providers/openai";
 import { PROVIDER_DEFAULT_MODELS } from "./providers";
+import { withConcurrencyThrottle, WorkloadClass, acquireProviderSlot } from "./concurrency-throttle";
 import { LOCKED_SECTION_TITLES, validateLockedFormat } from "./decision-serializers";
 import { detectCognitiveMode as _detectCognitiveMode1701 } from "./cognitive-mode";
 
@@ -354,7 +355,17 @@ export async function compressDecisionOutput(
     }
 
     try {
-      const result = await callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, abortController.signal);
+      // Per-provider cap: wrap inside withConcurrencyThrottle + acquireProviderSlot
+      // so this compression call counts against the OpenAI ceiling along with all
+      // other provider calls in the same session.
+      const result = await withConcurrencyThrottle(async () => {
+        const _relProvSlot = await acquireProviderSlot("openai");
+        try {
+          return await callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, abortController.signal);
+        } finally {
+          _relProvSlot();
+        }
+      }, { sessionId: options?.sessionId ?? undefined, workloadClass: WorkloadClass.PHASE });
       compressed = result.output?.trim() ?? "";
     } finally {
       clearTimeout(timeoutId);

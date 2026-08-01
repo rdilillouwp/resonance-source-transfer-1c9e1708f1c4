@@ -4,7 +4,7 @@ import { callAnthropic } from "./anthropic";
 import { featureFlags } from "../feature-flags";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
-import { withConcurrencyThrottle, tryAcquireBatchToken, WorkloadClass } from "../concurrency-throttle";
+import { withConcurrencyThrottle, tryAcquireBatchToken, WorkloadClass, acquireProviderSlot } from "../concurrency-throttle";
 import { computeRequestFingerprint, deriveCredentialScope } from "./request-fingerprint";
 import { coalesceInFlight, type CoalesceOutcome } from "./coalescer";
 import { OPENAI_DEFAULT_MODEL, ANTHROPIC_DEFAULT_MODEL, GEMINI_DEFAULT_MODEL } from "./model-defaults";
@@ -515,6 +515,24 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   // sub-calls that exhaust the token pool) fall back to withConcurrencyThrottle
   // — the global concurrency limit is never exceeded. coalesceInFlight
   // deduplication is preserved in both branches.
+  //
+  // Per-provider backpressure: _dispatchWithProviderCap wraps dispatchProviderCall
+  // with acquireProviderSlot() so the per-provider ceiling is enforced on EVERY
+  // path — both the batch-bypass path and the withConcurrencyThrottle path.
+  // The slot is acquired INSIDE coalesceInFlight's fn, so only the originating
+  // call acquires a slot; coalesced waiters share the result at zero extra cost.
+  // The caller already holds a global slot at this point (via batch token or
+  // withConcurrencyThrottle), so blocking here creates natural backpressure on
+  // the global queue — preventing new admits that would stall on the same provider.
+  const _dispatchWithProviderCap = async () => {
+    const _releaseProviderSlot = await acquireProviderSlot(provider);
+    try {
+      return await dispatchProviderCall(options, finalModel);
+    } finally {
+      _releaseProviderSlot();
+    }
+  };
+
   const _batchTokenRelease = tryAcquireBatchToken();
   try {
     const outcome: CoalesceOutcome = await coalesceInFlight(
@@ -522,8 +540,8 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
       _batchTokenRelease !== null
         // Task #1924 — pass finalModel (pre-escalated; may be "o3") so
         // dispatchProviderCall does not need to re-derive the model.
-        ? () => dispatchProviderCall(options, finalModel)
-        : () => withConcurrencyThrottle(() => dispatchProviderCall(options, finalModel), { sessionId: options.sessionId, workloadClass: options.workloadClass ?? WorkloadClass.PHASE }),
+        ? () => _dispatchWithProviderCap()
+        : () => withConcurrencyThrottle(() => _dispatchWithProviderCap(), { sessionId: options.sessionId, workloadClass: options.workloadClass ?? WorkloadClass.PHASE }),
       // Task #2231 (R5) — session-scope the in-flight key so identical
       // concurrent calls from different sessions never share an upstream
       // execution. Missing sessionId fails closed inside the coalescer.

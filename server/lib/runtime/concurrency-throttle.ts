@@ -53,6 +53,26 @@ export class QueueTimeoutError extends Error {
   }
 }
 
+// ─── ProviderCapTimeoutError ──────────────────────────────────────────────────
+// Thrown by acquireProviderSlot() when a caller waits longer than
+// QUEUE_TIMEOUT_MS for a per-provider concurrency slot. Structurally mirrors
+// QueueTimeoutError so the retry manager treats it identically: retryable=true,
+// standard Retry-After-aware backoff, same error-classification path.
+export class ProviderCapTimeoutError extends Error {
+  readonly provider: string;
+  readonly retryable = true as const;
+  readonly ai_slot_release_reason = "provider_cap_timeout" as const;
+
+  constructor(provider: string, timeoutMs: number) {
+    super(
+      `Provider cap wait timed out after ${timeoutMs}ms — too many concurrent ${provider} calls. Please retry shortly.`,
+    );
+    this.name = "ProviderCapTimeoutError";
+    this.provider = provider;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
 // ─── ConcurrencyLease ─────────────────────────────────────────────────────────
 // Returned by acquire(). The lease's release() method is idempotent; it guards
 // against double-release and decrements both the global activeCount and the
@@ -151,9 +171,32 @@ const PER_SESSION_SLOT_CAP = readEnvInt(
   MAX_CONCURRENT,
 );
 
+// ─── Per-provider concurrency ceiling ─────────────────────────────────────────
+// Each provider has an independently configurable cap on simultaneous upstream
+// calls. The cap is enforced AFTER a global concurrency slot is acquired (or a
+// batch bypass token is claimed), so:
+//   - Callers block a global slot while waiting for their provider slot.
+//   - A saturated provider reduces available global capacity for ALL sessions,
+//     naturally backpressuring the global priority queue before 429s occur.
+//   - Different providers have independent ceilings; OpenAI saturation does not
+//     stall Anthropic or Gemini calls.
+//
+// Environment variables (all clamped to [1, MAX_CONCURRENT]):
+//   MAX_AI_CONCURRENT_OPENAI    — default 3  (safe managed-key burst ceiling)
+//   MAX_AI_CONCURRENT_ANTHROPIC — default MAX_CONCURRENT (no extra sub-limit)
+//   MAX_AI_CONCURRENT_GEMINI    — default MAX_CONCURRENT (no extra sub-limit)
+//
+// Set a value equal to MAX_CONCURRENT to effectively disable the sub-limit.
+const PROVIDER_LIMITS: Readonly<Record<string, number>> = {
+  openai:    readEnvInt("MAX_AI_CONCURRENT_OPENAI",    3,             1, MAX_CONCURRENT),
+  anthropic: readEnvInt("MAX_AI_CONCURRENT_ANTHROPIC", MAX_CONCURRENT, 1, MAX_CONCURRENT),
+  gemini:    readEnvInt("MAX_AI_CONCURRENT_GEMINI",    MAX_CONCURRENT, 1, MAX_CONCURRENT),
+} as const;
+
 console.log(
   `[concurrency-throttle] configured max_concurrent=${MAX_CONCURRENT} queue_timeout_ms=${QUEUE_TIMEOUT_MS} ` +
-  `starvation_promotion_ms=${STARVATION_PROMOTION_MS} per_session_slot_cap=${PER_SESSION_SLOT_CAP}`,
+  `starvation_promotion_ms=${STARVATION_PROMOTION_MS} per_session_slot_cap=${PER_SESSION_SLOT_CAP} ` +
+  `provider-caps openai=${PROVIDER_LIMITS.openai} anthropic=${PROVIDER_LIMITS.anthropic} gemini=${PROVIDER_LIMITS.gemini}`,
 );
 
 // ─── Global state ─────────────────────────────────────────────────────────────
@@ -191,6 +234,20 @@ const QUEUE_LOG_INTERVAL_MS = 2000;
 // Task #1403 CR fix: module-level counters for batch-reservation outcomes.
 let _batchSuccessCount = 0;
 let _batchFailureCount = 0;
+
+// Per-provider active call counts (key = provider name string, e.g. "openai").
+const _providerActive = new Map<string, number>();
+
+// Per-provider FIFO waiter queues. Callers that cannot acquire a provider slot
+// immediately are enqueued here until a slot is released. FIFO ordering is
+// correct because provider-slot admission happens AFTER global priority ordering
+// has already been enforced (the caller holds a global slot while waiting here).
+interface _ProviderWaiter {
+  resolve: (release: () => void) => void;
+  reject: (err: ProviderCapTimeoutError) => void;
+  timeoutId: ReturnType<typeof setTimeout>;
+}
+const _providerWaiters = new Map<string, _ProviderWaiter[]>();
 
 // ─── Session-key helpers ──────────────────────────────────────────────────────
 function _sessionKey(sessionId: number | undefined): number | "anonymous" {
@@ -730,6 +787,121 @@ export async function runWithBatchReservation<T>(
   } finally {
     releaseSlots();
   }
+}
+
+// ─── Per-provider slot acquisition ───────────────────────────────────────────
+
+/**
+ * Release one slot for the given provider, admitting the next FIFO waiter if
+ * any. Called exclusively from the release function returned by
+ * acquireProviderSlot — never called directly by callers.
+ */
+function _releaseProviderSlot(provider: string): void {
+  const current = _providerActive.get(provider) ?? 0;
+  const limit = PROVIDER_LIMITS[provider] ?? MAX_CONCURRENT;
+  const waiters = _providerWaiters.get(provider) ?? [];
+
+  if (waiters.length > 0) {
+    // Hand the slot directly to the next FIFO waiter without changing the
+    // active count (decrement + immediate increment = no net change).
+    const next = waiters.shift()!;
+    clearTimeout(next.timeoutId);
+    console.log(
+      `[AI-QUEUE] provider_slot_released_to_next provider=${provider} active=${current}/${limit} remaining_queue=${waiters.length}`,
+    );
+    next.resolve(() => _releaseProviderSlot(provider));
+  } else {
+    _providerActive.set(provider, Math.max(0, current - 1));
+    console.log(
+      `[AI-QUEUE] provider_slot_released provider=${provider} active=${Math.max(0, current - 1)}/${limit}`,
+    );
+  }
+}
+
+/**
+ * Acquire a per-provider concurrency slot.
+ *
+ * Must be called AFTER a global concurrency slot has been acquired (either via
+ * withConcurrencyThrottle or a pre-reserved batch bypass token). The caller
+ * holds its global slot while awaiting the provider slot, so global capacity
+ * shrinks naturally when a provider is saturated — preventing new global admits
+ * from piling behind the same provider bottleneck.
+ *
+ * Returns a zero-arg release function that MUST be called in a finally block.
+ *
+ * Queued callers are served FIFO. If the wait exceeds QUEUE_TIMEOUT_MS a
+ * ProviderCapTimeoutError (retryable=true) is thrown, which the retry manager
+ * handles identically to QueueTimeoutError.
+ *
+ * Unknown provider strings are admitted immediately (no sub-limit applies).
+ */
+export async function acquireProviderSlot(provider: string): Promise<() => void> {
+  const limit = PROVIDER_LIMITS[provider] ?? MAX_CONCURRENT;
+  const current = _providerActive.get(provider) ?? 0;
+
+  if (current < limit) {
+    _providerActive.set(provider, current + 1);
+    console.log(
+      `[AI-QUEUE] provider_slot_acquired provider=${provider} active=${current + 1}/${limit}`,
+    );
+    return () => _releaseProviderSlot(provider);
+  }
+
+  // Provider cap reached — queue the caller (FIFO).
+  const waitersForProvider = _providerWaiters.get(provider) ?? [];
+  if (!_providerWaiters.has(provider)) _providerWaiters.set(provider, waitersForProvider);
+  console.log(
+    `[AI-QUEUE] provider_slot_queued provider=${provider} active=${current}/${limit} waiting=${waitersForProvider.length + 1}`,
+  );
+
+  return new Promise<() => void>((resolve, reject) => {
+    const timeoutId = setTimeout(() => {
+      // Remove this waiter without granting the slot.
+      const wq = _providerWaiters.get(provider) ?? [];
+      const idx = wq.findIndex(w => w.reject === reject);
+      if (idx >= 0) wq.splice(idx, 1);
+      console.warn(
+        `[AI-QUEUE] provider_slot_timeout provider=${provider} timeout_ms=${QUEUE_TIMEOUT_MS}`,
+      );
+      reject(new ProviderCapTimeoutError(provider, QUEUE_TIMEOUT_MS));
+    }, QUEUE_TIMEOUT_MS);
+
+    waitersForProvider.push({ resolve, reject, timeoutId });
+  });
+}
+
+/**
+ * Returns a snapshot of per-provider active / limit / queued counts.
+ * Intended for observability (health endpoints, admin dashboards).
+ */
+export function getProviderCapStats(): Record<string, { active: number; limit: number; queued: number }> {
+  const result: Record<string, { active: number; limit: number; queued: number }> = {};
+  for (const [p, limit] of Object.entries(PROVIDER_LIMITS)) {
+    result[p] = {
+      active: _providerActive.get(p) ?? 0,
+      limit,
+      queued: (_providerWaiters.get(p) ?? []).length,
+    };
+  }
+  return result;
+}
+
+/**
+ * Reset all per-provider active counts and waiter queues.
+ *
+ * TEST SEAM ONLY — never call in production code. Clears state between test
+ * cases so tests that hold provider slots don't leak into subsequent cases.
+ */
+export function resetProviderCapForTesting(): void {
+  for (const waiters of _providerWaiters.values()) {
+    for (const w of waiters) {
+      clearTimeout(w.timeoutId);
+      // Reject with a provider-cap timeout so callers unblock cleanly.
+      w.reject(new ProviderCapTimeoutError("__reset__", 0));
+    }
+  }
+  _providerActive.clear();
+  _providerWaiters.clear();
 }
 
 // ─── Primary throttle wrapper ─────────────────────────────────────────────────

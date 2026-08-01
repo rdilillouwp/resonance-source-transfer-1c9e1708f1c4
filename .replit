@@ -103,7 +103,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes 1CD3F1A6CBB1 --base-url https://urbanwolfprotocol.com --fixtures dev --repetitions 1 --skip-stages predictive_validity"
+args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes BENCH-B1,BENCH-B2,BENCH-B3 --base-url https://urbanwolfprotocol.com --fixtures dev --repetitions 1"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
