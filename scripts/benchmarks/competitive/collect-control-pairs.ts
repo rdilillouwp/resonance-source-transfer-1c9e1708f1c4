@@ -65,6 +65,14 @@ import {
 } from "./classify-pair-mode";
 import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
 import { SessionPollResponseSchema } from "../../../shared/session-poll-schema";
+import {
+  createRawRateState,
+  createRunTimeState,
+  withRawCallBackpressure,
+  recordFixtureCompletion,
+  type RawRateState,
+  type RunTimeState,
+} from "./benchmark-guards";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
 
@@ -75,6 +83,14 @@ const COLLECTION_PROTOCOL_VERSION = "1.0.0";
  * rate limiter does not ban the benchmark runner's egress IP.
  */
 let _bypassToken: string | undefined;
+
+/**
+ * Adaptive backpressure state for raw model calls.
+ * Shared across all concurrent fixture slots — tracks consecutive 429s from
+ * the local provider key and inserts a 30 s back-off when the threshold is hit.
+ * Re-created fresh in main() so smoke-test + full-run share no state.
+ */
+let _rawGuardState: RawRateState = createRawRateState();
 
 /** Detects outbound IP and mints a per-day HMAC validation-bypass token. */
 async function detectBypassToken(): Promise<string | undefined> {
@@ -1029,18 +1045,42 @@ async function collectFixturePair(
       break;
     }
 
-    console.log(`  [RAW] rep ${i + 1}/${repetitionsArg}`);
-    const rawRun = await collectRawRun(fixture, i);
-    rawRuns.push(rawRun);
+    console.log(`  [ARM-START] ${fixture.id} rep ${i + 1}/${repetitionsArg} — raw + controlled launching concurrently`);
+    const repStartMs = Date.now();
 
-    console.log(`  [CONTROLLED] rep ${i + 1}/${repetitionsArg}`);
-    // Re-authenticate before each controlled rep so each session creation uses
-    // a fresh user_sessions row with has_run=false. The server marks has_run=true
-    // after the first POST /api/public/run, which blocks all subsequent reps
-    // that share the same auth session token.
-    const repCsrf: CsrfState = await bootstrapCsrf(baseUrl);
-    const repAuth: AuthState = await authenticate(baseUrl, taskCode, repCsrf, undefined, _bypassToken);
-    const controlledRun = await collectControlledRun(fixture, i, repAuth);
+    // ── Concurrent arm execution ────────────────────────────────────────────
+    // Raw (~15-30 s) and controlled (~4-8 min) are fully independent.
+    // Running both with Promise.all removes raw from the critical path:
+    // each slot now takes max(raw, controlled) instead of raw + controlled.
+    //
+    // withRawCallBackpressure wraps the raw call: 3 consecutive 429s on the
+    // local provider key within 60 s triggers a 30 s back-off before the next
+    // attempt.  This prevents the 3 concurrent fixture slots from bursting the
+    // local key when they all start a raw call simultaneously.
+    //
+    // The controlled arm re-authenticates per-rep — the server marks has_run=true
+    // after the first POST /api/public/run; each rep needs a fresh session row.
+    const [rawRun, controlledRun] = await Promise.all([
+      withRawCallBackpressure(
+        _rawGuardState,
+        () => collectRawRun(fixture, i),
+        { onBackoff: (ms) => console.warn(`  [RAW-BACKOFF] ${fixture.id} rep ${i + 1} — waiting ${Math.round(ms / 1000)}s (consecutive 429s on local key)`) },
+      ),
+      (async () => {
+        const repCsrf: CsrfState = await bootstrapCsrf(baseUrl);
+        const repAuth: AuthState = await authenticate(baseUrl, taskCode, repCsrf, undefined, _bypassToken);
+        return collectControlledRun(fixture, i, repAuth);
+      })(),
+    ]);
+
+    console.log(
+      `  [ARM-DONE] ${fixture.id} rep ${i + 1} — ` +
+      `raw=${rawRun.duration_ms ?? "?"}ms ` +
+      `ctrl=${controlledRun.duration_ms ?? "?"}ms ` +
+      `total=${Date.now() - repStartMs}ms`,
+    );
+
+    rawRuns.push(rawRun);
     controlledRuns.push(controlledRun);
 
     // Per-rep health accounting — mirrors Track 2 semantics:
@@ -1215,6 +1255,15 @@ async function main(): Promise<void> {
   // Node.js single-threaded event loop makes concurrent mutation safe here.
   const healthState: ProviderHealthState = { consecutiveFailures: 0, providerAborted: false };
 
+  // Reset raw-call backpressure state fresh for this run so smoke-test and
+  // full-run invocations never share 429 state from a previous process call.
+  _rawGuardState = createRawRateState();
+
+  // Runtime projection: warns at >90 min projected, halts at >120 min.
+  // Projection only activates after the first 6 completions (2 full batches)
+  // so early noise in fixture timing doesn't trigger false alarms.
+  const _runTimeState: RunTimeState = createRunTimeState(fixtures.length);
+
   let taskIdx = 0;
   const tasks: Array<() => Promise<void>> = [];
 
@@ -1246,7 +1295,33 @@ async function main(): Promise<void> {
         console.log(`[SMOKE] ✓ auth.sessionCookiePresent=${auth.sessionCookiePresent}`);
       }
 
+      const _fixtureStartMs = Date.now();
       const pairOutput = await collectFixturePair(fixture, auth, healthState, taskCode);
+
+      // Runtime projection: update after each fixture so the guard can warn/halt
+      // before wasting quota on a run that is already tracking to >120 min.
+      // Skip in smoke mode (single fixture — projection is meaningless).
+      if (!isSmokeMode) {
+        const _proj = recordFixtureCompletion(
+          _runTimeState,
+          Date.now() - _fixtureStartMs,
+          CONCURRENCY,
+          healthState,
+        );
+        if (_proj.warned) {
+          console.warn(
+            `[PROJECTION WARN] Avg: ${_proj.avgFixtureSec}s/fixture. Projected: ~${_proj.projectedMinutes} min ` +
+            `(target 60-75 min, concurrency=${CONCURRENCY}, fixtures=${fixtures.length})`,
+          );
+        }
+        if (_proj.halted) {
+          console.error(
+            `\n[CAPACITY EXCEEDED] Avg: ${_proj.avgFixtureSec}s/fixture. Projected: ~${_proj.projectedMinutes} min. ` +
+            `Provider quota cannot sustain the 60-75 min target at concurrency=${CONCURRENCY}. ` +
+            `Halting remaining fixtures — fix provider throughput and rerun.\n`,
+          );
+        }
+      }
 
       // Task #2653 — stamp official_run_id directly onto every pair artifact
       // (not just the manifest) so per-artifact provenance can be verified.
@@ -1272,10 +1347,12 @@ async function main(): Promise<void> {
           console.error(`[SMOKE] ✗ Controlled arm produced no valid output — check RESONANCE session flow.`);
         }
       } else {
+        const fixtureTotalSec = Math.round((Date.now() - _fixtureStartMs) / 1000);
         console.log(
           `  [SAVED] ${fixture.id} → pair_mode=${pairOutput.pair_mode} ` +
           `raw_valid=${rawValidCount}/${repetitionsArg} ` +
-          `ctrl_valid=${ctrlValidCount}/${repetitionsArg}`,
+          `ctrl_valid=${ctrlValidCount}/${repetitionsArg} ` +
+          `fixture_total=${fixtureTotalSec}s`,
         );
       }
     });
