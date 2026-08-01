@@ -252,7 +252,11 @@ async function doCallWithRetry(
     } catch (err) {
       if (signal.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
       lastErr = err;
-      if (isRateLimitError(err) || isInfrastructureError(err)) {
+      // 429 (rate limit) is intentionally excluded from the inner retry.
+      // The outer retry-manager applies Retry-After-aware back-off with jitter.
+      // Inner 429 retries fire within the same rate-limit window and only add noise.
+      // Only retry on 5xx / network (isInfrastructureError without rate-limit).
+      if (isInfrastructureError(err) && !isRateLimitError(err)) {
         if (attempt < attempts - 1) {
           const delay = baseDelayMs * Math.pow(2, attempt);
           console.warn(`[AI] fallback direct-key transient error (attempt ${attempt + 1}/${attempts}) — retrying in ${delay}ms`);
@@ -360,12 +364,13 @@ export async function callOpenAI(
             }
             lastErr = err;
 
-            if (isRateLimitError(err) && retry < REPLIT_RETRY_ATTEMPTS - 1) {
-              const delay = REPLIT_RETRY_BASE_DELAY_MS * Math.pow(2, retry);
-              console.warn(`[AI] Replit integration 429 (attempt ${retry + 1}/${REPLIT_RETRY_ATTEMPTS}) — retrying in ${delay}ms`);
-              await sleep(delay);
-              continue;
-            }
+            // 429 (rate limit): do NOT retry inline — fall through immediately to
+            // the isInfrastructureError block below, which will set the cooldown
+            // and fall back to the direct key (or, if no direct key, re-throw so
+            // the outer retry-manager applies its Retry-After-aware 60 s+ back-off).
+            // Inner 429 retries on the Replit integration key are counterproductive:
+            // they all fire inside the same rate-limit window and produce untyped
+            // errors that the retry-manager cannot identify as rate-limit errors.
 
             if (isInfrastructureError(err)) {
               if (isRateLimitError(err)) {

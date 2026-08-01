@@ -42,9 +42,14 @@ function isTransientFetchError(err: unknown): boolean {
 }
 
 function isTransientHttpStatus(status: number): boolean {
-  if (status === 429) return true;
-  if (status >= 500 && status < 600) return true;
-  return false;
+  // NOTE: 429 (rate limit) is intentionally excluded.
+  // A provider 429 is thrown immediately with status=429 and Retry-After metadata
+  // attached so the outer retry-manager can apply the correct 60 s+ back-off with
+  // jitter.  Inner provider retries on 429 are counterproductive: they all fire
+  // within the same rate-limit window, add noise, AND throw an untyped error that
+  // the retry-manager cannot distinguish from a 5xx (no .status field → wrong
+  // back-off tier).  5xx server errors retain the inner retry.
+  return status >= 500 && status < 600;
 }
 
 // Task #1924 — configurable thinking token budget. Read fresh per-call so
@@ -251,14 +256,25 @@ export async function callAnthropic(
         const errorBody = await response.text().catch(() => "");
         if (status === 401) throw new Error("Anthropic API key is invalid or unauthorized.");
         if (status === 400) throw new Error("Anthropic rejected the request. Check your key and model selection.");
-        // Retryable server-side errors and rate limit (429) — one retry.
+        // 429 — throw immediately with typed metadata (status + Retry-After header)
+        // so the outer retry-manager applies its Retry-After-aware 60 s+ back-off
+        // with jitter.  Inner retries on 429 are counterproductive (see comment on
+        // isTransientHttpStatus above) and produce untyped errors that the retry-
+        // manager cannot classify correctly.
+        if (status === 429) {
+          const retryAfterStr = response.headers.get("retry-after") ?? null;
+          throw Object.assign(
+            new Error(`Anthropic rate limit exceeded (429)${retryAfterStr ? ` — retry after ${retryAfterStr}s` : ""}`),
+            { status: 429, headers: { "retry-after": retryAfterStr } },
+          );
+        }
+        // Retryable server-side errors (5xx) — one retry within the provider adapter.
         if (attempt < ATTEMPTS - 1 && isTransientHttpStatus(status)) {
           lastError = new Error(`Anthropic API error ${status}: ${errorBody.slice(0, 200)}`);
           console.warn(`[anthropic] transient HTTP ${status} — retrying once after ${ANTHROPIC_RETRY_BACKOFF_MS}ms`);
           await new Promise(r => setTimeout(r, ANTHROPIC_RETRY_BACKOFF_MS));
           continue;
         }
-        if (status === 429) throw new Error("Anthropic rate limit exceeded. Please try again later.");
         throw new Error(`Anthropic API error ${status}: request failed`);
       }
 

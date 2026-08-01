@@ -54,8 +54,8 @@ const TRANSIENT_BACKOFF_MAX_MS = 30_000;
 // Rate limit (429) windows reset on 60s boundaries. The standard transient
 // backoff ceiling is far too short — all retries fire inside the same window
 // and also 429. Use a 60s floor and honour the provider's Retry-After header.
-const RATE_LIMIT_BACKOFF_FLOOR_MS = 60_000;
-const RATE_LIMIT_BACKOFF_MAX_MS = 90_000;
+export const RATE_LIMIT_BACKOFF_FLOOR_MS = 60_000;
+export const RATE_LIMIT_BACKOFF_MAX_MS = 90_000;
 
 // Task #2172 — In-process circuit breaker for (provider, model) pairs.
 // After CIRCUIT_FAIL_THRESHOLD consecutive non-rate-limit/non-credit errors
@@ -89,6 +89,7 @@ export function isRateLimitError(error: unknown): boolean {
 }
 
 export function rateLimitBackoffMs(error: unknown): number {
+  let baseMs = RATE_LIMIT_BACKOFF_FLOOR_MS;
   if (error != null && typeof error === "object") {
     const rawHeaders = (error as Record<string, unknown>).headers;
     const retryAfterStr: unknown =
@@ -100,11 +101,17 @@ export function rateLimitBackoffMs(error: unknown): number {
     if (retryAfterStr != null) {
       const seconds = parseFloat(String(retryAfterStr));
       if (!isNaN(seconds) && seconds > 0) {
-        return Math.min(Math.ceil(seconds) * 1_000, RATE_LIMIT_BACKOFF_MAX_MS);
+        baseMs = Math.min(Math.ceil(seconds) * 1_000, RATE_LIMIT_BACKOFF_MAX_MS);
       }
     }
   }
-  return RATE_LIMIT_BACKOFF_FLOOR_MS;
+  // Add 0–15 s upward jitter to spread out synchronized retries.
+  // Upward-only (never below baseMs) guarantees we always honour the provider's
+  // Retry-After value while preventing N concurrent sessions from all retrying at
+  // the exact same instant after a shared rate-limit window:
+  //   3 sessions each 429'd at t=0 → retry at t=[60s, 75s] uniform → no storm.
+  const jitterMs = Math.floor(Math.random() * 15_000);
+  return Math.min(baseMs + jitterMs, RATE_LIMIT_BACKOFF_MAX_MS);
 }
 
 /**
@@ -1293,6 +1300,22 @@ export async function executeWithRetry(
       // (ctx.userApiKey set) use their own key and have no managed alternative to skip.
       if (isRateLimitError(error) && !isQuotaExhausted && !ctx.userApiKey) {
         ctx.managedKeyRateLimitedThisSession = true;
+      }
+      // Observability: emit a structured event for every transient 429 so operators
+      // can track rate-limit frequency, provider, and applied back-off duration.
+      // Quota-exhaustion 429s are already emitted above as provider_quota_exhausted.
+      if (isRateLimitError(error) && !isQuotaExhausted) {
+        const _rlBackoffMs = rateLimitBackoffMs(error);
+        logSessionEvent(ctx.sessionId, "provider_rate_limited", {
+          provider: activeProvider,
+          phaseId: phase.id,
+          attempt,
+          backoffMs: _rlBackoffMs,
+          isManaged: !ctx.userApiKey,
+        }).catch((err: unknown) => console.warn(
+          `[RETRY-MANAGER] Session ${ctx.sessionId}: provider_rate_limited audit failed (non-fatal):`,
+          err instanceof Error ? err.message : String(err),
+        ));
       }
       // Task #1547 — Compute currentIdx BEFORE the failover gate so we can correctly
       // handle the case where the exhausted primary was pre-excluded from the chain

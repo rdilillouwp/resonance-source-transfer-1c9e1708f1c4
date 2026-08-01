@@ -36,9 +36,10 @@ function isTransientFetchError(err: unknown): boolean {
 }
 
 function isTransientHttpStatus(status: number): boolean {
-  if (status === 429) return true;
-  if (status >= 500 && status < 600) return true;
-  return false;
+  // NOTE: 429 (rate limit) is intentionally excluded — see anthropic.ts for the
+  // full rationale.  TL;DR: inner retries on 429 fire in the same rate-limit window,
+  // and the untyped error they produce bypasses the retry-manager's 60 s+ back-off.
+  return status >= 500 && status < 600;
 }
 
 export async function callGemini(
@@ -166,13 +167,21 @@ export async function callGemini(
         const status = response.status;
         if (status === 400) throw new Error("Gemini API key is invalid or request was malformed.");
         if (status === 403) throw new Error("Gemini API key is unauthorized or the API is not enabled.");
+        // 429 — throw immediately with typed metadata.  See anthropic.ts for rationale.
+        if (status === 429) {
+          const retryAfterStr = response.headers.get("retry-after") ?? null;
+          throw Object.assign(
+            new Error(`Gemini rate limit exceeded (429)${retryAfterStr ? ` — retry after ${retryAfterStr}s` : ""}`),
+            { status: 429, headers: { "retry-after": retryAfterStr } },
+          );
+        }
+        // Retryable server-side errors (5xx) — one retry within the provider adapter.
         if (attempt < ATTEMPTS - 1 && isTransientHttpStatus(status)) {
           lastError = new Error(`Gemini API error ${status}`);
           console.warn(`[gemini] transient HTTP ${status} — retrying once after ${GEMINI_RETRY_BACKOFF_MS}ms`);
           await new Promise(r => setTimeout(r, GEMINI_RETRY_BACKOFF_MS));
           continue;
         }
-        if (status === 429) throw new Error("Gemini rate limit exceeded. Please try again later.");
         throw new Error(`Gemini API error ${status}: request failed`);
       }
 

@@ -4,7 +4,7 @@
  * Extracted from collect-control-pairs.ts so they can be unit-tested without
  * importing the full collector (which calls process.exit and makes HTTP calls).
  *
- * Three independent concerns:
+ * Four independent concerns:
  *
  *   1. withRawCallBackpressure — adaptive backpressure for raw model calls.
  *      Three consecutive 429s within a 60-second window trigger a 30-second
@@ -23,6 +23,11 @@
  *      The raw call (~15-30 s) and the controlled RESONANCE session (~5 min)
  *      are independent; pipelining them removes raw from the critical path
  *      entirely, saving ~30 s × 15 slot-cycles ≈ 7.5 min on a 45-fixture run.
+ *
+ *   4. evaluatePilotGate — 3-fixture pilot wave quality gate.
+ *      Runs before the full 45-fixture batch.  Aborts if pilot fixtures show
+ *      provider degradation, model attribution failure, or sustained 429 storms.
+ *      Prevents wasting quota on a fundamentally broken collection session.
  */
 
 // ─── Raw-call adaptive backpressure ──────────────────────────────────────────
@@ -220,4 +225,133 @@ export async function runConcurrentArms<R, C>(
   controlledFn: () => Promise<C>,
 ): Promise<[R, C]> {
   return Promise.all([rawFn(), controlledFn()]);
+}
+
+// ─── Pilot wave quality gate ──────────────────────────────────────────────────
+
+/**
+ * A summary of one fixture's outcome from the pilot wave.
+ * Built by the collector from the written output file after the pilot tasks run.
+ */
+export interface PilotWaveRun {
+  /** Fixture id (e.g. "car-01", "eth-03"). */
+  fixture_id: string;
+  /** Whether the first controlled RESONANCE run was valid (valid=true in output). */
+  controlled_valid: boolean;
+  /** publication_state of the first controlled run (e.g. "certified", "withheld", "failed"). */
+  controlled_publication_state: string | null;
+  /**
+   * pair_mode field of the output file.
+   * "invalid_model_attribution" signals that session data could not be attributed
+   * to a concrete model — indicates model attribution tracking is broken.
+   */
+  pair_mode: string;
+  /**
+   * Whether the raw arm hit a 429 / rate-limit error for this fixture.
+   * Detected by inspecting raw_runs[*].collection_error for HTTP 429 or
+   * rate-limit error patterns.
+   */
+  had_429_in_raw: boolean;
+}
+
+/** Result returned by evaluatePilotGate. */
+export interface PilotGateResult {
+  /** true = proceed to main batch; false = abort. */
+  pass: boolean;
+  /** Human-readable reason for failure (undefined when pass=true). */
+  reason?: string;
+  /** Per-fixture issues detected during evaluation (empty when pass=true). */
+  issues: string[];
+  /** The runs that were evaluated. */
+  runs: PilotWaveRun[];
+}
+
+/**
+ * Evaluate the 3-fixture pilot wave before the main benchmark batch.
+ *
+ * PASS conditions (all must hold):
+ *   - No controlled run produced publication_state === "failed".
+ *   - Not ALL runs show pair_mode === "invalid_model_attribution".
+ *   - Fewer than 2 raw arms hit 429 (i.e., local provider key is usable).
+ *   - runTimeState.capacityExceeded is false (projection hasn't already halted).
+ *
+ * "withheld" and "certified" controlled runs are both acceptable — withheld is
+ * legitimate RESONANCE behaviour, not a failure.
+ *
+ * @param runs          Results from the pilot fixtures (typically 3).
+ * @param runTimeState  Live RunTimeState — checked for capacityExceeded.
+ */
+export function evaluatePilotGate(
+  runs: PilotWaveRun[],
+  runTimeState: RunTimeState,
+): PilotGateResult {
+  const issues: string[] = [];
+
+  let pubFailedCount = 0;
+  let invalidAttrCount = 0;
+  let rawRateLimitedCount = 0;
+
+  for (const run of runs) {
+    const pub = run.controlled_publication_state ?? "";
+
+    if (pub === "failed" || pub.startsWith("failed")) {
+      pubFailedCount++;
+      issues.push(`${run.fixture_id}: controlled run pub=failed — provider or session failure`);
+    }
+
+    if (!run.controlled_valid && !pub.includes("withheld") && pub !== "failed" && pub !== "") {
+      issues.push(`${run.fixture_id}: controlled run invalid with unexpected pub="${pub}"`);
+    }
+
+    if (run.pair_mode === "invalid_model_attribution") {
+      invalidAttrCount++;
+    }
+
+    if (run.had_429_in_raw) {
+      rawRateLimitedCount++;
+      issues.push(`${run.fixture_id}: raw arm hit 429 — local provider key rate-limited`);
+    }
+  }
+
+  // Gate #1 — Any pub=failed → provider is degraded, abort.
+  if (pubFailedCount > 0) {
+    return {
+      pass: false,
+      reason: `${pubFailedCount}/${runs.length} pilot controlled run(s) produced pub=failed — provider appears degraded`,
+      issues,
+      runs,
+    };
+  }
+
+  // Gate #2 — All runs show invalid_model_attribution → attribution tracking broken.
+  if (runs.length > 0 && invalidAttrCount === runs.length) {
+    return {
+      pass: false,
+      reason: `All ${runs.length} pilot run(s) show invalid_model_attribution — model attribution tracking is broken`,
+      issues,
+      runs,
+    };
+  }
+
+  // Gate #3 — 2+ raw arms hit 429 → local provider key can't sustain 45-fixture raw calls.
+  if (rawRateLimitedCount >= 2) {
+    return {
+      pass: false,
+      reason: `${rawRateLimitedCount}/${runs.length} pilot raw arm(s) hit 429 — local provider key is rate-limited; run --smoke to verify`,
+      issues,
+      runs,
+    };
+  }
+
+  // Gate #4 — Runtime projection already exceeded the halt threshold during pilot.
+  if (runTimeState.capacityExceeded) {
+    return {
+      pass: false,
+      reason: `Runtime projection exceeded ${PROJECTION_HALT_MINUTES} min during the pilot wave — insufficient provider capacity`,
+      issues,
+      runs,
+    };
+  }
+
+  return { pass: true, issues: [], runs };
 }

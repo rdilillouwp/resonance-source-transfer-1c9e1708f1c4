@@ -70,8 +70,10 @@ import {
   createRunTimeState,
   withRawCallBackpressure,
   recordFixtureCompletion,
+  evaluatePilotGate,
   type RawRateState,
   type RunTimeState,
+  type PilotWaveRun,
 } from "./benchmark-guards";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
@@ -1358,7 +1360,80 @@ async function main(): Promise<void> {
     });
   }
 
-  const results = await withConcurrency(tasks, CONCURRENCY);
+  // ── Pilot wave (cost-protection gate) ─────────────────────────────────────
+  // In non-smoke mode with more than 3 fixtures, the first 3 tasks run as a
+  // "pilot wave" before the remaining fixtures.  If the pilot detects provider
+  // degradation, model attribution failure, or sustained raw-arm 429 storms
+  // we abort before spending quota on the full batch.
+  //
+  // This is purely a pre-flight check: if the pilot passes the remaining tasks
+  // run as normal.  Smoke mode, small fixture sets, and --skip-all cases bypass
+  // the pilot entirely (tasks.length ≤ 3 → pilot IS the full run anyway).
+  const PILOT_SIZE = 3;
+  const usePilotGate = !isSmokeMode && tasks.length > PILOT_SIZE;
+
+  let pilotTaskResults: (void | Error)[] = [];
+  if (usePilotGate) {
+    const pilotTasks = tasks.slice(0, PILOT_SIZE);
+    console.log(`\n[PILOT] Running ${PILOT_SIZE}-fixture pilot wave (cost-protection gate) before ${tasks.length - PILOT_SIZE} remaining fixtures...`);
+    pilotTaskResults = await withConcurrency(pilotTasks, Math.min(PILOT_SIZE, CONCURRENCY));
+
+    // Build PilotWaveRun summaries from the written output files.
+    const pilotWaveRuns: PilotWaveRun[] = [];
+    for (const fixture of fixtures.slice(0, PILOT_SIZE)) {
+      const outPath = path.join(outputDir, `${fixture.id}.json`);
+      try {
+        const data = JSON.parse(fs.readFileSync(outPath, "utf8")) as {
+          pair_mode?: string;
+          controlled_runs?: Array<{ valid?: boolean; publication_state?: string; collection_error?: string }>;
+          raw_runs?: Array<{ collection_error?: string }>;
+        };
+        const ctrl = data.controlled_runs?.[0];
+        const rawHad429 = data.raw_runs?.some((r) =>
+          typeof r.collection_error === "string" &&
+          (/429|too many requests/i.test(r.collection_error) || /rate.?limit/i.test(r.collection_error)),
+        ) ?? false;
+        pilotWaveRuns.push({
+          fixture_id: fixture.id,
+          controlled_valid: ctrl?.valid ?? false,
+          controlled_publication_state: ctrl?.publication_state ?? null,
+          pair_mode: data.pair_mode ?? "invalid_model_attribution",
+          had_429_in_raw: rawHad429,
+        });
+      } catch (_readErr) {
+        // Output missing — treat as full failure
+        pilotWaveRuns.push({
+          fixture_id: fixture.id,
+          controlled_valid: false,
+          controlled_publication_state: "failed",
+          pair_mode: "invalid_model_attribution",
+          had_429_in_raw: false,
+        });
+      }
+    }
+
+    const gateResult = evaluatePilotGate(pilotWaveRuns, _runTimeState);
+    if (!gateResult.pass) {
+      console.error(`\n[PILOT GATE FAIL] ${gateResult.reason}`);
+      for (const issue of gateResult.issues) {
+        console.error(`  ✗ ${issue}`);
+      }
+      console.error(`\n[PILOT GATE FAIL] Aborting — fix the issues above before running the full benchmark.\n`);
+      console.error(`[PILOT GATE FAIL] Re-run with --smoke to debug a single fixture in isolation.\n`);
+      process.exit(1);
+    }
+
+    const validCount = pilotWaveRuns.filter((r) => r.controlled_valid).length;
+    const withheldCount = pilotWaveRuns.filter((r) =>
+      r.controlled_publication_state?.includes("withheld"),
+    ).length;
+    console.log(`[PILOT GATE PASS] ${validCount}/${PILOT_SIZE} valid, ${withheldCount}/${PILOT_SIZE} withheld. Proceeding with ${tasks.length - PILOT_SIZE} remaining fixtures.\n`);
+  }
+
+  // ── Main run ──────────────────────────────────────────────────────────────
+  const mainTasks = usePilotGate ? tasks.slice(PILOT_SIZE) : tasks;
+  const mainResults = await withConcurrency(mainTasks, CONCURRENCY);
+  const results = [...pilotTaskResults, ...mainResults];
 
   // Surface any task-level failures explicitly so exit code is non-zero
   // and missing outputs are not silently masked by the "Done" summary.
