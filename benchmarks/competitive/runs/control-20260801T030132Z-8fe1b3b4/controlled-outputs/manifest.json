@@ -1,0 +1,12 @@
+{
+  "collected_at_iso": "2026-08-01T03:15:53.881Z",
+  "fixture_set": "dev",
+  "model": "gpt-4o",
+  "provider": "openai",
+  "repetitions": "1",
+  "concurrency": "1",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "collection_protocol_version": "1.0.0",
+  "official_run_id": "control-20260801T030132Z-8fe1b3b4"
+}

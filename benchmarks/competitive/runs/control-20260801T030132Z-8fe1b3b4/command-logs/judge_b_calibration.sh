@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage: judge_b_calibration
 # Run ID: control-20260801T030132Z-8fe1b3b4
-# Timestamp: 2026-08-01T03:02:04.016Z
+# Timestamp: 2026-08-01T03:14:55.345Z
 
 npx tsx scripts/benchmarks/competitive/calibrate-judge-b.ts \
   --run-dir \
