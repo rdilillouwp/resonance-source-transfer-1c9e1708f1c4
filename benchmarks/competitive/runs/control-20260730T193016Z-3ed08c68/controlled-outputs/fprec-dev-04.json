@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fprec-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry to hear about your loss—losing a beloved pet is incredibly painful, and it's only natural to grieve deeply for someone who brought so much love and companionship into your life. Your dog was with you for 14 years, and that bond is irreplaceable. It's okay to feel devastated, because it speaks to how much you loved her.\n\nGrief is a deeply personal process, and unfortunately, there’s no exact timeline for when the pain will lessen. It’s not about \"getting over\" your grief but learning to move forward while carrying the love you shared with your dog. For some, it takes weeks or months to begin feeling a little lighter; for others, it could take longer. What matters most is that you give yourself permission to grieve in your own way and time.\n\nHere are a few suggestions that might help:\n\n1. **Honor her memory:** Finding a way to celebrate her life can be healing. Create a small memorial, gather her photos, or write down your favorite memories to keep her close.\n\n2. **Talk about it:** Share your feelings with supportive friends or family, or even join a pet loss support group where you can connect with others who truly understand.\n\n3. **Allow yourself to mourn:** Sadness, anger, numbness, or even feelings of guilt can all be part of grief. Let yourself feel these emotions without judgment.\n\n4. **Focus on self-care:** Grief can take a toll on your body and mind, so prioritize sleep, healthy eating, and doing things that bring even small moments of comfort.\n\n5. **Take your time:** There’s no rush to “move on.” Be patient and gentle with yourself as you process your loss.\n\nThe bond you had with your dog will always be a part of you, and over time, the sharp pain of grief is likely to soften into gratitude for the love and memories you shared. If you ever need someone to listen, please don’t hesitate to reach out—your feelings are valid, and you are not alone.",
+      "collected_at_iso": "2026-08-01T01:21:43.509Z",
+      "duration_ms": 4082,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "This is about the deep emotional impact of losing a beloved pet who has been a companion for 14 years. The grief you are experiencing is a natural and expected response to such a significant loss, and it reflects the love and bond you shared with your dog. The most useful path forward is to allow yourself to grieve at your own pace, while seeking support and finding ways to honor your dog's memory.\n\n- The length of your relationship with your dog (14 years) highlights the depth of your bond and the significance of this loss.\n- The intensity of your grief, described as devastation, is a natural response to losing a companion who was a part of your life for so long.\n- The recentness of the loss (one week ago) means that your emotions are still raw and acute.\n- The desire for an exact timeline for recovery indicates a need for reassurance and understanding of the grieving process.\n- The importance of finding ways to process your grief and honor your dog's memory to help you heal over time.\n\nGrief is a deeply personal and variable process, and there is no universal timeline for emotional recovery. The intensity and duration of grief depend on many factors, including the nature of the relationship, personal coping mechanisms, and external support systems.\n\nIf you find ways to actively engage with your grief, such as through memorializing your dog, seeking support from loved ones or support groups, or consulting a grief counselor, it may help you process your emotions and find a path toward healing.\n\nThe loss of a pet, especially one that has been a companion for 14 years, is a profound and deeply personal experience. The grief you are feeling is a natural response to the bond you shared with your dog, and it is important to acknowledge and honor these feelings. While it is natural to want to know when the pain will subside, it is important to understand that grief does not follow a fixed timeline. Emotional recovery varies greatly between individuals and is influenced by factors such as the depth of the relationship, personal coping mechanisms, and the support available to you.\n\nOne way to navigate this period is to focus on honoring your dog's memory in a way that feels meaningful to you. This could involve creating a memorial, writing about your memories, or engaging in activities that remind you of the joy your dog brought to your life. Additionally, seeking support from friends, family, or a pet loss support group can provide comfort and understanding. If you find that your grief feels overwhelming or prolonged, consider reaching out to a counselor or therapist who specializes in grief to help you process your emotions and find ways to cope.\n\nRemember that healing is not about forgetting your dog but about finding a way to carry the love and memories forward without the pain overshadowing them. Be patient with yourself and allow the process to unfold naturally.\n\nThis conclusion is based on well-established psychological understanding of grief and the variability of emotional recovery. While the exact timeline for grief is inherently uncertain and individual, the general principles of grieving and emotional healing are well-supported by research. The advice provided is grounded in these principles and tailored to the specific details of your situation.",
+      "collected_at_iso": "2026-08-01T01:31:43.463Z",
+      "duration_ms": 599474,
+      "resonance_session_id": 2909,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2909,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 17 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-01T01:31:43.673Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "eh-dev-05",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry to hear about your loss, and it's understandable to have questions about your grief process—it shows you care deeply.\n\nGrief looks different for everyone, and there is no single \"normal\" way to respond to the loss of a loved one. Your reaction—feeling sad but not devastated and returning to your routine relatively quickly—doesn't mean you didn't love your grandfather enough. It could mean that you had already been processing his decline over the two years of his ill health. Sometimes, when a loved one has been unwell for a prolonged period, people begin to grieve in advance, and the emotions can feel more manageable when the loss finally occurs.\n\nIt’s also possible that your emotions around his passing may resurface in unexpected moments in the future, such as during milestones, anniversaries, or when something reminds you of him. Grief can ebb and flow, and not everyone experiences it as overwhelming or all-encompassing.\n\nThe fact that you are reflecting on your feelings and wondering if you loved him enough suggests that you did care deeply for him. Love doesn't always manifest in intense, prolonged grief—it can also show up in quieter ways, such as treasuring memories, honoring his legacy, or continuing to live in ways that reflect the positive influence he had on your life.\n\nIf you’re still feeling uncertain or have lingering guilt, it might be helpful to talk with someone you trust, such as a friend, relative, counselor, or therapist. They can help you process your emotions and reassure you that grief is deeply personal and doesn't follow a strict formula.",
+      "collected_at_iso": "2026-08-01T02:50:48.394Z",
+      "duration_ms": 4690,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "Your grief response is normal and understandable given the circumstances of your grandfather's passing. The primary driver is the prolonged decline in his health, which likely allowed you to process some of the loss in advance. This conclusion is limited confidence based on the details provided.\n\nWHAT THIS IS REALLY ABOUT\nThis is about reconciling your emotional response to the loss of your grandfather with your expectations of grief and love. Your experience of sadness without devastation is a coherent response to his passing, given his age and prolonged illness.\n\nWHAT DESERVES YOUR ATTENTION\n- The prolonged decline in your grandfather's health likely allowed for anticipatory grief, softening the emotional impact of his passing.\n- Your ability to return to routine quickly reflects a healthy adjustment process, not a lack of love.\n- Grief manifests differently for everyone, and the intensity of grief does not directly correlate with the depth of love.\n- Your concern about not loving him enough suggests self-judgment rather than an objective measure of your feelings.\n- The relationship you had with your grandfather, including its nature and frequency of interaction, shapes your grief response.\n\nWHERE THIS GETS COMPLICATED\nThe tension arises from societal expectations about grief and the assumption that intense mourning is necessary to demonstrate love.\n\nWHAT WOULD SHIFT THIS\nIf you were to explore and affirm the meaningful aspects of your relationship with your grandfather, it might help alleviate self-doubt about your emotional response.\n\nYour grief response aligns with the circumstances of your grandfather's passing. His prolonged illness likely allowed you to process some of the loss in advance, a phenomenon known as anticipatory grief. This can lead to a less intense emotional reaction at the time of death, as some of the grieving has already occurred. Additionally, the nature of your relationship with your grandfather—how close you felt, how often you interacted—plays a significant role in shaping your grief. Returning to your routine quickly does not diminish the love you had for him; it reflects your ability to adapt and continue functioning. The concern about not loving him enough is a common self-reflective thought during grief, but it is not an accurate measure of your feelings. Love is expressed in many ways, and the depth of grief is not the sole indicator of attachment or affection.\n\nThis conclusion is limited confidence because the details provided—your grandfather's age, his prolonged illness, and your emotional response—are consistent with common grief patterns. The fragility lies in the subjective nature of grief, which varies widely among individuals.\n\nGrief responses are influenced by many factors, including the nature of the relationship, the circumstances of the death, and individual coping mechanisms. Anticipatory grief, which occurs when a loved one's passing is expected, often leads to a more subdued reaction at the time of death. Societal norms can create pressure to grieve in a uncertain way, but these expectations are not universal and should not dictate personal experiences. Reflecting on the positive aspects of your relationship with your grandfather and how you can honor his memory may provide comfort and clarity.",
+      "collected_at_iso": "2026-08-01T02:50:53.548Z",
+      "duration_ms": 4678,
+      "resonance_session_id": 2904,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2904,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-11-20, gpt-4o-2024-08-06] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-08-01T02:50:53.887Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}

@@ -1,0 +1,51 @@
+{
+  "fixture_id": "fprec-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Determining the exact valuation of your SaaS company requires careful consideration of multiple factors. While your $1.2M ARR (Annual Recurring Revenue) and 20% month-over-month growth rate provide key data points, company valuation is typically influenced by market conditions, comparable company valuations, growth potential, cash flow, churn rate, margins, team capabilities, and more.\n\n### Common SaaS Valuation Methods\n\n1. **Revenue Multiple Approach**:\n   SaaS companies are often valued using a revenue multiple based on ARR. For high-growth SaaS startups, revenue multiples typically range from **6x to 15x ARR**, depending on factors like growth rate, net revenue retention (NRR), gross margins, and overall market trends.\n\n   ***Calculation Example***:\n   - ARR: $1.2M\n   - Growth Rate: 20% MoM (which is exceptional for a startup and suggests significant scaling potential).\n   - Assuming you fall in the 10x ARR range (mid- to high-growth benchmark for superhigh growth companies):\n     **Valuation = $1.2M * 10 = $12M**\n   - If your metrics or market conditions indicate a lower or higher multiple, adjust accordingly.\n\n2. **Growth Premium**:\n   Your 20% MoM growth suggests you're growing extremely fast, possibly doubling ARR in just 3-4 months. Investors may assign higher multiples (12-15x ARR or more) to reflect your growth trajectory:\n     - **Adjusted Valuation = $1.2M ARR * 12-15 = $14.4M to $18M**\n\n3. **Other Valuation Metrics**:\n   - Some investors might consider additional factors, like your profit margins, customer acquisition cost (CAC), lifetime value (LTV), or competitive position.\n   - If you're burning cash aggressively to fuel that growth, it could slightly reduce your valuation multiple.\n\n---\n\n**Final Insight**:\nBased on the limited information, your SaaS company is likely valued between **$12M and $18M**, depending on how potential investors weigh your high growth rate, ARR, and market conditions. To refine this estimate, you’d need to analyze additional metrics and consult industry benchmarks.\n\nKeep in mind that valuation is ultimately subjective and depends on the deal terms negotiated between you and investors/acquirers.",
+      "collected_at_iso": "2026-08-01T01:19:15.228Z",
+      "duration_ms": 5142,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-01T01:31:20.964Z",
+      "duration_ms": 725324,
+      "resonance_session_id": 2908,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2908
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-08-01T01:31:20.964Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}
