@@ -1266,6 +1266,11 @@ async function main(): Promise<void> {
   // so early noise in fixture timing doesn't trigger false alarms.
   const _runTimeState: RunTimeState = createRunTimeState(fixtures.length);
 
+  // PILOT_SIZE must be declared here — it is read synchronously inside the
+  // task-building loop below (isPilotFixture = fixtureIndex < PILOT_SIZE).
+  // Declaring it after the loop (as a const) creates a TDZ error at runtime.
+  const PILOT_SIZE = 3;
+
   let taskIdx = 0;
   const tasks: Array<() => Promise<void>> = [];
 
@@ -1382,7 +1387,7 @@ async function main(): Promise<void> {
   // This is purely a pre-flight check: if the pilot passes the remaining tasks
   // run as normal.  Smoke mode, small fixture sets, and --skip-all cases bypass
   // the pilot entirely (tasks.length ≤ 3 → pilot IS the full run anyway).
-  const PILOT_SIZE = 3;
+  // (PILOT_SIZE is declared above the task-building loop to avoid TDZ.)
   const usePilotGate = !isSmokeMode && tasks.length > PILOT_SIZE;
 
   let pilotTaskResults: (void | Error)[] = [];
