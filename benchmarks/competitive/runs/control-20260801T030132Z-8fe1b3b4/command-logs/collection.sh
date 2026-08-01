@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage: collection
 # Run ID: control-20260801T030132Z-8fe1b3b4
-# Timestamp: 2026-08-01T03:15:52.451Z
+# Timestamp: 2026-08-01T06:55:53.701Z
 
 npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts \
   --fixtures \
@@ -13,7 +13,7 @@ npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts \
   --output \
   /home/runner/workspace/benchmarks/competitive/runs/control-20260801T030132Z-8fe1b3b4/controlled-outputs \
   --invite-codes \
-  1CD3F1A6CBB1 \
+  BENCH-B1,BENCH-B2,BENCH-B3 \
   --repetitions \
   1 \
   --base-url \
