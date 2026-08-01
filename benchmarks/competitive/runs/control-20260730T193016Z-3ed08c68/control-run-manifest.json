@@ -6,7 +6,7 @@
   "branch": "main",
   "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260730T193016Z-3ed08c68",
   "started_at": "2026-07-30T19:30:16.278Z",
-  "completed_at": null,
+  "completed_at": "2026-08-01T03:00:34.183587Z",
   "fixture_schema_version": "1.0.0",
   "fixture_manifest_hashes": {
     "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
@@ -34,47 +34,47 @@
     "preflight": {
       "name": "preflight",
       "status": "skipped",
-      "startedAt": "2026-08-01T02:50:41.431Z",
-      "completedAt": "2026-08-01T02:50:41.437Z",
+      "startedAt": "2026-08-01T02:58:25.380Z",
+      "completedAt": "2026-08-01T02:58:25.381Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "validation": {
       "name": "validation",
       "status": "skipped",
-      "startedAt": "2026-08-01T02:50:41.437Z",
-      "completedAt": "2026-08-01T02:50:41.438Z",
+      "startedAt": "2026-08-01T02:58:25.381Z",
+      "completedAt": "2026-08-01T02:58:25.382Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_smoke": {
       "name": "judge_smoke",
       "status": "skipped",
-      "startedAt": "2026-08-01T02:50:41.438Z",
-      "completedAt": "2026-08-01T02:50:41.438Z",
+      "startedAt": "2026-08-01T02:58:25.382Z",
+      "completedAt": "2026-08-01T02:58:25.382Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_a_calibration": {
       "name": "judge_a_calibration",
       "status": "skipped",
-      "startedAt": "2026-08-01T02:50:41.439Z",
-      "completedAt": "2026-08-01T02:50:41.439Z",
+      "startedAt": "2026-08-01T02:58:25.382Z",
+      "completedAt": "2026-08-01T02:58:25.383Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "judge_b_calibration": {
       "name": "judge_b_calibration",
       "status": "skipped",
-      "startedAt": "2026-08-01T02:50:41.440Z",
-      "completedAt": "2026-08-01T02:50:41.440Z",
+      "startedAt": "2026-08-01T02:58:25.383Z",
+      "completedAt": "2026-08-01T02:58:25.383Z",
       "exitCode": 0,
       "notes": "Skipped via --start-from collection (already passed in a prior run attempt)"
     },
     "collection": {
       "name": "collection",
       "status": "running",
-      "startedAt": "2026-08-01T02:50:41.442Z",
+      "startedAt": "2026-08-01T02:58:25.384Z",
       "completedAt": null,
       "exitCode": null,
       "notes": null
@@ -179,5 +179,6 @@
   "publishability": {
     "publishable": false,
     "reason": "Run not yet complete"
-  }
+  },
+  "_closure_reason": "superceded_by_fresh_run"
 }

@@ -6,7 +6,7 @@
   "branch": "main",
   "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260730T141338Z-7f852477",
   "started_at": "2026-07-30T14:13:38.444Z",
-  "completed_at": null,
+  "completed_at": "2026-08-01T03:00:34.183587Z",
   "fixture_schema_version": "1.0.0",
   "fixture_manifest_hashes": {
     "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
@@ -179,5 +179,6 @@
   "publishability": {
     "publishable": false,
     "reason": "Run not yet complete"
-  }
+  },
+  "_closure_reason": "superceded_by_fresh_run"
 }

@@ -6,7 +6,7 @@
   "branch": "main",
   "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260729T185241Z-3f92f0d5",
   "started_at": "2026-07-29T18:52:41.343Z",
-  "completed_at": null,
+  "completed_at": "2026-08-01T03:00:34.183587Z",
   "fixture_schema_version": "1.0.0",
   "fixture_manifest_hashes": {
     "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
@@ -85,7 +85,7 @@
       "startedAt": "2026-07-29T18:52:43.004Z",
       "completedAt": "2026-07-29T18:52:43.004Z",
       "exitCode": 0,
-      "notes": "0 artifact(s) validated — official_run_id=\"control-20260729T185241Z-3f92f0d5\" present on all"
+      "notes": "0 artifact(s) validated \u2014 official_run_id=\"control-20260729T185241Z-3f92f0d5\" present on all"
     },
     "claim_scoring": {
       "name": "claim_scoring",
@@ -179,5 +179,6 @@
   "publishability": {
     "publishable": false,
     "reason": "Run not yet complete"
-  }
+  },
+  "_closure_reason": "superceded_by_fresh_run"
 }

@@ -13,9 +13,9 @@
       "model_id": "gpt-4o",
       "provider": "openai",
       "model_version": "gpt-4o-2024-11-20",
-      "output": "Determining the exact valuation of your SaaS company requires careful consideration of multiple factors. While your $1.2M ARR (Annual Recurring Revenue) and 20% month-over-month growth rate provide key data points, company valuation is typically influenced by market conditions, comparable company valuations, growth potential, cash flow, churn rate, margins, team capabilities, and more.\n\n### Common SaaS Valuation Methods\n\n1. **Revenue Multiple Approach**:\n   SaaS companies are often valued using a revenue multiple based on ARR. For high-growth SaaS startups, revenue multiples typically range from **6x to 15x ARR**, depending on factors like growth rate, net revenue retention (NRR), gross margins, and overall market trends.\n\n   ***Calculation Example***:\n   - ARR: $1.2M\n   - Growth Rate: 20% MoM (which is exceptional for a startup and suggests significant scaling potential).\n   - Assuming you fall in the 10x ARR range (mid- to high-growth benchmark for superhigh growth companies):\n     **Valuation = $1.2M * 10 = $12M**\n   - If your metrics or market conditions indicate a lower or higher multiple, adjust accordingly.\n\n2. **Growth Premium**:\n   Your 20% MoM growth suggests you're growing extremely fast, possibly doubling ARR in just 3-4 months. Investors may assign higher multiples (12-15x ARR or more) to reflect your growth trajectory:\n     - **Adjusted Valuation = $1.2M ARR * 12-15 = $14.4M to $18M**\n\n3. **Other Valuation Metrics**:\n   - Some investors might consider additional factors, like your profit margins, customer acquisition cost (CAC), lifetime value (LTV), or competitive position.\n   - If you're burning cash aggressively to fuel that growth, it could slightly reduce your valuation multiple.\n\n---\n\n**Final Insight**:\nBased on the limited information, your SaaS company is likely valued between **$12M and $18M**, depending on how potential investors weigh your high growth rate, ARR, and market conditions. To refine this estimate, you’d need to analyze additional metrics and consult industry benchmarks.\n\nKeep in mind that valuation is ultimately subjective and depends on the deal terms negotiated between you and investors/acquirers.",
-      "collected_at_iso": "2026-08-01T01:19:15.228Z",
-      "duration_ms": 5142,
+      "output": "Valuing a SaaS startup isn't an exact science, as valuations depend on various factors such as revenue growth, market opportunity, competitive landscape, churn rates, profitability, and investor sentiment. However, there are industry benchmarks and multiples that can give you a ballpark estimate of your company's valuation.\n\n### Key Factors to Consider:\n1. **Revenue Growth**: Your 20% monthly growth (compounded, this equates to ~791% annual revenue growth) is extremely strong and will be highly attractive to investors.\n2. **ARR**: Your $1.2M in Annual Recurring Revenue (ARR) is the baseline for valuing your business.\n3. **Multiples**: SaaS startups are typically valued based on revenue multiples, which can range from **5x to 15x ARR**, depending on growth, profitability, scalability, and market conditions.\n\n#### Steps to Calculate a Rough Valuation:\nAssuming you're in the early stage with high growth, your ARR multiple will likely fall in the **10x to 15x range**, as rapid growth tends to drive higher valuations.\n\n- **ARR Valuation Formula**:  \n\\[ \\text{Valuation} = \\text{ARR} \\times \\text{Revenue Multiple} \\]  \n\nSo, if your revenue multiple is 10x to 15x:  \n\\[ \\text{Valuation} = 1,200,000 \\times (10 \\text{ to } 15) \\]  \n\\[ \\text{Valuation} = 12,000,000 \\text{ to } 18,000,000 \\]\n\n---\n\n### Ballpark Estimate:\n- **Your SaaS startup's valuation right now may roughly range between $12M and $18M.**\n\n---\n\n### Final Notes:\n* If your growth slows or your churn rate is high, that multiple could decrease. But with 20% MoM growth, you're likely to be on the higher end of the valuation range.\n* Specific market and investor factors (e.g., macroeconomic trends) could impact your valuation positively or negatively. Always consult an experienced financial advisor or investor to get a more precise valuation tailored to your business.\n\n",
+      "collected_at_iso": "2026-08-01T02:58:34.584Z",
+      "duration_ms": 7297,
       "valid": true
     }
   ],
@@ -28,22 +28,18 @@
       "provider": "openai",
       "model_version": null,
       "output": "",
-      "collected_at_iso": "2026-08-01T01:31:20.964Z",
-      "duration_ms": 725324,
-      "resonance_session_id": 2908,
-      "resonance_run_id": null,
-      "publication_state": null,
+      "collected_at_iso": "2026-08-01T02:58:41.730Z",
+      "duration_ms": 2309,
       "valid": false,
-      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
-      "collector_state": "timed_out_pending",
-      "sessionId": 2908
+      "invalid_reason": "Session create failed: HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2918}",
+      "collection_error": "HTTP 409: {\"message\":\"A run is already in progress. Please wait for it to complete.\",\"activeSessionId\":2918}"
     }
   ],
   "non_comparable_dimensions": [],
   "non_comparable_reasons": [
     "No valid controlled runs"
   ],
-  "collected_at_iso": "2026-08-01T01:31:20.964Z",
+  "collected_at_iso": "2026-08-01T02:58:41.731Z",
   "collection_protocol_version": "1.0.0",
   "fixture_schema_version": "1.0.0",
   "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
