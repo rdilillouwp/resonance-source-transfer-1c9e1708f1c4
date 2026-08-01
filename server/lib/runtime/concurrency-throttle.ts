@@ -181,28 +181,67 @@ const PER_SESSION_SLOT_CAP = readEnvInt(
 //   - Different providers have independent ceilings; OpenAI saturation does not
 //     stall Anthropic or Gemini calls.
 //
+// Design rationale for limits:
+//   OpenAI (3):              Primary managed key. Simultaneous bursts from 3+ sessions
+//                             reliably trigger 429s on the Replit-integrated key — capping
+//                             at 3 matches the empirically safe burst ceiling.
+//   Anthropic (MAX_CONCURRENT): Emergency/BYOK-only failover. Low call volume; no observed
+//                             burst problem. A hard cap here would cause false failures for
+//                             long-running phases (8+ min) because queue waiters would time
+//                             out before the active call finishes.
+//   Gemini (MAX_CONCURRENT): Fallback/BYOK provider. Same reasoning as Anthropic.
+//   Unknown (MAX_CONCURRENT): Future providers should not be pre-emptively capped until
+//                             a real burst problem is measured.
+//
+// IMPORTANT — do NOT tighten Anthropic, Gemini, or the default below MAX_CONCURRENT
+// without also raising PROVIDER_SLOT_TIMEOUT_MS to exceed the longest possible phase
+// duration. A blunt tight cap + the 3-minute global QUEUE_TIMEOUT_MS = false failures
+// for any phase that takes longer than the queue wait.
+//
 // Environment variables (all clamped to [1, MAX_CONCURRENT]):
-//   MAX_AI_CONCURRENT_OPENAI    — default 3  (primary managed-key provider)
-//   MAX_AI_CONCURRENT_ANTHROPIC — default 2  (emergency/BYOK-only; tight ceiling prevents 429 bursts)
-//   MAX_AI_CONCURRENT_GEMINI    — default 2  (fallback/BYOK provider; same rationale)
-//   MAX_AI_CONCURRENT_DEFAULT   — default 2  (applied to any new/unknown provider automatically)
+//   MAX_AI_CONCURRENT_OPENAI    — default 3           (see rationale above)
+//   MAX_AI_CONCURRENT_ANTHROPIC — default MAX_CONCURRENT
+//   MAX_AI_CONCURRENT_GEMINI    — default MAX_CONCURRENT
+//   MAX_AI_CONCURRENT_DEFAULT   — default MAX_CONCURRENT (applied to any new/unknown provider)
 //
 // Set a value equal to MAX_CONCURRENT to effectively disable the sub-limit for a provider.
 const PROVIDER_LIMITS: Readonly<Record<string, number>> = {
-  openai:    readEnvInt("MAX_AI_CONCURRENT_OPENAI",    3, 1, MAX_CONCURRENT),
-  anthropic: readEnvInt("MAX_AI_CONCURRENT_ANTHROPIC", 2, 1, MAX_CONCURRENT),
-  gemini:    readEnvInt("MAX_AI_CONCURRENT_GEMINI",    2, 1, MAX_CONCURRENT),
+  openai:    readEnvInt("MAX_AI_CONCURRENT_OPENAI",    3,             1, MAX_CONCURRENT),
+  anthropic: readEnvInt("MAX_AI_CONCURRENT_ANTHROPIC", MAX_CONCURRENT, 1, MAX_CONCURRENT),
+  gemini:    readEnvInt("MAX_AI_CONCURRENT_GEMINI",    MAX_CONCURRENT, 1, MAX_CONCURRENT),
 } as const;
 
-// Default cap applied to any provider string not listed in PROVIDER_LIMITS.
-// Prevents unbounded concurrency on newly added or future providers without
-// explicit per-provider configuration. Callers that never hit this cap incur
-// zero overhead; callers that do are queued FIFO identically to known providers.
+// Default cap for provider strings not listed in PROVIDER_LIMITS.
+// Defaults to MAX_CONCURRENT (no extra sub-limit) — unknown providers inherit
+// the same global cap as every other work item without an additional blunt ceiling.
 // Configurable via MAX_AI_CONCURRENT_DEFAULT (clamped to [1, MAX_CONCURRENT]).
-const DEFAULT_PROVIDER_CAP = readEnvInt("MAX_AI_CONCURRENT_DEFAULT", 2, 1, MAX_CONCURRENT);
+const DEFAULT_PROVIDER_CAP = readEnvInt("MAX_AI_CONCURRENT_DEFAULT", MAX_CONCURRENT, 1, MAX_CONCURRENT);
+
+// ─── Provider-slot queue timeout ──────────────────────────────────────────────
+// Separate from QUEUE_TIMEOUT_MS (how long a caller waits to enter the global
+// queue). Once a caller holds a global slot, it waits for its per-provider slot
+// for up to PROVIDER_SLOT_TIMEOUT_MS before failing with ProviderCapTimeoutError.
+//
+// This must be MUCH longer than QUEUE_TIMEOUT_MS because:
+//   1. The caller already holds a global slot — we don't need to rush it out.
+//   2. RESONANCE synthesis and long analysis phases can hold a provider slot for
+//      8–12 minutes. A queued call behind such a phase needs to wait that long.
+//   3. QUEUE_TIMEOUT_MS (3 min) is intentionally short for fair global admission;
+//      it is the wrong bound for provider-level waiting.
+//
+// Default: 20 minutes — safely beyond the longest realistic phase (12 min).
+// Health probes override this with a 5-second explicit timeout (see provider-health.ts).
+// Configurable via PROVIDER_SLOT_TIMEOUT_MS (min 60 s, max 60 min).
+export const PROVIDER_SLOT_TIMEOUT_MS = readEnvInt(
+  "PROVIDER_SLOT_TIMEOUT_MS",
+  20 * 60_000,  // 20 minutes default
+  60_000,       // min: 1 minute
+  60 * 60_000,  // max: 1 hour
+);
 
 console.log(
   `[concurrency-throttle] configured max_concurrent=${MAX_CONCURRENT} queue_timeout_ms=${QUEUE_TIMEOUT_MS} ` +
+  `provider_slot_timeout_ms=${PROVIDER_SLOT_TIMEOUT_MS} ` +
   `starvation_promotion_ms=${STARVATION_PROMOTION_MS} per_session_slot_cap=${PER_SESSION_SLOT_CAP} ` +
   `provider-caps openai=${PROVIDER_LIMITS.openai} anthropic=${PROVIDER_LIMITS.anthropic} gemini=${PROVIDER_LIMITS.gemini} default=${DEFAULT_PROVIDER_CAP}`,
 );
@@ -838,16 +877,21 @@ function _releaseProviderSlot(provider: string): void {
  * Returns a zero-arg release function that MUST be called in a finally block.
  *
  * Queued callers are served FIFO. If the wait exceeds the effective timeout
- * (default QUEUE_TIMEOUT_MS; pass timeoutMs to override) a ProviderCapTimeoutError
- * (retryable=true) is thrown. Health probes pass a short timeout (~5 s) so they
- * fail fast rather than blocking behind live session traffic for 3 minutes.
+ * (default PROVIDER_SLOT_TIMEOUT_MS = 20 min; pass timeoutMs to override) a
+ * ProviderCapTimeoutError (retryable=true) is thrown.
  *
- * Unknown provider strings are bounded by DEFAULT_PROVIDER_CAP (default 2) so
- * any new or future provider is constrained from the first call without requiring
- * explicit configuration.
+ * The default timeout is deliberately much longer than QUEUE_TIMEOUT_MS (3 min)
+ * because callers already hold a global slot when they reach this point — they
+ * need to wait as long as the active phase in front of them takes, which can be
+ * 8–12 minutes for synthesis or long analysis phases. Using QUEUE_TIMEOUT_MS
+ * here would cause false failures for any queued call that waits longer than 3 min.
+ *
+ * Health probes pass an explicit short timeout (~5 s) so they fail fast rather
+ * than blocking behind live session traffic. Pass timeoutMs explicitly for any
+ * call site that requires different queue semantics.
  */
 export async function acquireProviderSlot(provider: string, timeoutMs?: number): Promise<() => void> {
-  const effectiveTimeout = timeoutMs ?? QUEUE_TIMEOUT_MS;
+  const effectiveTimeout = timeoutMs ?? PROVIDER_SLOT_TIMEOUT_MS;
   const limit = PROVIDER_LIMITS[provider] ?? DEFAULT_PROVIDER_CAP;
   const current = _providerActive.get(provider) ?? 0;
 

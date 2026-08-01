@@ -3,24 +3,29 @@
 //
 // Verifies that acquireProviderSlot() enforces the per-provider cap correctly:
 //   - Admits up to cap concurrent calls without queuing
-//   - Queues the (cap+1)th call until a prior call releases
+//   - Queues the (cap+1)th call until a prior call releases (work-conserving)
 //   - Drains the queue correctly (FIFO) after a release
-//   - Times out queued callers when no slot frees within QUEUE_TIMEOUT_MS
-//   - Applies independent limits per provider (OpenAI cap ≠ Anthropic cap)
+//   - Times out queued callers only when an EXPLICIT short timeout is passed
+//     (the DEFAULT timeout is PROVIDER_SLOT_TIMEOUT_MS ~20 min, not QUEUE_TIMEOUT_MS)
+//   - Applies independent limits per provider (OpenAI cap = 3; others = MAX_CONCURRENT)
 //   - Reports accurate stats via getProviderCapStats()
 //   - Leaves zero active slots after all calls complete (no leaks)
-//   - Unknown providers pass through immediately (no sub-limit)
+//   - Unknown providers pass through without a blunt sub-limit
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Global cap set high so it never interferes with provider-cap tests.
 process.env.MAX_CONCURRENT_AI_CALLS = "20";
 // OpenAI cap = 3 for all tests in this file.
 process.env.MAX_AI_CONCURRENT_OPENAI = "3";
-// Anthropic unlimited (defaults to MAX_CONCURRENT).
+// Anthropic and Gemini use MAX_CONCURRENT (no blunt sub-limit — corrected design).
 delete process.env.MAX_AI_CONCURRENT_ANTHROPIC;
-// Short queue timeout so timeout tests run fast.
+delete process.env.MAX_AI_CONCURRENT_GEMINI;
+// Keep THROTTLE_QUEUE_TIMEOUT_MS at a short value for the GLOBAL queue tests elsewhere,
+// but note: provider slot timeout is now controlled by PROVIDER_SLOT_TIMEOUT_MS,
+// NOT by THROTTLE_QUEUE_TIMEOUT_MS. See PROVIDER_SLOT_TIMEOUT_MS comments in
+// concurrency-throttle.ts for the design rationale.
 process.env.THROTTLE_QUEUE_TIMEOUT_MS = "1200";
 
 // Reset the module registry AFTER env vars are set so concurrency-throttle
@@ -29,10 +34,15 @@ vi.resetModules();
 const {
   acquireProviderSlot,
   getProviderCapStats,
+  resetProviderCapForTesting,
   ProviderCapTimeoutError,
 } = await import("../../server/lib/runtime/concurrency-throttle");
 
+// Clean up ALL held slots between tests — prevents one leaked release function
+// from deadlocking subsequent tests that share the same module instance.
+beforeEach(() => resetProviderCapForTesting());
 afterEach(() => {
+  resetProviderCapForTesting();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -110,22 +120,22 @@ describe("acquireProviderSlot — OpenAI cap = 3", () => {
     expect(peak).toBeGreaterThan(0);
   });
 
-  it("rejects queued call with ProviderCapTimeoutError after QUEUE_TIMEOUT_MS", async () => {
-    // Hold all 3 slots for longer than the 1200 ms timeout.
+  it("rejects queued call with ProviderCapTimeoutError when an EXPLICIT short timeout is passed", async () => {
+    // IMPORTANT: The default provider-slot timeout is PROVIDER_SLOT_TIMEOUT_MS (~20 min),
+    // NOT QUEUE_TIMEOUT_MS. Long-running phases must be able to hold a slot for 8–12 min
+    // without timing out callers behind them. To test the timeout mechanism, pass an
+    // explicit short timeoutMs argument — exactly as health probes do.
     const holders = Array.from({ length: 3 }, () =>
       acquireProviderSlot("openai").then(async (release) => {
-        await new Promise(r => setTimeout(r, 1500));
+        await new Promise(r => setTimeout(r, 600));
         release();
       }),
     );
 
-    // Capture the error from the SINGLE queued call. Do NOT make a second
-    // acquireProviderSlot call: holders release at ~1500 ms and a second call
-    // at t≈1200 ms would get admitted (not time out), leaking its release
-    // function into subsequent tests that share this module instance.
     let capturedErr: unknown;
     await expect(
-      acquireProviderSlot("openai").catch(e => { capturedErr = e; throw e; }),
+      // Explicit 200 ms timeout — simulating a health probe or operator override.
+      acquireProviderSlot("openai", 200).catch(e => { capturedErr = e; throw e; }),
     ).rejects.toThrow(/Provider cap wait timed out/);
 
     expect(capturedErr).toBeInstanceOf(ProviderCapTimeoutError);
@@ -133,7 +143,34 @@ describe("acquireProviderSlot — OpenAI cap = 3", () => {
     expect((capturedErr as InstanceType<typeof ProviderCapTimeoutError>).provider).toBe("openai");
 
     await Promise.allSettled(holders);
-  }, 15_000);
+  });
+
+  it("queued call with DEFAULT timeout is admitted when slot eventually frees (no false timeout)", async () => {
+    // Regression: the old code used QUEUE_TIMEOUT_MS (3 min) as the provider-slot
+    // timeout. If an active phase held the slot for > 3 min, the queued call got
+    // a false ProviderCapTimeoutError. Verify the corrected behaviour: a queued
+    // call with the default timeout is admitted (not rejected) when the slot frees.
+    const holders = Array.from({ length: 3 }, () =>
+      acquireProviderSlot("openai").then(async (release) => {
+        await new Promise(r => setTimeout(r, 80));
+        release();
+      }),
+    );
+
+    let resolved = false;
+    let rejected = false;
+    const queued = acquireProviderSlot("openai") // default PROVIDER_SLOT_TIMEOUT_MS
+      .then(r => { resolved = true; r(); })
+      .catch(() => { rejected = true; });
+
+    await new Promise(r => setTimeout(r, 10));
+    expect(resolved).toBe(false); // still queued
+    expect(rejected).toBe(false); // NOT timed out
+
+    await Promise.all([...holders, queued]);
+    expect(resolved).toBe(true);  // was eventually admitted
+    expect(rejected).toBe(false); // was never rejected
+  });
 
   it("drains the queue FIFO — all queued callers are eventually admitted", async () => {
     const admitted: number[] = [];
@@ -199,7 +236,7 @@ describe("acquireProviderSlot — provider independence", () => {
     const stats = getProviderCapStats();
     expect(stats.openai.active).toBe(3);
 
-    // Anthropic should still be admitted immediately.
+    // Anthropic should still be admitted immediately (no tight sub-limit).
     let anthropicAdmitted = false;
     const anthropicPromise = acquireProviderSlot("anthropic").then(release => {
       anthropicAdmitted = true;
@@ -240,26 +277,26 @@ describe("acquireProviderSlot — provider independence", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 describe("acquireProviderSlot — timed-out waiter removed cleanly", () => {
 
-  it("slot is not leaked when a queued waiter times out", async () => {
+  it("slot is not leaked when a queued waiter times out (explicit timeout)", async () => {
     // Fill cap.
     const releases = await Promise.all(
       Array.from({ length: 3 }, () => acquireProviderSlot("openai")),
     );
 
-    // Queue one waiter that will time out.
-    const timedOut = acquireProviderSlot("openai").catch(() => null);
+    // Queue one waiter with an explicit short timeout — simulates health probe.
+    const timedOut = acquireProviderSlot("openai", 200).catch(() => null);
     // Give it a moment to be queued.
     await new Promise(r => setTimeout(r, 20));
     expect(getProviderCapStats().openai.queued).toBe(1);
 
-    // Wait for timeout.
+    // Wait for explicit timeout.
     await timedOut;
     expect(getProviderCapStats().openai.queued).toBe(0);
 
     // Release all held slots; active count must return to 0.
     for (const r of releases) r();
     expect(getProviderCapStats().openai.active).toBe(0);
-  }, 10_000);
+  });
 
   it("ProviderCapTimeoutError.retryable is true (retry manager can retry it)", async () => {
     const err = new ProviderCapTimeoutError("openai", 1200);
