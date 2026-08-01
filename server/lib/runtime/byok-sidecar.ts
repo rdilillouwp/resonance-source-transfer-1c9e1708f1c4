@@ -72,13 +72,13 @@ export async function runByokBaseline(params: {
   baselineConfig.maxTokens = replayMaxTokens;
 
   try {
+    // Provider-first (Task #2690 ext): acquire the provider slot BEFORE the
+    // global execution slot so BYOK calls don't strand global capacity while
+    // waiting for a per-provider slot (mirrors the managed-key path in
+    // providers/index.ts).
+    const _releaseProviderSlot = await acquireProviderSlot(provider);
+    try {
     return await withConcurrencyThrottle(async () => {
-      // Enforce the per-provider concurrency ceiling for BYOK baseline calls.
-      // The BYOK path uses the user's own API key but must still respect the
-      // server-side per-provider cap so simultaneous BYOK sessions for the same
-      // provider do not synchronize into a burst that overwhelms the upstream API.
-      const _releaseProviderSlot = await acquireProviderSlot(provider);
-      try {
       if (provider === "anthropic") {
         const response = await fetch("https://api.anthropic.com/v1/messages", {
           method: "POST",
@@ -156,10 +156,10 @@ export async function runByokBaseline(params: {
       }
 
       throw new Error(`Unsupported BYOK provider: ${provider}`);
-      } finally {
-        _releaseProviderSlot();
-      }
     }, { sessionId, workloadClass: WorkloadClass.PHASE });
+    } finally {
+      _releaseProviderSlot();
+    }
   } catch (err) {
     return {
       status: "failed",

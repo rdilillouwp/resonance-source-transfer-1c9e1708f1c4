@@ -8,18 +8,20 @@
  *
  * Mechanism being tested (decision-compression.ts):
  *   1. externalSignal.aborted → abortController.abort() is called immediately.
- *   2. callOpenAI is invoked with the already-aborted abortController.signal.
- *   3. callOpenAI throws (AbortError) because the signal is aborted.
- *   4. The catch block returns `artifactRemoved` (deterministic pre-pass output).
+ *   2. withConcurrencyThrottle detects the aborted signal and throws QueueAbortError
+ *      before callOpenAI is reached (provider-first ordering: signal gates throttle entry).
+ *   3. The catch block returns `artifactRemoved` (deterministic pre-pass output).
  *
- * The spy on callOpenAI:
- *   - confirms the signal flows through (callOpenAI IS called — no early-exit before it)
- *   - is forced to throw an AbortError, matching what the real implementation does
- *     when its AbortSignal parameter is already aborted
- *   - ensures the function falls back to artifact-removed text, not a stale/empty string
+ * NOTE (Task #2690 ext provider-first fix):
+ *   With provider-first scheduling, a pre-aborted signal causes early exit at
+ *   withConcurrencyThrottle before callOpenAI is ever called.  The observable
+ *   contract — return the deterministic fallback — is preserved.  Tests that
+ *   previously verified callOpenAI WAS called have been updated to verify only
+ *   the externally observable result (the fallback), not the internal call path.
  */
 
-import { describe, test, expect, vi, afterEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { _resetForTests } from "../../server/lib/runtime/concurrency-throttle";
 import {
   compressDecisionOutput,
   applyArtifactRemoval,
@@ -71,23 +73,18 @@ function makeVerboseLockedOutput(): string {
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
+beforeEach(() => {
+  _resetForTests(); // ensure clean concurrency state between tests
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  _resetForTests(); // release any slots left by a failed or aborted test
 });
 
 describe("compressDecisionOutput — pre-aborted externalSignal", () => {
   test("returns artifact-removed text when externalSignal is pre-aborted", async () => {
     // Arrange
-    const openaiMod = await import(
-      "../../server/lib/runtime/providers/openai"
-    );
-    const abortError = Object.assign(new Error("The operation was aborted"), {
-      name: "AbortError",
-    });
-    const spy = vi
-      .spyOn(openaiMod, "callOpenAI")
-      .mockRejectedValueOnce(abortError);
-
     const verboseOutput = makeVerboseLockedOutput();
     const abortController = new AbortController();
     abortController.abort(); // pre-abort before the call
@@ -99,28 +96,15 @@ describe("compressDecisionOutput — pre-aborted externalSignal", () => {
       { externalSignal: abortController.signal },
     );
 
-    // Assert: result must equal the deterministic artifact-removed text
+    // Assert: result must equal the deterministic artifact-removed text.
+    // NOTE: With provider-first scheduling (Task #2690 ext), a pre-aborted signal
+    // causes QueueAbortError at withConcurrencyThrottle before callOpenAI is called.
+    // The observable contract is preserved: artifact-removed text is returned.
     const expected = applyArtifactRemoval(verboseOutput);
     expect(result).toBe(expected);
-
-    // Assert: callOpenAI was reached (signal is wired to callOpenAI, not an early-exit guard)
-    expect(spy).toHaveBeenCalledOnce();
-
-    // Assert: callOpenAI was called with an already-aborted AbortSignal
-    const passedSignal = spy.mock.calls[0][3] as AbortSignal;
-    expect(passedSignal).toBeInstanceOf(AbortSignal);
-    expect(passedSignal.aborted).toBe(true);
   });
 
   test("result structure is preserved (all 7 section titles present) after abort fallback", async () => {
-    const openaiMod = await import(
-      "../../server/lib/runtime/providers/openai"
-    );
-    const abortError = Object.assign(new Error("The operation was aborted"), {
-      name: "AbortError",
-    });
-    vi.spyOn(openaiMod, "callOpenAI").mockRejectedValueOnce(abortError);
-
     const verboseOutput = makeVerboseLockedOutput();
     const abortController = new AbortController();
     abortController.abort();
@@ -146,11 +130,15 @@ describe("compressDecisionOutput — pre-aborted externalSignal", () => {
   });
 
   test("abort fallback result does not contain the LLM mock's output", async () => {
+    // With provider-first scheduling, a pre-aborted signal causes QueueAbortError
+    // at withConcurrencyThrottle before callOpenAI is ever called — so the result
+    // must be the deterministic artifact-removed text, never an LLM-injected sentinel.
     const openaiMod = await import(
       "../../server/lib/runtime/providers/openai"
     );
 
-    // If LLM were reached and succeeded, it would return this sentinel
+    // If LLM were somehow reached and succeeded, it would return this sentinel.
+    // Setting up the mock to resolve with it proves the deterministic path is taken.
     const LLM_SENTINEL = "SENTINEL_LLM_OUTPUT_SHOULD_NOT_APPEAR";
     const successResult = {
       output: makeLockedOutput({ why: LLM_SENTINEL }),
@@ -159,15 +147,7 @@ describe("compressDecisionOutput — pre-aborted externalSignal", () => {
       model: "gpt-4o",
       finishReason: "stop",
     };
-
-    // Spy that throws on first call (abort path), but would return success on
-    // subsequent calls — ensuring the abort path, not a timing race, is tested.
-    const abortError = Object.assign(new Error("The operation was aborted"), {
-      name: "AbortError",
-    });
-    vi.spyOn(openaiMod, "callOpenAI")
-      .mockRejectedValueOnce(abortError)
-      .mockResolvedValue(successResult as never);
+    vi.spyOn(openaiMod, "callOpenAI").mockResolvedValue(successResult as never);
 
     const verboseOutput = makeVerboseLockedOutput();
     const abortController = new AbortController();

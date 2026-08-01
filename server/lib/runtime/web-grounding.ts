@@ -1,5 +1,5 @@
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
-import { acquireProviderSlot } from "./concurrency-throttle";
+import { acquireProviderSlot, withConcurrencyThrottle, WorkloadClass } from "./concurrency-throttle";
 // ═══════════════════════════════════════════════════════════════════════════
 // WEB GROUNDING SERVICE — Task #1926 (Grounded Certified State)
 //
@@ -307,7 +307,13 @@ export async function fetchWebEvidence(
     providerAttempted = true;
     const _releaseOpenAI = await acquireProviderSlot("openai").catch(() => null);
     try {
-      const result = await searchWebOpenAI(searchQuery, openaiCreds.key, openaiCreds.baseURL);
+      // Task #2690 ext — schedule through the global throttle (BACKGROUND class
+      // so it never competes with synthesis/phase workloads) so web-grounding
+      // counts against global concurrency controls the same way phase calls do.
+      const result = await withConcurrencyThrottle(
+        () => searchWebOpenAI(searchQuery, openaiCreds.key, openaiCreds.baseURL),
+        { workloadClass: WorkloadClass.BACKGROUND },
+      );
       if (result.items.length > 0) {
         console.info(`[WEB-GROUNDING] OpenAI returned ${result.items.length} evidence items`);
         return result.items;
@@ -331,7 +337,12 @@ export async function fetchWebEvidence(
     providerAttempted = true;
     const _releaseAnthropic = await acquireProviderSlot("anthropic").catch(() => null);
     try {
-      const result = await searchWebAnthropic(searchQuery, anthropicKey);
+      // Task #2690 ext — global throttle (BACKGROUND class) so web-grounding
+      // counts against concurrency controls without blocking synthesis/phases.
+      const result = await withConcurrencyThrottle(
+        () => searchWebAnthropic(searchQuery, anthropicKey),
+        { workloadClass: WorkloadClass.BACKGROUND },
+      );
       if (result.items.length > 0) {
         console.info(`[WEB-GROUNDING] Anthropic returned ${result.items.length} evidence items`);
         return result.items;

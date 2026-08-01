@@ -555,21 +555,28 @@ describe("Task #1403 — Parallel group dispatch concurrent write safety", () =>
       expect(outcomes["phase_7"]).toBe("completed");
     });
 
-    it("runWithBatchReservation maintains pre-reserved slot count across parallel group", async () => {
+    it("runWithBatchReservation provides soft-token ALS context across parallel group", async () => {
+      // Task #2690 ext (provider-first redesign):
+      // runWithBatchReservation no longer pre-reserves global slots.  It sets an
+      // ALS batch-token context only.  Global slots are acquired JIT by each
+      // individual model call inside withConcurrencyThrottle.  The global activeCount
+      // therefore stays at its pre-reservation level during batch setup.
       const before = getConcurrencyStats().active;
-      let peakActive = 0;
+      let activeInsideFn = -1;
+      let tokensClaimed = 0;
       await runWithBatchReservation(2, undefined, async () => {
-        peakActive = getConcurrencyStats().active;
-        // Simulate phase_6 and phase_7 running concurrently
+        activeInsideFn = getConcurrencyStats().active;
+        // Each tryAcquireBatchToken call drains from the soft ALS pool, not global slots.
         await Promise.all([
-          (async () => { const r = tryAcquireBatchToken(); if (r) r(); })(),
-          (async () => { const r = tryAcquireBatchToken(); if (r) r(); })(),
+          (async () => { const r = tryAcquireBatchToken(); if (r) { tokensClaimed++; r(); } })(),
+          (async () => { const r = tryAcquireBatchToken(); if (r) { tokensClaimed++; r(); } })(),
         ]);
       });
-      // After reservation released, active count returns to pre-reservation level
+      // Global activeCount is unchanged (no pre-reservation).
       expect(getConcurrencyStats().active).toBe(before);
-      // During reservation, active count was above pre-reservation level
-      expect(peakActive).toBeGreaterThan(before);
+      expect(activeInsideFn).toBe(before);
+      // ALS soft tokens were available (2 requested, 2 claimed).
+      expect(tokensClaimed).toBe(2);
     });
 
     it("parallelGroupsUsed telemetry captures the {phase_6, phase_7} group accurately", async () => {
@@ -894,7 +901,11 @@ describe("Task #1403 — Parallel group dispatch concurrent write safety", () =>
       expect(receivedSlots).toBe(Math.min(2, max));
     });
 
-    it("callback receives 0 parallelSlots when throttle fully saturated", async () => {
+    it("callback receives group-size parallelSlots even when throttle fully saturated (JIT scheduling)", async () => {
+      // Task #2690 ext (provider-first redesign):
+      // runWithPartialBatchReservation no longer pre-reserves global slots.  It
+      // always delivers min(n, MAX_CONCURRENT) slots as soft batch tokens.  Under
+      // full saturation, individual model calls queue at withConcurrencyThrottle JIT.
       const max = getMaxConcurrent();
       const releaseAll = await acquireBatch(max);
       let receivedSlots = -1;
@@ -905,7 +916,7 @@ describe("Task #1403 — Parallel group dispatch concurrent write safety", () =>
       } finally {
         releaseAll();
       }
-      expect(receivedSlots).toBe(0);
+      expect(receivedSlots).toBe(Math.min(2, max));
     });
 
     it("bypass tokens available for parallelSlots count — excess gets null", async () => {
@@ -958,7 +969,12 @@ describe("Task #1403 — Parallel group dispatch concurrent write safety", () =>
       expect(after.successes).toBeGreaterThan(before.successes);
     });
 
-    it("does NOT increment batchSuccessCount when 0 slots acquired (fully saturated)", async () => {
+    it("always increments batchSuccessCount (JIT — soft tokens available regardless of global saturation)", async () => {
+      // Task #2690 ext (provider-first redesign):
+      // runWithPartialBatchReservation always delivers soft batch tokens and always
+      // increments _batchSuccessCount, even when global slots are saturated.
+      // The old path returned 0 and skipped the increment; the new JIT path never
+      // short-circuits on saturation — individual calls queue at the throttle level.
       const max = getMaxConcurrent();
       const releaseAll = await acquireBatch(max);
       const before = getBatchReservationStats();
@@ -968,8 +984,8 @@ describe("Task #1403 — Parallel group dispatch concurrent write safety", () =>
         releaseAll();
       }
       const after = getBatchReservationStats();
-      // count === 0 → no _batchSuccessCount increment
-      expect(after.successes).toBe(before.successes);
+      // JIT: success count always increments (soft tokens delivered regardless of saturation)
+      expect(after.successes).toBeGreaterThan(before.successes);
     });
   });
 

@@ -1275,15 +1275,28 @@ async function main(): Promise<void> {
       : "";
     taskIdx++;
 
+    // Capture the 0-based fixture index BEFORE pushing so the closure has the
+    // correct value. Used to identify pilot fixtures (first PILOT_SIZE tasks).
+    const fixtureIndex = tasks.length;
+    const isPilotFixture = fixtureIndex < PILOT_SIZE;
+
     tasks.push(async () => {
       if (healthState.providerAborted) {
         console.warn(`  [SKIP-ABORTED] ${fixture.id} — provider health abort active`);
         return;
       }
 
-      if (!isSmokeMode && shouldSkipFixture(fixture.id)) {
+      // Pilot fixtures are NEVER skipped even when an output file already exists.
+      // A stale output with pair_mode="invalid_model_attribution" from a prior run
+      // would poison the pilot gate and abort the full benchmark, masquerading as
+      // a live attribution failure in the current code. Always collect fresh data
+      // for the pilot wave so the gate gets an accurate signal.
+      if (!isSmokeMode && !isPilotFixture && shouldSkipFixture(fixture.id)) {
         console.log(`  [SKIP] ${fixture.id} — output already exists with ${repetitionsArg} reps`);
         return;
+      }
+      if (!isSmokeMode && isPilotFixture && shouldSkipFixture(fixture.id)) {
+        console.log(`  [PILOT-REFRESH] ${fixture.id} — refreshing pilot fixture (overwrite stale output for gate accuracy)`);
       }
 
       // Each task creates its own CSRF state + auth — parallel tasks must NOT

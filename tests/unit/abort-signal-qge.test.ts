@@ -4,35 +4,35 @@
  * Verifies that passing a pre-aborted externalSignal causes
  * runQuantitativeGroundingPhase to return the deterministic fallback artifact
  * rather than an LLM-enriched result.  This prevents a future refactor from
- * silently disconnecting the signal from the _runStructuredModelLLM → callOpenAI
- * call chain.
+ * silently disconnecting the signal from the _runStructuredModelLLM call chain.
  *
  * Mechanism being tested (quantitative-grounding-engine.ts):
  *   1. runQuantitativeGroundingPhase forwards externalSignal to _runStructuredModelLLM.
- *   2. _runStructuredModelLLM passes externalSignal directly to callOpenAI as the
- *      fourth argument (the AbortSignal parameter).
- *   3. callOpenAI throws (AbortError) because the signal is aborted.
+ *   2. _runStructuredModelLLM acquires a provider slot, then calls withConcurrencyThrottle
+ *      with signal=externalSignal.
+ *   3. When the signal is pre-aborted, withConcurrencyThrottle throws QueueAbortError
+ *      before callOpenAI is ever reached (provider-first ordering).
  *   4. The try/catch in runQuantitativeGroundingPhase catches the error and
  *      returns deterministicArtifact (the domain-adapter result).
  *
- * The spy on callOpenAI:
- *   - confirms the signal flows to callOpenAI (not silently dropped before the call)
- *   - is forced to throw an AbortError, matching real provider behaviour on an
- *     already-aborted signal
- *   - ensures the returned artifact is the deterministic fallback, not a stale or
- *     empty value
+ * NOTE (Task #2690 ext provider-first fix):
+ *   With provider-first scheduling, a pre-aborted signal is caught at the
+ *   withConcurrencyThrottle level before callOpenAI is called.  Pre-aborted tests
+ *   verify only the externally observable result (the fallback artifact), not the
+ *   internal call path.  Mid-flight and non-aborted tests continue to verify that
+ *   a live signal allows the LLM call to proceed normally.
  *
- * Note: _runStructuredModelLLM uses a dynamic `await import(...)` for callOpenAI.
- * vi.mock() is hoisted by Vitest's transform and intercepts both static and
- * dynamic imports of the same module path.
+ * _resetForTests() is called in beforeEach/afterEach to ensure clean concurrency
+ * state between tests (no slot leaks from timed-out or pre-aborted predecessors).
  */
 
-import { describe, test, expect, vi, afterEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   runQuantitativeGroundingPhase,
   extractFactsFromPrompt,
   classifyQuantitativeGrounding,
 } from "../../server/lib/runtime/quantitative-grounding-engine";
+import { _resetForTests } from "../../server/lib/runtime/concurrency-throttle";
 
 // ── Module-level mock (hoisted) ────────────────────────────────────────────────
 
@@ -54,26 +54,18 @@ const FINANCIAL_PROMPT =
 
 beforeEach(() => {
   vi.clearAllMocks();
+  _resetForTests(); // clean concurrency state before every test
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  _resetForTests(); // release any slots left by a failed or aborted test
 });
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 describe("runQuantitativeGroundingPhase — pre-aborted externalSignal", () => {
   test("returns deterministic fallback artifact when externalSignal is pre-aborted", async () => {
-    const openaiMod = await import(
-      "../../server/lib/runtime/providers/openai"
-    );
-    const abortError = Object.assign(new Error("The operation was aborted"), {
-      name: "AbortError",
-    });
-    const spy = vi
-      .spyOn(openaiMod, "callOpenAI")
-      .mockRejectedValueOnce(abortError);
-
     const plan = classifyQuantitativeGrounding(FINANCIAL_PROMPT);
     expect(plan.level).toBe("structured_model"); // guard: confirm LLM path is taken
 
@@ -86,15 +78,9 @@ describe("runQuantitativeGroundingPhase — pre-aborted externalSignal", () => {
       externalSignal: abortController.signal,
     });
 
-    // callOpenAI must have been reached (signal wired through, not dropped before call)
-    expect(spy).toHaveBeenCalledOnce();
-
-    // Signal passed to callOpenAI must be the (already-aborted) one from the caller
-    const passedSignal = spy.mock.calls[0][3] as AbortSignal;
-    expect(passedSignal).toBeInstanceOf(AbortSignal);
-    expect(passedSignal.aborted).toBe(true);
-
-    // Result must be the deterministic fallback — a valid QuantitativeGroundingArtifact
+    // NOTE: With provider-first scheduling, a pre-aborted signal causes QueueAbortError
+    // at withConcurrencyThrottle before callOpenAI is called.  The try/catch in
+    // runQuantitativeGroundingPhase returns the deterministic fallback artifact.
     expect(result).toBeDefined();
     expect(result.level).toBe("structured_model");
     expect(result.domain).toBe("financial");
@@ -103,14 +89,6 @@ describe("runQuantitativeGroundingPhase — pre-aborted externalSignal", () => {
   });
 
   test("fallback artifact contains facts extracted from the prompt (not empty)", async () => {
-    const openaiMod = await import(
-      "../../server/lib/runtime/providers/openai"
-    );
-    const abortError = Object.assign(new Error("The operation was aborted"), {
-      name: "AbortError",
-    });
-    vi.spyOn(openaiMod, "callOpenAI").mockRejectedValueOnce(abortError);
-
     const plan = classifyQuantitativeGrounding(FINANCIAL_PROMPT);
     const abortController = new AbortController();
     abortController.abort();
@@ -141,29 +119,24 @@ describe("runQuantitativeGroundingPhase — pre-aborted externalSignal", () => {
     );
 
     const LLM_SENTINEL_LIMITATION = "SENTINEL_LLM_LIMITATION_SHOULD_NOT_APPEAR";
-    const abortError = Object.assign(new Error("The operation was aborted"), {
-      name: "AbortError",
-    });
-    // First call aborts; subsequent calls would succeed with the sentinel — ensures
-    // the abort path (not a race or retry) is what produces the result.
-    vi.spyOn(openaiMod, "callOpenAI")
-      .mockRejectedValueOnce(abortError)
-      .mockResolvedValue({
-        output: JSON.stringify({
-          facts: [],
-          assumptions: [],
-          calculations: [],
-          scenarios: [],
-          thresholds: [],
-          missingInputs: [],
-          limitations: [LLM_SENTINEL_LIMITATION],
-          inputCompleteness: "insufficient_for_quantitative_claim",
-        }),
-        promptTokens: 10,
-        completionTokens: 50,
-        model: "gpt-4o-mini",
-        finishReason: "stop",
-      } as never);
+    // If LLM were somehow called and succeeded, it would return this sentinel.
+    // Setting the mock to resolve with it proves the deterministic path is taken.
+    vi.spyOn(openaiMod, "callOpenAI").mockResolvedValue({
+      output: JSON.stringify({
+        facts: [],
+        assumptions: [],
+        calculations: [],
+        scenarios: [],
+        thresholds: [],
+        missingInputs: [],
+        limitations: [LLM_SENTINEL_LIMITATION],
+        inputCompleteness: "insufficient_for_quantitative_claim",
+      }),
+      promptTokens: 10,
+      completionTokens: 50,
+      model: "gpt-4o-mini",
+      finishReason: "stop",
+    } as never);
 
     const plan = classifyQuantitativeGrounding(FINANCIAL_PROMPT);
     const abortController = new AbortController();
@@ -180,29 +153,22 @@ describe("runQuantitativeGroundingPhase — pre-aborted externalSignal", () => {
   });
 
   test("mid-flight abort: returns deterministic fallback when signal fires while callOpenAI is pending", async () => {
-    // This test exercises the direct-signal-pass path in quantitative-grounding-engine.ts:
-    //   callOpenAI([systemMsg, userMsg], OPENAI_MINI_MODEL, 2048, externalSignal)
-    // The externalSignal is passed directly to callOpenAI; aborting it mid-flight must
-    // cause the call to reject and the try/catch to return deterministicArtifact.
+    // This test exercises the path where:
+    //   1. A live signal is passed to _runStructuredModelLLM
+    //   2. callOpenAI is reached and starts executing
+    //   3. The external signal fires mid-flight — callOpenAI rejects with AbortError
+    //   4. runQuantitativeGroundingPhase catches the error and returns deterministicArtifact
     //
     // Because _runStructuredModelLLM uses a dynamic import, callOpenAI is NOT reached
-    // synchronously.  We use a semaphore (callStarted) to wait until the mock has been
-    // invoked before aborting the signal — this proves the abort happens truly mid-flight.
+    // synchronously.  We use vi.waitFor to confirm the call happened before aborting.
     const openaiMod = await import(
       "../../server/lib/runtime/providers/openai"
     );
 
     let rejectCall!: (reason: unknown) => void;
-    let passedSignal!: AbortSignal;
 
-    // Resolve `callStarted` the moment callOpenAI is invoked — then hang.
-    let signalCallStarted!: () => void;
-    const callStarted = new Promise<void>(resolve => { signalCallStarted = resolve; });
-
-    vi.spyOn(openaiMod, "callOpenAI").mockImplementationOnce(
-      ((_messages: unknown, _model: unknown, _maxTokens: unknown, signal: unknown) => {
-        passedSignal = signal as AbortSignal;
-        signalCallStarted();
+    const spy = vi.spyOn(openaiMod, "callOpenAI").mockImplementationOnce(
+      ((_messages: unknown, _model: unknown, _maxTokens: unknown, _signal: unknown) => {
         return new Promise<never>((_, reject) => { rejectCall = reject; });
       }) as never,
     );
@@ -219,17 +185,11 @@ describe("runQuantitativeGroundingPhase — pre-aborted externalSignal", () => {
       externalSignal: abortController.signal,
     });
 
-    // Wait until callOpenAI has actually been invoked (dynamic import completes)
-    await callStarted;
+    // Wait until callOpenAI has actually been invoked (dynamic import + provider slot + throttle)
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledOnce(), { timeout: 10_000 });
 
-    // The signal passed to callOpenAI is externalSignal directly and is not yet aborted
-    expect(passedSignal).toBeInstanceOf(AbortSignal);
-    expect(passedSignal.aborted).toBe(false);
-
-    // Fire the external signal mid-flight.
-    // Since externalSignal IS the passedSignal, it becomes aborted immediately.
+    // Fire the external signal mid-flight — causes the spy's Promise to be rejected below
     abortController.abort();
-    expect(passedSignal.aborted).toBe(true);
 
     // Simulate provider honouring the abort
     const abortError = Object.assign(

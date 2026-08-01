@@ -890,17 +890,13 @@ Rules: only use numeric facts stated in the prompt or profileFacts; label every 
     content: `User question: ${prompt}\n\nDeterministically extracted facts: ${factsJson}\nDomain: ${domain}${profileLine}`,
   };
 
-  // Per-provider cap: withConcurrencyThrottle acquires a global slot first; then
-  // acquireProviderSlot enforces the OpenAI ceiling so quantitative grounding
-  // LLM calls don't burst the provider alongside synthesis and phase calls.
-  const llmResult = await withConcurrencyThrottle(async () => {
-    const _relProvSlot = await acquireProviderSlot("openai");
-    try {
-      return await callOpenAI([systemMsg, userMsg], OPENAI_MINI_MODEL, 2048, externalSignal);
-    } finally {
-      _relProvSlot();
-    }
-  }, { sessionId: undefined, workloadClass: WorkloadClass.PHASE });
+  // Provider-first (Task #2690 ext): acquire OpenAI slot BEFORE the global
+  // execution slot so quantitative grounding calls don't strand global capacity.
+  const _relProvSlot = await acquireProviderSlot("openai");
+  const llmResult = await withConcurrencyThrottle(
+    () => callOpenAI([systemMsg, userMsg], OPENAI_MINI_MODEL, 2048, externalSignal),
+    { sessionId: undefined, workloadClass: WorkloadClass.PHASE, signal: externalSignal },
+  ).finally(() => _relProvSlot());
   const parsed = JSON.parse(llmResult.output) as Record<string, unknown>;
 
   const safeArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);

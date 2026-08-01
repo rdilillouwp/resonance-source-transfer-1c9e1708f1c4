@@ -3927,28 +3927,29 @@ async function classifyPersonalAdvisoryDomainViaLLM(
     // timeout. Either source cancels the in-flight fetch.
     const _domainCallSig = buildSynthesisCallSignal(8_000);
     try {
-      // Per-provider cap: acquire OpenAI slot so this lightweight classification
-      // call counts against the same OpenAI ceiling as synthesis and phase calls.
-      // withConcurrencyThrottle provides the required global slot first.
-      const result = await withConcurrencyThrottle(async () => {
-        const _relProvSlot = await acquireProviderSlot("openai");
-        try {
-          return await callOpenAI(messages, OPENAI_MINI_MODEL, 20, _domainCallSig.signal);
-        } finally {
-          _relProvSlot();
+      // Provider-first (Task #2690 ext): acquire OpenAI slot BEFORE the global
+      // execution slot so OpenAI saturation cannot consume global capacity
+      // needed by Anthropic, Gemini, or BYOK sessions.
+      const _relProvSlot = await acquireProviderSlot("openai");
+      try {
+        const result = await withConcurrencyThrottle(
+          () => callOpenAI(messages, OPENAI_MINI_MODEL, 20, _domainCallSig.signal),
+          { sessionId: undefined, workloadClass: WorkloadClass.PHASE, signal: _domainCallSig.signal },
+        );
+        const raw = result.output
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z_]/g, "") as PersonalAdvisoryDomainSubtype;
+        if (validDomains.includes(raw)) {
+          console.log(`[PAR-DOMAIN-LLM] "${userInput.slice(0, 60)}..." → ${raw}`);
+          return raw;
         }
-      }, { sessionId: undefined, workloadClass: WorkloadClass.PHASE });
-      const raw = result.output
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z_]/g, "") as PersonalAdvisoryDomainSubtype;
-      if (validDomains.includes(raw)) {
-        console.log(`[PAR-DOMAIN-LLM] "${userInput.slice(0, 60)}..." → ${raw}`);
-        return raw;
+        console.log(
+          `[PAR-DOMAIN-LLM] Unexpected label "${result.output.trim()}" — falling back to regex`,
+        );
+      } finally {
+        _relProvSlot();
       }
-      console.log(
-        `[PAR-DOMAIN-LLM] Unexpected label "${result.output.trim()}" — falling back to regex`,
-      );
     } finally {
       _domainCallSig.dispose();
     }
@@ -5229,22 +5230,19 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
   }
 
   try {
-    const result = await withConcurrencyThrottle(
-      async () => {
-        // Per-provider cap: enforce OpenAI ceiling inside the global slot so
-        // three concurrent sessions each holding a global slot queue here rather
-        // than all bursting the same provider simultaneously.
-        const _relProvSlot = await acquireProviderSlot("openai");
-        try {
-          return await callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature);
-        } finally {
-          _relProvSlot();
-        }
-      },
-      { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS },
-    );
-    pushSynthesisReceipt(result.providerRequestId);
-    return { ...result, output: reconstructIfStructured(result.output) };
+    // Provider-first (Task #2690 ext): acquire OpenAI slot BEFORE the global
+    // execution slot so OpenAI saturation cannot strand global capacity.
+    const _relOpenAI = await acquireProviderSlot("openai");
+    try {
+      const result = await withConcurrencyThrottle(
+        () => callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature),
+        { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS, signal: openaiCallSignal.signal },
+      );
+      pushSynthesisReceipt(result.providerRequestId);
+      return { ...result, output: reconstructIfStructured(result.output) };
+    } finally {
+      _relOpenAI();
+    }
   } catch (openaiErr: unknown) {
     const openaiMsg = openaiErr instanceof Error ? openaiErr.message : String(openaiErr);
     // If the rung itself was aborted (wall-clock kill / watchdog reap) we
@@ -5271,21 +5269,19 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     console.warn(`[SYNTHESIS-FALLBACK] OpenAI permanently failed (${openaiMsg}), trying Anthropic as emergency fallback`);
     const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
-      const result = await withConcurrencyThrottle(
-        async () => {
-          // Per-provider cap: enforce Anthropic ceiling inside the global slot
-          // (mirrors the OpenAI path above so all synthesis fallbacks are capped).
-          const _relProvSlot = await acquireProviderSlot("anthropic");
-          try {
-            return await callAnthropic(messages, anthropicKey, ANTHROPIC_DEFAULT_MODEL, anthropicCallSignal.signal, undefined, anthropicTool, temperature);
-          } finally {
-            _relProvSlot();
-          }
-        },
-        { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS },
-      );
-      pushSynthesisReceipt(result.providerRequestId);
-      return { ...result, output: reconstructIfStructured(result.output) };
+      // Provider-first (Task #2690 ext): acquire Anthropic slot BEFORE the
+      // global execution slot (mirrors the OpenAI path above).
+      const _relAnthropic = await acquireProviderSlot("anthropic");
+      try {
+        const result = await withConcurrencyThrottle(
+          () => callAnthropic(messages, anthropicKey, ANTHROPIC_DEFAULT_MODEL, anthropicCallSignal.signal, undefined, anthropicTool, temperature),
+          { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS, signal: anthropicCallSignal.signal },
+        );
+        pushSynthesisReceipt(result.providerRequestId);
+        return { ...result, output: reconstructIfStructured(result.output) };
+      } finally {
+        _relAnthropic();
+      }
     } catch (anthropicErr: unknown) {
       const anthropicMsg = anthropicErr instanceof Error ? anthropicErr.message : String(anthropicErr);
       console.error(`[SYNTHESIS-FALLBACK] Anthropic also failed: ${anthropicMsg}`);

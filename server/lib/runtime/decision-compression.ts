@@ -354,20 +354,19 @@ export async function compressDecisionOutput(
       }
     }
 
+    // Provider-first (Task #2690 ext): acquire OpenAI slot BEFORE the global
+    // execution slot so compression calls don't strand global capacity when
+    // OpenAI is saturated.
+    let _relProvSlot: (() => void) | null = null;
     try {
-      // Per-provider cap: wrap inside withConcurrencyThrottle + acquireProviderSlot
-      // so this compression call counts against the OpenAI ceiling along with all
-      // other provider calls in the same session.
-      const result = await withConcurrencyThrottle(async () => {
-        const _relProvSlot = await acquireProviderSlot("openai");
-        try {
-          return await callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, abortController.signal);
-        } finally {
-          _relProvSlot();
-        }
-      }, { sessionId: options?.sessionId ?? undefined, workloadClass: WorkloadClass.PHASE });
+      _relProvSlot = await acquireProviderSlot("openai");
+      const result = await withConcurrencyThrottle(
+        () => callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, abortController.signal),
+        { sessionId: options?.sessionId ?? undefined, workloadClass: WorkloadClass.PHASE, signal: abortController.signal },
+      );
       compressed = result.output?.trim() ?? "";
     } finally {
+      _relProvSlot?.();
       clearTimeout(timeoutId);
     }
   } catch (llmErr: unknown) {

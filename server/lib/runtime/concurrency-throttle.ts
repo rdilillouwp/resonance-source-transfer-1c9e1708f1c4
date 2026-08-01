@@ -158,7 +158,8 @@ const MAX_CONCURRENT = _resolveMaxConcurrent();
 
 // Task #1554 — timeout default raised from 120 000 ms → 180 000 ms.
 // Task #1583 — readEnvInt clamps numeric-below-floor values to min (1000 ms).
-const QUEUE_TIMEOUT_MS = readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 180000, 1000, QUEUE_TIMEOUT_UPPER_BOUND);
+// Exported so tests can verify deadline-aware behaviour without env-var manipulation.
+export const QUEUE_TIMEOUT_MS = readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 180000, 1000, QUEUE_TIMEOUT_UPPER_BOUND);
 
 // ─── Starvation promotion ─────────────────────────────────────────────────────
 // BACKGROUND entries age toward SYNTHESIS priority at this rate. After
@@ -514,7 +515,7 @@ interface AcquireResult {
   activeAtAdmission: number;
 }
 
-async function acquire(sessionId: number | undefined, workloadClass: WorkloadClass, signal?: AbortSignal): Promise<AcquireResult> {
+async function acquire(sessionId: number | undefined, workloadClass: WorkloadClass, signal?: AbortSignal, _testTimeoutMs?: number): Promise<AcquireResult> {
   // Fail immediately if the caller's session has already been cancelled.
   if (signal?.aborted) {
     throw new QueueAbortError("Session already cancelled before entering the concurrency queue");
@@ -541,10 +542,19 @@ async function acquire(sessionId: number | undefined, workloadClass: WorkloadCla
   }
 
   const enteredAt = Date.now();
+  // Deadline-aware global-queue timeout (Task #2690 ext):
+  //   • Caller supplies a signal  → use PROVIDER_SLOT_TIMEOUT_MS (20 min).
+  //     The signal is the session's own deadline; if the session is cancelled
+  //     the entry is ejected early via QueueAbortError. Valid long-running
+  //     sessions therefore survive in the global queue as long as needed
+  //     (up to the provider-slot ceiling) without false QueueTimeoutErrors.
+  //   • No signal (health probes, background tasks, orphaned calls) → keep
+  //     QUEUE_TIMEOUT_MS (180 s) as a bounded fail-safe.
+  const effectiveTimeoutMs = _testTimeoutMs ?? (signal ? PROVIDER_SLOT_TIMEOUT_MS : QUEUE_TIMEOUT_MS);
   const now = enteredAt;
   if (now - lastQueueLogTime >= QUEUE_LOG_INTERVAL_MS) {
     console.log(
-      `[AI-QUEUE] queue_entered workload_class=${workloadClass} queue_depth=${waitQueue.length + 1} active=${activeCount}/${MAX_CONCURRENT} timeout_ms=${QUEUE_TIMEOUT_MS}${sessionId !== undefined ? ` session=${sessionId}` : ""}`,
+      `[AI-QUEUE] queue_entered workload_class=${workloadClass} queue_depth=${waitQueue.length + 1} active=${activeCount}/${MAX_CONCURRENT} timeout_ms=${effectiveTimeoutMs}${signal ? " deadline=signal" : ""}${sessionId !== undefined ? ` session=${sessionId}` : ""}`,
     );
     lastQueueLogTime = now;
   }
@@ -581,7 +591,7 @@ async function acquire(sessionId: number | undefined, workloadClass: WorkloadCla
       console.warn(
         `[AI-QUEUE] queue_timeout workload_class=${workloadClass} effective_priority=${effPriority} wait_ms=${waitMs}` +
         ` active=${activeCount}/${MAX_CONCURRENT} queue_depth=${waitQueue.length}` +
-        ` reason=THROTTLE_QUEUE_TIMEOUT${sessionId !== undefined ? ` session=${sessionId}` : ""}`,
+        ` reason=THROTTLE_QUEUE_TIMEOUT deadline=${signal ? "signal" : "orphan"}${sessionId !== undefined ? ` session=${sessionId}` : ""}`,
       );
       if (sessionId !== undefined) {
         _writeQueueTelemetry(sessionId, {
@@ -600,9 +610,9 @@ async function acquire(sessionId: number | undefined, workloadClass: WorkloadCla
         priority: effPriority,
         queueDepth: waitQueue.length,
         waitMs,
-        queueTimeoutMs: QUEUE_TIMEOUT_MS,
+        queueTimeoutMs: effectiveTimeoutMs,
       }));
-    }, QUEUE_TIMEOUT_MS);
+    }, effectiveTimeoutMs);
 
     entry.timeoutId = timeoutId;
 
@@ -821,16 +831,14 @@ export async function runWithPartialBatchReservation<T>(
   fn: (parallelSlots: number) => Promise<T>,
   workloadClass: WorkloadClass = WorkloadClass.PHASE,
 ): Promise<T> {
-  const { count, release } = partialAcquireBatch(n, sessionId, workloadClass);
-  if (count > 0) _batchSuccessCount++;
-  try {
-    if (count === 0) {
-      return await fn(0);
-    }
-    return await _batchCtxALS.run({ tokens: count }, () => fn(count));
-  } finally {
-    release();
-  }
+  // Task #2690 ext — do NOT pre-reserve global slots. Pre-reserving then waiting
+  // for a provider slot causes the pre-reserved slot to be held while the provider
+  // queue is saturated, stranding global capacity from other providers/BYOK.
+  // Report available parallelism to callers (informational), but each individual
+  // callModel call acquires its own global slot just-in-time via provider-first ordering.
+  const parallelSlots = Math.min(n, MAX_CONCURRENT);
+  _batchSuccessCount++;
+  return await _batchCtxALS.run({ tokens: parallelSlots }, () => fn(parallelSlots));
 }
 
 // ─── Parallel-group batch reservation ────────────────────────────────────────
@@ -846,13 +854,14 @@ interface _BatchTokenCtx {
 const _batchCtxALS = new AsyncLocalStorage<_BatchTokenCtx>();
 
 /**
- * Try to claim one bypass token for a single LLM call inside a batch
- * reservation context. The claimed slot is already counted in perSessionActive
- * (it was counted when the batch was reserved via acquireBatch/partialAcquireBatch).
+ * Try to claim one concurrency token for a single LLM call inside a batch
+ * context. Returns a release function that replenishes the token, or null when
+ * no tokens remain (callers fall back to withConcurrencyThrottle).
  *
- * Returns a release function that replenishes the token (not the slot — the
- * slot is managed by the batch's aggregate release). Returns null when no
- * tokens remain; callers fall back to withConcurrencyThrottle.
+ * Task #2690 ext — batch tokens are now soft concurrency counters only; they do
+ * NOT represent pre-reserved global slots. The global execution slot is acquired
+ * just-in-time by withConcurrencyThrottle inside callModel's provider-first path.
+ * callers MUST still call withConcurrencyThrottle regardless of token availability.
  */
 export function tryAcquireBatchToken(): (() => void) | null {
   const ctx = _batchCtxALS.getStore();
@@ -862,9 +871,16 @@ export function tryAcquireBatchToken(): (() => void) | null {
 }
 
 /**
- * Pre-reserve min(n, MAX_CONCURRENT) slots via acquireBatch, run `fn` inside
- * an ALS batch context initialised with that many bypass tokens.
- * Throws if acquireBatch fails; callers must catch and fall back to serial.
+ * Run `fn` inside an ALS batch context with up to min(n, MAX_CONCURRENT) soft
+ * concurrency tokens. Individual callModel calls inside fn each acquire their
+ * own global slot just-in-time via provider-first ordering.
+ *
+ * Task #2690 ext — global slots are no longer pre-reserved. Pre-reserving then
+ * waiting for a per-provider slot caused pre-reserved global capacity to be
+ * stranded whenever a provider was saturated, blocking callers on other providers.
+ * Callers that previously relied on the reservation guarantee for parallel-group
+ * atomicity should note that parallel calls now compete fairly with other sessions;
+ * the provider cap (openai=3) naturally bounds burst without global slot waste.
  */
 export async function runWithBatchReservation<T>(
   n: number,
@@ -873,19 +889,8 @@ export async function runWithBatchReservation<T>(
   workloadClass: WorkloadClass = WorkloadClass.PHASE,
 ): Promise<T> {
   const clamped = Math.min(n, MAX_CONCURRENT);
-  let releaseSlots: (() => void) | undefined;
-  try {
-    releaseSlots = await acquireBatch(clamped, sessionId, workloadClass);
-  } catch (err) {
-    _batchFailureCount++;
-    throw err;
-  }
   _batchSuccessCount++;
-  try {
-    return await _batchCtxALS.run({ tokens: clamped }, fn);
-  } finally {
-    releaseSlots();
-  }
+  return await _batchCtxALS.run({ tokens: clamped }, fn);
 }
 
 // ─── Per-provider slot acquisition ───────────────────────────────────────────
@@ -920,11 +925,20 @@ function _releaseProviderSlot(provider: string): void {
 /**
  * Acquire a per-provider concurrency slot.
  *
- * Must be called AFTER a global concurrency slot has been acquired (either via
- * withConcurrencyThrottle or a pre-reserved batch bypass token). The caller
- * holds its global slot while awaiting the provider slot, so global capacity
- * shrinks naturally when a provider is saturated — preventing new global admits
- * from piling behind the same provider bottleneck.
+ * Provider-first ordering (Task #2690): this function MUST be called BEFORE
+ * withConcurrencyThrottle so that a saturated provider cannot hold global
+ * execution slots while waiting for a per-provider slot.  The correct call
+ * sequence at every billable LLM call site is:
+ *
+ *   const _rel = await acquireProviderSlot(provider);
+ *   try {
+ *     return await withConcurrencyThrottle(() => callProvider(...), { ... });
+ *   } finally {
+ *     _rel();
+ *   }
+ *
+ * This prevents a saturated OpenAI lane from monopolising all MAX_CONCURRENT
+ * global slots while Anthropic, Gemini, or BYOK callers cannot proceed.
  *
  * Returns a zero-arg release function that MUST be called in a finally block.
  *
@@ -932,15 +946,8 @@ function _releaseProviderSlot(provider: string): void {
  * (default PROVIDER_SLOT_TIMEOUT_MS = 20 min; pass timeoutMs to override) a
  * ProviderCapTimeoutError (retryable=true) is thrown.
  *
- * The default timeout is deliberately much longer than QUEUE_TIMEOUT_MS (3 min)
- * because callers already hold a global slot when they reach this point — they
- * need to wait as long as the active phase in front of them takes, which can be
- * 8–12 minutes for synthesis or long analysis phases. Using QUEUE_TIMEOUT_MS
- * here would cause false failures for any queued call that waits longer than 3 min.
- *
  * Health probes pass an explicit short timeout (~5 s) so they fail fast rather
- * than blocking behind live session traffic. Pass timeoutMs explicitly for any
- * call site that requires different queue semantics.
+ * than blocking behind live session traffic.
  */
 export async function acquireProviderSlot(provider: string, timeoutMs?: number): Promise<() => void> {
   const effectiveTimeout = timeoutMs ?? PROVIDER_SLOT_TIMEOUT_MS;
@@ -1035,7 +1042,13 @@ export function resetProviderCapForTesting(): void {
  */
 export async function withConcurrencyThrottle<T>(
   fn: () => Promise<T>,
-  meta?: { sessionId?: number; workloadClass?: WorkloadClass; signal?: AbortSignal },
+  meta?: {
+    sessionId?: number;
+    workloadClass?: WorkloadClass;
+    signal?: AbortSignal;
+    /** TEST SEAM ONLY — overrides the effective queue-wait timeout for this call. */
+    _testQueueTimeoutMs?: number;
+  },
 ): Promise<T> {
   const wc = meta?.workloadClass ?? WorkloadClass.PHASE;
   const sid = meta?.sessionId;
@@ -1061,7 +1074,7 @@ export async function withConcurrencyThrottle<T>(
     }
   }
 
-  const { lease, waitMs, activeAtAdmission } = await acquire(sid, wc, meta?.signal);
+  const { lease, waitMs, activeAtAdmission } = await acquire(sid, wc, meta?.signal, meta?._testQueueTimeoutMs);
   let releaseReason: "success" | "error" = "success";
   try {
     if (__attribOn && __getAttributionFrame && __recordLockWait) {
@@ -1081,4 +1094,40 @@ export async function withConcurrencyThrottle<T>(
   } finally {
     lease.release(releaseReason);
   }
+}
+
+// ─── Test reset utility ───────────────────────────────────────────────────────
+/**
+ * Reset all global scheduler state to a clean baseline.
+ * ONLY for use in tests — never call in production code.
+ * Drains the wait queue, clears per-session/per-provider counters, and
+ * resets the active count so each test starts from a known zero state.
+ */
+export function _resetForTests(): void {
+  // Drain the global wait queue — reject all pending waiters so they don't
+  // bleed into subsequent tests.
+  for (const entry of waitQueue) {
+    if (!entry.settled) {
+      entry.settled = true;
+      clearTimeout(entry.timeoutId);
+      entry.abortCleanup?.();
+      entry.reject(new QueueAbortError());
+    }
+  }
+  waitQueue.length = 0;
+  activeCount = 0;
+  perSessionActive.clear();
+  perSessionForceReleased.clear();
+  lastQueueLogTime = 0;
+  _batchSuccessCount = 0;
+  _batchFailureCount = 0;
+
+  // Drain per-provider waiters
+  for (const [, waiters] of _providerWaiters) {
+    for (const w of waiters) {
+      clearTimeout(w.timeoutId);
+    }
+  }
+  _providerWaiters.clear();
+  _providerActive.clear();
 }

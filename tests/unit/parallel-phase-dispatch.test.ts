@@ -211,18 +211,24 @@ describe("Task #1407 — _internalGroupPhaseIndex equals route[i+k]", () => {
   });
 });
 
-// ─── Partial batch: k=0 serial fallback ──────────────────────────────────────
-describe("Task #1407 — runWithPartialBatchReservation: k=0 triggers serial fallback", () => {
-  it("when throttle is fully saturated, parallelSlots=0 and no calls dispatched", async () => {
+// ─── Partial batch: just-in-time slot acquisition ────────────────────────────
+describe("Task #1407 — runWithPartialBatchReservation: just-in-time slot semantics", () => {
+  it("under full saturation, parallelSlots equals group size (JIT scheduling — no pre-reservation)", async () => {
+    // Task #2690 ext (provider-first redesign):
+    // runWithPartialBatchReservation no longer pre-reserves global slots.  Batch
+    // tokens are soft concurrency counters only; each individual model call
+    // acquires its global slot just-in-time via withConcurrencyThrottle inside the
+    // provider-first path.  Under full saturation the dispatch still proceeds with
+    // the full group size; individual LLM calls queue up at the throttle level.
     const max = getConcurrencyStats().max;
     const releaseAll = await acquireBatch(max);
     try {
       const route = ["phase_6","phase_7"];
       const r = await simulateIifeIteration(route, 0);
-      // Under full saturation, partialAcquireBatch returns 0 slots
-      expect(r.parallelSlots).toBe(0);
-      expect(r.handled).toBe(false);
-      expect(r.calls).toHaveLength(0);
+      // Dispatch proceeds regardless of global saturation — slots are acquired JIT.
+      expect(r.parallelSlots).toBe(2);
+      expect(r.handled).toBe(true);
+      expect(r.calls).toHaveLength(2);
     } finally {
       releaseAll();
     }

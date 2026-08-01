@@ -537,41 +537,36 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   //     context (the pre-reservation established global priority; the per-provider
   //     cap then limits burst within that reservation).
 
+  // Task #2690 ext — batch tokens are now soft concurrency counters only (no
+  // pre-reserved global slots). Both batch and non-batch paths use the same
+  // provider-first ordering: acquireProviderSlot BEFORE withConcurrencyThrottle.
+  // This ensures a saturated provider lane cannot strand global capacity needed
+  // by other providers, BYOK, or synthesis traffic.
   const _batchTokenRelease = tryAcquireBatchToken();
   try {
     const outcome: CoalesceOutcome = await coalesceInFlight(
       fingerprint,
-      _batchTokenRelease !== null
-        ? // ── Batch path ──────────────────────────────────────────────────────
-          // Global capacity is pre-reserved by the batch token; acquire the
-          // per-provider slot inside the pre-reserved context.
-          async () => {
-            const _releaseProviderSlot = await acquireProviderSlot(provider);
-            try {
-              return await dispatchProviderCall(options, finalModel);
-            } finally {
-              _releaseProviderSlot();
-            }
-          }
-        : // ── Non-batch path: provider-first ───────────────────────────────────
-          // Acquire the per-provider slot BEFORE the global execution slot so a
-          // saturated provider lane cannot hold global capacity needed by other
-          // providers or BYOK traffic (Task #2690 starvation fix).
-          async () => {
-            const _releaseProviderSlot = await acquireProviderSlot(provider);
-            try {
-              return await withConcurrencyThrottle(
-                () => dispatchProviderCall(options, finalModel),
-                {
-                  sessionId: options.sessionId,
-                  workloadClass: options.workloadClass ?? WorkloadClass.PHASE,
-                  signal: options.signal,
-                },
-              );
-            } finally {
-              _releaseProviderSlot();
-            }
-          },
+      // ── Unified provider-first path ──────────────────────────────────────────
+      // Acquire the per-provider slot FIRST, then claim a global execution slot
+      // via withConcurrencyThrottle. A caller only occupies a global slot once it
+      // has a guaranteed provider slot — preventing cross-provider starvation.
+      // The batch token (if present) is replenished in the finally block below;
+      // it no longer bypasses withConcurrencyThrottle (Task #2690 ext).
+      async () => {
+        const _releaseProviderSlot = await acquireProviderSlot(provider);
+        try {
+          return await withConcurrencyThrottle(
+            () => dispatchProviderCall(options, finalModel),
+            {
+              sessionId: options.sessionId,
+              workloadClass: options.workloadClass ?? WorkloadClass.PHASE,
+              signal: options.signal,
+            },
+          );
+        } finally {
+          _releaseProviderSlot();
+        }
+      },
       // Task #2231 (R5) — session-scope the in-flight key so identical
       // concurrent calls from different sessions never share an upstream
       // execution. Missing sessionId fails closed inside the coalescer.
