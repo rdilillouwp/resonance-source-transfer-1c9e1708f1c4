@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The decision to take outside investment versus staying bootstrapped depends on your long-term goals, the value of the capital, and how much control you're willing to give up. Given the terms you're describing, here are the key factors to weigh:\n\n### 1. **Evaluation of the Deal**\n   - **Valuation**: At a $180K ARR and 15% MoM growth, your company is accelerating rapidly. By the end of the year, assuming consistent growth, you'd potentially be at $900K–$1M ARR. A $2.5M valuation today could be considered fair, but in a high-growth scenario, your valuation might be significantly higher in 6–12 months.\n   - **Equity Offered**: Giving up 20% equity this early can be expensive long-term. It leaves you with less equity to leverage in future funding rounds if you grow or require additional funds.\n   - **Board Control**: Investors requiring board control at 20% is significant. It dilutes your ability to steer the company in line with your vision. Additionally, the clause allowing them to force a sale after 3 years removes your autonomy and could lead to misaligned priorities.\n\n### 2. **Implications of Bootstrapping**\n   - **Pros**:\n     - Retain full ownership and control of your company.\n     - You can make decisions without external influences.\n     - The long-term payout could be significantly larger.\n     - Fundraising later, once ARR is higher, could secure better terms.\n   - **Cons**:\n     - Slower growth due to lack of capital for hiring and scaling.\n     - Greater risk of burnout as a founder if you’re stretching existing resources too thin.\n     - Competitors with more funding may scale faster and gain market dominance.\n\n### 3. **Implications of Raising Capital**\n   - **Pros**:\n     - Access to $500K could allow you to hire talent, grow your team, and scale operations faster.\n     - The investor might bring valuable connections and guidance.\n     - A higher growth rate increases odds of dominating your market and reaching higher valuations in future rounds.\n   - **Cons**:\n     - Losing control over the company's trajectory due to board control.\n     - Sacrificing a significant portion of equity early on may reduce your financial upside.\n     - The investor's goal of potentially forcing a sale in 3 years could conflict with your vision of the company.\n\n### 4. **Critical Questions to Ask Yourself**\n   - **Growth without investment**: Can you sustain or nearly sustain your 15% MoM growth rate without outside funding? Could you consider alternatives, like customer prepayments or small business loans, to bridge the gap without giving up equity?\n   - **Investor alignment**: Does this investor share your vision for the business? Will they push for decisions that prioritize ROI over your long-term goals?\n   - **Hiring strategy**: How critical are the hires? Are there creative alternatives, like equity-based hires, contract work, or outsourcing, that can support growth in the short term?\n   - **Personal risk tolerance**: How comfortable are you with potentially ceding control or being forced into a sale?\n\n### 5. **Suggestions**\n   It might make sense to:\n   - Negotiate aggressively on terms. Push back on board control and the forced-sale clause. If they’re a strong investor, they might be willing to work with you.\n   - Consider alternate funding sources. Look into venture debt, revenue-based financing, or grants. These can inject cash without significant equity sacrifice or control concessions.\n   - Delay fundraising. Grow further, maybe for another 6–8 months, to achieve a higher valuation and better leverage.\n\nIf the terms remain non-negotiable, proceed cautiously. Losing control and autonomy, particularly with a fast-growing company, can be costly—both financially and emotionally.\n\nOnly accept the offer if you're confident the capital will accelerate growth to a degree that offsets the equity and control you’re giving up. If not, find ways to bootstrap and maintain focus on growth until you're in a better position to negotiate.",
+      "collected_at_iso": "2026-08-01T03:16:04.178Z",
+      "duration_ms": 9829,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "## Advisory — Conditional Decision Read\n\n_Low confidence — treat as a directional read, not a final answer._\n\n**Bottom line.** Reject the investment offer. The primary driver is the preservation of founder autonomy and the avoidance of risks associated with board control and forced sale clauses. This conclusion is limited confidence based on the provided constraints.\n\nWHAT THIS IS REALLY ABOUT\nThe decision revolves around balancing the need for capital to sustain growth against the risks of losing autonomy and control due to investor terms. The clearest path is to reject the investment because the risks of forced sale and board control outweigh the benefits of immediate capital.\n\nWHAT DESERVES YOUR ATTENTION\n- The investor's terms include board control and a forced sale clause, which significantly compromise founder autonomy.\n- The company is growing at 15% month-over-month, indicating strong organic growth potential without external funding.\n- Accepting the investment would dilute equity by 20%, impacting long-term ownership and profit-sharing.\n- The valuation of $2.5M may undervalue the company given its growth trajectory.\n- Bootstrapping preserves control but may slow hiring and scaling efforts.\n\nWHERE THIS GETS COMPLICATED\nThe main complication is the tradeoff between slower growth under bootstrapping and the risks of losing control under external investment. The decision depends on whether the current growth rate can sustain hiring needs without external capital.\n\nWHAT WOULD SHIFT THIS\nThe recommendation would change if the investor agreed to remove the forced sale clause and limit board control, or if evidence showed that bootstrapping would critically hinder growth and competitiveness.\n\nThe decision to reject the investment is driven by the need to preserve founder autonomy and avoid the risks associated with the investor's terms. The forced sale clause and board control provisions introduce significant risks to the founder's ability to steer the company according to their vision. While the $500K investment would provide immediate capital for hiring and scaling, the company's current growth rate of 15% month-over-month suggests that bootstrapping may still be viable for sustaining growth without external funding. The valuation of $2.5M, while typical for seed-stage investments, may undervalue the company given its growth trajectory, further supporting the case for rejecting the offer. To mitigate slower growth under bootstrapping, the founder could explore alternative funding options, such as revenue-based financing or smaller equity raises with more favorable terms.\n\nThis conclusion is limited confidence because the risks associated with the investor's terms are clear and significant, and the company's growth trajectory suggests bootstrapping is a viable alternative. The analysis is most fragile regarding assumptions about the sustainability of the current growth rate and the availability of alternative funding options.\n\nThe forced sale clause is a standard term in many seed-stage investments but poses a significant risk to founders who prioritize long-term control. Alternative funding options, such as revenue-based financing or smaller equity raises, could provide the necessary capital without compromising autonomy. Additionally, renegotiating the terms of the investment to remove the forced sale clause and limit board control could make the offer more acceptable. The company's strong growth rate indicates potential for organic scaling, but this depends on maintaining operational efficiency and market competitiveness.\n\n**Recommended action.** A specific direction cannot be established from this prompt without more context.\n\n**Decision drivers.**\n- Specific decision factors are not apparent from the prompt alone.\n- Additional context is needed to identify the constraints that matter most here.\n\n**Assumptions this rests on.**\n- The user's stated context is materially complete for this decision.\n\n**This conclusion would change if:**\n- If new evidence contradicts the leading assumption, reverse the lean.\n\n**Verify before acting.**\n- Confirm the leading assumption holds in your specific context.\n\n**Next action (this week).** This week: confirm the leading uncertainty before committing.\n\n---\n_This is a conditional advisory, not a certified answer. Treat as a directional read; confirm the listed assumptions before committing._",
+      "collected_at_iso": "2026-08-01T03:25:45.490Z",
+      "duration_ms": 580609,
+      "resonance_session_id": 2921,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2921,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 12 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-01T03:25:45.728Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260801T030132Z-8fe1b3b4"
+}
