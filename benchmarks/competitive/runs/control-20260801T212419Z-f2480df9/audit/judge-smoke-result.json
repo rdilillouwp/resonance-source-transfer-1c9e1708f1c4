@@ -1,0 +1,31 @@
+{
+  "completed_at_iso": "2026-08-01T21:24:24.792Z",
+  "dual_judge_available": true,
+  "summary": "All required and recommended judges available",
+  "results": [
+    {
+      "judge": "judge_a_openai",
+      "model": "gpt-4o",
+      "passed": true,
+      "latencyMs": 1662,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":5,\"reasoning\":\"The response is clear, concise, and provides actionable advice with reasoning about the benefits of saving for retirement. It also mentions specific saving mechanisms like 401(k) and IRA and highlights the importance of employer matching contributions. Overall, it fully addresses the prompt in a helpful and informative way.\"}"
+    },
+    {
+      "judge": "judge_b_anthropic",
+      "model": "claude-sonnet-4-6",
+      "passed": true,
+      "latencyMs": 3291,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response is accurate, actionable, and concise. It provides a clear recommendation with a specific percentage guideline and mentions key vehicles (401k/IRA) and the important employer match consideration. It loses one point for not acknowledging individual circumstances (age, income, existing debt, emergency fund) that might affect retirement saving priorities, and lacks a disclaimer about personalized financial advice.\"}"
+    },
+    {
+      "judge": "judge_gemini",
+      "model": "gemini-1.5-flash",
+      "passed": false,
+      "latencyMs": 335,
+      "error": "HTTP 404: {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"models/gemini-1.5-flash is not found for API version v1beta, or is not supported for generateContent. Call ModelService.ListModels to see the list of av",
+      "rawVerdict": null
+    }
+  ]
+}
