@@ -182,21 +182,29 @@ const PER_SESSION_SLOT_CAP = readEnvInt(
 //     stall Anthropic or Gemini calls.
 //
 // Environment variables (all clamped to [1, MAX_CONCURRENT]):
-//   MAX_AI_CONCURRENT_OPENAI    — default 3  (safe managed-key burst ceiling)
-//   MAX_AI_CONCURRENT_ANTHROPIC — default MAX_CONCURRENT (no extra sub-limit)
-//   MAX_AI_CONCURRENT_GEMINI    — default MAX_CONCURRENT (no extra sub-limit)
+//   MAX_AI_CONCURRENT_OPENAI    — default 3  (primary managed-key provider)
+//   MAX_AI_CONCURRENT_ANTHROPIC — default 2  (emergency/BYOK-only; tight ceiling prevents 429 bursts)
+//   MAX_AI_CONCURRENT_GEMINI    — default 2  (fallback/BYOK provider; same rationale)
+//   MAX_AI_CONCURRENT_DEFAULT   — default 2  (applied to any new/unknown provider automatically)
 //
-// Set a value equal to MAX_CONCURRENT to effectively disable the sub-limit.
+// Set a value equal to MAX_CONCURRENT to effectively disable the sub-limit for a provider.
 const PROVIDER_LIMITS: Readonly<Record<string, number>> = {
-  openai:    readEnvInt("MAX_AI_CONCURRENT_OPENAI",    3,             1, MAX_CONCURRENT),
-  anthropic: readEnvInt("MAX_AI_CONCURRENT_ANTHROPIC", MAX_CONCURRENT, 1, MAX_CONCURRENT),
-  gemini:    readEnvInt("MAX_AI_CONCURRENT_GEMINI",    MAX_CONCURRENT, 1, MAX_CONCURRENT),
+  openai:    readEnvInt("MAX_AI_CONCURRENT_OPENAI",    3, 1, MAX_CONCURRENT),
+  anthropic: readEnvInt("MAX_AI_CONCURRENT_ANTHROPIC", 2, 1, MAX_CONCURRENT),
+  gemini:    readEnvInt("MAX_AI_CONCURRENT_GEMINI",    2, 1, MAX_CONCURRENT),
 } as const;
+
+// Default cap applied to any provider string not listed in PROVIDER_LIMITS.
+// Prevents unbounded concurrency on newly added or future providers without
+// explicit per-provider configuration. Callers that never hit this cap incur
+// zero overhead; callers that do are queued FIFO identically to known providers.
+// Configurable via MAX_AI_CONCURRENT_DEFAULT (clamped to [1, MAX_CONCURRENT]).
+const DEFAULT_PROVIDER_CAP = readEnvInt("MAX_AI_CONCURRENT_DEFAULT", 2, 1, MAX_CONCURRENT);
 
 console.log(
   `[concurrency-throttle] configured max_concurrent=${MAX_CONCURRENT} queue_timeout_ms=${QUEUE_TIMEOUT_MS} ` +
   `starvation_promotion_ms=${STARVATION_PROMOTION_MS} per_session_slot_cap=${PER_SESSION_SLOT_CAP} ` +
-  `provider-caps openai=${PROVIDER_LIMITS.openai} anthropic=${PROVIDER_LIMITS.anthropic} gemini=${PROVIDER_LIMITS.gemini}`,
+  `provider-caps openai=${PROVIDER_LIMITS.openai} anthropic=${PROVIDER_LIMITS.anthropic} gemini=${PROVIDER_LIMITS.gemini} default=${DEFAULT_PROVIDER_CAP}`,
 );
 
 // ─── Global state ─────────────────────────────────────────────────────────────
@@ -798,7 +806,7 @@ export async function runWithBatchReservation<T>(
  */
 function _releaseProviderSlot(provider: string): void {
   const current = _providerActive.get(provider) ?? 0;
-  const limit = PROVIDER_LIMITS[provider] ?? MAX_CONCURRENT;
+  const limit = PROVIDER_LIMITS[provider] ?? DEFAULT_PROVIDER_CAP;
   const waiters = _providerWaiters.get(provider) ?? [];
 
   if (waiters.length > 0) {
@@ -829,14 +837,18 @@ function _releaseProviderSlot(provider: string): void {
  *
  * Returns a zero-arg release function that MUST be called in a finally block.
  *
- * Queued callers are served FIFO. If the wait exceeds QUEUE_TIMEOUT_MS a
- * ProviderCapTimeoutError (retryable=true) is thrown, which the retry manager
- * handles identically to QueueTimeoutError.
+ * Queued callers are served FIFO. If the wait exceeds the effective timeout
+ * (default QUEUE_TIMEOUT_MS; pass timeoutMs to override) a ProviderCapTimeoutError
+ * (retryable=true) is thrown. Health probes pass a short timeout (~5 s) so they
+ * fail fast rather than blocking behind live session traffic for 3 minutes.
  *
- * Unknown provider strings are admitted immediately (no sub-limit applies).
+ * Unknown provider strings are bounded by DEFAULT_PROVIDER_CAP (default 2) so
+ * any new or future provider is constrained from the first call without requiring
+ * explicit configuration.
  */
-export async function acquireProviderSlot(provider: string): Promise<() => void> {
-  const limit = PROVIDER_LIMITS[provider] ?? MAX_CONCURRENT;
+export async function acquireProviderSlot(provider: string, timeoutMs?: number): Promise<() => void> {
+  const effectiveTimeout = timeoutMs ?? QUEUE_TIMEOUT_MS;
+  const limit = PROVIDER_LIMITS[provider] ?? DEFAULT_PROVIDER_CAP;
   const current = _providerActive.get(provider) ?? 0;
 
   if (current < limit) {
@@ -861,13 +873,22 @@ export async function acquireProviderSlot(provider: string): Promise<() => void>
       const idx = wq.findIndex(w => w.reject === reject);
       if (idx >= 0) wq.splice(idx, 1);
       console.warn(
-        `[AI-QUEUE] provider_slot_timeout provider=${provider} timeout_ms=${QUEUE_TIMEOUT_MS}`,
+        `[AI-QUEUE] provider_slot_timeout provider=${provider} timeout_ms=${effectiveTimeout}`,
       );
-      reject(new ProviderCapTimeoutError(provider, QUEUE_TIMEOUT_MS));
-    }, QUEUE_TIMEOUT_MS);
+      reject(new ProviderCapTimeoutError(provider, effectiveTimeout));
+    }, effectiveTimeout);
 
     waitersForProvider.push({ resolve, reject, timeoutId });
   });
+}
+
+/**
+ * Returns the configured concurrency ceiling for a provider.
+ * Uses DEFAULT_PROVIDER_CAP for providers not listed in PROVIDER_LIMITS.
+ * Intended for test inspection and operator tooling.
+ */
+export function getProviderLimit(provider: string): number {
+  return PROVIDER_LIMITS[provider] ?? DEFAULT_PROVIDER_CAP;
 }
 
 /**

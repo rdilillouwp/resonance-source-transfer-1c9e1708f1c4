@@ -20,6 +20,7 @@
 //   model is tested.
 
 import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled, registerProviderHealthGetter, clearProviderCreditExhausted } from "./runtime/providers/index";
+import { acquireProviderSlot, ProviderCapTimeoutError } from "./runtime/concurrency-throttle";
 
 // Task #1547 — Extended health states for explicit operator visibility.
 // "credits_exhausted" — probe returned HTTP 400 with a billing/credit signal
@@ -145,6 +146,43 @@ async function probeOpenAISingleModel(
   }
 }
 
+// ─── Health probe slot helpers ────────────────────────────────────────────────
+// Health probes run outside the main session pipeline and must never block or
+// starve live session traffic. A short 5-second slot-acquisition timeout lets
+// the probe fail gracefully rather than queueing for the standard 180-second
+// window when the provider is saturated by concurrent sessions.
+const HEALTH_PROBE_SLOT_TIMEOUT_MS = 5_000;
+
+/**
+ * Try to acquire a provider slot with a short timeout (HEALTH_PROBE_SLOT_TIMEOUT_MS).
+ * Returns the release function on success, or null when the provider is
+ * saturated (ProviderCapTimeoutError). Any other error is re-thrown.
+ */
+async function _tryAcquireProbeSlot(provider: string): Promise<(() => void) | null> {
+  try {
+    return await acquireProviderSlot(provider, HEALTH_PROBE_SLOT_TIMEOUT_MS);
+  } catch (err) {
+    if (err instanceof ProviderCapTimeoutError) return null;
+    throw err;
+  }
+}
+
+/**
+ * Standardised "rate_limited" ProviderHealthResult returned when a health
+ * probe cannot acquire a provider slot within the short timeout window.
+ */
+function _probeSaturatedResult(provider: string, model: string): ProviderHealthResult {
+  return {
+    status: "rate_limited",
+    model,
+    checkedAt: new Date().toISOString(),
+    latencyMs: null,
+    error: `Health probe deferred: all ${provider} provider slots occupied by live sessions`,
+    reachable: false,
+    failureReason: null,
+  };
+}
+
 async function probeOpenAI(): Promise<ProviderHealthResult> {
   const replitApiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
   const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
@@ -167,6 +205,13 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
   const effectiveBaseURL = replitApiKey
     ? (replitBaseURL ?? "https://api.openai.com/v1")
     : "https://api.openai.com/v1";
+
+  // Acquire a provider slot before probing. Health probes must not queue behind
+  // live session traffic; if all OpenAI slots are in use we return rate_limited
+  // immediately rather than blocking for the standard 3-minute queue timeout.
+  const _probeSlotRelease = await _tryAcquireProbeSlot("openai");
+  if (!_probeSlotRelease) return _probeSaturatedResult("openai", PROVIDER_DEFAULT_MODELS.openai);
+  try {
 
   // Waterfall: try each candidate model in order. On first success, patch
   // PROVIDER_DEFAULT_MODELS.openai so all live call sites adopt it immediately.
@@ -220,6 +265,9 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
     reachable: false,
     failureReason: null,
   };
+  } finally {
+    _probeSlotRelease();
+  }
 }
 
 
@@ -307,6 +355,10 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
     };
   }
 
+  // Acquire a provider slot before probing; fail fast when saturated by live sessions.
+  const _probeSlotRelease = await _tryAcquireProbeSlot("anthropic");
+  if (!_probeSlotRelease) return _probeSaturatedResult("anthropic", model);
+  try {
   // Single-model probe — no waterfall, no discovery. Tests only ANTHROPIC_DEFAULT_MODEL.
   const probe = await probeAnthropicModel(apiKey, model);
   if (probe.ok) {
@@ -337,6 +389,9 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
     reachable: false,
     failureReason: null,
   };
+  } finally {
+    _probeSlotRelease();
+  }
 }
 
 // Task #2260 — single-model probe helper used by the Gemini adoption waterfall.
@@ -413,6 +468,10 @@ async function probeGemini(): Promise<ProviderHealthResult> {
     };
   }
 
+  // Acquire a provider slot before probing; fail fast when saturated by live sessions.
+  const _probeSlotRelease = await _tryAcquireProbeSlot("gemini");
+  if (!_probeSlotRelease) return _probeSaturatedResult("gemini", PROVIDER_DEFAULT_MODELS.gemini);
+  try {
   // Waterfall: try each candidate model in order. On first success, patch
   // PROVIDER_DEFAULT_MODELS.gemini so all live call sites adopt it immediately.
   // On auth failure (HTTP 401/403), stop — the key itself is broken, no point
@@ -446,6 +505,9 @@ async function probeGemini(): Promise<ProviderHealthResult> {
     reachable: false,
     failureReason: null,
   };
+  } finally {
+    _probeSlotRelease();
+  }
 }
 
 // ─── Public entry points ──────────────────────────────────────────────────────

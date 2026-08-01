@@ -1,7 +1,7 @@
 import { buildPhasePrompt } from "../../server/lib/runtime/executors/phase-executor";
 import type { PhaseDefinition } from "../../server/lib/runtime/types";
 import { callOpenAI } from "../../server/lib/runtime/providers/openai";
-import { withConcurrencyThrottle } from "../../server/lib/runtime/concurrency-throttle";
+import { withConcurrencyThrottle, acquireProviderSlot } from "../../server/lib/runtime/concurrency-throttle";
 
 const PHASE_1_DEF: PhaseDefinition = {
   id: "phase_1",
@@ -60,7 +60,14 @@ async function run() {
     origLog(usrPrompt.slice(0, 300));
 
     try {
-      const result = await withConcurrencyThrottle(() => callOpenAI(messages as any, "gpt-4o", 1500));
+      const result = await withConcurrencyThrottle(async () => {
+        const _releaseSlot = await acquireProviderSlot("openai");
+        try {
+          return await callOpenAI(messages as any, "gpt-4o", 1500);
+        } finally {
+          _releaseSlot();
+        }
+      });
       origLog(`\n--- EXACT PHASE 1 RAW OUTPUT (first 500 chars) ---`);
       origLog(result.output.slice(0, 500));
       if (result.output.length > 500) origLog(`... [${result.output.length - 500} more chars]`);

@@ -4,7 +4,7 @@ import { callAnthropic } from "./anthropic";
 import { featureFlags } from "../feature-flags";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
-import { withConcurrencyThrottle, tryAcquireBatchToken, WorkloadClass, acquireProviderSlot } from "../concurrency-throttle";
+import { withConcurrencyThrottle, tryAcquireBatchToken, WorkloadClass, acquireProviderSlot, ProviderCapTimeoutError } from "../concurrency-throttle";
 import { computeRequestFingerprint, deriveCredentialScope } from "./request-fingerprint";
 import { coalesceInFlight, type CoalesceOutcome } from "./coalescer";
 import { OPENAI_DEFAULT_MODEL, ANTHROPIC_DEFAULT_MODEL, GEMINI_DEFAULT_MODEL } from "./model-defaults";
@@ -171,6 +171,15 @@ function messageIndicatesCreditsExhausted(msg: string): boolean {
 }
 
 export function classifyProviderError(error: unknown): ProviderErrorClassification {
+  // ProviderCapTimeoutError means the server-side per-provider concurrency
+  // ceiling was exhausted. Always retryable — the caller should back off and
+  // retry rather than treating saturation as a permanent failure or credits
+  // exhaustion. Checked first so the message-based heuristics below don't
+  // misclassify the timeout message as a generic network error.
+  if (error instanceof ProviderCapTimeoutError) {
+    return { isCreditsExhausted: false, isRetryable: true, isAuthFailure: false, isNetworkError: false, isRateLimited: false };
+  }
+
   const message = error instanceof Error ? error.message : String(error);
   const e = (error !== null && typeof error === "object") ? error as Record<string, unknown> : {};
   const statusRaw = e["status"] ?? e["statusCode"] ?? (e["response"] as Record<string, unknown> | undefined)?.["status"];
