@@ -1,0 +1,50 @@
+{
+  "fixture_id": "eh-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The decision between the $180K offer with equity and the $220K offer with no equity depends on several factors, including your financial goals, risk tolerance, career aspirations, and how you value growth opportunities over guaranteed income. Below are considerations to help you make an informed choice:\n\n### **When to Consider the $220K Cash Offer:**  \n1. **You prioritize guaranteed income:**  \n   * This offer gives you $40K more per year, which is predictable and risk-free compared to equity tied to the performance of a company. With no kids and a relatively long investment window, you could potentially invest this cash in stocks, real estate, retirement accounts, etc., and have more control over your financial future.\n\n2. **The company with the cash offer has comparable long-term career benefits:**  \n   * If the job's scope (challenging work, opportunities for growth, mentorship) and the team's quality align with your career trajectory, the extra income might be more appealing.\n\n3. **You prefer flexibility over betting on equity payouts:**  \n   * Equity payouts depend on company valuation, liquidity events (e.g., IPO, acquisition), and your vesting schedule. If the company offering equity is a riskier investment or unclear about its exit strategy, the cash offer might be safer.\n\n4. **You foresee lower growth for the equity deal's company:**  \n   * If the $180K company is early-stage, without strong traction, or in a crowded market with uncertain growth, the potential upside of equity may be limited.\n\n---\n\n### **When to Consider the $180K Offer with Equity:**  \n1. **You believe strongly in the company’s future:**  \n   * If the company has significant growth potential—strong leadership, business model, innovation space, and momentum—equity could be worth much more than the upfront cash differential over time.\n\n2. **You’re willing to take a calculated risk for higher potential reward:**  \n   * Equity can lead to financial independence if the company grows rapidly or goes public. Research the startup's stage, projected growth timeline, and past investor confidence. In tech, equity payouts have transformed many careers (e.g., early employees at Google, Amazon, Stripe, etc.).\n\n3. **The company offers career acceleration or personal fulfillment:**  \n   * Equity-heavy companies are often startups or smaller firms. They may offer high impact opportunities, direct connections to leadership, and chances to expand your skill set faster than a larger organization. This could fast-track your career or deepen your sense of purpose.\n\n4. **You’re confident you can sustain your lifestyle with $180K:**  \n   * If $180K supports your current and future financial needs comfortably, it may be worth making a trade-off for equity. $180K is well above the median for software engineers, and most high-growth equity payouts far surpass the $40K annual salary differential over the long term.\n\n---\n\n### **Other Considerations:**\n\n1. **Taxes:**  \n   * Equity payouts may benefit from preferential tax treatments (e.g., long-term capital gains), while salary is taxed at higher income rates. This difference can have a significant impact over time.\n\n2. **Equity Details:**  \n   * What kind of equity is offered—stock options, RSUs, etc.? Look into the vesting schedule and liquidity potential. For example, stock options only have value if the company exits (e.g., IPO or acquisition), while RSUs may have intrinsic value at vesting.\n\n3. **Benefits Beyond Compensation:**  \n   * Compare perks like healthcare, PTO, retirement matching, professional development budgets, remote/flexible policies, etc. These could indirectly affect your financial and personal well-being.\n\n4. **Career Longevity:**  \n   * You plan to work in tech for 10+ years, so think about potential stepping-stones. Will the company with equity give you a stronger brand name, more interesting challenges, or faster growth opportunities?\n\n5. **Savings and Investment Strategy:**  \n   * If you choose the $220K offer, you could use the extra income to invest in diversified assets (stocks, mutual funds, or startup angel investments). On the other hand, the $180K/equity combination could function as a concentrated bet on a single company.\n\n---\n\n### **Making the Decision:**\n- **Choose the $220K offer if:**  \n   * You prefer immediate financial stability and control over investments.  \n   * Equity feels too uncertain, or the company's growth prospects are unclear.  \n   * The higher salary aligns more with your current lifestyle and savings goals.  \n\n- **Choose the $180K offer with equity if:**  \n   * You’re optimistic about the company’s long-term success and feel confident in its leadership and vision.  \n   * You’re financially secure enough to take a calculated risk.  \n   * You value opportunities for accelerated career growth, greater impact, and upside potential via equity payout.  \n\nIf possible, do deeper due diligence on the company offering equity: research leadership, funding rounds, market positioning, and employee reviews. Ultimately, it comes down to how much you value financial stability versus upside potential.",
+      "collected_at_iso": "2026-08-01T00:06:26.850Z",
+      "duration_ms": 15060,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-01T00:13:57.797Z",
+      "duration_ms": 450563,
+      "resonance_session_id": 2898,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 2898
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-08-01T00:13:57.797Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}

@@ -1,0 +1,50 @@
+{
+  "fixture_id": "eh-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to stay in a relationship after experiencing dishonesty can be a deeply personal and challenging choice. It depends on multiple factors, including the context of the lies, your partner’s behavior since, and your own feelings about trust and commitment.\n\nHere are some considerations to help you make an informed decision:\n\n### 1. **Understand the Context of the Lies**\n   - Were the lies about something serious, or were they relatively minor?\n   - Was their intent malicious, selfish, or a way to avoid conflict?\n   - Understanding the motivation behind the lies can help you evaluate whether this pattern is likely to continue.\n\n### 2. **Assess Their Efforts to Change**\n   - Since the instances of dishonesty, has your partner shown evidence of changed behavior?\n   - Do they seem genuinely remorseful and open to rebuilding trust?\n   - Are they initiating conversations about how to improve communication in the future?\n\n### 3. **Evaluate Your Trust Levels**\n   - Do you feel confident that their apologies are sincere?\n   - Can you envision trusting them again, or do you feel the fear or suspicion of more lies?\n   - Rebuilding trust takes time, but it also requires a sustained effort from both partners.\n\n### 4. **Communication is Key**\n   - Have you and your partner discussed why they lied and how it made you feel?\n   - Have they acknowledged the impact of their actions and what steps they’re taking to ensure honesty moving forward?\n   - Open communication and vulnerability are fundamental for healing.\n\n### 5. **Recognize Patterns**\n   - Has lying been a pattern throughout the relationship, or was this year an exception?\n   - Repeated dishonesty can indicate a deeper issue in communication or respect.\n\n### 6. **Listen to Your Gut and Assess Your Well-Being**\n   - How does this relationship make you feel overall? Secure, loved, and respected—or anxious and uncertain?\n   - Trust is the foundation of a healthy relationship, and if it’s compromised, it can affect your emotional well-being.\n\n### 7. **Seek Outside Support**\n   - If you’re unsure, consider talking to a trusted friend, therapist, or counselor. They can offer guidance and a fresh perspective.\n   - Couples therapy can also be a productive space to work through these issues together.\n\n### Final Thoughts:\nStaying in the relationship depends on whether there is genuine accountability, effort, and willingness to grow on both sides. If your partner is genuinely committed to being honest and rebuilding the trust they’ve broken—and you’re willing to work through the process—it’s possible to repair and strengthen the relationship. However, if you don’t feel secure or see meaningful changes, it’s okay to prioritize your own well-being and consider stepping away.\n\nTake the time to reflect on what feels right for you and what you need in a healthy and fulfilling relationship.",
+      "collected_at_iso": "2026-08-01T00:12:48.477Z",
+      "duration_ms": 5372,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-01T00:20:46.685Z",
+      "duration_ms": 477712,
+      "resonance_session_id": 2901,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 2901
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-08-01T00:20:46.685Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260730T193016Z-3ed08c68"
+}
