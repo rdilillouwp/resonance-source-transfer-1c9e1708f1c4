@@ -1,4 +1,5 @@
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { acquireProviderSlot } from "./concurrency-throttle";
 // ═══════════════════════════════════════════════════════════════════════════
 // WEB GROUNDING SERVICE — Task #1926 (Grounded Certified State)
 //
@@ -46,7 +47,7 @@ async function searchWebOpenAI(
   query: string,
   apiKey: string,
   baseURL: string,
-): Promise<{ items: WebEvidenceItem[]; errored: boolean }> {
+): Promise<{ items: WebEvidenceItem[]; errored: boolean; rateLimitRetryAfterMs?: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -65,6 +66,15 @@ async function searchWebOpenAI(
       signal: controller.signal,
     });
     if (!res.ok) {
+      if (res.status === 429) {
+        const retryAfterRaw = res.headers.get("retry-after");
+        const retryAfterMs = retryAfterRaw ? Math.ceil(parseFloat(retryAfterRaw) * 1000) : undefined;
+        console.warn(
+          `[WEB-GROUNDING] OpenAI responses API rate-limited (429)` +
+          `${retryAfterMs !== undefined ? ` retry-after=${retryAfterMs}ms` : ""}`,
+        );
+        return { items: [], errored: true, rateLimitRetryAfterMs: retryAfterMs };
+      }
       console.warn(`[WEB-GROUNDING] OpenAI responses API returned ${res.status}`);
       // Task #2230 (WS4): a non-2xx is a retrieval FAILURE, not "no results".
       return { items: [], errored: true };
@@ -125,7 +135,7 @@ async function searchWebOpenAI(
 async function searchWebAnthropic(
   query: string,
   apiKey: string,
-): Promise<{ items: WebEvidenceItem[]; errored: boolean }> {
+): Promise<{ items: WebEvidenceItem[]; errored: boolean; rateLimitRetryAfterMs?: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -154,6 +164,15 @@ async function searchWebAnthropic(
       signal: controller.signal,
     });
     if (!res.ok) {
+      if (res.status === 429) {
+        const retryAfterRaw = res.headers.get("retry-after");
+        const retryAfterMs = retryAfterRaw ? Math.ceil(parseFloat(retryAfterRaw) * 1000) : undefined;
+        console.warn(
+          `[WEB-GROUNDING] Anthropic API rate-limited (429)` +
+          `${retryAfterMs !== undefined ? ` retry-after=${retryAfterMs}ms` : ""}`,
+        );
+        return { items: [], errored: true, rateLimitRetryAfterMs: retryAfterMs };
+      }
       console.warn(`[WEB-GROUNDING] Anthropic API returned ${res.status}`);
       // Task #2230 (WS4): a non-2xx is a retrieval FAILURE, not "no results".
       return { items: [], errored: true };
@@ -278,35 +297,56 @@ export async function fetchWebEvidence(
   let providerAttempted = false;
   let providerErrored = false;
 
+  // Task #2690 — every billable model call must go through central provider-capacity
+  // controls. Both web-search calls are scheduled via acquireProviderSlot so they
+  // count against the per-provider ceiling and back-pressure the global queue in
+  // the same way as regular LLM calls. Rate-limit (429) information is preserved
+  // in the result and logged rather than silently swallowed.
   const openaiCreds = resolveOpenAIKey(byokKeys);
   if (openaiCreds) {
     providerAttempted = true;
+    const _releaseOpenAI = await acquireProviderSlot("openai").catch(() => null);
     try {
       const result = await searchWebOpenAI(searchQuery, openaiCreds.key, openaiCreds.baseURL);
       if (result.items.length > 0) {
         console.info(`[WEB-GROUNDING] OpenAI returned ${result.items.length} evidence items`);
         return result.items;
       }
-      if (result.errored) providerErrored = true;
+      if (result.errored) {
+        providerErrored = true;
+        if (result.rateLimitRetryAfterMs !== undefined) {
+          console.warn(`[WEB-GROUNDING] OpenAI rate-limited — grounding skipped (retry-after=${result.rateLimitRetryAfterMs}ms)`);
+        }
+      }
     } catch (err) {
       providerErrored = true;
       console.warn("[WEB-GROUNDING] OpenAI provider failed:", (err as Error).message);
+    } finally {
+      _releaseOpenAI?.();
     }
   }
 
   const anthropicKey = resolveAnthropicKey(byokKeys);
   if (anthropicKey) {
     providerAttempted = true;
+    const _releaseAnthropic = await acquireProviderSlot("anthropic").catch(() => null);
     try {
       const result = await searchWebAnthropic(searchQuery, anthropicKey);
       if (result.items.length > 0) {
         console.info(`[WEB-GROUNDING] Anthropic returned ${result.items.length} evidence items`);
         return result.items;
       }
-      if (result.errored) providerErrored = true;
+      if (result.errored) {
+        providerErrored = true;
+        if (result.rateLimitRetryAfterMs !== undefined) {
+          console.warn(`[WEB-GROUNDING] Anthropic rate-limited — grounding skipped (retry-after=${result.rateLimitRetryAfterMs}ms)`);
+        }
+      }
     } catch (err) {
       providerErrored = true;
       console.warn("[WEB-GROUNDING] Anthropic provider failed:", (err as Error).message);
+    } finally {
+      _releaseAnthropic?.();
     }
   }
 

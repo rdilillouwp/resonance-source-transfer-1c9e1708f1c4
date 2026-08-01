@@ -89,6 +89,8 @@ vi.mock("../../server/lib/runtime/concurrency-throttle", () => ({
     BACKGROUND: 5,
   },
   withConcurrencyThrottle: vi.fn().mockImplementation((fn: () => unknown) => fn()),
+  // Task #2690 — provider-first dispatch calls acquireProviderSlot before withConcurrencyThrottle.
+  acquireProviderSlot: vi.fn().mockResolvedValue(() => {}),
 }));
 
 vi.mock("../../server/lib/runtime/perf-instrumentation-1267", () => ({

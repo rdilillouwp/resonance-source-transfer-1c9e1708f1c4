@@ -4,7 +4,7 @@ import { callAnthropic } from "./anthropic";
 import { featureFlags } from "../feature-flags";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
-import { withConcurrencyThrottle, tryAcquireBatchToken, WorkloadClass, acquireProviderSlot, ProviderCapTimeoutError } from "../concurrency-throttle";
+import { withConcurrencyThrottle, tryAcquireBatchToken, WorkloadClass, acquireProviderSlot, ProviderCapTimeoutError, QueueAbortError } from "../concurrency-throttle";
 import { computeRequestFingerprint, deriveCredentialScope } from "./request-fingerprint";
 import { coalesceInFlight, type CoalesceOutcome } from "./coalescer";
 import { OPENAI_DEFAULT_MODEL, ANTHROPIC_DEFAULT_MODEL, GEMINI_DEFAULT_MODEL } from "./model-defaults";
@@ -171,11 +171,16 @@ function messageIndicatesCreditsExhausted(msg: string): boolean {
 }
 
 export function classifyProviderError(error: unknown): ProviderErrorClassification {
+  // QueueAbortError: the caller's AbortSignal fired while queued. The session is
+  // being torn down — never retryable; a retry would re-abort immediately.
+  if (error instanceof QueueAbortError) {
+    return { isCreditsExhausted: false, isRetryable: false, isAuthFailure: false, isNetworkError: false, isRateLimited: false };
+  }
   // ProviderCapTimeoutError means the server-side per-provider concurrency
   // ceiling was exhausted. Always retryable — the caller should back off and
   // retry rather than treating saturation as a permanent failure or credits
-  // exhaustion. Checked first so the message-based heuristics below don't
-  // misclassify the timeout message as a generic network error.
+  // exhaustion. Checked before message-based heuristics so the timeout message
+  // is not misclassified as a generic network error.
   if (error instanceof ProviderCapTimeoutError) {
     return { isCreditsExhausted: false, isRetryable: true, isAuthFailure: false, isNetworkError: false, isRateLimited: false };
   }
@@ -512,45 +517,61 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
         // opt-in changes the resolved model. No separate field is needed here.
       });
 
-  // Coalesce BEFORE the throttle so that:
-  //  - waiters do not consume a concurrency slot (only the originator does),
-  //  - duplicates that arrive while the originator is queued still find the
-  //    in-flight entry and join it, maximizing dedupe under back-pressure.
-  // The throttle still bounds the number of *distinct* upstream calls.
-  // Task #1403: inside runWithBatchReservation, each LLM call claims ONE token
-  // from the pre-reserved pool via tryAcquireBatchToken(). The token is
-  // replenished in a finally block so sequential retries each get a fresh
-  // bypass without accumulating slot debt. Excess calls (concurrent intra-phase
-  // sub-calls that exhaust the token pool) fall back to withConcurrencyThrottle
-  // — the global concurrency limit is never exceeded. coalesceInFlight
-  // deduplication is preserved in both branches.
+  // Coalesce BEFORE any slot acquisition so that:
+  //  - Waiters do not consume a concurrency or provider slot (only the
+  //    originator does); coalesced duplicates share the result for free.
+  //  - Duplicates that arrive while the originator is queued still find the
+  //    in-flight entry and join it, maximising dedupe under back-pressure.
   //
-  // Per-provider backpressure: _dispatchWithProviderCap wraps dispatchProviderCall
-  // with acquireProviderSlot() so the per-provider ceiling is enforced on EVERY
-  // path — both the batch-bypass path and the withConcurrencyThrottle path.
-  // The slot is acquired INSIDE coalesceInFlight's fn, so only the originating
-  // call acquires a slot; coalesced waiters share the result at zero extra cost.
-  // The caller already holds a global slot at this point (via batch token or
-  // withConcurrencyThrottle), so blocking here creates natural backpressure on
-  // the global queue — preventing new admits that would stall on the same provider.
-  const _dispatchWithProviderCap = async () => {
-    const _releaseProviderSlot = await acquireProviderSlot(provider);
-    try {
-      return await dispatchProviderCall(options, finalModel);
-    } finally {
-      _releaseProviderSlot();
-    }
-  };
+  // Slot acquisition order — provider-first (Task #2690):
+  //   Non-batch path: acquireProviderSlot FIRST, then withConcurrencyThrottle.
+  //     A caller only occupies a global execution slot once it has a guaranteed
+  //     provider slot. This prevents a saturated OpenAI lane from holding all
+  //     MAX_CONCURRENT global slots while Anthropic, Gemini, and BYOK sessions
+  //     cannot proceed — fixing the cross-provider starvation identified in the
+  //     pre-release audit.
+  //
+  //   Batch path: a batch-bypass token (pre-reserved global capacity) is already
+  //     held before _dispatchWithProviderCap runs. Provider slot is acquired
+  //     next — ordering is token → provider, which is correct for the batch
+  //     context (the pre-reservation established global priority; the per-provider
+  //     cap then limits burst within that reservation).
 
   const _batchTokenRelease = tryAcquireBatchToken();
   try {
     const outcome: CoalesceOutcome = await coalesceInFlight(
       fingerprint,
       _batchTokenRelease !== null
-        // Task #1924 — pass finalModel (pre-escalated; may be "o3") so
-        // dispatchProviderCall does not need to re-derive the model.
-        ? () => _dispatchWithProviderCap()
-        : () => withConcurrencyThrottle(() => _dispatchWithProviderCap(), { sessionId: options.sessionId, workloadClass: options.workloadClass ?? WorkloadClass.PHASE }),
+        ? // ── Batch path ──────────────────────────────────────────────────────
+          // Global capacity is pre-reserved by the batch token; acquire the
+          // per-provider slot inside the pre-reserved context.
+          async () => {
+            const _releaseProviderSlot = await acquireProviderSlot(provider);
+            try {
+              return await dispatchProviderCall(options, finalModel);
+            } finally {
+              _releaseProviderSlot();
+            }
+          }
+        : // ── Non-batch path: provider-first ───────────────────────────────────
+          // Acquire the per-provider slot BEFORE the global execution slot so a
+          // saturated provider lane cannot hold global capacity needed by other
+          // providers or BYOK traffic (Task #2690 starvation fix).
+          async () => {
+            const _releaseProviderSlot = await acquireProviderSlot(provider);
+            try {
+              return await withConcurrencyThrottle(
+                () => dispatchProviderCall(options, finalModel),
+                {
+                  sessionId: options.sessionId,
+                  workloadClass: options.workloadClass ?? WorkloadClass.PHASE,
+                  signal: options.signal,
+                },
+              );
+            } finally {
+              _releaseProviderSlot();
+            }
+          },
       // Task #2231 (R5) — session-scope the in-flight key so identical
       // concurrent calls from different sessions never share an upstream
       // execution. Missing sessionId fails closed inside the coalescer.

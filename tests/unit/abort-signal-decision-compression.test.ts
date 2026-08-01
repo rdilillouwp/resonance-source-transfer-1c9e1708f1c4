@@ -211,8 +211,10 @@ describe("compressDecisionOutput — pre-aborted externalSignal", () => {
       { externalSignal: abortController.signal },
     );
 
-    // Confirm callOpenAI was reached before we abort
-    expect(spy).toHaveBeenCalledOnce();
+    // Confirm callOpenAI was reached before we abort.
+    // withConcurrencyThrottle + acquireProviderSlot are async, so we waitFor
+    // rather than asserting synchronously on the next line.
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledOnce());
 
     // Verify the signal passed to callOpenAI is the composed internal one (not yet aborted)
     const passedSignal = spy.mock.calls[0][3] as AbortSignal;

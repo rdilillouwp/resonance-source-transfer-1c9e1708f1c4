@@ -60,6 +60,10 @@ vi.mock("../../server/lib/runtime/synthesis-progress", () => ({
 
 vi.mock("../../server/lib/runtime/concurrency-throttle", () => ({
   withConcurrencyThrottle: vi.fn().mockImplementation((fn: () => unknown) => fn()),
+  // Task #2690 — provider-first dispatch now calls acquireProviderSlot before
+  // withConcurrencyThrottle. The mock returns a resolved no-op release fn so
+  // synthesis tests don't require a real concurrency queue.
+  acquireProviderSlot: vi.fn().mockResolvedValue(() => {}),
   WorkloadClass: {
     SYNTHESIS: 1,
     REPAIR: 2,

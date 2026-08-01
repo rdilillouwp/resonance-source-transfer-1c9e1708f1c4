@@ -55,9 +55,9 @@ export class QueueTimeoutError extends Error {
 
 // ─── ProviderCapTimeoutError ──────────────────────────────────────────────────
 // Thrown by acquireProviderSlot() when a caller waits longer than
-// QUEUE_TIMEOUT_MS for a per-provider concurrency slot. Structurally mirrors
-// QueueTimeoutError so the retry manager treats it identically: retryable=true,
-// standard Retry-After-aware backoff, same error-classification path.
+// PROVIDER_SLOT_TIMEOUT_MS for a per-provider concurrency slot. Structurally
+// mirrors QueueTimeoutError so the retry manager treats it identically:
+// retryable=true, standard Retry-After-aware backoff, same classification path.
 export class ProviderCapTimeoutError extends Error {
   readonly provider: string;
   readonly retryable = true as const;
@@ -69,6 +69,21 @@ export class ProviderCapTimeoutError extends Error {
     );
     this.name = "ProviderCapTimeoutError";
     this.provider = provider;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+// ─── QueueAbortError ──────────────────────────────────────────────────────────
+// Thrown by acquire() when the caller's AbortSignal fires while the entry is
+// queued but not yet admitted. retryable=false — the session is being torn
+// down; a retry would immediately re-abort and waste provider capacity.
+export class QueueAbortError extends Error {
+  readonly retryable = false as const;
+  readonly ai_slot_release_reason = "queue_abort" as const;
+
+  constructor(reason = "Session cancelled while waiting for a concurrency slot") {
+    super(reason);
+    this.name = "QueueAbortError";
     Object.setPrototypeOf(this, new.target.prototype);
   }
 }
@@ -266,12 +281,14 @@ const perSessionForceReleased = new Map<number | "anonymous", number>();
 // Priority queue of waiting entries.
 interface QueueEntry {
   resolve: (result: { lease: ConcurrencyLease; waitMs: number; activeAtAdmission: number }) => void;
-  reject: (err: QueueTimeoutError) => void;
+  reject: (err: QueueTimeoutError | QueueAbortError) => void;
   enqueuedAt: number;
   sessionId: number | undefined;
   workloadClass: WorkloadClass;
   settled: boolean;
   timeoutId: ReturnType<typeof setTimeout>;
+  /** Removes the abort-signal listener when the slot is granted or times out. */
+  abortCleanup?: () => void;
 }
 const waitQueue: QueueEntry[] = [];
 
@@ -464,6 +481,7 @@ function _admitNext(releaseReason: "success" | "error" | "abort" | "timeout", re
   );
 
   const newLease = _createLease(next.sessionId, next.workloadClass);
+  next.abortCleanup?.();
   next.resolve({ lease: newLease, waitMs, activeAtAdmission: activeCount });
   if (next.sessionId !== undefined) {
     _writeQueueTelemetry(next.sessionId, {
@@ -496,7 +514,12 @@ interface AcquireResult {
   activeAtAdmission: number;
 }
 
-async function acquire(sessionId: number | undefined, workloadClass: WorkloadClass): Promise<AcquireResult> {
+async function acquire(sessionId: number | undefined, workloadClass: WorkloadClass, signal?: AbortSignal): Promise<AcquireResult> {
+  // Fail immediately if the caller's session has already been cancelled.
+  if (signal?.aborted) {
+    throw new QueueAbortError("Session already cancelled before entering the concurrency queue");
+  }
+
   if (activeCount < MAX_CONCURRENT) {
     const activeAtAdmission = activeCount;
     activeCount++;
@@ -550,6 +573,7 @@ async function acquire(sessionId: number | undefined, workloadClass: WorkloadCla
     const timeoutId = setTimeout(() => {
       if (entry.settled) return;
       entry.settled = true;
+      entry.abortCleanup?.();
       const idx = waitQueue.indexOf(entry);
       if (idx !== -1) waitQueue.splice(idx, 1);
       const waitMs = Date.now() - enteredAt;
@@ -581,6 +605,34 @@ async function acquire(sessionId: number | undefined, workloadClass: WorkloadCla
     }, QUEUE_TIMEOUT_MS);
 
     entry.timeoutId = timeoutId;
+
+    // Signal-aware cancellation (Task #2690): if the caller's AbortSignal fires
+    // while queued, settle immediately without waiting for the timeout.
+    if (signal) {
+      const onAbort = () => {
+        if (entry.settled) return;
+        entry.settled = true;
+        clearTimeout(entry.timeoutId);
+        const idx = waitQueue.indexOf(entry);
+        if (idx !== -1) waitQueue.splice(idx, 1);
+        console.info(
+          `[AI-QUEUE] queue_abort_by_signal workload_class=${workloadClass}` +
+          ` wait_ms=${Date.now() - enteredAt}` +
+          `${sessionId !== undefined ? ` session=${sessionId}` : ""}`,
+        );
+        reject(new QueueAbortError());
+      };
+      if (signal.aborted) {
+        // Signal fired between the early check above and promise construction.
+        // Defer by one microtask so the Promise executor completes before we reject.
+        Promise.resolve().then(onAbort);
+        entry.abortCleanup = () => {};
+      } else {
+        signal.addEventListener("abort", onAbort, { once: true });
+        entry.abortCleanup = () => signal.removeEventListener("abort", onAbort);
+      }
+    }
+
     waitQueue.push(entry);
   });
 }
@@ -983,7 +1035,7 @@ export function resetProviderCapForTesting(): void {
  */
 export async function withConcurrencyThrottle<T>(
   fn: () => Promise<T>,
-  meta?: { sessionId?: number; workloadClass?: WorkloadClass },
+  meta?: { sessionId?: number; workloadClass?: WorkloadClass; signal?: AbortSignal },
 ): Promise<T> {
   const wc = meta?.workloadClass ?? WorkloadClass.PHASE;
   const sid = meta?.sessionId;
@@ -1009,7 +1061,7 @@ export async function withConcurrencyThrottle<T>(
     }
   }
 
-  const { lease, waitMs, activeAtAdmission } = await acquire(sid, wc);
+  const { lease, waitMs, activeAtAdmission } = await acquire(sid, wc, meta?.signal);
   let releaseReason: "success" | "error" = "success";
   try {
     if (__attribOn && __getAttributionFrame && __recordLockWait) {
