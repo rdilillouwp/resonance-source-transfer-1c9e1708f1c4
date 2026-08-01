@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Before making a decision between taking outside investment or staying bootstrapped, there are several factors to consider carefully. Let’s break them down:\n\n### **Key Considerations for Taking Investment**\n1. **Valuation and Equity**:\n   - The investor is offering $500K for 20% equity at a $2.5M post-money valuation. That means your ownership will be diluted by 20%, leaving you with 80% of the company.\n   - Analyze whether this valuation is fair relative to your current $180K ARR and 15% month-over-month growth trajectory. If you believe your growth trend will continue or accelerate, your business could achieve a higher valuation relatively soon without needing outside funding right now.\n\n2. **Forecasted Growth**:\n   - At 15% month-over-month growth, your ARR could potentially double in less than six months and reach over $1M ARR in less than 12 months. A higher ARR could yield better investor terms if you delay raising capital.\n   - If taking the $500K now would significantly accelerate growth (e.g., by hiring new talent, expanding sales efforts, or improving the product), then the tradeoff in equity dilution may be worthwhile.\n\n3. **Board Control & Forced Sale**:\n   - Seed-stage investors requiring board control at 20% equity and having the ability to legally force a sale after 3 years are indeed a significant commitment. You should weigh if you’re comfortable relinquishing control—or ensure you negotiate terms that protect your interests.\n   - The language in the term sheet can be revisited. For example, instead of permitting a forced sale, you could negotiate for a supermajority vote clause requiring founder approval for major decisions like a sale.\n\n### **Key Considerations for Staying Bootstrapped**\n1. **Capital Needs**:\n   - Could you use ARR growth or existing profits to fund hiring/staffing needs instead of taking outside investment? If ARR is growing at 15% month-over-month, your revenue runway could provide sufficient resources soon.\n   - Assess whether you can sustain slower, organic growth instead of accelerating growth via external capital. Does slower growth still meet your long-term goals?\n\n2. **Control and Independence**:\n   - By staying bootstrapped, you retain 100% ownership and full control of your company, including strategic decisions like if/when to sell.\n   - Investors come with expectations for rapid scaling that may not align with your vision or tolerance for risk. Staying bootstrap gives freedom to operate on your terms.\n\n### **Questions to Ask Yourself**\n1. **What Is the True Urgency of Hiring?**\n   - Are there immediate opportunities you can't capture due to lack of staff, or is this more about optimizing operations over time?\n   - Could you temporarily use contractors or deferred payments to bridge the gap until your ARR grows further?\n\n2. **What is Your Long-Term Vision for the Business?**\n   - Are you building a scalable business with the intent to sell within 3–5 years? If so, outside investment could help accelerate growth toward that target.\n   - If your vision is to build a profitable, enduring business with sustainable growth, investors' forced-exit timelines might conflict with your goals.\n\n3. **How Confident Are You in Reaching Key Milestones Without External Capital?**\n   - Project your ARR over the next 12–24 months at your current growth rate. Could better milestone achievements bring higher valuations and better investor terms at a later stage?\n\n### **Potential Compromise Solution**\nIf outside investment seems attractive but the equity offer or control terms feel too aggressive, consider negotiating:\n1. **Less Equity for the Same Investment**:\n   - Push for a higher valuation (e.g., $3M post-money), which would reduce equity dilution (16.7% instead of 20%).\n2. **More Founder Protections**:\n   - Negotiate for founder-friendly terms that limit the investor’s ability to force a sale without your approval.\n\nAlternatively, you could bootstrap for another 6–12 months and revisit funding options once you have an even stronger valuation.\n\n### **My Take**\nWith ARR at $180K and strong month-over-month growth (15%), you’re in a good position to bootstrap for a bit longer—especially if you don’t urgently need large capital injections right now. Bootstrapping allows you to retain control until your ARR and company valuation increase further, enabling you to negotiate better terms if/when external funding becomes necessary. But if you believe the $500K will significantly amplify your growth trajectory and help clear bottlenecks, then negotiate terms that ensure you retain enough control to preserve key aspects of your vision.\n\nUltimately, the decision depends on your goals: rapid scaling with potential for a shorter business lifecycle (investment), or slower, sustainable growth with full control (bootstrap).",
+      "collected_at_iso": "2026-08-01T23:17:55.263Z",
+      "duration_ms": 13161,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "The recommendation is to accept the $500K investment for 20% equity, as the capital is critical to sustain growth and meet operational needs. The main driver is the immediate need for funding to hire and scale, which outweighs the risks of losing some autonomy. Confidence in this conclusion is high, given the clear financial and operational constraints.\n\nWHAT THIS IS REALLY ABOUT\nThe decision is about balancing the need for capital to sustain growth against the risks of losing autonomy and facing potential forced sale conditions. The clearest path is to accept the investment because the immediate need for funding to hire and scale is critical to maintaining the company's growth trajectory.\n\nWHAT DESERVES YOUR ATTENTION\n- The company's current ARR of $180K and 15% month-over-month growth rate indicate strong potential but require additional resources to sustain.\n- The $500K investment would enable hiring and scaling, addressing operational constraints.\n- The terms of the investment include board control and a forced sale clause, which pose risks to founder autonomy.\n- Remaining bootstrapped risks stagnation and inability to compete effectively in the market.\n- The valuation of $2.5M is reasonable given the growth trajectory, making the investment terms competitive.\n\nWHERE THIS GETS COMPLICATED\nThe forced sale clause and loss of board control introduce risks of misalignment between the founder's vision and the investor's goals, which could lead to strategic decisions that conflict with long-term objectives.\n\nWHAT WOULD SHIFT THIS\nThe recommendation would change if alternative funding sources become available that do not require equity dilution or loss of control, or if the investor's terms are renegotiated to mitigate governance risks.\n\nThe decision to accept the $500K investment is driven by the company's immediate need for capital to sustain its growth trajectory and operational demands. At $180K ARR and growing 15% month-over-month, the company has strong potential but requires funding to hire and scale effectively. Without this investment, the company risks stagnation, which could jeopardize its competitive position and long-term viability.\n\nThe terms of the investment, including 20% equity and board control, are standard for seed-stage funding and reflect a reasonable valuation of $2.5M. While the forced sale clause introduces risks to founder autonomy, these risks are outweighed by the benefits of securing the capital needed to maintain growth and meet stakeholder obligations.\n\nTo mitigate the risks associated with loss of control, the founder should negotiate safeguards, such as clear alignment on strategic goals with the investor and mechanisms to ensure collaborative decision-making. Additionally, exploring alternative funding sources or revenue-based financing could provide options to reduce reliance on equity investment in the future.\n\nThe primary action is to proceed with accepting the investment while actively managing the relationship with the investor to align on long-term objectives and minimize governance risks.\n\nThe confidence in this recommendation is high due to the clear financial and operational constraints driving the need for capital. The analysis is robust, but the conclusion is fragile to changes in the investor's terms or the emergence of alternative funding sources. The forced sale clause remains a significant risk, but it is manageable with proactive negotiation and alignment.\n\nThe valuation of $2.5M for a company with $180K ARR and 15% month-over-month growth is competitive, suggesting the investment terms are fair. The forced sale clause is standard in seed-stage investments, but its impact depends on the investor's intentions and alignment with the founder's vision. Alternative funding options, such as revenue-based financing, could provide a path to scale without equity dilution, but these options may not be immediately available. The decision to accept the investment prioritizes growth and operational stability over autonomy, reflecting the company's current needs and market dynamics.",
+      "collected_at_iso": "2026-08-01T23:26:17.930Z",
+      "duration_ms": 515380,
+      "resonance_session_id": 2926,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2926,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 9 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-01T23:26:18.178Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260801T231611Z-ea01501a"
+}
