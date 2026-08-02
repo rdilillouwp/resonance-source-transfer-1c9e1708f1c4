@@ -31,22 +31,30 @@ Always verify codes exist in production using `executeSql({ ..., environment: "p
 **Best practice:** Use fresh invite codes for each benchmark run to avoid prior-session collisions.
 Always check production DB (not dev DB) for stuck sessions before launching.
 
-## Blocker 3: Invite code contamination (PRODUCTION DB only)
+## Blocker 3: Invite code provisioning
 
-**Retired production codes (never reuse):**
-- `BENCH-BASELINE` (id=1122) — track 1/2 collection code, keep reserved
-- `AB14C7E4897E` (id=1124, B1), `23B1F7F9FEEF` (id=1125, B2), `A405E4808B47` (id=1126, B3), `BA13C08FB5CA` (id=1127, B4) — sessions from earlier runs
+### ✅ ACTIVE production codes — OC-series (canonical, seeded via seedDatabase)
 
-**Active production codes (C-series — use these):**
-- `1CD3F1A6CBB1` (id=1128, label=Benchmark slot C1) — max_uses=100, expires 2026-08-03
-- `7348AD07D28A` (id=1129, label=Benchmark slot C2) — max_uses=100, expires 2026-08-03
-- `0898D6EFAEEB` (id=1130, label=Benchmark slot C3) — max_uses=100, expires 2026-08-03
+`BENCH-OC1`, `BENCH-OC2`, `BENCH-OC3` — one per concurrency slot.
 
-**Dev-DB-only codes (NEVER use for production):**
-- `BENCH-B1`, `BENCH-B2`, `BENCH-B3`, `BENCH-B4` (IDs 8634–8637 in dev DB only)
-- These exist only in the dev database and return HTTP 404 from production.
+These are seeded idempotently at startup by `seedOfficialBenchmarkCode()` in `server/lib/seed-benchmark-codes.ts`,
+called from `seedDatabase()` in `server/routes.ts`. They are auto-created on first deploy and auto-refreshed
+when within 30 days of expiry or fewer than 100 uses remain.
 
-**Note:** Create new production codes via admin API against `urbanwolfprotocol.com`.
+Properties: `adaptiveCalibrationEnabled=false`, `maxUses=1000`, `expiresAt=now+2yr`, `BENCH-` prefix → stale-cleanup excluded.
+
+**No manual provisioning needed** after the OC-series seeding block ships to production.
+
+### ❌ RETIRED codes (never reuse)
+
+- **C-series** (`1CD3F1A6CBB1`, `7348AD07D28A`, `0898D6EFAEEB`, ids 1128–1130) — RETIRED.
+  Had `adaptive_calibration_enabled=true`, max_uses=100, expired 2026-08-03. Do not use.
+- `BENCH-BASELINE` (id=1122) — track 1/2 collection code, keep reserved (not for official control runs)
+- `AB14C7E4897E`, `23B1F7F9FEEF`, `A405E4808B47`, `BA13C08FB5CA` (ids 1124–1127) — earlier run contamination
+
+### ⚠️ Dev-DB-only codes (NEVER use for production)
+
+- `BENCH-B1`, `BENCH-B2`, `BENCH-B3`, `BENCH-B4` — exist only in the dev database, return HTTP 404 from production.
 
 ## Blocker 4: Stale manifest prevents re-collection
 
@@ -63,16 +71,19 @@ Score-track1.ts path mismatch was fixed. Part 1B quality scoring now runs end-to
 
 Use `--skip-stages predictive_validity` to omit the consistency/PV1–PV5 stage.
 
-## Current benchmark workflow command
+## Current benchmark workflow command (.replit benchmark-official-part1)
 
 ```
 npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts \
   --model gpt-4o --provider openai \
-  --invite-codes 1CD3F1A6CBB1,7348AD07D28A,0898D6EFAEEB \
+  --invite-codes BENCH-OC1,BENCH-OC2,BENCH-OC3 \
   --base-url https://urbanwolfprotocol.com \
   --fixtures dev --repetitions 1 \
   --skip-stages predictive_validity
 ```
+
+Note: `--run-dir` must NOT be present. Any stale `--run-dir` pointing to a prior run will trigger
+`checkSourceFilesOnResume()` and hard-exit if harness files have changed since that run's manifest was written.
 
 ## Rate limit math (for future reference)
 

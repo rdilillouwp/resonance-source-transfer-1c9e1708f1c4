@@ -198,6 +198,7 @@ import { computeBaselineComparison } from "./lib/runtime/baseline-comparison";
 import type { Request, Response } from "express";
 import { OPENAI_MINI_MODEL } from "./lib/runtime/providers/model-defaults";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { seedOfficialBenchmarkCode } from "./lib/seed-benchmark-codes";
 
 /** Maximum character length for session subject input — enforced at the Zod layer
  *  (shared/routes.ts) and again as a defense-in-depth truncation in storage and
@@ -3807,6 +3808,42 @@ export async function seedDatabase() {
     }
   } catch (e) {
     console.error("[RESONANCE] Failed to seed BENCH-BASELINE invite code:", e);
+  }
+
+  // Task #2696 — Official benchmark invite codes for the control-run harness.
+  // Three dedicated codes (BENCH-OC1/OC2/OC3), one per concurrency slot, so
+  // concurrent fixtures never share accounts or hit the one-active-session guard.
+  //
+  // Semantics mirror BENCH-BASELINE:
+  //   • adaptive calibration disabled (automated harness, no onboarding flow)
+  //   • 2-year rolling expiry, auto-refreshed within 30 days of expiration
+  //   • auto-topped-up when remaining uses fall below 100
+  //   • BENCH- prefix → excluded from stale-invite-code cleanup sweep
+  const OC_CODES = [
+    { code: "BENCH-OC1", label: "Official benchmark slot 1 — control run" },
+    { code: "BENCH-OC2", label: "Official benchmark slot 2 — control run" },
+    { code: "BENCH-OC3", label: "Official benchmark slot 3 — control run" },
+  ] as const;
+  const OC_OPTS = {
+    maxUses: 1000,
+    refreshWindowMs: 30 * 24 * 60 * 60 * 1000,
+    minRemainingUses: 100,
+    expiresAt: new Date(Date.now() + 2 * 365 * 24 * 60 * 60 * 1000),
+  };
+
+  for (const { code: ocCode, label: ocLabel } of OC_CODES) {
+    try {
+      const ocOutcome = await seedOfficialBenchmarkCode(storage, ocCode, ocLabel, OC_OPTS);
+      if (ocOutcome === "created") {
+        console.log(`[RESONANCE] Official benchmark invite code seeded: ${ocCode} (maxUses=${OC_OPTS.maxUses}, expiry=2yr)`);
+      } else if (ocOutcome === "refreshed") {
+        console.log(`[RESONANCE] Official benchmark invite code refreshed: ${ocCode}`);
+      } else {
+        console.log(`[RESONANCE] Official benchmark invite code valid: ${ocCode}`);
+      }
+    } catch (e) {
+      console.error(`[RESONANCE] Failed to seed official benchmark invite code ${ocCode}:`, e);
+    }
   }
 }
 

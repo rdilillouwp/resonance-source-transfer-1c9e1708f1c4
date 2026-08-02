@@ -336,9 +336,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18111,
-      18123,
-      18128
+      18148,
+      18160,
+      18165
     ],
     "authority": "GET session status-poll endpoint — live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -352,8 +352,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18548,
-      19720
+      18585,
+      19757
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard — console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -366,8 +366,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18636,
-      20727
+      18673,
+      20764
     ],
     "authority": "V2-authoritative withhold mirror — protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -380,9 +380,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18863,
-      18875,
-      19894
+      18900,
+      18912,
+      19931
     ],
     "authority": "quality-source ternary reads — `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -396,7 +396,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20744
+      20781
     ],
     "authority": "verify-share legacy resolver input — standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
@@ -408,8 +408,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      4020,
-      4021
+      4057,
+      4058
     ],
     "authority": "resume-path adaptiveIntelligence reset — `delete _cleanedAI.synthesizedOutput;` / `delete _cleanedAI.publicDecisionOutput;`",
     "classification": "not-applicable (resume-path state reset, not a candidate-answer discard)",
@@ -780,9 +780,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      4041,
-      4042,
-      4043
+      4078,
+      4079,
+      4080
     ],
     "authority": "admin/debug adaptive-intelligence cleanup — delete bulky output fields from response object",
     "classification": "not-applicable (response sanitization only)",
@@ -796,16 +796,16 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18138,
-      18150,
-      18155,
-      18160,
-      18172,
-      18177,
-      18663,
-      18685,
-      20754,
-      20776
+      18175,
+      18187,
+      18192,
+      18197,
+      18209,
+      18214,
+      18700,
+      18722,
+      20791,
+      20813
     ],
     "authority": "route response protocolOutput reset before recomputation",
     "classification": "not-applicable (local variable reset/read-side assembly)",
@@ -826,10 +826,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18575,
-      18597,
-      19747,
-      19769
+      18612,
+      18634,
+      19784,
+      19806
     ],
     "authority": "baseline quarantine warning strings containing standardOutput=null",
     "classification": "not-applicable (log message only)",
@@ -844,12 +844,12 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18890,
-      18902,
-      18912,
-      18924,
-      19921,
-      19943
+      18927,
+      18939,
+      18949,
+      18961,
+      19958,
+      19980
     ],
     "authority": "route response typed protocolOutput fallback",
     "classification": "not-applicable (typed passthrough)",
@@ -866,8 +866,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20771,
-      20793
+      20808,
+      20830
     ],
     "authority": "legacy resolver fallback input — standardOutput:null",
     "classification": "not-applicable (input construction, honest absence)",
@@ -1186,7 +1186,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18133
+      18170
     ],
     "authority": "comparison-group scaffold gate — protocolOutput set to null when detectScaffoldLeak fires on synthesizedOutput",
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
@@ -1474,10 +1474,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18302,
-      18307,
-      18319,
-      18324
+      18339,
+      18344,
+      18356,
+      18361
     ],
     "authority": "GET session status-poll endpoint — live per-response protocolOutput computation",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -1492,7 +1492,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18743
+      18780
     ],
     "authority": "BASELINE-QUARANTINE-STATUS console.warn — log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -1504,7 +1504,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18765
+      18802
     ],
     "authority": "V2-authoritative withhold mirror — protocolOutput set to null when V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -1516,8 +1516,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19046,
-      19058
+      19083,
+      19095
     ],
     "authority": "quality-source ternary reads — typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -1530,7 +1530,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19828
+      19865
     ],
     "authority": "BASELINE-QUARANTINE console.warn — log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -1542,7 +1542,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20068
+      20105
     ],
     "authority": "quality-source ternary read — typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough)",
@@ -1554,7 +1554,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20901
+      20938
     ],
     "authority": "verify-share V2-authoritative withhold mirror — protocolOutput set to null",
     "classification": "not-applicable (mirrors already-authorized V2 withhold)",
@@ -1566,7 +1566,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20852
+      20889
     ],
     "authority": "verify-share legacy resolver input — standardOutput:null honest-absence policy",
     "classification": "not-applicable (deliberate non-passthrough policy per #1193 contract)",
@@ -1774,7 +1774,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18247
+      18284
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1786,7 +1786,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18264
+      18301
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1798,7 +1798,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18269
+      18306
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1810,7 +1810,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18831
+      18868
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1822,7 +1822,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19003
+      19040
     ],
     "authority": "not-applicable",
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
@@ -1834,7 +1834,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19839
+      19876
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1846,7 +1846,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20013
+      20050
     ],
     "authority": "not-applicable",
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
@@ -1858,7 +1858,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20846
+      20883
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1870,7 +1870,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20918
+      20955
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
