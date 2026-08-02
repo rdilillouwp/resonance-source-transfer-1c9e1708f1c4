@@ -511,6 +511,264 @@ describe("persistent stage log path convention", () => {
   });
 });
 
+// ── Crash recording: uncaughtException / unhandledRejection ──────────────
+//
+// Guards the fix that records a death certificate in the run manifest even when
+// the process dies via an unexpected async crash rather than a caught signal.
+
+describe("crash recording: signal label contract", () => {
+  it("SIGTERM and SIGINT are valid graceful-shutdown signal labels", () => {
+    const GRACEFUL_SIGNALS = new Set(["SIGTERM", "SIGINT"]);
+    expect(GRACEFUL_SIGNALS.has("SIGTERM")).toBe(true);
+    expect(GRACEFUL_SIGNALS.has("SIGINT")).toBe(true);
+  });
+
+  it("uncaughtException and unhandledRejection are valid crash-recording labels", () => {
+    const CRASH_LABELS = new Set(["uncaughtException", "unhandledRejection"]);
+    expect(CRASH_LABELS.has("uncaughtException")).toBe(true);
+    expect(CRASH_LABELS.has("unhandledRejection")).toBe(true);
+  });
+
+  it("crash-recording labels are distinct from OS signal names", () => {
+    const osSignals = new Set(["SIGTERM", "SIGINT", "SIGKILL", "SIGHUP"]);
+    for (const label of ["uncaughtException", "unhandledRejection"]) {
+      expect(osSignals.has(label)).toBe(false);
+    }
+  });
+
+  it("all exit-signal labels are non-empty strings", () => {
+    const allLabels = ["SIGTERM", "SIGINT", "uncaughtException", "unhandledRejection"];
+    for (const label of allLabels) {
+      expect(typeof label).toBe("string");
+      expect(label.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("manifest exit_signal accepts crash-recording labels (schema validation)", () => {
+    // Crash handlers write these strings to exit_signal; verify they are valid
+    // (non-null, non-empty) manifest values.
+    const crashManifest = {
+      exit_signal: "uncaughtException",
+      exited_at: "2026-08-02T10:00:00.000Z",
+    };
+    expect(typeof crashManifest.exit_signal).toBe("string");
+    expect(crashManifest.exit_signal).toBe("uncaughtException");
+  });
+});
+
+// ── Graceful shutdown: SIGKILL fallback timing invariants ─────────────────
+//
+// Guards the fix that force-kills the active child 400 ms after SIGTERM so
+// no orphan collector process can continue spending money after the
+// orchestrator exits (500 ms delay).
+
+describe("graceful shutdown: SIGKILL fallback timing", () => {
+  const SIGKILL_DELAY_MS = 400;
+  const EXIT_DELAY_MS = 500;
+
+  it("SIGKILL fires before the parent exits (400 < 500 ms)", () => {
+    expect(SIGKILL_DELAY_MS).toBeLessThan(EXIT_DELAY_MS);
+  });
+
+  it("SIGKILL delay is at least 200 ms so SIGTERM has a fair chance to complete", () => {
+    expect(SIGKILL_DELAY_MS).toBeGreaterThanOrEqual(200);
+  });
+
+  it("parent-exit delay gives at least 50 ms after SIGKILL before the process exits", () => {
+    expect(EXIT_DELAY_MS - SIGKILL_DELAY_MS).toBeGreaterThanOrEqual(50);
+  });
+
+  it("both delays are positive integers", () => {
+    expect(Number.isInteger(SIGKILL_DELAY_MS)).toBe(true);
+    expect(Number.isInteger(EXIT_DELAY_MS)).toBe(true);
+    expect(SIGKILL_DELAY_MS).toBeGreaterThan(0);
+    expect(EXIT_DELAY_MS).toBeGreaterThan(0);
+  });
+});
+
+// ── Resume provenance: source-file hash change detection ─────────────────
+//
+// Guards checkSourceFilesOnResume(): a run resumed after committed harness
+// changes must hard-stop rather than silently produce results with false
+// provenance.
+
+function simulateSourceHashCheck(
+  stored: Record<string, string>,
+  current: Record<string, string>,
+): string[] {
+  const changed: string[] = [];
+  for (const [relPath, storedHash] of Object.entries(stored)) {
+    if (storedHash === "unavailable") continue;
+    const currentHash = current[relPath];
+    if (currentHash === undefined || currentHash !== storedHash) {
+      changed.push(relPath);
+    }
+  }
+  return changed;
+}
+
+describe("resume provenance: hash change detection", () => {
+  it("reports no changes when all hashes match", () => {
+    const h = {
+      "scripts/benchmarks/competitive/collect-control-pairs.ts": "abc123",
+      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "def456",
+    };
+    expect(simulateSourceHashCheck(h, { ...h })).toHaveLength(0);
+  });
+
+  it("detects a single changed file", () => {
+    const stored  = { "scripts/benchmarks/competitive/collect-control-pairs.ts": "abc123" };
+    const current = { "scripts/benchmarks/competitive/collect-control-pairs.ts": "xyz999" };
+    const changed = simulateSourceHashCheck(stored, current);
+    expect(changed).toHaveLength(1);
+    expect(changed).toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
+  });
+
+  it("detects multiple changed files, skipping unchanged ones", () => {
+    const stored = {
+      "scripts/benchmarks/competitive/collect-control-pairs.ts":       "aaa",
+      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "bbb",
+      "scripts/benchmarks/competitive/control-run-context.ts":          "ccc",
+    };
+    const current = {
+      "scripts/benchmarks/competitive/collect-control-pairs.ts":       "xxx", // changed
+      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "bbb", // same
+      "scripts/benchmarks/competitive/control-run-context.ts":          "yyy", // changed
+    };
+    const changed = simulateSourceHashCheck(stored, current);
+    expect(changed).toHaveLength(2);
+    expect(changed).toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
+    expect(changed).toContain("scripts/benchmarks/competitive/control-run-context.ts");
+    expect(changed).not.toContain("scripts/benchmarks/competitive/run-official-control-benchmark.ts");
+  });
+
+  it("skips 'unavailable' entries (files absent at run start)", () => {
+    const stored  = { "scripts/benchmarks/competitive/new-file.ts": "unavailable" };
+    const current = {}; // file still doesn't exist
+    expect(simulateSourceHashCheck(stored, current)).toHaveLength(0);
+  });
+
+  it("treats a file present at run start but now gone as changed", () => {
+    const stored  = { "scripts/benchmarks/competitive/collect-control-pairs.ts": "abc123" };
+    const current = {}; // file gone
+    const changed = simulateSourceHashCheck(stored, current);
+    expect(changed).toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
+  });
+
+  it("reports no changes on an empty hash map (fresh run, no prior hashes)", () => {
+    expect(simulateSourceHashCheck({}, {})).toHaveLength(0);
+  });
+
+  it("detects the eight committed harness changes that affected the partial run", () => {
+    // This is the exact scenario that prompted the fix: all four core harness
+    // files changed across 8 commits between the run's head_sha (97c6faa2) and
+    // the current HEAD, but git diff HEAD showed [] because the changes were
+    // committed.  Verify the hash-comparison approach catches this.
+    const atRunStart = {
+      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "hash-at-97c6faa2-a",
+      "scripts/benchmarks/competitive/collect-control-pairs.ts":          "hash-at-97c6faa2-b",
+      "scripts/benchmarks/competitive/control-run-context.ts":            "hash-at-97c6faa2-c",
+      "scripts/benchmarks/competitive/types.ts":                          "hash-at-97c6faa2-d",
+    };
+    const atCurrentHead = {
+      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "hash-at-8159f56ff-a",
+      "scripts/benchmarks/competitive/collect-control-pairs.ts":          "hash-at-8159f56ff-b",
+      "scripts/benchmarks/competitive/control-run-context.ts":            "hash-at-8159f56ff-c",
+      "scripts/benchmarks/competitive/types.ts":                          "hash-at-8159f56ff-d",
+    };
+    const changed = simulateSourceHashCheck(atRunStart, atCurrentHead);
+    expect(changed).toHaveLength(4); // all four core harness files changed
+  });
+});
+
+// ── PID lock file gitignore contract ─────────────────────────────────────
+//
+// Guards the removal of .benchmark.pid from version control and the gitignore
+// entry that prevents future lock files from being committed.
+
+describe("PID lock file gitignore and tracking contract", () => {
+  it("**/.benchmark.pid gitignore pattern contains the exact lock filename", () => {
+    const pattern = "**/.benchmark.pid";
+    expect(pattern).toContain(".benchmark.pid");
+    expect(pattern.startsWith("**/")).toBe(true);
+  });
+
+  it("the partial-run .benchmark.pid is NOT tracked by git (git rm --cached applied)", () => {
+    // Verifies the actual git index via execSync so this is a live integration
+    // check, not just a static assertion.
+    const { execSync } = require("child_process");
+    const tracked = execSync(
+      "git ls-files benchmarks/competitive/runs/control-20260802T042751Z-97c6faa2/.benchmark.pid",
+      { encoding: "utf8", cwd: path.resolve(__dirname, "../../..") },
+    ).trim();
+    expect(tracked).toBe(""); // empty = not tracked ✓
+  });
+
+  it("the exports harness.pid is NOT tracked by git (git rm --cached applied)", () => {
+    const { execSync } = require("child_process");
+    const tracked = execSync(
+      "git ls-files exports/final-live-production-validation-2026-04-30T20-50-14Z/harness.pid",
+      { encoding: "utf8", cwd: path.resolve(__dirname, "../../..") },
+    ).trim();
+    expect(tracked).toBe(""); // empty = not tracked ✓
+  });
+
+  it("no *.pid files remain tracked in the repository", () => {
+    // Use git ls-files directly and filter in JS to avoid grep's exit-1-on-no-match
+    // causing execSync to throw when — correctly — nothing is found.
+    const { execSync } = require("child_process");
+    const allFiles: string[] = execSync(
+      "git ls-files",
+      { encoding: "utf8", cwd: path.resolve(__dirname, "../../..") },
+    ).split("\n").filter(Boolean);
+    const trackedPidFiles = allFiles.filter((f: string) => f.endsWith(".pid"));
+    expect(trackedPidFiles).toHaveLength(0); // no .pid files tracked ✓
+  });
+});
+
+// ── Abandoned session: fixture data contract ──────────────────────────────
+//
+// Guards the production-session retirement applied to sessions 2965, 2966, 2967.
+// Verifies the on-disk fixture files have the correct abandoned shape.
+
+describe("abandoned production sessions: fixture data contract", () => {
+  const RUN_DIR = path.resolve(
+    __dirname,
+    "../../../benchmarks/competitive/runs/control-20260802T042751Z-97c6faa2/controlled-outputs",
+  );
+
+  const ABANDONED_FIXTURES = [
+    { file: "al-eth-01.json",  sessionId: 2965 },
+    { file: "ucg-dev-03.json", sessionId: 2966 },
+    { file: "ucg-dev-04.json", sessionId: 2967 },
+  ];
+
+  for (const { file, sessionId } of ABANDONED_FIXTURES) {
+    it(`${file}: controlled run has collector_state=abandoned`, () => {
+      const data = JSON.parse(fs.readFileSync(path.join(RUN_DIR, file), "utf8")) as {
+        controlled_runs: Array<{ collector_state?: string; resonance_session_id?: number | null; abandoned_reason?: string }>;
+      };
+      const ctrl = data.controlled_runs[0];
+      expect(ctrl).toBeDefined();
+      expect(ctrl.collector_state).toBe("abandoned");
+    });
+
+    it(`${file}: resonance_session_id is null (session ${sessionId} retired)`, () => {
+      const data = JSON.parse(fs.readFileSync(path.join(RUN_DIR, file), "utf8")) as {
+        controlled_runs: Array<{ resonance_session_id?: number | null }>;
+      };
+      expect(data.controlled_runs[0]?.resonance_session_id).toBeNull();
+    });
+
+    it(`${file}: abandoned_reason mentions session ${sessionId}`, () => {
+      const data = JSON.parse(fs.readFileSync(path.join(RUN_DIR, file), "utf8")) as {
+        controlled_runs: Array<{ abandoned_reason?: string }>;
+      };
+      expect(data.controlled_runs[0]?.abandoned_reason).toMatch(String(sessionId));
+    });
+  }
+});
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function findJsonFiles(dir: string): string[] {

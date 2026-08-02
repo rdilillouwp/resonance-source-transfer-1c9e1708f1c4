@@ -57,6 +57,7 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { createHash } from "crypto";
 import { execSync, spawn, type ChildProcess } from "child_process";
 import {
   createControlRunContext,
@@ -204,8 +205,12 @@ export function recordExitSignal(signal: string, runDir: string | null = _runDir
 function gracefulShutdown(signal: string): void {
   console.error(`\n[SHUTDOWN] Received ${signal} — checkpointing manifest and exiting...`);
   if (_activeChild) {
-    try { _activeChild.kill("SIGTERM"); } catch { /* already gone */ }
+    const child = _activeChild;
     _activeChild = null;
+    try { child.kill("SIGTERM"); } catch { /* already gone */ }
+    // Give the child 400 ms to honour SIGTERM, then force-kill so no orphan
+    // process can continue spending money after the orchestrator exits.
+    setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* already gone */ } }, 400);
   }
   if (_heartbeatInterval) {
     clearInterval(_heartbeatInterval);
@@ -360,7 +365,71 @@ async function runStage(
   return passed;
 }
 
-// ── Source-change check ────────────────────────────────────────────────────
+// ── Resume provenance check ───────────────────────────────────────────────
+
+/**
+ * On resume, verifies that all tracked benchmark source files still match the
+ * SHA-256 hashes recorded when the run was first created.
+ *
+ * This closes the blind spot in getTrackedChangedFiles() (which only sees
+ * uncommitted working-tree changes via `git diff HEAD`): a run resumed after
+ * committed harness changes would otherwise silently produce results certified
+ * under the wrong source SHA, with source_files_changed_during_run staying
+ * empty even though the harness was completely rewritten.
+ *
+ * Hard-stops with process.exit(1) when committed changes are detected.
+ * Callers must not proceed — the only correct action is a fresh run.
+ */
+function checkSourceFilesOnResume(ctx: ControlRunContext): void {
+  const stored = ctx.manifest.tracked_source_file_hashes_at_start ?? {};
+  if (Object.keys(stored).length === 0) {
+    console.warn("[RESUME] No tracked source hashes in manifest — skipping provenance check (pre-durability run).");
+    return;
+  }
+
+  const changed: string[] = [];
+  for (const [relPath, storedHash] of Object.entries(stored)) {
+    if (storedHash === "unavailable") continue; // file did not exist at run start — skip
+    const full = path.resolve(process.cwd(), relPath);
+    let currentHash: string;
+    try {
+      const content = fs.readFileSync(full);
+      currentHash = createHash("sha256").update(content).digest("hex");
+    } catch {
+      // File was present at run start but is gone now — treat as changed.
+      changed.push(relPath);
+      console.error(`  [PROVENANCE] Missing: ${relPath} (present at run start, now gone)`);
+      continue;
+    }
+    if (currentHash !== storedHash) {
+      changed.push(relPath);
+      console.error(`  [PROVENANCE] Changed: ${relPath}`);
+      console.error(`    stored hash:  ${storedHash.slice(0, 16)}…`);
+      console.error(`    current hash: ${currentHash.slice(0, 16)}…`);
+    }
+  }
+
+  if (changed.length > 0) {
+    recordSourceChanges(ctx.runDir, changed);
+    console.error(
+      `\n[ABORT] Harness source files changed since run ${ctx.runId} was created.\n` +
+      `Changed (${changed.length}): ${changed.join(", ")}\n` +
+      `\nResume is BLOCKED — mixing harness versions produces results with false provenance.\n` +
+      `The manifest's head_sha (${ctx.headSha.slice(0, 16)}…) no longer matches the running code.\n` +
+      `\nRequired action: start a fresh benchmark run at the current HEAD:\n` +
+      `  npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts \\\n` +
+      `    --model <model> --provider <provider> --invite-codes <codes> --base-url <url>\n`
+    );
+    process.exit(1);
+  }
+
+  console.log(
+    `[RESUME] Source provenance check passed — ` +
+    `${Object.keys(stored).length} tracked file(s) unchanged since run start.`
+  );
+}
+
+// ── Source-change check (end-of-run, uncommitted only) ────────────────────
 
 function getTrackedChangedFiles(): string[] {
   try {
@@ -523,6 +592,10 @@ async function main(): Promise<void> {
     };
     const resumeSource = RESUME_RUN_DIR ? "--run-dir" : "auto-detected";
     console.log(`[RESUME] Reusing run (${resumeSource}): ${ctx.runId}`);
+    // Hard-stop if committed harness changes are detected since run start.
+    // Must run before durability setup (lock/heartbeat) so a provenance-blocked
+    // resume exits cleanly without leaving a PID lock file behind.
+    checkSourceFilesOnResume(ctx);
   } else {
     ctx = createControlRunContext();
   }
@@ -544,6 +617,23 @@ async function main(): Promise<void> {
   // removes the PID lock before the container goes dark.
   process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
   process.on("SIGINT",  () => gracefulShutdown("SIGINT"));
+
+  // Catch unexpected crashes so the manifest always gets a death record and
+  // the PID lock is released even on paths outside the main() async chain.
+  // Without these handlers, a crash in an async callback (e.g. a stream event)
+  // leaves the manifest stuck at the last "running" stage with no exit record.
+  process.on("uncaughtException", (err) => {
+    console.error("[FATAL uncaughtException]", err instanceof Error ? err.message : String(err));
+    recordExitSignal("uncaughtException");
+    releaseRunLock(_pidPath);
+    process.exit(1);
+  });
+  process.on("unhandledRejection", (reason) => {
+    console.error("[FATAL unhandledRejection]", reason instanceof Error ? reason.message : String(reason));
+    recordExitSignal("unhandledRejection");
+    releaseRunLock(_pidPath);
+    process.exit(1);
+  });
 
   // ── Fast-skip stages before --start-from ────────────────────────────────
   if (START_FROM) {

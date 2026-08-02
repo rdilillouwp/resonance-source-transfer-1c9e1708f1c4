@@ -469,14 +469,25 @@ function loadPendingSessionId(fixtureId: string, repetitionIndex: number): numbe
     const data = JSON.parse(fs.readFileSync(outPath, "utf8")) as {
       controlled_runs?: Array<{
         repetition_index?: number;
-        collector_state?: string;
+        collector_state?: string | null;
         resonance_session_id?: number | null;
+        valid?: boolean;
       }>;
     };
     const run = (data.controlled_runs ?? []).find(
       (r) =>
         r.repetition_index === repetitionIndex &&
-        (r.collector_state === "timed_out_pending" || r.collector_state === "in_flight") &&
+        // Abandoned sessions must never be reused — skip them entirely.
+        r.collector_state !== "abandoned" &&
+        (
+          r.collector_state === "timed_out_pending" ||
+          r.collector_state === "in_flight" ||
+          // Invalid completed run with a session ID: the session exists on the
+          // server and can be re-polled. Covers old-harness outputs that have
+          // collector_state=null but valid=false (empty/short output captured
+          // before the collector_state field was introduced).
+          (r.valid === false && typeof r.resonance_session_id === "number")
+        ) &&
         typeof r.resonance_session_id === "number",
     );
     return run?.resonance_session_id ?? null;
@@ -496,15 +507,35 @@ function shouldSkipFixture(fixtureId: string): boolean {
   if (!fs.existsSync(outPath)) return false;
   try {
     const data = JSON.parse(fs.readFileSync(outPath, "utf8")) as {
-      raw_runs?: Array<{ collector_state?: string }>;
-      controlled_runs?: Array<{ collector_state?: string }>;
+      raw_runs?: Array<{ collector_state?: string | null }>;
+      controlled_runs?: Array<{
+        collector_state?: string | null;
+        valid?: boolean;
+        publication_state?: string | null;
+        resonance_session_id?: number | null;
+      }>;
     };
-    // [Fix 3] — Never skip a fixture that has pending controlled runs; the
-    // collector must resume polling those sessions.
+    // Never skip a fixture that has pending controlled runs — must resume polling.
     const hasPendingRun = (data.controlled_runs ?? []).some(
       (r) => r.collector_state === "timed_out_pending" || r.collector_state === "in_flight",
     );
     if (hasPendingRun) return false;
+    // Never skip a fixture where any controlled run is invalid (valid=false),
+    // unless the run is one of these permanent/intentional outcomes:
+    //   (a) collector_state="abandoned" — session explicitly retired; counts
+    //       will be short anyway so the fixture re-collects from scratch.
+    //   (b) publication_state includes "withheld" — valid RESONANCE product
+    //       outcome; the pipeline ran but chose not to deliver an answer.
+    // All other invalid runs need either a re-poll (session ID present) or a
+    // fresh session (no session ID). Silently carrying them into a complete run
+    // would produce a permanently poisoned result set.
+    const hasInvalidRun = (data.controlled_runs ?? []).some(
+      (r) =>
+        r.valid === false &&
+        r.collector_state !== "abandoned" &&
+        !r.publication_state?.includes("withheld"),
+    );
+    if (hasInvalidRun) return false;
     return (
       Array.isArray(data.raw_runs) &&
       Array.isArray(data.controlled_runs) &&

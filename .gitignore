@@ -89,6 +89,10 @@ test-output/artifact-quality/
 # Generated at build time — contains git SHA and timestamps. Not committed.
 server/build-info.json
 
+# Benchmark orchestrator PID lock files — ephemeral, must never be committed
+**/.benchmark.pid
+**/harness.pid
+
 # Transient benchmark run output files (re-generated at collection time)
 benchmarks/competitive/track2/t2a/*.json
 benchmarks/competitive/track2/t2d/*.json

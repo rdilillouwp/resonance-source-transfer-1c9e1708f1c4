@@ -1415,7 +1415,7 @@ export interface ControlPairArmRun {
    * a terminal publication state. resonance_session_id is preserved for resume.
    * Absent or "complete" — collection finished.
    */
-  collector_state?: "timed_out_pending" | "in_flight" | "complete";
+  collector_state?: "timed_out_pending" | "in_flight" | "complete" | "abandoned";
 }
 
 /** The full output record for one control-pair group (all repetitions, both arms). */
