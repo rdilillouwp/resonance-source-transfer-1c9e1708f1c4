@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "This is a pivotal decision and warrants careful evaluation. Let's break it down into key considerations based on the numbers, the terms, and your strategic goals:\n\n1. **Financial Metrics and Growth**:\n   - $180K ARR growing at 15% month-over-month is exceptional. If this growth remains consistent, you could potentially hit $1M+ ARR within a year.\n   - Bootstrapping at this growth rate indicates strong customer validation and solid product-market fit without external funding.\n\n2. **Valuation**:\n   - A $2.5M post-money valuation at your current ARR suggests about a 14x multiple, which is typical for high-growth startups. However, you're giving up 20% equity, which dilutes your ownership significantly.\n   - Ensure there’s clarity on dilution impact in future rounds. Seed-stage investors often structure terms to maintain influence even as later rounds dilute the founder further.\n\n3. **Hiring Urgency**:\n   - Do you really need outside capital to hire? Explore options like customer prepayments, cutting nonessential expenses, or leveraging small business loans before selling equity. Preserving equity now could result in a much larger valuation later if you reach higher ARR milestones.\n\n4. **Board Control and Forced Sale Clause**:\n   - The stipulation that investors can force a sale after three years at 20% ownership is atypical and could represent risk. Equity investors commonly aim for influence on the board, but forced exit clauses are aggressive. It puts your long-term vision at odds with their shorter-term ROI goals.\n   - If your vision is butting up against investor timelines, you may regret ceding numerical control and autonomy.\n\n5. **Strategic Implications of External Capital**:\n   - Equity financing brings more than money: investors may offer mentorship, networks, and connections to scale faster. If the investor adds intrinsic value beyond capital, this can justify some compromises.\n   - However, if your growth and operational momentum suggest continued profitability without their involvement, staying bootstrapped could preserve founder control and long-term value creation.\n\n6. **Alternative Scenarios**:\n   - Could you negotiate better terms? For instance, more money for a lower equity percentage, or terms that exclude forced exit rights.\n   - Many bootstrapped founders pursue debt-based options like revenue-based financing or loans, avoiding dilution altogether.\n\n### Key Questions to Ask Yourself:\n- Are you comfortable relinquishing control of your company’s future due to aggressive terms? \n- Can your growth trajectory sustain hiring without funding if you’re creative with cash flow management? \n- What’s your goal for this business—quick growth and a sale, or building a long-term, legacy company?\n\n**Verdict**:\nGiven your strong growth metrics, it’s worth considering delaying funding or exploring alternatives to equity financing. You’re currently in a position of strength, and ceding board control along with forced sale clauses could make you regret the decision in the future. If you truly need capital, negotiate terms to preserve founder control or look for less aggressive capital sources.",
+      "collected_at_iso": "2026-08-02T04:29:32.042Z",
+      "duration_ms": 12197,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The recommendation is to accept the $500K investment for 20% equity, as the immediate need for capital to sustain growth and hire outweighs the loss of autonomy and potential risks associated with investor control. This conclusion is based on the critical importance of maintaining the company's growth trajectory and operational stability.\n\nWHAT THIS IS REALLY ABOUT\nThe core of this decision is balancing the need for immediate capital to sustain growth and hire against the cost of equity dilution and loss of autonomy. The recommendation is to accept the $500K investment for 20% equity, as the immediate need for resources to maintain growth outweighs the risks of ceding some control.\n\nWHAT DESERVES YOUR ATTENTION\n- The company's current ARR of $180K and 15% month-over-month growth rate indicate strong potential, but also a need for additional resources to sustain this growth.\n- The $500K investment would provide the necessary capital to hire and scale operations, addressing the immediate resource constraint.\n- The terms of the investment include a 20% equity stake and board control for the investor, which introduces risks of reduced autonomy and potential forced sale after three years.\n- The opportunity cost of not taking the investment could include slowed growth, operational strain, and missed market opportunities.\n- The valuation of $2.5M reflects a reasonable multiple given the current ARR and growth rate, but future growth could lead to a higher valuation if bootstrapping is successful.\n\nWHERE THIS GETS COMPLICATED\nThe primary complication is the uncertainty surrounding the sufficiency of current revenue growth to sustain hiring and operations without external funding. Additionally, the potential impact of investor control on the company's long-term vision and strategy adds complexity to the decision.\n\nWHAT WOULD SHIFT THIS\nThe recommendation would change if it is determined that the company can sustain its growth and hiring needs through existing revenue or alternative funding sources, or if the risks associated with investor control and forced sale are deemed too high.\n\nThe decision to accept the $500K investment for 20% equity is driven by the immediate need for capital to hire and sustain the company's growth trajectory. The current ARR of $180K and a 15% month-over-month growth rate indicate a strong potential for scaling, but the lack of sufficient resources to hire poses a significant risk to maintaining this momentum. The $500K investment would provide the necessary funds to address this resource gap, enabling the company to hire and scale operations effectively. However, this comes at the cost of equity dilution and ceding board control to the investor, which includes the risk of a forced sale after three years. The valuation of $2.5M is reasonable given the current financial metrics, but the potential for a higher valuation in the future if bootstrapping is successful must be considered. The recommendation to accept the investment is based on the assessment that the benefits of securing immediate capital outweigh the risks of reduced autonomy and potential future conflicts with the investor. To mitigate these risks, the founder should negotiate terms that align the investor's interests with the company's long-term vision and seek to limit the impact of the forced sale clause.\n\nThe confidence in this recommendation is moderate, as it is based on the assumption that the company's current revenue and growth rate are insufficient to meet immediate hiring needs without external funding. The analysis is robust given the provided data, but additional information on the company's financials and potential alternative funding sources could further refine the recommendation.\n\nThe decision to accept the investment is influenced by the standard terms of seed-stage funding, which often include board control and forced sale clauses. These terms are designed to protect the investor's interests but can conflict with the founder's long-term vision. Exploring alternative funding options, such as revenue-based financing or loans, could provide a less intrusive means of securing capital. Additionally, understanding the investor's track record and alignment with the company's goals could help mitigate the risks associated with ceding control. The founder should also consider the potential for renegotiating terms to retain some level of control or influence over key decisions.",
+      "collected_at_iso": "2026-08-02T04:39:23.007Z",
+      "duration_ms": 602693,
+      "resonance_session_id": 2947,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 2947,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 12 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-02T04:39:23.225Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260802T042751Z-97c6faa2"
+}

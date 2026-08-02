@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage: judge_smoke
 # Run ID: control-20260802T042751Z-97c6faa2
-# Timestamp: 2026-08-02T04:27:53.257Z
+# Timestamp: 2026-08-02T05:01:08.631Z
 
 npx tsx scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts \
   --run-dir \

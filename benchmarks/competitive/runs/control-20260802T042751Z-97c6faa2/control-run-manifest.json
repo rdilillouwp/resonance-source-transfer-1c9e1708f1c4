@@ -34,47 +34,47 @@
     "preflight": {
       "name": "preflight",
       "status": "passed",
-      "startedAt": "2026-08-02T04:27:51.791Z",
-      "completedAt": "2026-08-02T04:27:52.540Z",
+      "startedAt": "2026-08-02T05:01:07.157Z",
+      "completedAt": "2026-08-02T05:01:07.843Z",
       "exitCode": 0,
       "notes": null
     },
     "validation": {
       "name": "validation",
       "status": "passed",
-      "startedAt": "2026-08-02T04:27:52.541Z",
-      "completedAt": "2026-08-02T04:27:53.256Z",
+      "startedAt": "2026-08-02T05:01:07.844Z",
+      "completedAt": "2026-08-02T05:01:08.629Z",
       "exitCode": 0,
       "notes": null
     },
     "judge_smoke": {
       "name": "judge_smoke",
       "status": "passed",
-      "startedAt": "2026-08-02T04:27:53.258Z",
-      "completedAt": "2026-08-02T04:27:57.646Z",
+      "startedAt": "2026-08-02T05:01:08.631Z",
+      "completedAt": "2026-08-02T05:01:12.690Z",
       "exitCode": 0,
       "notes": null
     },
     "judge_a_calibration": {
       "name": "judge_a_calibration",
       "status": "passed",
-      "startedAt": "2026-08-02T04:27:57.647Z",
-      "completedAt": "2026-08-02T04:28:22.442Z",
+      "startedAt": "2026-08-02T05:01:12.691Z",
+      "completedAt": "2026-08-02T05:01:37.652Z",
       "exitCode": 0,
       "notes": null
     },
     "judge_b_calibration": {
       "name": "judge_b_calibration",
       "status": "passed",
-      "startedAt": "2026-08-02T04:28:22.443Z",
-      "completedAt": "2026-08-02T04:29:15.519Z",
+      "startedAt": "2026-08-02T05:01:37.653Z",
+      "completedAt": "2026-08-02T05:02:33.314Z",
       "exitCode": 0,
       "notes": null
     },
     "collection": {
       "name": "collection",
       "status": "running",
-      "startedAt": "2026-08-02T04:29:15.520Z",
+      "startedAt": "2026-08-02T05:02:33.315Z",
       "completedAt": null,
       "exitCode": null,
       "notes": null
