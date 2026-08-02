@@ -94,6 +94,23 @@ export interface ControlRunManifest {
     publishable: boolean;
     reason: string;
   };
+  /**
+   * ISO timestamp of the most recent orchestrator heartbeat.
+   * Written every 30 s. Absent on runs that pre-date this field.
+   * A run whose last_heartbeat_at is >60 s in the past with completed_at===null
+   * is definitively killed/stuck, not merely slow.
+   */
+  last_heartbeat_at?: string | null;
+  /**
+   * OS signal that terminated the orchestrator prematurely, if any.
+   * Set by the SIGTERM/SIGINT handler before exit. Null on clean completion.
+   */
+  exit_signal?: string | null;
+  /**
+   * ISO timestamp when the orchestrator received the termination signal.
+   * Null on clean completion.
+   */
+  exited_at?: string | null;
 }
 
 export interface ControlRunContext {

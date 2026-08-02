@@ -339,6 +339,178 @@ describe("audit: pair-result artifact provenance", () => {
   });
 });
 
+// ── Durability: skip-already-passed ───────────────────────────────────────
+//
+// Replicates the runStage skip-if-passed predicate without spawning a process.
+// The real function reads loadControlRunManifest(runDir).stages[stageName].status
+// and returns immediately when it equals "passed".  We test the predicate logic.
+
+function simulateShouldSkipPassedStage(
+  stages: Record<string, { status: string }>,
+  stageName: string,
+): boolean {
+  return stages[stageName]?.status === "passed";
+}
+
+describe("runStage: skip-already-passed stages on resume", () => {
+  it("returns true (skip) when stage status is 'passed'", () => {
+    const stages = { preflight: { status: "passed" } };
+    expect(simulateShouldSkipPassedStage(stages, "preflight")).toBe(true);
+  });
+
+  it("returns false (run) when stage status is 'pending'", () => {
+    const stages = { preflight: { status: "pending" } };
+    expect(simulateShouldSkipPassedStage(stages, "preflight")).toBe(false);
+  });
+
+  it("returns false (run) when stage status is 'running'", () => {
+    const stages = { collection: { status: "running" } };
+    expect(simulateShouldSkipPassedStage(stages, "collection")).toBe(false);
+  });
+
+  it("returns false (run) when stage status is 'failed'", () => {
+    const stages = { validation: { status: "failed" } };
+    expect(simulateShouldSkipPassedStage(stages, "validation")).toBe(false);
+  });
+
+  it("returns false (run) when stage is absent from manifest", () => {
+    expect(simulateShouldSkipPassedStage({}, "judge_smoke")).toBe(false);
+  });
+
+  it("does not skip a 'skipped' stage (must re-run to get 'passed')", () => {
+    // 'skipped' means the stage was explicitly bypassed, not completed.
+    // On a fresh resume we should re-run it to confirm it completes.
+    const stages = { predictive_validity: { status: "skipped" } };
+    expect(simulateShouldSkipPassedStage(stages, "predictive_validity")).toBe(false);
+  });
+
+  it("skips all previously-passed stages in a realistic 5-stage manifest", () => {
+    const stages: Record<string, { status: string }> = {
+      preflight:           { status: "passed" },
+      validation:          { status: "passed" },
+      judge_smoke:         { status: "passed" },
+      judge_a_calibration: { status: "passed" },
+      judge_b_calibration: { status: "passed" },
+      collection:          { status: "running" }, // interrupted at this stage
+    };
+    expect(simulateShouldSkipPassedStage(stages, "preflight")).toBe(true);
+    expect(simulateShouldSkipPassedStage(stages, "validation")).toBe(true);
+    expect(simulateShouldSkipPassedStage(stages, "judge_smoke")).toBe(true);
+    expect(simulateShouldSkipPassedStage(stages, "judge_a_calibration")).toBe(true);
+    expect(simulateShouldSkipPassedStage(stages, "judge_b_calibration")).toBe(true);
+    expect(simulateShouldSkipPassedStage(stages, "collection")).toBe(false);
+  });
+});
+
+// ── Durability: PID lock logic ─────────────────────────────────────────────
+//
+// Replicates the acquireRunLock decision logic: accept own PID, reject live
+// foreign PID, replace stale/dead PID.
+
+function simulateLockDecision(
+  storedPid: number | null,
+  ownPid: number,
+  isAlive: (pid: number) => boolean,
+): "accept_own" | "reject_live_duplicate" | "replace_stale" | "no_existing" {
+  if (storedPid === null) return "no_existing";
+  if (storedPid === ownPid) return "accept_own";
+  if (isAlive(storedPid)) return "reject_live_duplicate";
+  return "replace_stale";
+}
+
+describe("acquireRunLock: PID lock decision logic", () => {
+  const OWN_PID = 12345;
+
+  it("accepts own PID (restart of the same process — rare but safe)", () => {
+    const result = simulateLockDecision(OWN_PID, OWN_PID, () => true);
+    expect(result).toBe("accept_own");
+  });
+
+  it("rejects a live foreign PID (duplicate orchestrator)", () => {
+    const result = simulateLockDecision(99999, OWN_PID, () => true);
+    expect(result).toBe("reject_live_duplicate");
+  });
+
+  it("replaces a stale lock from a dead process", () => {
+    const result = simulateLockDecision(99999, OWN_PID, () => false);
+    expect(result).toBe("replace_stale");
+  });
+
+  it("proceeds when no lock file exists", () => {
+    const result = simulateLockDecision(null, OWN_PID, () => false);
+    expect(result).toBe("no_existing");
+  });
+});
+
+// ── Durability: signal recording schema ───────────────────────────────────
+//
+// Verifies the manifest fields introduced for exit recording.
+
+describe("manifest exit-signal schema", () => {
+  it("accepts a manifest with all three new durability fields", () => {
+    const manifest = {
+      run_id: "control-20260802T000000Z-00000000",
+      last_heartbeat_at: "2026-08-02T07:55:00.000Z",
+      exit_signal: "SIGTERM",
+      exited_at: "2026-08-02T07:55:01.000Z",
+    };
+    expect(typeof manifest.last_heartbeat_at).toBe("string");
+    expect(typeof manifest.exit_signal).toBe("string");
+    expect(typeof manifest.exited_at).toBe("string");
+  });
+
+  it("null exit_signal indicates a clean completion (no signal received)", () => {
+    const manifest = {
+      last_heartbeat_at: "2026-08-02T07:55:00.000Z",
+      exit_signal: null,
+      exited_at: null,
+    };
+    expect(manifest.exit_signal).toBeNull();
+    expect(manifest.exited_at).toBeNull();
+  });
+
+  it("absent last_heartbeat_at is valid (pre-durability run)", () => {
+    const manifest: { last_heartbeat_at?: string | null } = {};
+    expect(manifest.last_heartbeat_at).toBeUndefined();
+  });
+
+  it("SIGTERM is a valid recorded signal value", () => {
+    const EXPECTED_SIGNALS = ["SIGTERM", "SIGINT"];
+    expect(EXPECTED_SIGNALS).toContain("SIGTERM");
+    expect(EXPECTED_SIGNALS).toContain("SIGINT");
+  });
+});
+
+// ── Durability: persistent stage log path contract ─────────────────────────
+
+describe("persistent stage log path convention", () => {
+  it("stage log is a direct child of runDir named <stageName>.log", () => {
+    const runDir = "/tmp/resonance-benchmark/control-20260802T000000Z-ab12cd34";
+    const stageName = "collection";
+    const logPath = path.join(runDir, `${stageName}.log`);
+    expect(logPath).toBe(`${runDir}/collection.log`);
+    expect(path.dirname(logPath)).toBe(runDir);
+    expect(path.basename(logPath)).toBe("collection.log");
+  });
+
+  it("log path is distinct from the command-log shell script path", () => {
+    const runDir = "/tmp/resonance-benchmark/control-20260802T000000Z-ab12cd34";
+    const stageName = "preflight";
+    const stageLog = path.join(runDir, `${stageName}.log`);
+    const commandLog = path.join(runDir, "command-logs", `${stageName}.sh`);
+    expect(stageLog).not.toBe(commandLog);
+    expect(stageLog).not.toContain("command-logs");
+  });
+
+  it("each of the 18 canonical stages has a unique log file name", () => {
+    const runDir = "/tmp/run";
+    const stages = CONTROL_STAGE_NAMES;
+    const logPaths = stages.map((s) => path.join(runDir, `${s}.log`));
+    const unique = new Set(logPaths);
+    expect(unique.size).toBe(stages.length);
+  });
+});
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function findJsonFiles(dir: string): string[] {

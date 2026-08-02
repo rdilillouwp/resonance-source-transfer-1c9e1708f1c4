@@ -75,6 +75,7 @@ import {
   type RunTimeState,
   type PilotWaveRun,
 } from "./benchmark-guards";
+import { atomicWriteJson } from "./benchmark-utils";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
 
@@ -475,7 +476,7 @@ function loadPendingSessionId(fixtureId: string, repetitionIndex: number): numbe
     const run = (data.controlled_runs ?? []).find(
       (r) =>
         r.repetition_index === repetitionIndex &&
-        r.collector_state === "timed_out_pending" &&
+        (r.collector_state === "timed_out_pending" || r.collector_state === "in_flight") &&
         typeof r.resonance_session_id === "number",
     );
     return run?.resonance_session_id ?? null;
@@ -501,7 +502,7 @@ function shouldSkipFixture(fixtureId: string): boolean {
     // [Fix 3] — Never skip a fixture that has pending controlled runs; the
     // collector must resume polling those sessions.
     const hasPendingRun = (data.controlled_runs ?? []).some(
-      (r) => r.collector_state === "timed_out_pending",
+      (r) => r.collector_state === "timed_out_pending" || r.collector_state === "in_flight",
     );
     if (hasPendingRun) return false;
     return (
@@ -512,6 +513,63 @@ function shouldSkipFixture(fixtureId: string): boolean {
     );
   } catch {
     return false;
+  }
+}
+
+// ── In-flight checkpoint ───────────────────────────────────────────────────
+
+/**
+ * Writes an atomic in-flight checkpoint to the fixture output file immediately
+ * after a production RESONANCE session ID is obtained. If the collector process
+ * is killed between session creation and poll completion, the next resume sees
+ * collector_state="in_flight" with the preserved session ID and re-polls the
+ * existing session instead of creating a new one (saving an invite-code
+ * redemption and avoiding a duplicate production session).
+ *
+ * Non-fatal: if the write fails the run continues; on resume a fresh session
+ * is created (wastes one invite code, acceptable degradation).
+ */
+function writeInFlightCheckpoint(
+  fixtureId: string,
+  repIndex: number,
+  sessionId: number,
+): void {
+  const outPath = path.join(outputDir, `${fixtureId}.json`);
+  try {
+    let existing: Record<string, unknown> & {
+      controlled_runs?: Array<Record<string, unknown>>;
+    } = { raw_runs: [], controlled_runs: [] };
+    if (fs.existsSync(outPath)) {
+      try {
+        existing = JSON.parse(fs.readFileSync(outPath, "utf8")) as typeof existing;
+      } catch {
+        // corrupt partial file — start fresh
+        existing = { raw_runs: [], controlled_runs: [] };
+      }
+    }
+    // Upsert: replace any prior entry for the same repetition index
+    const controlled = (existing.controlled_runs ?? []).filter(
+      (r) => r["repetition_index"] !== repIndex,
+    );
+    controlled.push({
+      arm: "controlled",
+      fixture_id: fixtureId,
+      repetition_index: repIndex,
+      model_id: baseModel,
+      provider,
+      model_version: null,
+      output: "",
+      collected_at_iso: new Date().toISOString(),
+      duration_ms: 0,
+      resonance_session_id: sessionId,
+      valid: false,
+      invalid_reason: "in-flight — collection in progress",
+      collector_state: "in_flight",
+    });
+    atomicWriteJson(outPath, { ...existing, controlled_runs: controlled });
+  } catch {
+    // Non-fatal: a missing checkpoint causes a fresh session on resume
+    // (wastes one invite code) — acceptable degradation vs. crashing collection.
   }
 }
 
@@ -667,6 +725,10 @@ async function collectControlledRun(
         };
       }
       sessionId = _newSessionId;
+      // Write an atomic in-flight checkpoint immediately after session creation.
+      // If the collector process is killed during polling, the next resume finds
+      // this entry and re-polls the same session instead of creating a duplicate.
+      writeInFlightCheckpoint(fixture.id, repetitionIndex, sessionId);
     }
 
     // Step 2: Poll for completion

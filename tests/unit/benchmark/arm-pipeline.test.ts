@@ -14,6 +14,48 @@
 import { describe, it, expect } from "vitest";
 import { runConcurrentArms } from "../../../scripts/benchmarks/competitive/benchmark-guards";
 
+// ── Pure logic helpers that mirror the collector's in-flight checkpoint logic ──
+//
+// shouldSkipFixture and loadPendingSessionId are module-internal to
+// collect-control-pairs.ts (they close over CLI args).  We replicate their
+// pure predicate logic here so we can add focused regression tests without
+// spawning the full collector process.
+
+type ControlledRun = {
+  repetition_index?: number;
+  collector_state?: string;
+  resonance_session_id?: number | null;
+};
+
+function shouldSkipFixtureLogic(
+  data: { raw_runs?: ControlledRun[]; controlled_runs?: ControlledRun[] },
+  repetitionsArg: number,
+): boolean {
+  const hasPendingRun = (data.controlled_runs ?? []).some(
+    (r) => r.collector_state === "timed_out_pending" || r.collector_state === "in_flight",
+  );
+  if (hasPendingRun) return false;
+  return (
+    Array.isArray(data.raw_runs) &&
+    Array.isArray(data.controlled_runs) &&
+    data.raw_runs.length === repetitionsArg &&
+    data.controlled_runs.length === repetitionsArg
+  );
+}
+
+function loadPendingSessionIdLogic(
+  data: { controlled_runs?: ControlledRun[] },
+  repetitionIndex: number,
+): number | null {
+  const run = (data.controlled_runs ?? []).find(
+    (r) =>
+      r.repetition_index === repetitionIndex &&
+      (r.collector_state === "timed_out_pending" || r.collector_state === "in_flight") &&
+      typeof r.resonance_session_id === "number",
+  );
+  return run?.resonance_session_id ?? null;
+}
+
 // Creates an async task that resolves after `delayMs` with `value`.
 // Also records when it STARTED (to verify overlap).
 function makeTimedTask<T>(value: T, delayMs: number): { fn: () => Promise<T>; startedAt: () => number } {
@@ -138,5 +180,160 @@ describe("runConcurrentArms", () => {
     // Three slots running concurrently: total ≈ ctrlMs, not 3 × (rawMs + ctrlMs)
     // Allow 2× for scheduling jitter in the test runner.
     expect(elapsed).toBeLessThan(ctrlMs * 2);
+  });
+});
+
+// ── In-flight checkpoint: shouldSkipFixture logic ─────────────────────────
+//
+// Validates that a fixture with an in_flight controlled run is NOT skipped on
+// resume — the collector must re-poll the existing session.
+
+describe("shouldSkipFixture: in_flight checkpoint handling", () => {
+  const REPS = 1;
+
+  it("does NOT skip a fixture that has an in_flight controlled run", () => {
+    const data = {
+      raw_runs: [{ collector_state: "complete" }],
+      controlled_runs: [{ collector_state: "in_flight" }],
+    };
+    expect(shouldSkipFixtureLogic(data, REPS)).toBe(false);
+  });
+
+  it("does NOT skip a fixture that has a timed_out_pending controlled run", () => {
+    const data = {
+      raw_runs: [{ collector_state: "complete" }],
+      controlled_runs: [{ collector_state: "timed_out_pending" }],
+    };
+    expect(shouldSkipFixtureLogic(data, REPS)).toBe(false);
+  });
+
+  it("skips a fixture when all runs are complete and counts match", () => {
+    const data = {
+      raw_runs: [{ collector_state: "complete" }],
+      controlled_runs: [{ collector_state: "complete" }],
+    };
+    expect(shouldSkipFixtureLogic(data, REPS)).toBe(true);
+  });
+
+  it("does NOT skip when run counts are short (partial collection)", () => {
+    const data = {
+      raw_runs: [] as { collector_state: string }[],
+      controlled_runs: [] as { collector_state: string }[],
+    };
+    expect(shouldSkipFixtureLogic(data, REPS)).toBe(false);
+  });
+
+  it("does NOT skip when one of several reps is in_flight (multi-rep fixture)", () => {
+    const MULTI_REPS = 3;
+    const data = {
+      raw_runs: [
+        { collector_state: "complete" },
+        { collector_state: "complete" },
+        { collector_state: "complete" },
+      ],
+      controlled_runs: [
+        { collector_state: "complete" },
+        { collector_state: "in_flight" },   // rep 1 killed mid-poll
+        { collector_state: "complete" },
+      ],
+    };
+    expect(shouldSkipFixtureLogic(data, MULTI_REPS)).toBe(false);
+  });
+
+  it("skips when all three reps are complete (multi-rep fixture)", () => {
+    const MULTI_REPS = 3;
+    const data = {
+      raw_runs:        Array(3).fill({ collector_state: "complete" }),
+      controlled_runs: Array(3).fill({ collector_state: "complete" }),
+    };
+    expect(shouldSkipFixtureLogic(data, MULTI_REPS)).toBe(true);
+  });
+});
+
+// ── In-flight checkpoint: loadPendingSessionId logic ─────────────────────
+
+describe("loadPendingSessionId: in_flight resume", () => {
+  it("returns session ID from an in_flight entry for the matching rep", () => {
+    const data = {
+      controlled_runs: [
+        {
+          repetition_index: 0,
+          collector_state: "in_flight",
+          resonance_session_id: 9001,
+        },
+      ],
+    };
+    expect(loadPendingSessionIdLogic(data, 0)).toBe(9001);
+  });
+
+  it("returns session ID from a timed_out_pending entry for the matching rep", () => {
+    const data = {
+      controlled_runs: [
+        {
+          repetition_index: 0,
+          collector_state: "timed_out_pending",
+          resonance_session_id: 8888,
+        },
+      ],
+    };
+    expect(loadPendingSessionIdLogic(data, 0)).toBe(8888);
+  });
+
+  it("returns null when rep index does not match", () => {
+    const data = {
+      controlled_runs: [
+        {
+          repetition_index: 1,
+          collector_state: "in_flight",
+          resonance_session_id: 9001,
+        },
+      ],
+    };
+    expect(loadPendingSessionIdLogic(data, 0)).toBeNull();
+  });
+
+  it("returns null when collector_state is 'complete'", () => {
+    const data = {
+      controlled_runs: [
+        {
+          repetition_index: 0,
+          collector_state: "complete",
+          resonance_session_id: 9001,
+        },
+      ],
+    };
+    expect(loadPendingSessionIdLogic(data, 0)).toBeNull();
+  });
+
+  it("returns null when resonance_session_id is null on an in_flight entry", () => {
+    // A corrupt in_flight entry that lost its session ID — must not return null
+    // (which would cause a fresh session, correct behavior).
+    const data = {
+      controlled_runs: [
+        {
+          repetition_index: 0,
+          collector_state: "in_flight",
+          resonance_session_id: null,
+        },
+      ],
+    };
+    expect(loadPendingSessionIdLogic(data, 0)).toBeNull();
+  });
+
+  it("returns null for an empty controlled_runs array", () => {
+    expect(loadPendingSessionIdLogic({ controlled_runs: [] }, 0)).toBeNull();
+  });
+
+  it("returns the correct session ID when multiple reps are present", () => {
+    const data = {
+      controlled_runs: [
+        { repetition_index: 0, collector_state: "complete",          resonance_session_id: 1000 },
+        { repetition_index: 1, collector_state: "in_flight",         resonance_session_id: 2000 },
+        { repetition_index: 2, collector_state: "timed_out_pending", resonance_session_id: 3000 },
+      ],
+    };
+    expect(loadPendingSessionIdLogic(data, 0)).toBeNull();   // complete — no resume
+    expect(loadPendingSessionIdLogic(data, 1)).toBe(2000);   // in_flight
+    expect(loadPendingSessionIdLogic(data, 2)).toBe(3000);   // timed_out_pending
   });
 });

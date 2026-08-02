@@ -45,10 +45,6 @@ args = "structural-proof-audits"
 task = "workflow.run"
 args = "benchmark-dev-collection"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "benchmark-official-part1"
-
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"

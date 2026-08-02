@@ -52,11 +52,12 @@
  *     audit/audit-report.json
  *     package/package-manifest.json
  *     package/PACKAGE-SUMMARY.md
+ *     <stageName>.log                — persistent stdout/stderr tee for each stage
  */
 
 import * as fs from "fs";
 import * as path from "path";
-import { execSync, spawnSync } from "child_process";
+import { execSync, spawn, type ChildProcess } from "child_process";
 import {
   createControlRunContext,
   startStage,
@@ -64,6 +65,7 @@ import {
   updatePublishability,
   recordSourceChanges,
   loadControlRunManifest,
+  saveControlRunManifest,
   CONTROL_RUN_ID_REGEX,
   type ControlRunContext,
   type ControlRunManifest,
@@ -111,6 +113,109 @@ const STAGE_ORDER = [
   "predictive_validity", "part1b", "report", "audit", "package",
 ] as const;
 
+// ── Durability state (module-level — accessible from signal handlers) ────────
+
+/** Active child process for the currently-running stage, if any. */
+let _activeChild: ChildProcess | null = null;
+/** Run directory set immediately after context is established. */
+let _runDir: string | null = null;
+/** Absolute path to the PID lock file, set after lock acquisition. */
+let _pidPath: string | null = null;
+/** Heartbeat interval handle, cleared on clean exit. */
+let _heartbeatInterval: ReturnType<typeof setInterval> | null = null;
+
+// ── Lock helpers ─────────────────────────────────────────────────────────────
+
+/**
+ * Writes a PID lock file under <runDir>/.benchmark.pid.
+ * Aborts if another live process already holds the lock for this directory.
+ * Silently replaces stale locks from dead processes.
+ * Returns the lock file path.
+ */
+export function acquireRunLock(runDir: string): string {
+  const pidPath = path.join(runDir, ".benchmark.pid");
+  if (fs.existsSync(pidPath)) {
+    const raw = fs.readFileSync(pidPath, "utf8").trim();
+    const storedPid = parseInt(raw, 10);
+    if (!isNaN(storedPid) && storedPid !== process.pid) {
+      try {
+        process.kill(storedPid, 0); // throws ESRCH when process is dead
+        console.error(
+          `\n[ABORT] Duplicate orchestrator detected — PID ${storedPid} is already ` +
+          `running for this run directory. Aborting to prevent manifest corruption.\n`,
+        );
+        process.exit(1);
+      } catch {
+        // ESRCH: process is dead — stale lock, safe to overwrite
+        console.warn(`[LOCK] Stale lock (PID ${storedPid} dead) — replacing.`);
+      }
+    }
+  }
+  fs.writeFileSync(pidPath, String(process.pid));
+  return pidPath;
+}
+
+export function releaseRunLock(pidPath: string | null = _pidPath): void {
+  if (pidPath) {
+    try { fs.unlinkSync(pidPath); } catch { /* best effort */ }
+  }
+  _pidPath = null;
+}
+
+// ── Heartbeat helpers ────────────────────────────────────────────────────────
+
+/**
+ * Starts a 30-second interval that writes `last_heartbeat_at` into the run
+ * manifest. A watcher can use this to detect a killed orchestrator: if
+ * last_heartbeat_at is >60 s in the past and completed_at is still null,
+ * the orchestrator is dead, not merely slow.
+ */
+export function startHeartbeat(runDir: string): ReturnType<typeof setInterval> {
+  return setInterval(() => {
+    try {
+      const m = loadControlRunManifest(runDir);
+      (m as Record<string, unknown>).last_heartbeat_at = new Date().toISOString();
+      saveControlRunManifest(runDir, m);
+    } catch { /* best-effort — never crash on heartbeat write */ }
+  }, 30_000);
+}
+
+// ── Signal handling ──────────────────────────────────────────────────────────
+
+/**
+ * Records the received signal and timestamp into the run manifest.
+ * Best-effort — called on the signal kill path where any throw is fatal.
+ */
+export function recordExitSignal(signal: string, runDir: string | null = _runDir): void {
+  if (!runDir) return;
+  try {
+    const m = loadControlRunManifest(runDir);
+    (m as Record<string, unknown>).exit_signal = signal;
+    (m as Record<string, unknown>).exited_at = new Date().toISOString();
+    saveControlRunManifest(runDir, m);
+  } catch { /* best effort on kill path */ }
+}
+
+/**
+ * SIGTERM/SIGINT handler: terminates the active child, records the signal in
+ * the manifest, clears the heartbeat, removes the PID lock, and exits cleanly.
+ * A short delay before process.exit() lets the child flush its final stdout.
+ */
+function gracefulShutdown(signal: string): void {
+  console.error(`\n[SHUTDOWN] Received ${signal} — checkpointing manifest and exiting...`);
+  if (_activeChild) {
+    try { _activeChild.kill("SIGTERM"); } catch { /* already gone */ }
+    _activeChild = null;
+  }
+  if (_heartbeatInterval) {
+    clearInterval(_heartbeatInterval);
+    _heartbeatInterval = null;
+  }
+  recordExitSignal(signal);
+  releaseRunLock(_pidPath);
+  setTimeout(() => process.exit(0), 500);
+}
+
 // ── Stage runner ───────────────────────────────────────────────────────────
 
 interface StageRunResult {
@@ -120,22 +225,28 @@ interface StageRunResult {
 }
 
 /**
- * Run a tsx script as a child process.
- * Inherits stdio so output is visible in real time, but also captures it.
+ * Run a tsx script as a supervised child process.
+ *
+ * Inherits stdin; pipes stdout and stderr so they appear on the console in
+ * real time AND are persisted to <runDir>/<stageName>.log for post-mortem
+ * inspection after a kill.  The log is opened in append mode so successive
+ * attempts accumulate rather than overwrite.
+ *
+ * Sets _activeChild so signal handlers can terminate the child cleanly.
  */
-function runScript(
+async function runScript(
   ctx: ControlRunContext,
   stageName: string,
   scriptPath: string,
   scriptArgs: string[]
-): StageRunResult {
+): Promise<StageRunResult> {
   console.log(`\n${"═".repeat(60)}`);
   console.log(`Stage: ${stageName}`);
   console.log(`Script: ${scriptPath}`);
   console.log(`Args: ${scriptArgs.join(" ")}`);
   console.log(`${"═".repeat(60)}\n`);
 
-  // Log the command for reproducibility
+  // Persist the exact shell command for reproducibility / manual re-runs
   const commandLogPath = path.join(ctx.runDir, "command-logs", `${stageName}.sh`);
   fs.mkdirSync(path.dirname(commandLogPath), { recursive: true });
   fs.writeFileSync(
@@ -151,25 +262,41 @@ function runScript(
     return { exitCode: 0, stdout: "", stderr: "" };
   }
 
-  const result = spawnSync("npx", ["tsx", scriptPath, ...scriptArgs], {
-    stdio: "inherit",
-    encoding: "utf8",
+  // Persistent stage log — append so repeated attempts don't lose prior output
+  const stageLogPath = path.join(ctx.runDir, `${stageName}.log`);
+  const logStream = fs.createWriteStream(stageLogPath, { flags: "a" });
+  logStream.write(`\n── Stage attempt: ${new Date().toISOString()} ──\n`);
+
+  const child = spawn("npx", ["tsx", scriptPath, ...scriptArgs], {
+    stdio: ["inherit", "pipe", "pipe"],
     env: process.env,
   });
 
-  const exitCode = result.status ?? 1;
-  const stdout = typeof result.stdout === "string" ? result.stdout : "";
-  const stderr = typeof result.stderr === "string" ? result.stderr : "";
+  _activeChild = child;
 
-  if (result.error) {
-    console.error(`[STAGE ERROR] ${stageName}: ${result.error.message}`);
-    completeStage(ctx.runDir, stageName, {
-      status: "failed",
-      exitCode: 1,
-      notes: `Spawn error: ${result.error.message}`,
+  child.stdout?.on("data", (chunk: Buffer) => {
+    process.stdout.write(chunk);
+    logStream.write(chunk);
+  });
+  child.stderr?.on("data", (chunk: Buffer) => {
+    process.stderr.write(chunk);
+    logStream.write(chunk);
+  });
+
+  const exitCode = await new Promise<number>((resolve) => {
+    child.on("close", (code) => {
+      _activeChild = null;
+      logStream.end();
+      resolve(code ?? 1);
     });
-    return { exitCode: 1, stdout, stderr };
-  }
+    child.on("error", (err) => {
+      _activeChild = null;
+      logStream.write(`\n[SPAWN ERROR] ${err.message}\n`);
+      logStream.end();
+      console.error(`[STAGE ERROR] ${stageName}: ${err.message}`);
+      resolve(1);
+    });
+  });
 
   completeStage(ctx.runDir, stageName, {
     status: exitCode === 0 ? "passed" : "failed",
@@ -177,19 +304,29 @@ function runScript(
     notes: exitCode !== 0 ? `Exit code ${exitCode}` : null,
   });
 
-  return { exitCode, stdout, stderr };
+  return { exitCode, stdout: "", stderr: "" };
 }
 
 /**
- * Run a stage. If it fails and isCritical=true, log the failure and abort.
+ * Run a stage. Skips immediately if the stage already has status "passed"
+ * in the manifest (safe resume across process restarts).  If it fails and
+ * critical=true, logs the failure and returns false for the caller to abort.
  */
-function runStage(
+async function runStage(
   ctx: ControlRunContext,
   stageName: string,
   scriptPath: string,
   scriptArgs: string[],
   opts: { critical?: boolean; allowFailure?: boolean } = {}
-): boolean {
+): Promise<boolean> {
+  // ── Resume shortcut: skip stages already completed in a prior attempt ─────
+  const currentManifest = loadControlRunManifest(ctx.runDir);
+  if (currentManifest.stages[stageName]?.status === "passed") {
+    console.log(`[SKIP] Stage "${stageName}" already passed in a prior attempt — skipping`);
+    return true;
+  }
+
+  // ── --skip-stages flag ────────────────────────────────────────────────────
   if (SKIP_STAGES_SET.has(stageName)) {
     const isCritical = opts.critical !== false && !opts.allowFailure;
     if (isCritical) {
@@ -208,7 +345,7 @@ function runStage(
     return true;
   }
 
-  const result = runScript(ctx, stageName, scriptPath, scriptArgs);
+  const result = await runScript(ctx, stageName, scriptPath, scriptArgs);
   const passed = result.exitCode === 0;
 
   if (!passed) {
@@ -390,6 +527,24 @@ async function main(): Promise<void> {
     ctx = createControlRunContext();
   }
 
+  // ── Durability setup ────────────────────────────────────────────────────
+  // Must happen immediately after ctx is established so signal handlers have
+  // a valid runDir before any stage spawns a child process.
+  _runDir = ctx.runDir;
+  _pidPath = acquireRunLock(ctx.runDir);
+  _heartbeatInterval = startHeartbeat(ctx.runDir);
+
+  // Clean up lock and heartbeat on any normal exit path
+  process.on("exit", () => {
+    if (_heartbeatInterval) { clearInterval(_heartbeatInterval); _heartbeatInterval = null; }
+    releaseRunLock(_pidPath);
+  });
+
+  // Register signal handlers so the orchestrator checkpoints manifest and
+  // removes the PID lock before the container goes dark.
+  process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+  process.on("SIGINT",  () => gracefulShutdown("SIGINT"));
+
   // ── Fast-skip stages before --start-from ────────────────────────────────
   if (START_FROM) {
     const startIdx = STAGE_ORDER.indexOf(START_FROM as typeof STAGE_ORDER[number]);
@@ -425,7 +580,7 @@ async function main(): Promise<void> {
 
   // ── Stage 0: Preflight ─────────────────────────────────────────────────
   if (!shouldSkipStage("preflight")) {
-    const preflightOk = runStage(
+    const preflightOk = await runStage(
       ctx, "preflight",
       "scripts/benchmarks/competitive/preflight-control-benchmark.ts",
       [
@@ -440,7 +595,7 @@ async function main(): Promise<void> {
 
   // ── Stage 1: Validation ───────────────────────────────────────────────
   if (!shouldSkipStage("validation")) {
-    const validationOk = runStage(
+    const validationOk = await runStage(
       ctx, "validation",
       "scripts/benchmarks/competitive/validate-control-benchmark.ts",
       [],
@@ -454,7 +609,7 @@ async function main(): Promise<void> {
 
   // ── Stage 2: Judge smoke ───────────────────────────────────────────────
   if (!shouldSkipStage("judge_smoke")) {
-    const judgeSmokeOk = runStage(
+    const judgeSmokeOk = await runStage(
       ctx, "judge_smoke",
       "scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts",
       ["--run-dir", ctx.runDir],
@@ -471,7 +626,7 @@ async function main(): Promise<void> {
 
   // ── Stage 3: Judge A calibration — hard gate ──────────────────────────
   if (!shouldSkipStage("judge_a_calibration")) {
-    const judgeACalibOk = runStage(
+    const judgeACalibOk = await runStage(
       ctx, "judge_a_calibration",
       "scripts/benchmarks/competitive/calibrate-judge-a.ts",
       ["--run-dir", ctx.runDir],
@@ -485,7 +640,7 @@ async function main(): Promise<void> {
 
   // ── Stage 4: Judge B calibration — hard gate ──────────────────────────
   if (!shouldSkipStage("judge_b_calibration")) {
-    const judgeBCalibOk = runStage(
+    const judgeBCalibOk = await runStage(
       ctx, "judge_b_calibration",
       "scripts/benchmarks/competitive/calibrate-judge-b.ts",
       ["--run-dir", ctx.runDir],
@@ -513,7 +668,7 @@ async function main(): Promise<void> {
       notes: `Using existing outputs: ${controlledOutputsDir}`,
     });
   } else {
-    const collectionOk = runStage(
+    const collectionOk = await runStage(
       ctx, "collection",
       "scripts/benchmarks/competitive/collect-control-pairs.ts",
       [
@@ -552,7 +707,7 @@ async function main(): Promise<void> {
     startStage(ctx.runDir, embedded);
   }
 
-  const scoreOk = runStage(
+  const scoreOk = await runStage(
     ctx, "aggregation",
     "scripts/benchmarks/competitive/score-control-effectiveness.ts",
     [
@@ -576,7 +731,7 @@ async function main(): Promise<void> {
 
   // ── Stage 11: Part 1B / field comparison (score-track1.ts) ────────────
   const part1bOutputDir = runPaths.judgeADir;
-  runStage(
+  await runStage(
     ctx, "final_answer_quality",
     "scripts/benchmarks/competitive/score-track1.ts",
     [
@@ -598,7 +753,7 @@ async function main(): Promise<void> {
   // ── Stage 13: Predictive validity ─────────────────────────────────────
   const pvOutputPath = path.join(runPaths.reportsDir, "predictive-validity-results.json");
   fs.mkdirSync(path.dirname(pvOutputPath), { recursive: true });
-  runStage(
+  await runStage(
     ctx, "predictive_validity",
     "scripts/benchmarks/competitive/score-pv.ts",
     [
@@ -621,7 +776,7 @@ async function main(): Promise<void> {
   // by score-control-effectiveness.ts using canonical paths.
   const summaryPath = runPaths.controlEffectivenessSummaryPath;
   const reportOutputPath = path.join(runPaths.reportsDir, "CONTROL-EFFECTIVENESS-REPORT.md");
-  const reportOk = runStage(
+  const reportOk = await runStage(
     ctx, "report",
     "scripts/benchmarks/competitive/report-control-effectiveness.ts",
     [
@@ -653,7 +808,7 @@ async function main(): Promise<void> {
     }
   }
 
-  runStage(
+  await runStage(
     ctx, "audit",
     "scripts/benchmarks/competitive/audit-control-run.ts",
     ["--run-dir", ctx.runDir],
@@ -661,7 +816,7 @@ async function main(): Promise<void> {
   );
 
   // ── Stage 17: Package ─────────────────────────────────────────────────
-  runStage(
+  await runStage(
     ctx, "package",
     "scripts/benchmarks/competitive/package-control-run.ts",
     ["--run-dir", ctx.runDir],
