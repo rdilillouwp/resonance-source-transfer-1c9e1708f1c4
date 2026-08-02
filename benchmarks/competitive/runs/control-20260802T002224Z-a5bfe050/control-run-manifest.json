@@ -34,50 +34,50 @@
     "preflight": {
       "name": "preflight",
       "status": "passed",
-      "startedAt": "2026-08-02T00:22:24.649Z",
-      "completedAt": "2026-08-02T00:22:25.276Z",
+      "startedAt": "2026-08-02T00:52:02.615Z",
+      "completedAt": "2026-08-02T00:52:03.326Z",
       "exitCode": 0,
       "notes": null
     },
     "validation": {
       "name": "validation",
       "status": "passed",
-      "startedAt": "2026-08-02T00:22:25.277Z",
-      "completedAt": "2026-08-02T00:22:25.877Z",
+      "startedAt": "2026-08-02T00:52:03.328Z",
+      "completedAt": "2026-08-02T00:52:03.923Z",
       "exitCode": 0,
       "notes": null
     },
     "judge_smoke": {
       "name": "judge_smoke",
       "status": "passed",
-      "startedAt": "2026-08-02T00:22:25.878Z",
-      "completedAt": "2026-08-02T00:22:29.321Z",
+      "startedAt": "2026-08-02T00:52:03.924Z",
+      "completedAt": "2026-08-02T00:52:08.333Z",
       "exitCode": 0,
       "notes": null
     },
     "judge_a_calibration": {
       "name": "judge_a_calibration",
       "status": "passed",
-      "startedAt": "2026-08-02T00:22:29.322Z",
-      "completedAt": "2026-08-02T00:22:53.679Z",
+      "startedAt": "2026-08-02T00:52:08.335Z",
+      "completedAt": "2026-08-02T00:52:32.283Z",
       "exitCode": 0,
       "notes": null
     },
     "judge_b_calibration": {
       "name": "judge_b_calibration",
       "status": "passed",
-      "startedAt": "2026-08-02T00:22:53.680Z",
-      "completedAt": "2026-08-02T00:23:52.126Z",
+      "startedAt": "2026-08-02T00:52:32.287Z",
+      "completedAt": "2026-08-02T00:53:28.787Z",
       "exitCode": 0,
       "notes": null
     },
     "collection": {
       "name": "collection",
-      "status": "running",
-      "startedAt": "2026-08-02T00:23:52.127Z",
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-08-02T00:53:28.790Z",
+      "completedAt": "2026-08-02T01:10:41.081Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     },
     "provenance_validation": {
       "name": "provenance_validation",
@@ -178,6 +178,6 @@
   },
   "publishability": {
     "publishable": false,
-    "reason": "Run not yet complete"
+    "reason": "Critical stage \"collection\" failed with exit code 1"
   }
 }

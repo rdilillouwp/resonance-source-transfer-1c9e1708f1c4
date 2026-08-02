@@ -5,8 +5,8 @@
  *   - Returns no projection before PROJECTION_MIN_SAMPLES completions.
  *   - Correctly projects total wall-clock time based on elapsed/completed rate.
  *   - Warns at > PROJECTION_WARN_MINUTES projected, only on the first occurrence.
- *   - Halts at > PROJECTION_HALT_MINUTES projected and sets providerAborted=true.
- *   - Does not halt twice (idempotent).
+ *   - NEVER aborts — projection is informational only; `halted` is always false
+ *     and `providerAborted` is never set regardless of projected time.
  *   - Accounts for concurrency in the projection formula.
  */
 
@@ -88,10 +88,10 @@ describe("recordFixtureCompletion", () => {
   // ─── Warn threshold ─────────────────────────────────────────────────────
 
   it(`warns at first projection that exceeds ${PROJECTION_WARN_MINUTES} min`, () => {
-    // 6-min avg: 45 × 6 / 3 = 90 min — just at the warn boundary
+    // 12.5-min avg: 45 × 12.5 / 3 = 187.5 min — just above the warn boundary (180 min)
     const state = createRunTimeState(TOTAL_FIXTURES, 0);
     const health = { providerAborted: false };
-    const result = feedCompletions(state, health, PROJECTION_MIN_SAMPLES, 6 * 60 + 30);
+    const result = feedCompletions(state, health, PROJECTION_MIN_SAMPLES, 12 * 60 + 30);
     expect(result.warned).toBe(true);
     expect(state.projectionWarnedMin).toBeGreaterThan(0);
   });
@@ -99,7 +99,7 @@ describe("recordFixtureCompletion", () => {
   it("does NOT warn when projected is under the warn threshold", () => {
     const state = createRunTimeState(TOTAL_FIXTURES, 0);
     const health = { providerAborted: false };
-    // 4 min avg: projects to 60 min — safely under 90 min
+    // 4 min avg: projects to 60 min — safely under 180 min
     const result = feedCompletions(state, health, PROJECTION_MIN_SAMPLES, 4 * 60);
     expect(result.warned).toBe(false);
     expect(state.projectionWarnedMin).toBe(0);
@@ -112,49 +112,67 @@ describe("recordFixtureCompletion", () => {
     let warnCount = 0;
     const nowStart = state.runStartMs;
 
+    // 13-min avg: 45 × 13 / 3 = 195 min — above the 180-min warn threshold
     for (let i = 0; i < PROJECTION_MIN_SAMPLES + 5; i++) {
-      const elapsed = ((i + 1) * 7 * 60 * 1000) / CONCURRENCY;
+      const elapsed = ((i + 1) * 13 * 60 * 1000) / CONCURRENCY;
       const nowFn = () => nowStart + elapsed;
-      const r = recordFixtureCompletion(state, 7 * 60 * 1000, CONCURRENCY, health, nowFn);
+      const r = recordFixtureCompletion(state, 13 * 60 * 1000, CONCURRENCY, health, nowFn);
       if (r.warned) warnCount++;
     }
     expect(warnCount).toBe(1);
   });
 
-  // ─── Halt threshold ─────────────────────────────────────────────────────
+  // ─── Projection is informational only — never aborts ────────────────────
 
-  it(`halts and sets providerAborted when projected exceeds ${PROJECTION_HALT_MINUTES} min`, () => {
-    // 8-min avg: 45 × 8 / 3 = 120 min — exactly at halt boundary
+  it(`does NOT set providerAborted even when projected exceeds ${PROJECTION_HALT_MINUTES} min`, () => {
+    // 24.5-min avg: 45 × 24.5 / 3 = 367.5 min — well above the reference ceiling
     const state = createRunTimeState(TOTAL_FIXTURES, 0);
     const health = { providerAborted: false };
-    const result = feedCompletions(state, health, PROJECTION_MIN_SAMPLES, 8 * 60 + 30);
+    const result = feedCompletions(state, health, PROJECTION_MIN_SAMPLES, 24 * 60 + 30);
 
-    expect(result.halted).toBe(true);
-    expect(state.capacityExceeded).toBe(true);
-    expect(health.providerAborted).toBe(true);
+    expect(result.halted).toBe(false);
+    expect(state.capacityExceeded).toBe(false);
+    expect(health.providerAborted).toBe(false);
   });
 
-  it("does NOT halt when projected is under the halt threshold", () => {
+  it("does NOT set providerAborted when projected is under the reference ceiling", () => {
     const state = createRunTimeState(TOTAL_FIXTURES, 0);
     const health = { providerAborted: false };
-    // 5-min avg: 45 × 5 / 3 = 75 min — safely under 120 min
+    // 5-min avg: 45 × 5 / 3 = 75 min — safely below the ceiling
     feedCompletions(state, health, PROJECTION_MIN_SAMPLES, 5 * 60);
     expect(state.capacityExceeded).toBe(false);
     expect(health.providerAborted).toBe(false);
   });
 
-  it("halts at most once (idempotent)", () => {
+  it("halted is always false — even at extreme projected times far above any ceiling", () => {
+    // 60-min avg: 45 × 60 / 3 = 900 min — extreme
     const state = createRunTimeState(TOTAL_FIXTURES, 0);
     const health = { providerAborted: false };
     const nowStart = state.runStartMs;
 
     let haltCount = 0;
     for (let i = 0; i < 20; i++) {
-      const elapsed = ((i + 1) * 9 * 60 * 1000) / CONCURRENCY;
-      const r = recordFixtureCompletion(state, 9 * 60 * 1000, CONCURRENCY, health, () => nowStart + elapsed);
+      const elapsed = ((i + 1) * 60 * 60 * 1000) / CONCURRENCY;
+      const r = recordFixtureCompletion(state, 60 * 60 * 1000, CONCURRENCY, health, () => nowStart + elapsed);
       if (r.halted) haltCount++;
     }
-    expect(haltCount).toBe(1); // only fires once
+    expect(haltCount).toBe(0);
+    expect(health.providerAborted).toBe(false);
+    expect(state.capacityExceeded).toBe(false);
+  });
+
+  it("warn fires but run continues — providerAborted stays false after warn", () => {
+    // Projection warns but must NEVER abort
+    const state = createRunTimeState(TOTAL_FIXTURES, 0);
+    const health = { providerAborted: false };
+    // 13-min avg → warns; then continue with more fixtures
+    const warnResult = feedCompletions(state, health, PROJECTION_MIN_SAMPLES, 13 * 60);
+    expect(warnResult.warned).toBe(true);
+    expect(health.providerAborted).toBe(false);
+
+    // Continue collecting more fixtures after the warning
+    feedCompletions(state, health, 10, 13 * 60);
+    expect(health.providerAborted).toBe(false);
   });
 
   // ─── Concurrency scaling ────────────────────────────────────────────────

@@ -1,17 +1,21 @@
 /**
  * Unit tests for the benchmark pilot wave quality gate (evaluatePilotGate).
  *
- * Covers all four gate conditions independently and verifies edge cases:
+ * Covers all gate conditions independently and verifies edge cases:
  *   Gate 1 — Any controlled run produced publication_state === "failed"
  *   Gate 2 — All runs show pair_mode === "invalid_model_attribution"
  *   Gate 3 — ≥2 raw arms hit 429
- *   Gate 4 — runTimeState.capacityExceeded is true
+ *
+ * Gate 4 (projection-based abort) has been REMOVED. Projection is informational
+ * only. This test suite verifies Gate 4 no longer exists — a capacityExceeded
+ * scenario must NOT cause the pilot gate to fail.
+ *
+ * NOTE: evaluatePilotGate no longer accepts a runTimeState parameter.
  */
 
 import { describe, it, expect } from "vitest";
 import {
   evaluatePilotGate,
-  createRunTimeState,
   type PilotWaveRun,
 } from "../../../scripts/benchmarks/competitive/benchmark-guards";
 
@@ -26,12 +30,6 @@ function makeRun(overrides: Partial<PilotWaveRun> = {}): PilotWaveRun {
   };
 }
 
-function makeState(capacityExceeded = false) {
-  const s = createRunTimeState(45);
-  s.capacityExceeded = capacityExceeded;
-  return s;
-}
-
 describe("evaluatePilotGate — happy path", () => {
   it("passes when all 3 pilot runs are certified and valid", () => {
     const runs = [
@@ -39,7 +37,7 @@ describe("evaluatePilotGate — happy path", () => {
       makeRun({ fixture_id: "eth-01" }),
       makeRun({ fixture_id: "dec-01" }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(true);
     expect(result.issues).toHaveLength(0);
     expect(result.runs).toBe(runs);
@@ -51,13 +49,13 @@ describe("evaluatePilotGate — happy path", () => {
       makeRun({ controlled_valid: true, controlled_publication_state: "certified", fixture_id: "car-01" }),
       makeRun({ controlled_valid: false, controlled_publication_state: "advisory_withheld", fixture_id: "dec-01" }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(true);
   });
 
   it("passes with a single pilot run when fixture count is ≤3", () => {
     const runs = [makeRun()];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(true);
   });
 
@@ -67,9 +65,8 @@ describe("evaluatePilotGate — happy path", () => {
       makeRun({ fixture_id: "eth-01" }),
       makeRun({ fixture_id: "dec-01" }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     // Gate 3 threshold is ≥2 raw 429s; 1 is not fatal.
-    // evaluatePilotGate returns issues:[] on pass (issues only reported on fail).
     expect(result.pass).toBe(true);
     expect(result.issues).toHaveLength(0);
   });
@@ -82,7 +79,7 @@ describe("evaluatePilotGate — Gate 1: pub=failed", () => {
       makeRun({ fixture_id: "eth-01" }),
       makeRun({ fixture_id: "dec-01" }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
     expect(result.reason).toMatch(/pub=failed/);
     expect(result.issues.some(i => i.includes("car-01"))).toBe(true);
@@ -94,7 +91,7 @@ describe("evaluatePilotGate — Gate 1: pub=failed", () => {
       makeRun({ controlled_valid: false, controlled_publication_state: "failed" }),
       makeRun({ controlled_valid: false, controlled_publication_state: "failed" }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
     expect(result.reason).toMatch(/3\/3/);
   });
@@ -107,7 +104,7 @@ describe("evaluatePilotGate — Gate 2: all invalid_model_attribution", () => {
       makeRun({ pair_mode: "invalid_model_attribution", fixture_id: "b" }),
       makeRun({ pair_mode: "invalid_model_attribution", fixture_id: "c" }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
     expect(result.reason).toMatch(/invalid_model_attribution/);
   });
@@ -118,12 +115,12 @@ describe("evaluatePilotGate — Gate 2: all invalid_model_attribution", () => {
       makeRun({ pair_mode: "invalid_model_attribution", fixture_id: "b" }),
       makeRun({ pair_mode: "controlled", fixture_id: "c" }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(true);
   });
 
   it("does not trigger gate 2 with an empty runs array (no pilot ran)", () => {
-    const result = evaluatePilotGate([], makeState());
+    const result = evaluatePilotGate([]);
     expect(result.pass).toBe(true);
   });
 });
@@ -135,7 +132,7 @@ describe("evaluatePilotGate — Gate 3: raw 429 storm", () => {
       makeRun({ fixture_id: "b", had_429_in_raw: true }),
       makeRun({ fixture_id: "c" }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
     expect(result.reason).toMatch(/2\/3.*rate.?limit/i);
   });
@@ -146,26 +143,48 @@ describe("evaluatePilotGate — Gate 3: raw 429 storm", () => {
       makeRun({ had_429_in_raw: true }),
       makeRun({ had_429_in_raw: true }),
     ];
-    const result = evaluatePilotGate(runs, makeState());
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
   });
 });
 
-describe("evaluatePilotGate — Gate 4: capacity exceeded", () => {
-  it("fails when runTimeState.capacityExceeded is true", () => {
+// ─────────────────────────────────────────────────────────────────────────────
+// Gate 4 REMOVED: projection is informational only — it never aborts the pilot.
+// These tests verify that capacityExceeded / extreme projected times do NOT cause
+// the pilot gate to fail.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("evaluatePilotGate — Gate 4 REMOVED: projection never aborts pilot", () => {
+  it("passes even when 3 all-valid pilot runs completed slowly (capacity would have been 'exceeded')", () => {
+    // Previously Gate 4 would fail when capacityExceeded=true. That gate is gone.
     const runs = [
       makeRun({ fixture_id: "a" }),
       makeRun({ fixture_id: "b" }),
       makeRun({ fixture_id: "c" }),
     ];
-    const result = evaluatePilotGate(runs, makeState(true));
-    expect(result.pass).toBe(false);
-    expect(result.reason).toMatch(/projection|capacity/i);
+    // The only way this could previously fail was via Gate 4 (runTimeState.capacityExceeded).
+    // evaluatePilotGate no longer accepts a runTimeState — the call simply passes.
+    const result = evaluatePilotGate(runs);
+    expect(result.pass).toBe(true);
   });
 
-  it("passes when capacityExceeded is false", () => {
-    const runs = [makeRun(), makeRun(), makeRun()];
-    const result = evaluatePilotGate(runs, makeState(false));
+  it("passes for all-withheld pilot runs regardless of any timing signal", () => {
+    const runs = [
+      makeRun({ fixture_id: "a", controlled_valid: false, controlled_publication_state: "withheld" }),
+      makeRun({ fixture_id: "b", controlled_valid: false, controlled_publication_state: "withheld" }),
+      makeRun({ fixture_id: "c", controlled_valid: false, controlled_publication_state: "withheld" }),
+    ];
+    const result = evaluatePilotGate(runs);
+    expect(result.pass).toBe(true);
+  });
+
+  it("any 3-run pilot with only advisory runs passes (advisory is valid)", () => {
+    const runs = [
+      makeRun({ fixture_id: "a", controlled_valid: true, controlled_publication_state: "advisory" }),
+      makeRun({ fixture_id: "b", controlled_valid: true, controlled_publication_state: "advisory" }),
+      makeRun({ fixture_id: "c", controlled_valid: true, controlled_publication_state: "advisory" }),
+    ];
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(true);
   });
 });
@@ -178,7 +197,7 @@ describe("evaluatePilotGate — gate priority", () => {
       makeRun({ controlled_valid: false, controlled_publication_state: "failed", pair_mode: "invalid_model_attribution", had_429_in_raw: true }),
       makeRun({ controlled_valid: false, controlled_publication_state: "failed", pair_mode: "invalid_model_attribution", had_429_in_raw: true }),
     ];
-    const result = evaluatePilotGate(runs, makeState(true));
+    const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
     expect(result.reason).toMatch(/pub=failed/);
   });

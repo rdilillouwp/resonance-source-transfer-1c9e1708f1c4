@@ -670,8 +670,10 @@ async function collectControlledRun(
     }
 
     // Step 2: Poll for completion
-    // 720 s (12 min) to cover sessions that take longer than the prior 480 s window.
-    const maxWaitMs = 720_000;
+    // 1200 s (20 min) to cover production deep-route sessions that can reach ~733 s
+    // under load.  The previous 720 s window was too tight — fp-eth-01 class sessions
+    // regularly hit the deadline, producing timed_out_pending controlled runs.
+    const maxWaitMs = 1_200_000;
     const pollIntervalMs = 4_000;
     const deadline = Date.now() + maxWaitMs;
 
@@ -762,14 +764,21 @@ async function collectControlledRun(
     const durationMs = Date.now() - startMs;
 
     if (!publicOutput || publicOutput.trim().length < 10) {
-      // [Fix 3] — Distinguish a still-running session (deadline expired naturally)
-      // from a genuine no-answer / stuck result. When the polling window exhausted
-      // without reaching a terminal publication state AND without triggering the
-      // stuck-session detector (publicationState === "null_publication_state"),
-      // the session is still in-flight. Persist a resumable timed_out_pending state
-      // so the next collector run re-polls the same session instead of creating a
-      // duplicate. The original sessionId is preserved in resonance_session_id.
-      if (publicationState !== "null_publication_state" && !publicOutput) {
+      // Distinguish between:
+      //   (a) session genuinely timed out — no terminal publication state reached before deadline
+      //   (b) terminal state reached with no deliverable output (withheld, failed, or stuck)
+      //
+      // IMPORTANT: withheld is a valid RESONANCE product outcome. A withheld session
+      // has a terminal publication state ("withheld") but no public output. It must NOT
+      // be marked timed_out_pending — that would cause infinite re-collection on resume.
+      const TERMINAL_POLL_STATES = new Set(["certified", "advisory", "withheld", "failed"]);
+      const reachedTerminalState = TERMINAL_POLL_STATES.has(publicationState);
+      const stuckDetectorFired = publicationState === "null_publication_state";
+
+      if (!reachedTerminalState && !stuckDetectorFired) {
+        // [Fix 3] — Genuine timeout: deadline expired without a terminal pub state.
+        // Session is still in-flight. Persist a resumable timed_out_pending state so
+        // the next collector run re-polls the same session instead of creating a duplicate.
         return {
           arm: "controlled",
           fixture_id: fixture.id,
@@ -789,6 +798,15 @@ async function collectControlledRun(
           sessionId,
         };
       }
+
+      // Terminal state (or stuck detector) reached with no/short deliverable output.
+      // For withheld: resonance_session_id is preserved for attribution — withheld sessions
+      // ran the full pipeline using the requested model; their phase trace is attributable.
+      const terminalInvalidReason = stuckDetectorFired
+        ? `Session appears stuck — publication state never written (stuck-session detector fired)`
+        : publicationState.includes("withheld")
+          ? `Session withheld — valid RESONANCE product outcome (no public delivery intended)`
+          : `Terminal state "${publicationState}" reached with no deliverable public output`;
       return {
         arm: "controlled",
         fixture_id: fixture.id,
@@ -801,25 +819,45 @@ async function collectControlledRun(
         duration_ms: durationMs,
         resonance_session_id: sessionId,
         resonance_run_id: runId,
-        publication_state: publicationState,
+        publication_state: publicationState || null,
         valid: false,
-        invalid_reason: "No usable public output after polling",
+        invalid_reason: terminalInvalidReason,
         sessionId,
       };
     }
 
-    // Authoritative public-output provenance: withheld/failed sessions did not
-    // produce a deliverable public answer. Mark as invalid so they never enter
-    // scoring as a valid controlled arm run.
-    const isNonDeliverable =
-      publicationState.includes("withheld") || publicationState.includes("failed");
-    if (isNonDeliverable) {
+    // Withheld sessions with output (advisory_withheld returning a withholding message):
+    // withheld is a valid RESONANCE product outcome — do NOT retry, do NOT dead-session-retire.
+    // Return valid=false (no deliverable scored answer) but retain resonance_session_id
+    // so attribution (pair_mode, model_version) can be computed from the phase trace.
+    if (publicationState.includes("withheld")) {
+      return {
+        arm: "controlled",
+        fixture_id: fixture.id,
+        repetition_index: repetitionIndex,
+        model_id: baseModel,
+        provider,
+        model_version: null,
+        output: publicOutput,
+        collected_at_iso: new Date().toISOString(),
+        duration_ms: durationMs,
+        resonance_session_id: sessionId,
+        resonance_run_id: runId,
+        publication_state: publicationState,
+        valid: false,
+        invalid_reason: `Session withheld — valid RESONANCE product outcome (no public delivery intended)`,
+        sessionId,
+      };
+    }
+
+    // Runtime-failed sessions have no deliverable answer. Trigger dead-session retirement
+    // when resuming a timed_out_pending session that turned out to be permanently failed.
+    const isPermanentlyFailed = publicationState.startsWith("failed");
+    if (isPermanentlyFailed) {
       // [Fix 3b] Dead-session retirement: when a resumed timed_out_pending session
-      // is permanently failed/withheld, retire the stale pending reference and create
-      // exactly one fresh controlled session. The _pendingClearedForFresh flag
-      // prevents recursion — if the fresh session also fails, it is returned as-is.
-      // Without this, the non-deliverable result (lacking collector_state) causes
-      // shouldSkipFixture() to treat the fixture as complete and permanently skip it.
+      // is permanently failed, retire the stale pending reference and create exactly
+      // one fresh controlled session. The _pendingClearedForFresh flag prevents
+      // recursion — if the fresh session also fails, it is returned as-is.
       if (_pendingSessionId != null && !_pendingClearedForFresh) {
         console.log(
           `  [RESUME-RETIRE] ${fixture.id} rep ${repetitionIndex}: pending session ${_pendingSessionId} is permanently ${publicationState} — retiring pending reference, creating fresh session`,
@@ -840,7 +878,7 @@ async function collectControlledRun(
         resonance_run_id: runId,
         publication_state: publicationState,
         valid: false,
-        invalid_reason: `Non-deliverable publication state: ${publicationState}`,
+        invalid_reason: `Runtime failure: publication_state=${publicationState}`,
         sessionId,
       };
     }
@@ -1115,14 +1153,25 @@ async function collectFixturePair(
   };
 
   let pairMode: ControlPairMode = "invalid_model_attribution";
-  let pairReason = "No valid controlled runs";
+  let pairReason = "No controlled runs created a RESONANCE session";
   const nonComparableDimensionsSet = new Set<string>();
 
-  const validControlledRuns = controlledRuns.filter(
-    (r) => r.valid && r.resonance_session_id,
+  // Include ALL runs that created a RESONANCE session — regardless of whether
+  // the session produced a deliverable public answer. Attribution (pair_mode,
+  // model_version) comes from immutable session execution metadata (phase_passed
+  // audit events), not from publication/delivery status.
+  //
+  // Withheld, advisory, and recovered sessions retain correct attribution when
+  // the session actually used the requested model. Genuine fallback use is
+  // recorded honestly via phaseAttribution.hasFallback = true.
+  //
+  // Runs that never created a session (auth failure, HTTP error before session
+  // creation) have resonance_session_id=null and are correctly excluded.
+  const classifiableRuns = controlledRuns.filter(
+    (r) => r.resonance_session_id != null,
   );
 
-  for (const run of validControlledRuns) {
+  for (const run of classifiableRuns) {
     // No /receipt HTTP endpoint exists — pass a stub so classifyPairMode
     // falls through to audit-trace-based classification (Rules 4–7).
     const receipt: SessionExecutionReceipt = {
@@ -1142,20 +1191,21 @@ async function collectFixturePair(
       run.resonance_session_id!,
       auth.cookieHeader,
     );
-    // Task #2661 Step 1 fix: pass the raw arm's ACTUAL resolved model string,
-    // NOT the CLI alias (baseModel).  The raw arm captures the resolved model in
-    // rawRun.model_version (e.g. "gpt-4o-2024-11-20"); the CLI alias (e.g. "gpt-4o")
-    // does not match the per-phase resolved model strings returned by the audit-trace
-    // endpoint, causing all pairs to downgrade to same_primary_model_multistage_runtime.
+    // Pass the raw arm's ACTUAL resolved model string, NOT the CLI alias (baseModel).
+    // The raw arm captures the resolved model in rawRun.model_version
+    // (e.g. "gpt-4o-2024-11-20"); the CLI alias (e.g. "gpt-4o") does not match
+    // the per-phase resolved model strings, causing all pairs to downgrade.
     // Fall back to baseModel only when the raw arm's resolved model is unavailable.
     const rawResolvedModel =
       rawRuns.find((r) => r.model_version != null)?.model_version ?? baseModel;
     const classification = classifyPairMode(receipt, rawResolvedModel, provider, phaseAttribution);
 
-    // Annotate each run with its own receipt data
+    // Annotate each run with receipt fields and primary phase model.
+    // receipt.actual_model is always null (stub); use phaseAttribution as source
+    // of truth for the effective model the session used.
     run.recovered = receipt.recovered;
     run.recovered_by = receipt.recovered_by;
-    run.model_version = receipt.actual_model;
+    run.model_version = receipt.actual_model ?? (phaseAttribution?.models[0] ?? null);
     run.publication_state = run.publication_state ?? receipt.publication_state;
 
     // Accumulate non-comparable dimensions from all runs
@@ -1167,8 +1217,8 @@ async function collectFixturePair(
     if (MODE_SEVERITY[classification.mode] < MODE_SEVERITY[pairMode]) {
       pairMode = classification.mode;
       pairReason = classification.reason;
-    } else if (pairMode === "invalid_model_attribution" && pairReason === "No valid controlled runs") {
-      // First run sets the initial mode
+    } else if (pairMode === "invalid_model_attribution" && pairReason === "No controlled runs created a RESONANCE session") {
+      // First classifiable run sets the initial mode
       pairMode = classification.mode;
       pairReason = classification.reason;
     }
@@ -1177,7 +1227,12 @@ async function collectFixturePair(
   const nonComparableDimensions = Array.from(nonComparableDimensionsSet);
 
   if (pairMode === "invalid_model_attribution") {
-    console.warn(`  [WARN] ${fixture.id}: ${pairReason}`);
+    // Only warn when attribution actually failed — not just "no valid scored runs"
+    // (withheld sessions with no session_id are expected; they were never classified)
+    const hasClassifiableRuns = controlledRuns.some((r) => r.resonance_session_id != null);
+    if (hasClassifiableRuns) {
+      console.warn(`  [WARN] ${fixture.id}: ${pairReason}`);
+    }
   }
 
   return {
@@ -1282,26 +1337,20 @@ async function main(): Promise<void> {
 
     // Capture the 0-based fixture index BEFORE pushing so the closure has the
     // correct value. Used to identify pilot fixtures (first PILOT_SIZE tasks).
-    const fixtureIndex = tasks.length;
-    const isPilotFixture = fixtureIndex < PILOT_SIZE;
-
     tasks.push(async () => {
       if (healthState.providerAborted) {
         console.warn(`  [SKIP-ABORTED] ${fixture.id} — provider health abort active`);
         return;
       }
 
-      // Pilot fixtures are NEVER skipped even when an output file already exists.
-      // A stale output with pair_mode="invalid_model_attribution" from a prior run
-      // would poison the pilot gate and abort the full benchmark, masquerading as
-      // a live attribution failure in the current code. Always collect fresh data
-      // for the pilot wave so the gate gets an accurate signal.
-      if (!isSmokeMode && !isPilotFixture && shouldSkipFixture(fixture.id)) {
+      // Pilot fixtures count ONCE toward the total fixture set — they are NOT
+      // re-collected if they already have complete output from a prior run.
+      // If existing pilot output has attribution failures, the pilot gate evaluates
+      // that and may abort; this surfaces real issues rather than hiding them with
+      // a forced re-collection. Operators clear stale pilot files manually if needed.
+      if (!isSmokeMode && shouldSkipFixture(fixture.id)) {
         console.log(`  [SKIP] ${fixture.id} — output already exists with ${repetitionsArg} reps`);
         return;
-      }
-      if (!isSmokeMode && isPilotFixture && shouldSkipFixture(fixture.id)) {
-        console.log(`  [PILOT-REFRESH] ${fixture.id} — refreshing pilot fixture (overwrite stale output for gate accuracy)`);
       }
 
       // Each task creates its own CSRF state + auth — parallel tasks must NOT
@@ -1318,8 +1367,9 @@ async function main(): Promise<void> {
       const _fixtureStartMs = Date.now();
       const pairOutput = await collectFixturePair(fixture, auth, healthState, taskCode);
 
-      // Runtime projection: update after each fixture so the guard can warn/halt
-      // before wasting quota on a run that is already tracking to >120 min.
+      // Runtime projection: update after each fixture for informational tracking.
+      // Projection is NEVER a reason to abort — only genuine provider failures
+      // (consecutive pub=failed) abort collection via healthState.providerAborted.
       // Skip in smoke mode (single fixture — projection is meaningless).
       if (!isSmokeMode) {
         const _proj = recordFixtureCompletion(
@@ -1331,16 +1381,10 @@ async function main(): Promise<void> {
         if (_proj.warned) {
           console.warn(
             `[PROJECTION WARN] Avg: ${_proj.avgFixtureSec}s/fixture. Projected: ~${_proj.projectedMinutes} min ` +
-            `(target 60-75 min, concurrency=${CONCURRENCY}, fixtures=${fixtures.length})`,
+            `(informational — run will continue regardless; concurrency=${CONCURRENCY}, fixtures=${fixtures.length})`,
           );
         }
-        if (_proj.halted) {
-          console.error(
-            `\n[CAPACITY EXCEEDED] Avg: ${_proj.avgFixtureSec}s/fixture. Projected: ~${_proj.projectedMinutes} min. ` +
-            `Provider quota cannot sustain the 60-75 min target at concurrency=${CONCURRENCY}. ` +
-            `Halting remaining fixtures — fix provider throughput and rerun.\n`,
-          );
-        }
+        // _proj.halted is always false — projection never sets providerAborted.
       }
 
       // Task #2653 — stamp official_run_id directly onto every pair artifact
@@ -1430,7 +1474,7 @@ async function main(): Promise<void> {
       }
     }
 
-    const gateResult = evaluatePilotGate(pilotWaveRuns, _runTimeState);
+    const gateResult = evaluatePilotGate(pilotWaveRuns);
     if (!gateResult.pass) {
       console.error(`\n[PILOT GATE FAIL] ${gateResult.reason}`);
       for (const issue of gateResult.issues) {
@@ -1467,8 +1511,18 @@ async function main(): Promise<void> {
     console.log(`\n[SMOKE] Smoke test complete. Output written to ${outputDir}`);
     console.log(`[SMOKE] Inspect the output file to verify raw + controlled arm correctness before running the full benchmark.`);
   } else {
+    // Count by unique fixture IDs: a fixture is complete when its output file exists
+    // with the expected rep count and no pending (timed_out_pending) runs.
     const completed = fixtures.filter((f) => shouldSkipFixture(f.id)).length;
-    console.log(`[COLLECT] Done. ${completed}/${fixtures.length} fixture pairs written to ${outputDir}`);
+    // Also report fixtures that have output files but may be partial (e.g. withheld-only reps)
+    const anyOutput = fixtures.filter((f) =>
+      fs.existsSync(path.join(outputDir, `${f.id}.json`)),
+    ).length;
+    console.log(
+      `[COLLECT] Done. ${completed}/${fixtures.length} fixture pairs complete` +
+      (anyOutput !== completed ? ` (${anyOutput} have output files)` : "") +
+      ` — written to ${outputDir}`,
+    );
   }
 }
 

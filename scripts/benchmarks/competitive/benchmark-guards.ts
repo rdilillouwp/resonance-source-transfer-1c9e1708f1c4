@@ -134,10 +134,20 @@ export function createRunTimeState(totalFixtures: number, now = Date.now()): Run
 
 /** Projection only meaningful after this many completions (needs ≥2 full concurrency batches). */
 export const PROJECTION_MIN_SAMPLES = 6;
-/** Warn (but continue) if projected total exceeds this many minutes. */
-export const PROJECTION_WARN_MINUTES = 90;
-/** Halt (set providerAborted) if projected total exceeds this many minutes. */
-export const PROJECTION_HALT_MINUTES = 120;
+/**
+ * Warn (but continue) if projected total exceeds this many minutes.
+ * With 45 dev fixtures, concurrency=3, and ~700 s/fixture (production deep-route sessions),
+ * the expected wall time is ~175 min.  Set the warn threshold above that so normal runs
+ * do not trigger a false alarm.  Only genuinely slow runs (avg > 12 min/fixture) warn.
+ */
+export const PROJECTION_WARN_MINUTES = 180;
+/**
+ * Reference constant for the projection ceiling that was historically used as a hard abort.
+ * INFORMATIONAL ONLY — projection never aborts a valid official run.
+ * Only genuine provider failures (consecutive pub=failed) may abort collection.
+ * Exported so downstream callers and tests can reference the value without hard-coding it.
+ */
+export const PROJECTION_HALT_MINUTES = 360;
 
 export interface ProjectionResult {
   projectedMinutes: number;
@@ -149,17 +159,22 @@ export interface ProjectionResult {
 /**
  * Record a completed fixture and update the runtime projection.
  *
+ * Projection is INFORMATIONAL ONLY — it never aborts a valid official run.
+ * The `halted` field is always false; only genuine provider failures
+ * (consecutive pub=failed) may abort collection via the health state.
+ *
  * @param state       Mutable RunTimeState — updated in-place.
  * @param fixtureMs   Wall-clock duration of the completed fixture (ms).
  * @param concurrency Number of concurrent fixture slots in this run.
- * @param health      Mutable health state — sets providerAborted=true when halting.
+ * @param health      Mutable health state — projection no longer writes this.
+ *                    Retained for API compatibility; callers may still inspect it.
  * @param nowFn       Injectable clock for tests (defaults to Date.now).
  */
 export function recordFixtureCompletion(
   state: RunTimeState,
   fixtureMs: number,
   concurrency: number,
-  health: { providerAborted: boolean },
+  health: { providerAborted: boolean },  // projection no longer sets this
   nowFn = Date.now,
 ): ProjectionResult {
   state.fixtureDurationsMs.push(fixtureMs);
@@ -188,20 +203,19 @@ export function recordFixtureCompletion(
   const avgSec = Math.round((elapsed * concurrency) / state.completedFixtures / 1000);
 
   let warned = false;
-  let halted = false;
 
   if (!state.projectionWarnedMin && projectedWallMs > PROJECTION_WARN_MINUTES * 60_000) {
     state.projectionWarnedMin = projectedMin;
     warned = true;
   }
 
-  if (!state.capacityExceeded && projectedWallMs > PROJECTION_HALT_MINUTES * 60_000) {
-    state.capacityExceeded = true;
-    health.providerAborted = true;
-    halted = true;
-  }
+  // PROJECTION ABORT REMOVED: projection is informational only.
+  // Even if projectedWallMs exceeds PROJECTION_HALT_MINUTES × 60_000, the run
+  // continues. `health.providerAborted` and `state.capacityExceeded` are never
+  // set here — only genuine provider failures (consecutive pub=failed) abort.
+  // `halted` is always false; callers must not branch on it for abort decisions.
 
-  return { projectedMinutes: projectedMin, avgFixtureSec: avgSec, warned, halted };
+  return { projectedMinutes: projectedMin, avgFixtureSec: avgSec, warned, halted: false };
 }
 
 // ─── Concurrent arm executor ──────────────────────────────────────────────────
@@ -273,17 +287,18 @@ export interface PilotGateResult {
  *   - No controlled run produced publication_state === "failed".
  *   - Not ALL runs show pair_mode === "invalid_model_attribution".
  *   - Fewer than 2 raw arms hit 429 (i.e., local provider key is usable).
- *   - runTimeState.capacityExceeded is false (projection hasn't already halted).
  *
  * "withheld" and "certified" controlled runs are both acceptable — withheld is
  * legitimate RESONANCE behaviour, not a failure.
  *
- * @param runs          Results from the pilot fixtures (typically 3).
- * @param runTimeState  Live RunTimeState — checked for capacityExceeded.
+ * Runtime projection is NEVER a gate condition — it is informational only.
+ * Only genuine provider failures (pub=failed, attribution broken, or raw 429 storm)
+ * abort the pilot.
+ *
+ * @param runs  Results from the pilot fixtures (typically 3).
  */
 export function evaluatePilotGate(
   runs: PilotWaveRun[],
-  runTimeState: RunTimeState,
 ): PilotGateResult {
   const issues: string[] = [];
 
@@ -333,7 +348,7 @@ export function evaluatePilotGate(
     };
   }
 
-  // Gate #3 — 2+ raw arms hit 429 → local provider key can't sustain 45-fixture raw calls.
+  // Gate #3 — 2+ raw arms hit 429 → local provider key can't sustain the full run.
   if (rawRateLimitedCount >= 2) {
     return {
       pass: false,
@@ -343,15 +358,7 @@ export function evaluatePilotGate(
     };
   }
 
-  // Gate #4 — Runtime projection already exceeded the halt threshold during pilot.
-  if (runTimeState.capacityExceeded) {
-    return {
-      pass: false,
-      reason: `Runtime projection exceeded ${PROJECTION_HALT_MINUTES} min during the pilot wave — insufficient provider capacity`,
-      issues,
-      runs,
-    };
-  }
+  // Gate #4 REMOVED: runtime projection is informational only and never aborts a run.
 
   return { pass: true, issues: [], runs };
 }
