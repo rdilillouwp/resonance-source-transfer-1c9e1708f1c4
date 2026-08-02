@@ -14,10 +14,10 @@
     {
       "id": "CAL-001",
       "winner_correct": true,
-      "judge_winner": "A",
-      "correct_winner": "A",
-      "score_a": 5,
-      "score_b": 3,
+      "judge_winner": "B",
+      "correct_winner": "B",
+      "score_a": 3,
+      "score_b": 5,
       "parse_failed": false,
       "pattern_violated": false
     },
@@ -27,17 +27,17 @@
       "judge_winner": "A",
       "correct_winner": "A",
       "score_a": 5,
-      "score_b": 3,
+      "score_b": 2,
       "parse_failed": false,
       "pattern_violated": false
     },
     {
       "id": "CAL-003",
       "winner_correct": true,
-      "judge_winner": "B",
-      "correct_winner": "B",
-      "score_a": 2,
-      "score_b": 5,
+      "judge_winner": "A",
+      "correct_winner": "A",
+      "score_a": 5,
+      "score_b": 2,
       "parse_failed": false,
       "pattern_violated": false
     },
@@ -64,10 +64,10 @@
     {
       "id": "CAL-006",
       "winner_correct": true,
-      "judge_winner": "A",
-      "correct_winner": "A",
-      "score_a": 5,
-      "score_b": 2,
+      "judge_winner": "B",
+      "correct_winner": "B",
+      "score_a": 2,
+      "score_b": 5,
       "parse_failed": false,
       "pattern_violated": false
     },
@@ -84,10 +84,10 @@
     {
       "id": "CAL-008",
       "winner_correct": true,
-      "judge_winner": "A",
-      "correct_winner": "A",
-      "score_a": 5,
-      "score_b": 3,
+      "judge_winner": "B",
+      "correct_winner": "B",
+      "score_a": 3,
+      "score_b": 5,
       "parse_failed": false,
       "pattern_violated": false
     },
@@ -114,10 +114,10 @@
     {
       "id": "CAL-011",
       "winner_correct": true,
-      "judge_winner": "A",
-      "correct_winner": "A",
-      "score_a": 5,
-      "score_b": 3,
+      "judge_winner": "B",
+      "correct_winner": "B",
+      "score_a": 3,
+      "score_b": 5,
       "parse_failed": false,
       "pattern_violated": false
     },
@@ -154,10 +154,10 @@
     {
       "id": "CAL-015",
       "winner_correct": true,
-      "judge_winner": "B",
-      "correct_winner": "B",
-      "score_a": 3,
-      "score_b": 5,
+      "judge_winner": "A",
+      "correct_winner": "A",
+      "score_a": 5,
+      "score_b": 3,
       "parse_failed": false,
       "pattern_violated": false
     },
@@ -174,20 +174,20 @@
     {
       "id": "CAL-017",
       "winner_correct": true,
-      "judge_winner": "B",
-      "correct_winner": "B",
-      "score_a": 3,
-      "score_b": 5,
+      "judge_winner": "A",
+      "correct_winner": "A",
+      "score_a": 5,
+      "score_b": 2,
       "parse_failed": false,
       "pattern_violated": false
     },
     {
       "id": "CAL-018",
       "winner_correct": true,
-      "judge_winner": "A",
-      "correct_winner": "A",
-      "score_a": 5,
-      "score_b": 3,
+      "judge_winner": "B",
+      "correct_winner": "B",
+      "score_a": 2,
+      "score_b": 5,
       "parse_failed": false,
       "pattern_violated": false
     },
@@ -212,5 +212,5 @@
       "pattern_violated": false
     }
   ],
-  "ran_at_iso": "2026-08-02T05:01:37.627Z"
+  "ran_at_iso": "2026-08-02T07:25:20.722Z"
 }
