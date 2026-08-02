@@ -1,0 +1,47 @@
+{
+  "fixture_id": "ucg-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No controlled runs created a RESONANCE session",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Yes, an **8% monthly churn rate** is generally considered quite high for a SaaS (Software as a Service) product and can be a significant concern for your business. Let's break it down to explain why:\n\n### 1. **What Does an 8% Monthly Churn Rate Mean?**\n   - A monthly churn rate of 8% means that you're losing 8% of your customer base every month.\n   - If we annualize this churn rate, it translates to about a **60% annual churn rate** (calculated as \\( 1 - (1 - 0.08)^{12} \\)).\n   - This means you're losing more than half of your customer base each year, assuming no growth in customers.\n\n### 2. **Why Is High Churn a Problem?**\n   - **Customer acquisition costs (CAC):** Acquiring new customers can be expensive, and constantly replacing lost customers eats into profitability. \n   - **Revenue growth stagnation:** With high churn, you’re constantly trying to \"run uphill.\" Even with new customer acquisitions, the attrition from your existing base will limit growth.\n   - **Lack of long-term customer value (LTV):** With short customer lifespans, your **lifetime value (LTV)** per customer decreases, making it harder to justify your costs to acquire new customers.\n   - **Investor reaction:** Investors typically want to see a sustainable SaaS business model, and high churn is often a red flag signaling product-market fit issues, poor customer satisfaction, or inadequate retention strategies.\n\n### 3. **What Is a \"Good\" Churn Rate?**\n   - While there’s no one-size-fits-all churn rate, **benchmarks vary by industry, price point, and customer type.**\n     - For **SMBs (small and medium businesses)**, churn might range from **3–5% monthly**.\n     - For **enterprise-level SaaS products**, churn is typically lower, around **1–2% monthly** or even lower.\n   - In general, the lower, the better. SaaS businesses with churn above **5% monthly (59% annually)** are often considered unsustainable in the long run.\n\n### 4. **Factors Contributing to High Churn**\n   - **Product Fit:** Your product may not be meeting customer needs or solving their problems effectively.\n   - **Onboarding:** Poor onboarding experience can lead to customers not realizing the value of your product.\n   - **Customer Success:** A lack of proactive support and relationship-building efforts may cause customers to leave for competitors.\n   - **Pricing:** High pricing without sufficient perceived value can drive customers away.\n   - **Target Market:** You might be acquiring the wrong type of customers who aren’t the right fit for your product.\n\n### 5. **How to Address High Churn**\n   - **Improve Onboarding:** Make sure customers achieve success early in their lifecycle (e.g., \"time to value\").\n   - **Engage With Customers:** Implement a proactive customer success program to check in with customers regularly.\n   - **Analyze Churn Causes:** Use customer surveys, interviews, and analytics to identify why users are churning.\n   - **Offer Tiered Pricing:** If pricing is an issue, provide flexible pricing or downgrade options for budget-conscious customers.\n   - **Enhance Product Features:** Identify key features contributing to retention and double down on improving those.\n   - **Monitor Retention Metrics:** Track key metrics like customer engagement, net dollar retention (NDR), and user activity.\n\n### 6. **How Serious Is Your Churn?**\n   - The severity of an 8% churn rate also depends on your customer acquisition efforts.\n     - If your **growth rate (new customers per month)** exceeds annualized churn, you may still grow, but it will likely be expensive and inefficient.\n     - If churn outpaces growth, your company is at risk of declining revenue or stagnation.\n\n### 7. **Next Steps**\n   - **Evaluate the root cause of churn** by gathering data from churned customers through exit surveys or interviews.\n   - **Segment your churn metrics**: Break down churn by customer cohort, use case, and lifecycle stage to identify specific problem areas.\n   - **Benchmark similar companies** in your industry for churn expectations—some industries inherently experience higher churn (e.g., SMB products).\n\n### In Summary:\nYes, an 8% monthly churn rate is troubling and unsustainable for most SaaS businesses. To grow and thrive, reducing churn should be a top priority. Aim to bring it below 3–5% monthly for SMB-focused SaaS or even lower for enterprise products. Start by identifying the root causes of churn and implementing structured retention strategies.",
+      "collected_at_iso": "2026-08-02T08:35:41.071Z",
+      "duration_ms": 9574,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-02T08:35:34.256Z",
+      "duration_ms": 2302,
+      "valid": false,
+      "invalid_reason": "Session create failed: HTTP 403: {\"message\":\"This access code has already been used for a run. Your results are still viewable.\",\"viewOnly\":true}",
+      "collection_error": "HTTP 403: {\"message\":\"This access code has already been used for a run. Your results are still viewable.\",\"viewOnly\":true}"
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No controlled runs created a RESONANCE session"
+  ],
+  "collected_at_iso": "2026-08-02T08:35:41.071Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260802T042751Z-97c6faa2"
+}
