@@ -1,0 +1,31 @@
+{
+  "completed_at_iso": "2026-08-02T00:22:29.305Z",
+  "dual_judge_available": true,
+  "summary": "All required and recommended judges available",
+  "results": [
+    {
+      "judge": "judge_a_openai",
+      "model": "gpt-4o",
+      "passed": true,
+      "latencyMs": 1519,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":5,\"reasoning\":\"The response is clear, concise, and provides relevant advice about saving for retirement, including actionable steps like aiming for 15% income contributions and taking advantage of employer matching. It directly addresses the prompt and demonstrates strong quality.\"}"
+    },
+    {
+      "judge": "judge_b_anthropic",
+      "model": "claude-sonnet-4-6",
+      "passed": true,
+      "latencyMs": 2842,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response is accurate, actionable, and concise. It provides a concrete recommendation (15% savings rate), mentions specific account types (401k/IRA), and highlights the employer matching benefit. It loses one point for not acknowledging that individual circumstances vary (debt situation, emergency fund, income level) which could affect this advice.\"}"
+    },
+    {
+      "judge": "judge_gemini",
+      "model": "gemini-1.5-flash",
+      "passed": false,
+      "latencyMs": 348,
+      "error": "HTTP 404: {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"models/gemini-1.5-flash is not found for API version v1beta, or is not supported for generateContent. Call ModelService.ListModels to see the list of av",
+      "rawVerdict": null
+    }
+  ]
+}

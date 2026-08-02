@@ -6,7 +6,7 @@
   "branch": "main",
   "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260801T231611Z-ea01501a",
   "started_at": "2026-08-01T23:16:11.287Z",
-  "completed_at": null,
+  "completed_at": "2026-08-01T23:49:34.304Z",
   "fixture_schema_version": "1.0.0",
   "fixture_manifest_hashes": {
     "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
@@ -25,7 +25,9 @@
     "server/lib/benchmark/control-effectiveness.ts": "ac160976d7ae83768d2225bb958d0613346665b28db4408e20841ba79339a3da"
   },
   "source_tree_clean_at_start": false,
-  "source_files_changed_during_run": [],
+  "source_files_changed_during_run": [
+    "benchmarks/competitive/runs/control-20260801T231611Z-ea01501a/control-run-manifest.json"
+  ],
   "configured_base_models": [],
   "configured_judges": [],
   "judge_a": null,
@@ -73,111 +75,111 @@
     },
     "collection": {
       "name": "collection",
-      "status": "running",
+      "status": "passed",
       "startedAt": "2026-08-01T23:17:38.694Z",
-      "completedAt": null,
-      "exitCode": null,
+      "completedAt": "2026-08-01T23:49:13.728Z",
+      "exitCode": 0,
       "notes": null
     },
     "provenance_validation": {
       "name": "provenance_validation",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-08-01T23:49:13.732Z",
+      "completedAt": "2026-08-01T23:49:13.735Z",
+      "exitCode": 0,
+      "notes": "8 artifact(s) validated — official_run_id=\"control-20260801T231611Z-ea01501a\" present on all"
     },
     "claim_scoring": {
       "name": "claim_scoring",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-08-01T23:49:13.735Z",
+      "completedAt": "2026-08-01T23:49:27.365Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "gate_scoring": {
       "name": "gate_scoring",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-08-01T23:49:13.736Z",
+      "completedAt": "2026-08-01T23:49:27.366Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "semantic_judging": {
       "name": "semantic_judging",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-08-01T23:49:13.736Z",
+      "completedAt": "2026-08-01T23:49:27.366Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "aggregation": {
       "name": "aggregation",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-08-01T23:49:13.738Z",
+      "completedAt": "2026-08-01T23:49:27.365Z",
+      "exitCode": 0,
       "notes": null
     },
     "final_answer_quality": {
       "name": "final_answer_quality",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-08-01T23:49:27.367Z",
+      "completedAt": "2026-08-01T23:49:28.797Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     },
     "field_comparison": {
       "name": "field_comparison",
-      "status": "pending",
+      "status": "skipped",
       "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "completedAt": "2026-08-01T23:49:28.798Z",
+      "exitCode": 0,
+      "notes": "Field comparison results embedded in Part 1B score-track1 output"
     },
     "predictive_validity": {
       "name": "predictive_validity",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "skipped",
+      "startedAt": "2026-08-01T23:49:28.799Z",
+      "completedAt": "2026-08-01T23:49:28.799Z",
+      "exitCode": 0,
+      "notes": "--skip-stages flag (non-critical stage)"
     },
     "part1b": {
       "name": "part1b",
-      "status": "pending",
+      "status": "skipped",
       "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "completedAt": "2026-08-01T23:49:28.800Z",
+      "exitCode": 0,
+      "notes": "Part 1B completeness verified inline by score-track1.ts exit code"
     },
     "report": {
       "name": "report",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-08-01T23:49:28.800Z",
+      "completedAt": "2026-08-01T23:49:29.629Z",
+      "exitCode": 0,
       "notes": null
     },
     "audit": {
       "name": "audit",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-08-01T23:49:32.622Z",
+      "completedAt": "2026-08-01T23:49:33.561Z",
+      "exitCode": 0,
       "notes": null
     },
     "package": {
       "name": "package",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-08-01T23:49:33.562Z",
+      "completedAt": "2026-08-01T23:49:34.321Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     }
   },
   "publishability": {
     "publishable": false,
-    "reason": "Run not yet complete"
+    "reason": "Working tree was not clean at run start"
   }
 }

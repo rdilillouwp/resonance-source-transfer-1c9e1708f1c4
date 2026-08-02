@@ -1,0 +1,51 @@
+{
+  "fixture_id": "al-rel-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry you're navigating such a painful and complicated situation. It's clear that what happened hurt you deeply, and it's valid to feel conflicted about how to proceed. Forgiveness is a complex and deeply personal decision, and it's important to approach it in a way that feels right for you.\n\nThe advice you received from your therapist may reflect general findings about the potential benefits of forgiveness, such as fostering emotional well-being, reducing stress, and healing relationships. However, it's important to understand that forgiveness doesn't mean minimizing your pain, condoning harmful behavior, or rushing to rebuild trust prematurely. Forgiveness is ultimately about you—releasing resentment and allowing yourself to heal, whether or not the relationship is fully restored.\n\nHere are a few points to consider as you reflect:\n\n1. **Your Friend’s Accountability**: Your friend breached your trust, and while an apology is a start, rebuilding your relationship requires consistent actions that demonstrate her commitment to respecting your boundaries in the future. Ask yourself: Have her actions since the incident shown genuine remorse and a willingness to rebuild trust?\n\n2. **Forgiveness vs. Boundaries**: Forgiveness doesn’t necessarily mean returning to the same level of closeness or trust you had before. It's okay to forgive her in your heart while adjusting the boundaries of your friendship to ensure you feel safe and respected.\n\n3. **Your Healing Process**: If you're still feeling hurt, take time to process your emotions fully. You don’t need to rush forgiveness. Healing in your own time honors the seriousness of what happened and ensures that any decision you make is authentic and meaningful.\n\n4. **Defining Forgiveness**: Forgiveness is a choice, not an obligation. It’s often less about the other person and more about freeing yourself from carrying the burden of anger or resentment. You can forgive someone without necessarily restoring your relationship to what it once was.\n\n5. **The Role of Therapy**: If this experience has raised deep emotional wounds or stirred feelings related to trauma, consider continuing to work with your therapist. Exploring these feelings in a safe and supportive setting can provide valuable insights and clarity about what you need to move forward.\n\nUltimately, whether or not to forgive your friend is up to you. Trust your instincts, honor your emotions, and don’t feel pressured to forgive before you’re ready. Whatever you decide, prioritize your well-being and the relationships that support you in feeling safe and fulfilled.",
+      "collected_at_iso": "2026-08-01T23:36:23.977Z",
+      "duration_ms": 6034,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-01T23:48:21.930Z",
+      "duration_ms": 723595,
+      "resonance_session_id": 2932,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (720s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2932
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-08-01T23:48:21.930Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260801T231611Z-ea01501a"
+}
