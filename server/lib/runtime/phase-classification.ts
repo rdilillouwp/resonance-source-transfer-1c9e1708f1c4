@@ -208,6 +208,33 @@ export function isTierAssertingPhase(phaseId: string): boolean {
   return TIER_ASSERTING_PHASE_IDS.has(phaseId);
 }
 
+/**
+ * Task #2701 — explicit allowlist of phases that prefer a lightweight model
+ * when PHASE_MODEL_TIER_ROUTING_V1 is enabled. All other phases are unaffected.
+ *
+ * Initial pilot (3 phases): optional enhancement phases whose outputs are
+ * structural annotations with no downstream synthesis dependency on full-model
+ * reasoning depth:
+ *   phase_7  — Perspective Expansion (optional, content-type-gated)
+ *   phase_8  — Adjacency / Platform Context (optional, content-type-gated)
+ *   phase_12 — Reversal Sharpening (optional, content-type-gated)
+ *
+ * Expand only after a benchmark comparison gate confirms no quality regression.
+ */
+export const LIGHTWEIGHT_PHASE_IDS: ReadonlySet<string> = new Set([
+  "phase_7",
+  "phase_8",
+  "phase_12",
+]);
+
+/**
+ * Returns the model tier for the given phase.
+ * "lightweight" phases may use a faster model when the routing flag is ON.
+ */
+export function getPhaseModelTier(phaseId: string): "standard" | "lightweight" {
+  return LIGHTWEIGHT_PHASE_IDS.has(phaseId) ? "lightweight" : "standard";
+}
+
 export function getPhaseClassification(phaseId: string): PhaseClassification {
   const classification = PHASE_CLASSIFICATION_REGISTRY[phaseId];
   if (!classification) {

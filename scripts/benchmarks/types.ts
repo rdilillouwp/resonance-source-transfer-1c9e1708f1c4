@@ -60,6 +60,8 @@ export interface PhaseTimingRecord {
   cognitive_duration_ms: number | null;
   llm_duration_ms: number | null;
   validation_duration_ms: number | null;
+  /** Task #2699 — total retry backoff sleep time across all attempts. */
+  retry_backoff_ms: number | null;
   total_phase_duration_ms: number | null;
 }
 

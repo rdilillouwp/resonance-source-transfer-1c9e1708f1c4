@@ -976,6 +976,24 @@ export function getSynthesisRecoveryShadowSampleRate(): number {
   return parsed;
 }
 
+/**
+ * Task #2701 — per-phase model tier routing pilot.
+ *
+ * When ON, phases in LIGHTWEIGHT_PHASE_IDS (phase_7, phase_8, phase_12) use
+ * OPENAI_MINI_MODEL (OpenAI sessions) or ANTHROPIC_BUDGET_FAILOVER_MODEL
+ * (Anthropic sessions) instead of the session-level model. Gemini sessions
+ * and BYOK sessions with a non-OpenAI key are unaffected.
+ *
+ * HIGH-tier sessions with reasoning escalation active are also unaffected —
+ * escalation takes precedence over tier routing.
+ *
+ * Default OFF — requires benchmark comparison gate before production enablement.
+ * Set PHASE_MODEL_TIER_ROUTING_V1=1 to enable.
+ */
+export function isPhaseModelTierRoutingEnabled(): boolean {
+  return readBoolEnv("PHASE_MODEL_TIER_ROUTING_V1", false);
+}
+
 /** Test-only: reset cached flag values so env changes are re-read. */
 export function __resetFeatureFlagCacheForTests(): void {
   cache.clear();

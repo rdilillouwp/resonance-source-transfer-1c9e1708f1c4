@@ -53,7 +53,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, LIGHTWEIGHT_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -128,7 +128,7 @@ import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
-import { featureFlags } from "./feature-flags";
+import { featureFlags, isPhaseModelTierRoutingEnabled } from "./feature-flags";
 import { detectAdversarialContent, isPromptInjectionInput, checkHasFalseAuthority } from "./final-answer-synthesizer";
 import { detectExtractionProbe } from "../validation/extraction-probe-detector";
 import { isPerfInstrumentation1267Enabled, recordPhase } from "./perf-instrumentation-1267";
@@ -185,7 +185,33 @@ import {
   TONE_CLASSIFIER_VERSION,
   type ToneClassificationResult,
 } from "./tone-classifier";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { OPENAI_MINI_MODEL, ANTHROPIC_BUDGET_FAILOVER_MODEL } from "./providers/model-defaults";
+
+// Task #2701 — resolve the per-phase model override for lightweight phases.
+// Returns the lightweight model constant when the flag is ON and all conditions
+// are met; returns baseModel unchanged when any exclusion applies:
+//   • flag OFF, or
+//   • phase not in LIGHTWEIGHT_PHASE_IDS, or
+//   • HIGH-tier session with reasoning escalation active (o3 takes precedence), or
+//   • Gemini provider (already uses Flash; no separate lightweight variant), or
+//   • BYOK session with a non-OpenAI, non-Anthropic key.
+function resolvePhaseLightweightModel(
+  phaseId: string,
+  provider: string,
+  baseModel: string | undefined,
+  governorTier: string | undefined,
+  reasoningEscalationOptIn: boolean,
+): string | undefined {
+  if (!isPhaseModelTierRoutingEnabled()) return baseModel;
+  if (
+    governorTier === "HIGH" &&
+    (featureFlags.reasoningEscalationEnabled || reasoningEscalationOptIn)
+  ) return baseModel;
+  if (!LIGHTWEIGHT_PHASE_IDS.has(phaseId)) return baseModel;
+  if (provider === "anthropic") return ANTHROPIC_BUDGET_FAILOVER_MODEL;
+  if (provider === "gemini") return baseModel;
+  return OPENAI_MINI_MODEL;
+}
 import { buildFoqgRejectedCandidate } from "../../../shared/synthesis-candidate";
 import { deriveResponseObligations } from "@shared/response-obligations";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
@@ -13283,7 +13309,14 @@ async function advanceSessionInner(
     phaseDefinition: currentPhase,
     phaseIndex: currentPhaseIndex,
     provider,
-    model: modelOverride,
+    // Task #2701 — resolve lightweight model for eligible phases when flag is ON.
+    model: resolvePhaseLightweightModel(
+      currentPhase.id,
+      provider,
+      modelOverride,
+      governorTier,
+      session.reasoningEscalationOptIn === true,
+    ),
     userInput: processedInput,
     priorOutputs: augmentedPriorOutputs,
     userApiKey,

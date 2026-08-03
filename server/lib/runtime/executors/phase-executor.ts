@@ -607,6 +607,11 @@ export async function executePhase(
   let finalStatus: string;
   // Wall-clock backstop only — heartbeat watchdog (8min silence) is the real liveness arbiter.
   const timingBudget = PHASE_HEARTBEAT_BACKSTOP_MS;
+  // Task #2699 — sub-component timing accumulator passed by reference into
+  // executeWithRetry so each segment (LLM generation, validation, retry
+  // backoff) is captured at the right layer without threading through return
+  // types. Values remain zero on hard timeout or if no attempt is made.
+  const _timingAcc = { llmMs: 0, validationMs: 0, backoffMs: 0 };
 
   try {
     // Task #2345 — withCallTimeout now requires a lazy factory so the abort
@@ -615,7 +620,7 @@ export async function executePhase(
     // so no composed signal is threaded here — signal cancellation is handled
     // at the individual callModel() sites inside executeWithRetry.
     const retryResult = await withCallTimeout(
-      () => executeWithRetry(ctx, phaseExec.id),
+      () => executeWithRetry(ctx, phaseExec.id, _timingAcc),
       timingBudget,
       phase.id
     );
@@ -721,8 +726,9 @@ export async function executePhase(
     route_type: routeTypeForTiming,
     cognitive_enabled: cognitiveEnabledForTiming,
     cognitive_duration_ms: null,
-    llm_duration_ms: null,
-    validation_duration_ms: null,
+    llm_duration_ms: _timingAcc.llmMs > 0 ? _timingAcc.llmMs : null,
+    validation_duration_ms: _timingAcc.validationMs > 0 ? _timingAcc.validationMs : null,
+    retry_backoff_ms: _timingAcc.backoffMs > 0 ? _timingAcc.backoffMs : null,
     continuation_count: continuationCountFromReceipts,
     retry_count: typeof result.retries === "number" ? result.retries : 0,
     timeout_hit: finalStatus === "timed_out",

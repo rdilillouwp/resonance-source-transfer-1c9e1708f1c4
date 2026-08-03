@@ -480,7 +480,9 @@ function applyShieldedMapping(output: string, ctx: PhaseExecutionContext): strin
 
 export async function executeWithRetry(
   ctx: PhaseExecutionContext,
-  phaseExecutionId: number
+  phaseExecutionId: number,
+  /** Task #2699 — mutable accumulator; mutated in-place at each timing site. */
+  _timingAcc?: { llmMs: number; validationMs: number; backoffMs: number },
 ): Promise<RetryResult> {
   const phase = ctx.phaseDefinition;
   const moduleId = `M${String(phase.order).padStart(2, "0")}`;
@@ -1087,6 +1089,8 @@ export async function executeWithRetry(
       // legacy flat 25 000 reservation when BENCH_DISABLE_DYNAMIC_TOKENS=1.
       // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
       const phaseMainTokenBudget = getPhaseMaxTokenBudget(phase.id);
+      // Task #2699 — capture generation start; delta is accumulated below.
+      const _llmCallStart = Date.now();
       const callResult = await withCallTimeout(
         // Task #2345 — lazy factory: signal exists before callModel() starts.
         signal => callModel({
@@ -1118,6 +1122,9 @@ export async function executeWithRetry(
         phase.id,
         ctx.signal,
       );
+      // Task #2699 — accumulate LLM generation time (includes queue wait;
+      // queue wait separation is deferred to a future task).
+      if (_timingAcc) _timingAcc.llmMs += Date.now() - _llmCallStart;
       output = callResult.output;
       promptTokens += callResult.promptTokens;
       completionTokens += callResult.completionTokens;
@@ -1695,6 +1702,7 @@ export async function executeWithRetry(
               isRateLimit: isRateLimitError(error),
               managedKeyRateLimited: ctx.managedKeyRateLimitedThisSession ?? false,
             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+            if (_timingAcc) _timingAcc.backoffMs += backoffMs; // Task #2699
             await sleepMs(backoffMs);
           }
         }
@@ -1779,6 +1787,7 @@ export async function executeWithRetry(
               path: "no_failover",
               isRateLimit: isRateLimitError(error),
             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+            if (_timingAcc) _timingAcc.backoffMs += backoffMs; // Task #2699
             await sleepMs(backoffMs);
           }
         }
@@ -1993,7 +2002,9 @@ export async function executeWithRetry(
           break;
       }
     } else {
+      const _validationStart = Date.now(); // Task #2699
       validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput });
+      if (_timingAcc) _timingAcc.validationMs += Date.now() - _validationStart; // Task #2699
     }
 
     // Per-attempt fast-path instrumentation — fire-and-forget; the
