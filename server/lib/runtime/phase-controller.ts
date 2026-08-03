@@ -144,7 +144,7 @@ import {
   type PhaseCacheKey,
 } from "./phase-reuse-cache";
 import { isCognitivePipelineEnabledForPhase } from "./cognitive-pipeline-config";
-import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, getDGExecutionBudget, runDGBudgetPreflightCheck, TIER_BUDGETS, type PhaseSkipDecision, type GovernorTier, type EnabledFeatures } from "./execution-governor";
+import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, getDGExecutionBudget, runDGBudgetPreflightCheck, TIER_BUDGETS, type PhaseSkipDecision, type GovernorTier, type EnabledFeatures, type ComplexityTier } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
 import { PHASE_FAMILY_REGISTRY, getPhaseFamily, readActiveCompositionView, type PhaseFamily } from "./decision-route-authority";
@@ -10313,6 +10313,73 @@ export interface RunSessionToCompletionResult {
 }
 
 /**
+ * Options for the unified execution engine.
+ * All fields are optional for backward-compatibility; absent = previous behavior.
+ */
+export interface RunToCompletionOpts {
+  // ── Passthrough args for advanceSession ─────────────────────────────────────
+  /** Raw image data URL threaded into every advanceSession call. */
+  imageData?: string;
+  /** Attachment document ID for per-phase chunk retrieval inside advanceSession. */
+  attachmentDocumentId?: number;
+  /**
+   * Original user input BEFORE any enrichment (self-correction / memory context
+   * prepend). Threaded as rawUserPrompt so retrieval always ranks against the raw
+   * question, not the enriched version.
+   */
+  rawUserPrompt?: string;
+  /** Analysis-type selection threaded into every advanceSession call. */
+  analysisType?: AnalysisTypeSelection;
+
+  // ── Governor adapt ───────────────────────────────────────────────────────────
+  /**
+   * When present, governorAdaptRoute is called after each successful phase group
+   * and any approved additions are injected as new singleton groups — exactly
+   * mirroring the IIFE sequential path. Absent = no mid-run adaptation.
+   */
+  governorAdaptOptions?: {
+    tier: GovernorTier;
+    isDecisionSession: boolean;
+    domainFamily: string | null;
+    lowDepthEntry?: boolean;
+    complexityTier?: ComplexityTier;
+    activePhaseFamilies?: Set<PhaseFamily>;
+    isComposite?: boolean;
+    /** Lazy accessor for the sealed plan's budget allocation — used in feasibility guard. */
+    budgetAllocationRef?: () => import("./types").ExecutionBudgetAllocation | null | undefined;
+  };
+
+  // ── Invariant structure extraction ───────────────────────────────────────────
+  /** When "enabled", extractInvariantStructure is called after each passed phase. */
+  invariantExtractMode?: "enabled" | "disabled";
+
+  // ── Pre-group phase guard ─────────────────────────────────────────────────────
+  /**
+   * Called BEFORE each phase in a group is dispatched. Returning "abort" causes
+   * the executor to fail the session and terminate immediately.
+   * Used for decision-override breach enforcement (InevitableDecisionMode).
+   */
+  prePhaseGuard?: (phaseId: string, phaseIndex: number) => Promise<"continue" | "abort">;
+
+  // ── Group heartbeat ──────────────────────────────────────────────────────────
+  /** Fire-and-forget callback emitted before each group. Errors are swallowed. */
+  onGroupHeartbeat?: (groupPhaseIds: string[], firstIndex: number) => void;
+
+  // ── Ethics route indicator ────────────────────────────────────────────────────
+  /**
+   * When true:
+   *  - governorAdaptRoute is skipped (ethics routes must never be adapted by the governor)
+   *  - applyFinalizationGate is skipped when finalizeSession already produced a
+   *    terminal state (preserves hardlock written by the ethics quality gate)
+   */
+  isEthicsRoute?: boolean;
+
+  // ── Skip-adaptation gate ──────────────────────────────────────────────────────
+  /** When true, governorAdaptRoute is skipped (InevitableDecisionMode suppression). */
+  skipRouteAdaptation?: boolean;
+}
+
+/**
  * runSessionToCompletion — unified helper that runs all phases for a session and
  * enforces a single invariant: **no caller may treat a run as successful unless
  * finalized===true**.  Any finalized=false result MUST be surfaced as a failure.
@@ -10340,13 +10407,14 @@ export async function runSessionToCompletion(
   phaseRoute: string[],
   userApiKey?: string,
   inputContentType?: "interpretive" | "factual",
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: RunToCompletionOpts,
 ): Promise<RunSessionToCompletionResult> {
   // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
   // so concurrent sessions never contaminate each other's LLM-call tallies.
   const { runWithLlmCallCounter } = await import("./providers");
   return runWithLlmCallCounter(() => runSessionToCompletionInner(
-    sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal,
+    sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, opts,
   ));
 }
 
@@ -10358,7 +10426,8 @@ async function runSessionToCompletionInner(
   phaseRoute: string[],
   userApiKey?: string,
   inputContentType?: "interpretive" | "factual",
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: RunToCompletionOpts,
 ): Promise<RunSessionToCompletionResult> {
   const phaseEvents: RunSessionToCompletionPhaseEvent[] = [];
 
@@ -10568,7 +10637,11 @@ async function runSessionToCompletionInner(
     const runOneSingle = async (phaseId: string) => {
       const startTs = Date.now();
       const llmCallsBefore = getActiveLlmCallCount();
-      const result = await advanceSession(sessionId, protocol, userInput, provider, userApiKey, inputContentType, undefined, undefined, signal);
+      const result = await advanceSession(
+        sessionId, protocol, userInput, provider, userApiKey, inputContentType,
+        opts?.imageData, opts?.analysisType, signal,
+        undefined, opts?.attachmentDocumentId, opts?.rawUserPrompt,
+      );
       const llmCallsAfter = getActiveLlmCallCount();
       return {
         phaseId,
@@ -10577,6 +10650,8 @@ async function runSessionToCompletionInner(
         llmCalls: llmCallsAfter - llmCallsBefore,
         hardlocked: result.hardlocked,
         hardlockReason: result.hardlockReason,
+        /** Phase output for governor adapt and invariant extraction — only present on success. */
+        phaseOutput: result.success ? (result.result?.output ?? undefined) : undefined,
       };
     };
 
@@ -10585,7 +10660,8 @@ async function runSessionToCompletionInner(
       const llmCallsBefore = getActiveLlmCallCount();
       const result = await advanceSession(
         sessionId, protocol, userInput, provider, userApiKey, inputContentType,
-        undefined, undefined, signal, undefined, undefined, undefined,
+        opts?.imageData, opts?.analysisType, signal,
+        undefined, opts?.attachmentDocumentId, opts?.rawUserPrompt,
         phaseIdx, true, _effectiveGroupStart,
       );
       const llmCallsAfter = getActiveLlmCallCount();
@@ -10596,6 +10672,8 @@ async function runSessionToCompletionInner(
         llmCalls: llmCallsAfter - llmCallsBefore,
         hardlocked: result.hardlocked,
         hardlockReason: result.hardlockReason,
+        /** Phase output for governor adapt and invariant extraction — only present on success. */
+        phaseOutput: result.success ? (result.result?.output ?? undefined) : undefined,
       };
     };
 
@@ -10789,6 +10867,26 @@ async function runSessionToCompletionInner(
       }
     }
 
+    // ── Pre-phase guard: decision-override breach + heartbeat ─────────────────
+    // Runs before every group dispatch (serial and parallel). When prePhaseGuard
+    // returns "abort" for any member, the session is immediately terminated.
+    // onGroupHeartbeat is fire-and-forget.
+    if (opts) {
+      if (opts.onGroupHeartbeat) {
+        try { opts.onGroupHeartbeat(_effectiveGroup, _effectiveGroupStart); } catch (_hbE) { /* fire-and-forget */ }
+      }
+      if (opts.prePhaseGuard) {
+        for (let _pgK = 0; _pgK < _effectiveGroup.length; _pgK++) {
+          const _pgPhaseId = _effectiveGroup[_pgK];
+          const _pgDecision = await opts.prePhaseGuard(_pgPhaseId, _effectiveGroupStart + _pgK).catch(() => "continue" as const);
+          if (_pgDecision === "abort") {
+            clearSessionCache(sessionId);
+            return { finalized: false, hardlocked: true, hardlockReason: `prePhaseGuard aborted ${_pgPhaseId}`, phaseEvents };
+          }
+        }
+      }
+    }
+
     // ─── Task #1226 — Two-class phase-loop safety net ───────────────────
     // Anything thrown from `runOne` / `advanceSession` / a phase handler
     // historically bubbled up uncaught and forced `finalStatus="failed"`
@@ -10959,6 +11057,145 @@ async function runSessionToCompletionInner(
         );
       }
     }
+
+    // ── Governor adapt + invariant extraction per successful phase ─────────────
+    // When opts.governorAdaptOptions is present and the route is not an ethics
+    // route (and adaptation is not suppressed), call governorAdaptRoute for each
+    // phase that passed in this group.  Approved additions are injected as new
+    // singleton groups so the for...of iteration picks them up (Array iterator
+    // reads array.length per step — V8 confirmed; ECMAScript spec guaranteed).
+    // Mirrors the IIFE sequential and parallel paths so all session types share
+    // a single adaptation authority without duplicating the governor logic.
+    if (opts?.governorAdaptOptions && !opts.skipRouteAdaptation && !opts.isEthicsRoute) {
+      try {
+        const _gaOpts = opts.governorAdaptOptions;
+        const { governorAdaptRoute: _govAdaptFn } = await import("./execution-governor");
+        const { evaluateRouteAdaptationFeasibility: _evalFeasFn } = await import("./session-execution-plan");
+        // Build a snapshot of completed IDs for this group to pass to governor.
+        const _gaCompletedIds = new Set<string>(_expoCompletedPhaseIds);
+
+        for (const _r of groupResults) {
+          if (_r.status !== "passed") continue;
+          const _rOutput = (_r as { phaseOutput?: string }).phaseOutput;
+          if (!_rOutput) continue;
+
+          // Invariant structure extraction (non-express, non-ethics paths)
+          if (opts.invariantExtractMode === "enabled") {
+            try {
+              const { extractInvariantStructure: _eisFn } = await import("./structure-stream");
+              const _rIdx = _expoDynamicRoute.indexOf(_r.phaseId);
+              _eisFn(
+                sessionId, _r.phaseId, _rOutput, userInput,
+                _rIdx >= 0 ? _rIdx : groupStartIndex,
+                _expoDynamicRoute.length,
+              );
+            } catch (_eisErr) {
+              console.error(`[EXECUTOR] invariant extraction failed phase=${_r.phaseId}:`, _eisErr instanceof Error ? _eisErr.message : String(_eisErr));
+            }
+          }
+
+          // Governor route adaptation
+          const _govResult = _govAdaptFn(
+            _gaOpts.tier,
+            _r.phaseId,
+            _rOutput,
+            _expoDynamicRoute,
+            _gaCompletedIds,
+            _gaOpts.complexityTier,
+            {
+              lowDepthEntry: _gaOpts.lowDepthEntry,
+              originalInput: opts.rawUserPrompt,
+              isDecisionSession: _gaOpts.isDecisionSession,
+              domainFamily: _gaOpts.domainFamily,
+              activePhaseFamilies: _gaOpts.activePhaseFamilies,
+              isComposite: _gaOpts.isComposite,
+            },
+          );
+          _gaCompletedIds.add(_r.phaseId);
+
+          // Persist skip records
+          if (_govResult.preSkipRecords && _govResult.preSkipRecords.length > 0) {
+            try {
+              const _pskAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
+              await patchAdaptiveIntelligence(sessionId, {
+                skipRecords: [...((_pskAI.skipRecords as Array<Record<string, unknown>>) || []), ..._govResult.preSkipRecords],
+              });
+            } catch (_pskE) {
+              console.error(`[EXECUTOR] skip records persist failed sid=${sessionId}:`, _pskE instanceof Error ? _pskE.message : String(_pskE));
+            }
+          }
+
+          const _hasChanges = _govResult.adaptation.added.length > 0 || _govResult.adaptation.removed.length > 0;
+          if (!_hasChanges) continue;
+
+          if (_govResult.approved && _govResult.newRoute) {
+            // Feasibility guard
+            const _planAlloc = _gaOpts.budgetAllocationRef ? _gaOpts.budgetAllocationRef() : undefined;
+            let _adaptFeasible = true;
+            if (_planAlloc && _govResult.adaptation.added.length > 0) {
+              const _feasResult = _evalFeasFn({
+                callsConsumed: _gaCompletedIds.size,
+                resolvedMaxCalls: _planAlloc.maxCalls,
+                synthesisCallsReserved: _planAlloc.synthesisCallsReserved ?? 2,
+                addedPhaseIds: _govResult.adaptation.added,
+              });
+              _adaptFeasible = _feasResult.feasible;
+              if (!_feasResult.feasible) {
+                console.warn(`[EXECUTOR] Session ${sessionId}: route_adaptation_rejected_for_feasibility — ${_feasResult.reason}`);
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "route_adaptation_rejected_for_feasibility",
+                  details: { addedPhaseIds: _govResult.adaptation.added, reason: _feasResult.reason, callsConsumed: _gaCompletedIds.size, resolvedMaxCalls: _planAlloc.maxCalls },
+                });
+              }
+            }
+            if (_adaptFeasible) {
+              _expoDynamicRoute = _govResult.newRoute;
+              // Mid-run escalation trace
+              if (_govResult.midRunEscalation?.fired) {
+                storage.mergeRoutingDecisionTrace(sessionId, {
+                  midRunEscalationApplied: true,
+                  escalationReason: _govResult.midRunEscalation.reason,
+                  finalRoute: _govResult.midRunEscalation.escalatedRouteLabel,
+                }).catch((_te: unknown) => console.warn(`[EXECUTOR] mid-run escalation trace failed sid=${sessionId}:`, _te));
+              }
+              await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
+              await storage.createAuditLog({
+                sessionId,
+                action: "route_adaptation",
+                details: { trigger: _r.phaseId, added: _govResult.adaptation.added, removed: _govResult.adaptation.removed, reasons: _govResult.adaptation.reasons, newRouteLength: _expoDynamicRoute.length, newRoute: _expoDynamicRoute, governorAuthority: _govResult.authority },
+              });
+              // Contamination summary
+              const _contBlocked = _govResult.adaptation.reasons.filter((re: string) => re.includes("[CONTAMINATION-BLOCKED]"));
+              if (_contBlocked.length > 0) {
+                storage.createAuditLog({
+                  sessionId,
+                  action: "route_contamination_summary",
+                  details: { trigger: _r.phaseId, blockedCount: _contBlocked.length, blockedReasons: _contBlocked, domainFamily: _gaOpts.domainFamily },
+                }).catch(() => {});
+              }
+              // Inject new singleton groups for governor-added phases not already queued
+              for (const _newPid of _govResult.adaptation.added) {
+                const _alreadyQueued = groups.some((g: string[]) => g.includes(_newPid));
+                const _alreadyDone = _expoCompletedPhaseIds.has(_newPid);
+                if (!_alreadyQueued && !_alreadyDone) {
+                  groups.push([_newPid]);
+                }
+              }
+            }
+          } else {
+            console.log(`[EXECUTOR] Session ${sessionId}: Route adaptation REJECTED — ${_govResult.reason}`);
+            await storage.createAuditLog({
+              sessionId,
+              action: "route_adaptation_rejected",
+              details: { trigger: _r.phaseId, proposedAdded: _govResult.adaptation.added, proposedRemoved: _govResult.adaptation.removed, governorAuthority: _govResult.authority, rejectionReason: _govResult.reason },
+            });
+          }
+        }
+      } catch (_gaErr) {
+        console.warn(`[EXECUTOR] Session ${sessionId}: governor adapt block failed (non-fatal):`, _gaErr instanceof Error ? _gaErr.message : String(_gaErr));
+      }
+    }
   }
 
   const finalSession = await getCachedSession(sessionId);
@@ -11016,6 +11253,21 @@ async function runSessionToCompletionInner(
         `[EXPO-MANAGER] Session ${sessionId}: pre-publication gate failed (non-fatal):`,
         _expoPrePubErr instanceof Error ? _expoPrePubErr.message : String(_expoPrePubErr),
       );
+    }
+  }
+
+  // ── Ethics route gate ─────────────────────────────────────────────────────
+  // For ethics sessions, applyFinalizationGate is skipped when finalizeSession
+  // already produced a terminal state (e.g. hardlocked_reviewable from the ethics
+  // quality gate). Without this guard, the gate would compute finalStatus=failed
+  // and overwrite the correct hardlock, corrupting the session outcome.
+  if (opts?.isEthicsRoute) {
+    const _ethPost = await getCachedSession(sessionId);
+    const _ethStatus = _ethPost?.status ?? "in_progress";
+    if (_ethStatus !== "in_progress") {
+      console.log(`[RUN-TO-COMPLETION] Session ${sessionId}: ethics route — finalizeSession produced terminal state (${_ethStatus}) — skipping applyFinalizationGate`);
+      await __attribFinalize(sessionId).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: attribution finalize failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+      return { finalized: true, hardlocked: false, ecpeSummary: finResult.ecpeSummary, phaseEvents };
     }
   }
 

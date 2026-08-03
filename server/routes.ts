@@ -878,6 +878,21 @@ async function runSequentialLoop(
 
   const timedOutPhases: string[] = [];
 
+  // ── Expo Manager: initialize case file for sequential sessions ───────────────
+  // Watchdog restarts and admin sequential runs now share the expo coordinator
+  // so mid-run discoveries are tracked consistently across all execution paths.
+  {
+    const { featureFlags: _seqExpoFF } = await import("./lib/runtime/feature-flags");
+    if (_seqExpoFF.sessionExpoManagerV1) {
+      import("./lib/runtime/expo-manager").then(({ initExpoCaseFile: _seqInitFn }) =>
+        _seqInitFn(sessionId, routePhases, sessionAI),
+      ).catch((_seqExpoErr: unknown) => {
+        console.warn(`[EXPO-MANAGER] Session ${sessionId}: sequential-loop init failed (non-fatal):`,
+          _seqExpoErr instanceof Error ? _seqExpoErr.message : String(_seqExpoErr));
+      });
+    }
+  }
+
   try {
     let coreFailed = false;
     let hadLockContention = false;
@@ -16815,8 +16830,91 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         let lastPhaseIndex = 0;
         let liveRoute = activePhaseRoute.slice();
         const completedIds = new Set<string>();
+        // _sharedExecutorRan: set true after runSessionToCompletion so the legacy
+        // for-loop below is skipped (prevents double-execution of phases).
+        let _sharedExecutorRan = false;
         try {
-          for (let i = 0; i < liveRoute.length; i++) {
+          // ── Expo-aware consolidated executor ─────────────────────────────────────
+          // Routes all per-phase behaviors (governor adapt, invariant extraction,
+          // passthrough args, decision-override breach guard, heartbeat) through the
+          // shared execution engine. All outer lifecycle (refund, finalization,
+          // objective scoring, post-run memory, email) remains in this IIFE wrapper.
+          {
+            const { runSessionToCompletion: _runExec } = await import("./lib/runtime/phase-controller");
+            const _ieEthicsRt = liveRoute.some(id => id.startsWith("ethics_phase_"));
+            const _ieOpts = {
+              imageData,
+              attachmentDocumentId: resolvedAttachmentDocumentId,
+              rawUserPrompt: input,
+              analysisType: effectiveAnalysisType,
+              isEthicsRoute: _ieEthicsRt,
+              skipRouteAdaptation: !!shouldSkipRouteAdaptation(sessionInevitableMode),
+              invariantExtractMode: (executionModeUser !== "express" && !shouldSkipInvariantStructure(sessionInevitableMode)) ? "enabled" as const : "disabled" as const,
+              governorAdaptOptions: (!shouldSkipRouteAdaptation(sessionInevitableMode) && !_ieEthicsRt) ? {
+                tier: governorSessionTier,
+                isDecisionSession,
+                domainFamily: govDomainFamily,
+                lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true,
+                complexityTier: detected.complexityTier,
+                activePhaseFamilies: _activeCapabilitySet ? new Set(_activeCapabilitySet.activePhaseFamilies) : undefined,
+                isComposite: _activeCapabilitySet?.isComposite,
+                budgetAllocationRef: () => ((session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation ?? undefined,
+              } : undefined,
+              prePhaseGuard: shouldEnforceForbiddenFamilies(sessionInevitableMode)
+                ? async (phaseId: string, _phaseIdx: number) => {
+                    const { isPhaseAllowedUnderOverride: _ipau } = await import("./lib/runtime/inevitability-evaluator");
+                    if (!_ipau(phaseId)) {
+                      const { PHASE_FAMILY_REGISTRY: _pfReg } = await import("./lib/runtime/decision-route-authority");
+                      const _brFamily = (_pfReg as Record<string, string>)[phaseId] || "unknown";
+                      console.error(`[EXECUTION-OVERRIDE-BREACH] Session ${session.id}: Phase ${phaseId} (family="${_brFamily}") attempted execution under decisionInevitableLock — HARD FAIL`);
+                      await storage.updateSessionAdaptiveIntelligence(session.id, {
+                        forbiddenPhaseAttempted: true,
+                        overrideBreachPhaseId: phaseId,
+                        overrideBreachFamily: _brFamily,
+                        overrideFailureReason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${phaseId} (family="${_brFamily}") attempted execution under decision override`,
+                      });
+                      await storage.createAuditLog({
+                        sessionId: session.id,
+                        action: "execution_override_breach",
+                        details: { phaseId, family: _brFamily, reason: "DECISION_EXECUTION_OVERRIDE_BREACH", phaseIndex: _phaseIdx },
+                      });
+                      await failSession(session.id, _phaseIdx, "Routes terminal write (route_failed)");
+                      await logSessionEvent(session.id, "session_failed_override_breach", {
+                        reason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${phaseId} (family="${_brFamily}") is forbidden under decision override`,
+                        phaseIndex: _phaseIdx,
+                      });
+                      return "abort" as const;
+                    }
+                    return "continue" as const;
+                  }
+                : undefined,
+              onGroupHeartbeat: (groupPhaseIds: string[], firstIndex: number) => {
+                executionPipelinePhaseStarted = true;
+                storage.createAuditLog({
+                  sessionId: session.id,
+                  action: "phase_heartbeat",
+                  details: { phaseIndex: firstIndex, phaseIds: groupPhaseIds, stage: "pre_group_dispatch" },
+                }).catch((e: unknown) => console.warn(`[IIFE] phase_heartbeat failed (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
+              },
+            };
+            const _execResult = await _runExec(
+              session.id, protocolDef, enrichedInput, provider, liveRoute,
+              resolvedUserApiKey, inputContentType, /* signal */ undefined, _ieOpts,
+            );
+            // Populate completedIds for downstream compatibility (refund check reads DB, not this set)
+            for (const _ev of _execResult.phaseEvents) {
+              if (_ev.status === "passed") {
+                completedIds.add(_ev.phaseId);
+                lastPhaseIndex = Math.max(lastPhaseIndex, liveRoute.indexOf(_ev.phaseId));
+              }
+            }
+            _sharedExecutorRan = true;
+          }
+
+          // ── Legacy for-loop: skipped when _sharedExecutorRan is true ─────────
+          // Kept as a safety fallback and transition reference; unreachable when
+          // the shared executor is active. Will be removed in a follow-up cleanup.
+          for (let i = 0; !_sharedExecutorRan && i < liveRoute.length; i++) {
             lastPhaseIndex = i;
             const currentSession = await storage.getSession(session.id);
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap" || currentSession.status === "failed" || currentSession.status === "degraded" || currentSession.status === "completed_with_errors") {
