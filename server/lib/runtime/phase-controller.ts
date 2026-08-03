@@ -10345,8 +10345,12 @@ export interface RunToCompletionOpts {
     complexityTier?: ComplexityTier;
     activePhaseFamilies?: Set<PhaseFamily>;
     isComposite?: boolean;
-    /** Lazy accessor for the sealed plan's budget allocation — used in feasibility guard. */
-    budgetAllocationRef?: () => import("./types").ExecutionBudgetAllocation | null | undefined;
+    /**
+     * Async accessor for the live plan budget allocation — used in feasibility guard.
+     * Must re-fetch from the session (not snapshot) because executionPlan is written
+     * by the governor during phase execution and is absent from the startup snapshot.
+     */
+    budgetAllocationRef?: () => Promise<import("./types").ExecutionBudgetAllocation | null | undefined>;
   };
 
   // ── Invariant structure extraction ───────────────────────────────────────────
@@ -10574,6 +10578,13 @@ async function runSessionToCompletionInner(
     const _groupCumulativeEnd = _cumulativePhaseCount + group.length;
     if (_groupCumulativeEnd <= _basePhaseIndex) {
       // All phases in this group are below the session's current index — skip.
+      // Pre-populate the expo completed set so the convergence gate sees phases
+      // completed in prior runs (fixes resume gap: _expoCompletedPhaseIds was
+      // previously empty for all pre-resume work, causing the gate to treat
+      // completed phases as unresolved and incorrectly block certification).
+      if (_expoEnabled) {
+        for (const _skipPid of group) _expoCompletedPhaseIds.add(_skipPid);
+      }
       _cumulativePhaseCount = _groupCumulativeEnd;
       continue;
     }
@@ -10997,6 +11008,7 @@ async function runSessionToCompletionInner(
           _expoAI,
           _expoTier,
           userInput,
+          _effectiveGroup, // all phases dispatched (passed + failed) for failed-marking
         );
 
         if (_expoGroupResult.routeExtended) {
@@ -11006,7 +11018,11 @@ async function runSessionToCompletionInner(
           // picks them up. Array iterator visits newly pushed items (V8 behaviour
           // confirmed; ECMAScript Array Iterator reads array.length per step).
           for (const pid of _expoGroupResult.additionalPhaseIds) {
-            groups.push([pid]);
+            // Dedup: never push a phase already queued by expo, governor, or a prior
+            // onGroupComplete call — prevents double-execution of follow-up work.
+            if (!groups.some((g: string[]) => g.includes(pid)) && !_expoCompletedPhaseIds.has(pid)) {
+              groups.push([pid]);
+            }
           }
           console.log(
             `[EXPO-MANAGER] Session ${sessionId}: route extended ` +
@@ -11038,8 +11054,15 @@ async function runSessionToCompletionInner(
             _expoDynamicRoute = _expoConvResult.newRoute;
             await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
             for (const pid of _expoConvResult.additionalPhaseIds) {
-              groups.push([pid]);
+              // Dedup: same guard as onGroupComplete injection — never double-queue.
+              if (!groups.some((g: string[]) => g.includes(pid)) && !_expoCompletedPhaseIds.has(pid)) {
+                groups.push([pid]);
+              }
             }
+            // Allow convergence to fire again after the newly-scheduled phases finish.
+            // The anti-loop ceiling (MAX_CONVERGENCE_GATE_INVOCATIONS inside expo-manager)
+            // is the hard limit; _expoConvergenceRan is only the per-queue-drain guard.
+            _expoConvergenceRan = false;
             console.log(`[EXPO-MANAGER] Session ${sessionId}: convergence gate scheduled ${_expoConvResult.additionalPhaseIds.length} additional phases`);
           }
           if (_expoConvResult.disclosedUncertainties.length > 0 || _expoConvResult.blockCertification) {
@@ -11130,7 +11153,7 @@ async function runSessionToCompletionInner(
 
           if (_govResult.approved && _govResult.newRoute) {
             // Feasibility guard
-            const _planAlloc = _gaOpts.budgetAllocationRef ? _gaOpts.budgetAllocationRef() : undefined;
+            const _planAlloc = _gaOpts.budgetAllocationRef ? await _gaOpts.budgetAllocationRef() : undefined;
             let _adaptFeasible = true;
             if (_planAlloc && _govResult.adaptation.added.length > 0) {
               const _feasResult = _evalFeasFn({

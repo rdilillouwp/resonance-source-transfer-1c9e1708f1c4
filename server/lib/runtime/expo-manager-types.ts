@@ -57,6 +57,7 @@ export type ExpoWorkItemStatus =
   | "pending"
   | "in_progress"
   | "completed"
+  | "failed"             // phase executed and failed; work item definitively unresolved
   | "skipped_budget"     // budget exhausted → became disclosed uncertainty
   | "skipped_duplicate"  // dedup'd against existing work item
   | "skipped_limit"      // anti-loop limit reached
@@ -119,6 +120,7 @@ export interface ExpoAuditEntry {
     | "discovery_added"
     | "work_item_added"
     | "work_item_completed"
+    | "work_item_failed"
     | "work_item_skipped"
     | "governor_adaptation"
     | "convergence_gate"

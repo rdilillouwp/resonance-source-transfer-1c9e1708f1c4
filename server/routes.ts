@@ -1017,6 +1017,35 @@ async function runSequentialLoop(
       }
 
       const loopAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+
+      // ── Override-breach enforcement (mirrors IIFE prePhaseGuard) ─────────────
+      // Resumed/watchdog sessions with an active decisionInevitableLock must not
+      // execute phases that violate the inevitability contract.
+      {
+        const _seqMode = createActiveModeFromAI(loopAI as unknown as Record<string, unknown>);
+        if (shouldEnforceForbiddenFamilies(_seqMode) && currentPhaseId) {
+          const { isPhaseAllowedUnderOverride: _seqIPAU } = await import("./lib/runtime/inevitability-evaluator");
+          if (!_seqIPAU(currentPhaseId)) {
+            const { PHASE_FAMILY_REGISTRY: _seqReg } = await import("./lib/runtime/decision-route-authority");
+            const _seqFam = (_seqReg as Record<string, string>)[currentPhaseId] || "unknown";
+            console.error(`[EXECUTION-OVERRIDE-BREACH] Session ${sessionId}: Phase ${currentPhaseId} (family="${_seqFam}") attempted in sequential loop under decisionInevitableLock — HARD FAIL`);
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              forbiddenPhaseAttempted: true,
+              overrideBreachPhaseId: currentPhaseId,
+              overrideBreachFamily: _seqFam,
+              overrideFailureReason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${currentPhaseId} (family="${_seqFam}") attempted under decision override`,
+            });
+            await storage.createAuditLog({
+              sessionId,
+              action: "execution_override_breach",
+              details: { phaseId: currentPhaseId, family: _seqFam, reason: "DECISION_EXECUTION_OVERRIDE_BREACH", phaseIndex: i },
+            });
+            await failSession(sessionId, i, "Routes terminal write (route_failed)");
+            break;
+          }
+        }
+      }
+
       if (loopAI.isDecisionSession) {
         const { validateNoForbiddenPhaseFamily, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
         const loopPhaseDef = protocolDef.definition.phases.find((p: any) => p.id === currentPhaseId);
@@ -2038,7 +2067,13 @@ async function runSequentialLoop(
         const _loopAdaptView = runtimeFeatureFlags.additiveCapabilityCompositionV1
           ? readActiveCompositionView(loopAIAdapt as unknown as Record<string, unknown>)
           : null;
-        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null, activePhaseFamilies: _loopAdaptView?.activePhaseFamilies, isComposite: _loopAdaptView?.isComposite });
+        // Read complexity tier stored in AI blob by the governor; fall back to a
+        // tier approximated from governorTier when absent on early-loop phases.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const _seqCT: any = typeof (loopAIAdapt as Record<string, unknown>).complexityTier === "string"
+          ? (loopAIAdapt as Record<string, unknown>).complexityTier
+          : (governorTier === "HIGH" ? "deep" : governorTier === "MEDIUM" ? "standard" : "express");
+        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, _seqCT, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null, activePhaseFamilies: _loopAdaptView?.activePhaseFamilies, isComposite: _loopAdaptView?.isComposite });
         if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
           try {
             const skipAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
@@ -16830,9 +16865,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         let lastPhaseIndex = 0;
         let liveRoute = activePhaseRoute.slice();
         const completedIds = new Set<string>();
-        // _sharedExecutorRan: set true after runSessionToCompletion so the legacy
-        // for-loop below is skipped (prevents double-execution of phases).
-        let _sharedExecutorRan = false;
         try {
           // ── Expo-aware consolidated executor ─────────────────────────────────────
           // Routes all per-phase behaviors (governor adapt, invariant extraction,
@@ -16858,7 +16890,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 complexityTier: detected.complexityTier,
                 activePhaseFamilies: _activeCapabilitySet ? new Set(_activeCapabilitySet.activePhaseFamilies) : undefined,
                 isComposite: _activeCapabilitySet?.isComposite,
-                budgetAllocationRef: () => ((session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation ?? undefined,
+                budgetAllocationRef: async () => {
+                  // Re-fetch from DB: executionPlan is written by the governor during
+                  // phase execution and is absent from the startup session snapshot.
+                  const _liveS = await storage.getSession(session.id);
+                  return ((_liveS?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)
+                    ?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)
+                    ?.budgetAllocation ?? undefined;
+                },
               } : undefined,
               prePhaseGuard: shouldEnforceForbiddenFamilies(sessionInevitableMode)
                 ? async (phaseId: string, _phaseIdx: number) => {
@@ -16906,439 +16945,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               if (_ev.status === "passed") {
                 completedIds.add(_ev.phaseId);
                 lastPhaseIndex = Math.max(lastPhaseIndex, liveRoute.indexOf(_ev.phaseId));
-              }
-            }
-            _sharedExecutorRan = true;
-          }
-
-          // ── Legacy for-loop: skipped when _sharedExecutorRan is true ─────────
-          // Kept as a safety fallback and transition reference; unreachable when
-          // the shared executor is active. Will be removed in a follow-up cleanup.
-          for (let i = 0; !_sharedExecutorRan && i < liveRoute.length; i++) {
-            lastPhaseIndex = i;
-            const currentSession = await storage.getSession(session.id);
-            if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap" || currentSession.status === "failed" || currentSession.status === "degraded" || currentSession.status === "completed_with_errors") {
-              break;
-            }
-
-            if (shouldEnforceForbiddenFamilies(sessionInevitableMode)) {
-              const loopPhaseId = liveRoute[i];
-              const { isPhaseAllowedUnderOverride } = await import("./lib/runtime/inevitability-evaluator");
-              if (!isPhaseAllowedUnderOverride(loopPhaseId)) {
-                const { PHASE_FAMILY_REGISTRY: loopRegistry } = await import("./lib/runtime/decision-route-authority");
-                const loopFamily = loopRegistry[loopPhaseId] || "unknown";
-                console.error(`[EXECUTION-OVERRIDE-BREACH] Session ${session.id}: Phase ${loopPhaseId} (family="${loopFamily}") attempted execution under decisionInevitableLock — HARD FAIL`);
-                await storage.updateSessionAdaptiveIntelligence(session.id, {
-                  forbiddenPhaseAttempted: true,
-                  overrideBreachPhaseId: loopPhaseId,
-                  overrideBreachFamily: loopFamily,
-                  overrideFailureReason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${loopPhaseId} (family="${loopFamily}") attempted execution under decision override`,
-                });
-                await storage.createAuditLog({
-                  sessionId: session.id,
-                  action: "execution_override_breach",
-                  details: {
-                    phaseId: loopPhaseId,
-                    family: loopFamily,
-                    reason: "DECISION_EXECUTION_OVERRIDE_BREACH",
-                    phaseIndex: i,
-                    routeLength: liveRoute.length,
-                  },
-                });
-                await failSession(session.id, i, "Routes terminal write (route_failed)");
-                await logSessionEvent(session.id, "session_failed_override_breach", {
-                  reason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${loopPhaseId} (family="${loopFamily}") is forbidden under decision override`,
-                  phaseIndex: i,
-                });
-                break;
-              }
-            }
-
-            // Task #1407: Parallel group dispatch on primary IIFE route (live user sessions).
-            // Task #1403 Fix #3+#4 implemented the infrastructure; Task #1407 activates it
-            // by annotating phase_6 and phase_7 as adaptationSafe:true in PHASE_DEPENDENCY_MAP,
-            // making them the first live parallel group dispatched for real user sessions.
-            //
-            // Detect if we're at the start of a multi-phase parallel group. If so,
-            // acquire the session lock once, dispatch all group members concurrently
-            // (wall-clock reduction from concurrent LLM calls), run post-phase logic
-            // for each result sequentially, and advance the loop index past the group.
-            // Falls through to the serial path when:
-            //   - DISABLE_PARALLEL_PHASE_GROUPS=true or "1" (kill switch)
-            //   - The first group has length === 1 (singleton — no parallel benefit)
-            //   - The session lock cannot be acquired
-            {
-              const _disableParallel = process.env.DISABLE_PARALLEL_PHASE_GROUPS === "true"
-                || process.env.DISABLE_PARALLEL_PHASE_GROUPS === "1";
-              if (!_disableParallel) {
-                const { computeParallelGroups } = await import("./lib/runtime/phase-dependency-map");
-                const _remainingRoute = liveRoute.slice(i);
-                const _parallelGroups = computeParallelGroups(_remainingRoute);
-                const _firstGroup = _parallelGroups[0] ?? [];
-                if (_firstGroup.length > 1) {
-                  const _groupLock = await storage.tryAcquireSessionLock(session.id);
-                  if (_groupLock) {
-                    const _groupStart = i;
-                    const _groupEnd = _groupStart + _firstGroup.length;
-                    executionPipelinePhaseStarted = true;
-                    // Task #1508: write phase_heartbeat so the ghost watchdog does not kill this
-                    // session while group phases wait for throttle-bypass slot allocation.
-                    storage.createAuditLog({
-                      sessionId: session.id,
-                      action: "phase_heartbeat",
-                      details: { phaseIndex: i, phaseIds: _firstGroup, stage: "pre_parallel_dispatch" },
-                    }).catch((e: unknown) => console.warn(`[IIFE] Audit log write failed for phase_heartbeat pre_parallel_dispatch (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
-                    let _parallelHandled = false;
-                    let _parallelShouldBreak = false;
-                    const _groupDispatchStart = Date.now();
-                    try {
-                      // Task #1407: use runWithPartialBatchReservation (non-blocking partial
-                      // slot reservation) instead of runWithBatchReservation (blocking
-                      // all-or-nothing that throws after THROTTLE_QUEUE_TIMEOUT_MS).
-                      // partialAcquireBatch immediately claims min(N, freeSslots) bypass
-                      // tokens without queuing. Inside the ALS context, the first k
-                      // advanceSession calls claim bypass tokens; the remaining N-k go
-                      // through normal throttle. This guarantees:
-                      //   - No 120-second timeout before falling back to serial.
-                      //   - Maximum parallelism available at dispatch time is used.
-                      //   - Under full saturation (k=0), falls through to serial immediately.
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      let _groupSettled: PromiseSettledResult<any>[] | null = null;
-                      await runWithPartialBatchReservation(
-                        _firstGroup.length,
-                        session.id,
-                        async (parallelSlots) => {
-                          if (parallelSlots === 0) {
-                            console.warn(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: no free slots — serial fallback for [${_firstGroup.join(", ")}]`);
-                            return; // _groupSettled stays null → serial path below
-                          }
-                          console.log(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: partial batch k=${parallelSlots}/${_firstGroup.length} — dispatching [${_firstGroup.join(", ")}]`);
-                          _groupSettled = await Promise.allSettled(
-                            _firstGroup.map((_phaseId, _k) => {
-                              // Task #1516: per-phase heartbeat so the mid_run_stalled watchdog
-                              // has a fresh liveness signal for each individual phase in a
-                              // parallel group (the group-level heartbeat above covers the group
-                              // start; this covers each member's own execution start).
-                              storage.createAuditLog({
-                                sessionId: session.id,
-                                action: "phase_heartbeat",
-                                details: { phaseIndex: _groupStart + _k, phaseId: _phaseId, stage: "pre_phase_execution" },
-                              }).catch((e: unknown) => console.warn(`[IIFE] phase_heartbeat write failed (session ${session.id}, phase ${_phaseId}):`, e instanceof Error ? e.message : String(e)));
-                              return advanceSession(
-                                session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey,
-                                inputContentType, imageData, effectiveAnalysisType,
-                                undefined, undefined, resolvedAttachmentDocumentId, input,
-                                _groupStart + _k, /* _internalGroupPhaseIndex */
-                                true,             /* _internalSkipLock */
-                                _groupStart,      /* _internalGroupStartIndex */
-                              );
-                            })
-                          );
-                        },
-                        WorkloadClass.PHASE,
-                      );
-                      // TypeScript CFA does not track mutations made inside async
-                      // callbacks passed to other functions. Re-bind with an explicit
-                      // cast so the null-check below narrows correctly.
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      const _groupSettledResult = _groupSettled as PromiseSettledResult<any>[] | null;
-                      if (_groupSettledResult !== null) {
-                      // Coordinator write: advance currentPhaseIndex only when no
-                      // group member hardlocked (a hardlocked phase already wrote
-                      // its own terminal status — overwriting would corrupt state).
-                      const _anyHardlocked = _groupSettledResult.some(
-                        (s: PromiseSettledResult<any>) => s.status === "fulfilled" && (s as PromiseFulfilledResult<any>).value.hardlocked
-                      );
-                      if (!_anyHardlocked) {
-                        try {
-                          await storage.updateSessionStatus(session.id, "in_progress", _groupEnd);
-                        } catch (_coordErr) {
-                          console.warn(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: coordinator write failed:`, _coordErr instanceof Error ? _coordErr.message : String(_coordErr));
-                        }
-                      } else {
-                        console.log(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: skipping coordinator write — group member hardlocked`);
-                      }
-                      // Post-phase logic for each group member (sequential after concurrent LLM calls).
-                      for (let _k = 0; _k < _groupSettledResult.length; _k++) {
-                        const _settled = _groupSettledResult[_k];
-                        const _gPhaseId = _firstGroup[_k];
-                        const _gPhaseIdx = _groupStart + _k;
-                        if (_settled.status !== "fulfilled") {
-                          const _phaseErr = (_settled as PromiseRejectedResult).reason;
-                          console.error(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: phase ${_gPhaseId} threw:`, _phaseErr?.message ?? _phaseErr);
-                          throw _phaseErr; // propagate to outer catch
-                        }
-                        const _gAdv = _settled.value;
-                        if (_gAdv.success && _gPhaseId) {
-                          completedIds.add(_gPhaseId);
-                        }
-                        if (_gAdv.success && _gAdv.result?.output && _gPhaseId) {
-                          if (executionModeUser !== "express" && !shouldSkipInvariantStructure(sessionInevitableMode)) {
-                            try {
-                              extractInvariantStructure(session.id, _gPhaseId, _gAdv.result.output, enrichedInput, _gPhaseIdx, liveRoute.length);
-                            } catch (_structErr) {
-                              console.error(`[structure-stream] Parallel extraction failed for ${_gPhaseId}:`, _structErr);
-                            }
-                          }
-                          const _isEthicsRoute = liveRoute.some(id => id.startsWith("ethics_phase_"));
-                          if (!shouldSkipRouteAdaptation(sessionInevitableMode) && !_isEthicsRoute) {
-                            const _govAdapt = governorAdaptRoute(governorSessionTier, _gPhaseId, _gAdv.result.output, liveRoute, completedIds, detected.complexityTier, {
-                              lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true,
-                              originalInput: input,
-                              isDecisionSession,
-                              domainFamily: govDomainFamily,
-                              // Task #2214 (Slice 2): in-scope active-capability set (local
-                              // `_activeCapabilitySet`, null when flag OFF) so the parallel
-                              // dispatch governor keeps secondary-capability producer phases.
-                              // OFF ⇒ both fields undefined ⇒ identical to today.
-                              activePhaseFamilies: _activeCapabilitySet ? new Set(_activeCapabilitySet.activePhaseFamilies) : undefined,
-                              isComposite: _activeCapabilitySet?.isComposite,
-                            });
-                            if ((_govAdapt.adaptation.added.length > 0 || _govAdapt.adaptation.removed.length > 0) && _govAdapt.approved && _govAdapt.newRoute) {
-                              // Task #2398 — feasibility guard before mutating liveRoute (IIFE parallel-dispatch path).
-                              // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
-                              const _parPlanAlloc = ((currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
-                              let _parAdaptFeasible = true;
-                              // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
-                              if (_parPlanAlloc && _govAdapt.adaptation.added.length > 0) {
-                                const _parFeasResult = evaluateRouteAdaptationFeasibility({
-                                  callsConsumed: completedIds.size,
-                                  resolvedMaxCalls: _parPlanAlloc.maxCalls,
-                                  synthesisCallsReserved: _parPlanAlloc.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE,
-                                  addedPhaseIds: _govAdapt.adaptation.added,
-                                });
-                                _parAdaptFeasible = _parFeasResult.feasible;
-                                if (!_parFeasResult.feasible) {
-                                  console.warn(`[GOVERNOR] Session ${session.id}: route_adaptation_rejected_for_feasibility — ${_parFeasResult.reason}`);
-                                  await storage.createAuditLog({
-                                    sessionId: session.id,
-                                    action: "route_adaptation_rejected_for_feasibility",
-                                    details: { addedPhaseIds: _govAdapt.adaptation.added, reason: _parFeasResult.reason, callsRequiredByAddedPhases: _parFeasResult.callsRequiredByAddedPhases, callsConsumed: completedIds.size, resolvedMaxCalls: _parPlanAlloc.maxCalls, parallelDispatch: true },
-                                  });
-                                }
-                              }
-                              if (_parAdaptFeasible) {
-                              liveRoute = _govAdapt.newRoute;
-                              // Task #1915 — trace mid-run escalation (IIFE parallel-dispatch path)
-                              if (_govAdapt.midRunEscalation?.fired) {
-                                storage.mergeRoutingDecisionTrace(session.id, {
-                                  midRunEscalationApplied: true,
-                                  escalationReason: _govAdapt.midRunEscalation.reason,
-                                  finalRoute: _govAdapt.midRunEscalation.escalatedRouteLabel,
-                                }).catch(err => console.warn(`[ROUTING-TRACE] Mid-run escalation trace failed for session ${session.id}:`, err));
-                              }
-                              await storage.updateSessionPhaseRoute(session.id, liveRoute);
-                              await storage.createAuditLog({
-                                sessionId: session.id,
-                                action: "route_adaptation",
-                                details: { trigger: _gPhaseId, added: _govAdapt.adaptation.added, removed: _govAdapt.adaptation.removed, reasons: _govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute, governorAuthority: _govAdapt.authority, parallelDispatch: true },
-                              });
-                              }
-                            }
-                          }
-                        }
-                      }
-                      // Task #1403 Fix #2: persist parallelGroupsUsed telemetry so the admin
-                      // session-detail panel reflects parallel execution from the IIFE path.
-                      // Uses read-modify-write append semantics (same as runSessionToCompletionInner)
-                      // so multiple parallel groups in the same run accumulate correctly instead
-                      // of the last group overwriting all prior entries.
-                      // Task #1403 Fix #2: await the read-modify-write append while the
-                      // session lock is still held — guarantees ordering across groups in
-                      // the same run and prevents the fire-and-forget race that could
-                      // drop entries when multiple groups complete close together.
-                      const _groupDurationMs = Date.now() - _groupDispatchStart;
-                      try {
-                        const _aiSnap = (await storage.getSession(session.id))?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined;
-                        const _existingGroups = (_aiSnap?.parallelGroupsUsed as Array<{ group: string[]; durationMs: number; baseIndex: number }>) ?? [];
-                        await storage.updateSessionAdaptiveIntelligence(session.id, {
-                          parallelGroupsUsed: [
-                            ..._existingGroups,
-                            { group: [..._firstGroup], durationMs: _groupDurationMs, baseIndex: _groupStart },
-                          ],
-                        });
-                      } catch (_telErr) {
-                        console.warn(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: parallelGroupsUsed telemetry failed:`, _telErr instanceof Error ? _telErr.message : String(_telErr));
-                      }
-                      i = _groupEnd - 1; // for-loop i++ will advance to _groupEnd
-                      _parallelHandled = true;
-                      if (_anyHardlocked) _parallelShouldBreak = true;
-                      } // end if (_groupSettled !== null)
-                    } finally {
-                      await storage.releaseSessionLock(session.id);
-                    }
-                    if (_parallelShouldBreak) break;
-                    if (_parallelHandled) continue;
-                  } else {
-                    console.log(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: lock not acquired — serial fallback for [${_firstGroup.join(", ")}]`);
-                  }
-                }
-              }
-            }
-
-            executionPipelinePhaseStarted = true;
-            // Task #1508: write phase_heartbeat so the ghost watchdog does not kill this
-            // session while advanceSession is waiting in the concurrency throttle queue.
-            // The heartbeat is fire-and-forget; a DB error here must not abort phase execution.
-            storage.createAuditLog({
-              sessionId: session.id,
-              action: "phase_heartbeat",
-              details: { phaseIndex: i, phaseId: liveRoute[i], stage: "pre_throttle_admission" },
-            }).catch((e: unknown) => console.warn(`[IIFE] Audit log write failed for phase_heartbeat pre_throttle_admission (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
-            console.log(`[IIFE-TRACE] Session ${session.id}: Starting advanceSession for phase index ${i} (${liveRoute[i]})`);
-            let advResult: Awaited<ReturnType<typeof advanceSession>>;
-            try {
-              advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType, undefined, undefined, resolvedAttachmentDocumentId, input);
-              console.log(`[IIFE-TRACE] Session ${session.id}: advanceSession returned for phase ${liveRoute[i]} — success=${advResult.success}`);
-            } catch (advErr: any) {
-              // Task #2346 — QueueTimeoutError is the typed class thrown by the
-              // concurrency throttle when a session waits too long for a slot.
-              // The throttle no longer performs any session state transition
-              // itself; instead the error propagates here → re-thrown below →
-              // caught by the outer IIFE catch → handlePhaseLoopFailure →
-              // writeCanonicalTerminalStatus (exactly one canonical transition).
-              if (advErr instanceof QueueTimeoutError) {
-                console.warn(
-                  `[IIFE-TRACE] Session ${session.id}: phase ${liveRoute[i]} throttle queue timed out ` +
-                  `(workloadClass=${advErr.workloadClass} waitMs=${advErr.waitMs} queueDepth=${advErr.queueDepth}) — ` +
-                  `propagating to handlePhaseLoopFailure for canonical state transition`,
-                );
-              }
-              console.error(`[IIFE-TRACE] Session ${session.id}: advanceSession THREW for phase ${liveRoute[i]}:`, advErr?.message || advErr);
-              throw advErr;
-            }
-            // Task #1403 — Fix #2: capture the phase ID that ACTUALLY ran
-            // before any skip-ahead mutation of i.  The skip below can jump i
-            // forward; using liveRoute[i] AFTER the mutation would attribute
-            // output, invariant extraction, and route adaptation to the LAST
-            // phase of the skipped block — corrupting bookkeeping.
-            const currentPhaseId = liveRoute[i];
-            // Task #1403 CR fix: capture the pre-skip index BEFORE the skip
-            // mutation below. extractInvariantStructure must receive the index
-            // of the phase that actually ran. If we passed `i` after the
-            // skip-ahead mutation, and nextPhaseIndex > i+1, we would record
-            // the telemetry index of the LAST skipped phase instead of the
-            // executing one — corrupting invariant-structure bookkeeping.
-            const _iBeforeSkip = i;
-            // Skip logic: if currentPhaseIndex advanced past i+1 (e.g. due to
-            // parallel group dispatch or a skip), jump the IIFE loop index
-            // ahead so we don't re-execute already-completed phases.
-            if (advResult.success && typeof advResult.nextPhaseIndex === "number" && advResult.nextPhaseIndex > i + 1) {
-              console.log(`[IIFE-SKIP] Session ${session.id}: nextPhaseIndex=${advResult.nextPhaseIndex} skips ahead from i=${i} (phase ${currentPhaseId}) — fast-forwarding loop`);
-              i = advResult.nextPhaseIndex - 1; // for-loop i++ will increment to nextPhaseIndex
-            }
-            if (advResult.success && currentPhaseId) {
-              completedIds.add(currentPhaseId);
-            }
-            if (advResult.success && advResult.result?.output && currentPhaseId) {
-              if (executionModeUser !== "express" && !shouldSkipInvariantStructure(sessionInevitableMode)) {
-                try {
-                  // Task #1403 CR fix: pass _iBeforeSkip (captured before the
-                  // skip-ahead mutation above) so the invariant-structure index
-                  // always reflects the phase that ACTUALLY ran, not the last
-                  // index of the skipped block.
-                  extractInvariantStructure(session.id, currentPhaseId, advResult.result.output, enrichedInput, _iBeforeSkip, liveRoute.length);
-                } catch (structErr) {
-                  console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
-                }
-              }
-              // Task #1371: skip governor route adaptation for ethics sessions.
-              // applyRouteAdaptation orders the tail using ALL_PHASE_IDS which does
-              // not include ethics_phase_* entries (they live in a dedicated phase
-              // graph, not protocol.phases.json). Without this guard, adaptation
-              // strips ALL remaining ethics phases from the tail and replaces the
-              // full 10-phase ethics route with a single standard phase (phase_9b),
-              // causing only 1–2 phases to execute instead of the full ethics graph.
-              const _isEthicsRoute = liveRoute.some(id => id.startsWith("ethics_phase_"));
-              if (!shouldSkipRouteAdaptation(sessionInevitableMode) && !_isEthicsRoute) {
-                // Task #2214 (Slice 2): thread the in-scope active-capability set
-                // (local `_activeCapabilitySet`, null when flag OFF) so the main
-                // sequential governor keeps secondary-capability producer phases.
-                // OFF ⇒ both fields undefined ⇒ governorAdaptRoute call identical to today.
-                const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: input, isDecisionSession, domainFamily: govDomainFamily, activePhaseFamilies: _activeCapabilitySet ? new Set(_activeCapabilitySet.activePhaseFamilies) : undefined, isComposite: _activeCapabilitySet?.isComposite });
-                if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
-                  try {
-                    const pskSess = await storage.getSession(session.id);
-                    const pskAI = (pskSess?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-                    const pskExisting = (pskAI.skipRecords as Array<Record<string, unknown>>) || [];
-                    await storage.updateSessionAdaptiveIntelligence(session.id, {
-                      skipRecords: [...pskExisting, ...govAdapt.preSkipRecords],
-                    });
-                  } catch (err) {
-                    console.error(
-                      `[routes] updateSessionAdaptiveIntelligence skipRecords write failed sid=${session.id}`,
-                      err,
-                    );
-                  }
-                }
-                if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
-                  if (govAdapt.approved && govAdapt.newRoute) {
-                    // Task #2398 — feasibility guard before mutating liveRoute (IIFE main-run sequential path).
-                    // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
-                    const _mainPlanAlloc = ((currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
-                    let _mainAdaptFeasible = true;
-                    // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
-                    if (_mainPlanAlloc && govAdapt.adaptation.added.length > 0) {
-                      const _mainFeasResult = evaluateRouteAdaptationFeasibility({
-                        callsConsumed: completedIds.size,
-                        resolvedMaxCalls: _mainPlanAlloc.maxCalls,
-                        synthesisCallsReserved: _mainPlanAlloc.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE,
-                        addedPhaseIds: govAdapt.adaptation.added,
-                      });
-                      _mainAdaptFeasible = _mainFeasResult.feasible;
-                      if (!_mainFeasResult.feasible) {
-                        console.warn(`[GOVERNOR] Session ${session.id}: route_adaptation_rejected_for_feasibility — ${_mainFeasResult.reason}`);
-                        await storage.createAuditLog({
-                          sessionId: session.id,
-                          action: "route_adaptation_rejected_for_feasibility",
-                          details: { addedPhaseIds: govAdapt.adaptation.added, reason: _mainFeasResult.reason, callsRequiredByAddedPhases: _mainFeasResult.callsRequiredByAddedPhases, callsConsumed: completedIds.size, resolvedMaxCalls: _mainPlanAlloc.maxCalls },
-                        });
-                      }
-                    }
-                    if (_mainAdaptFeasible) {
-                    liveRoute = govAdapt.newRoute;
-                    // Task #1915 — trace mid-run escalation (IIFE main-run path)
-                    if (govAdapt.midRunEscalation?.fired) {
-                      storage.mergeRoutingDecisionTrace(session.id, {
-                        midRunEscalationApplied: true,
-                        escalationReason: govAdapt.midRunEscalation.reason,
-                        finalRoute: govAdapt.midRunEscalation.escalatedRouteLabel,
-                      }).catch(err => console.warn(`[ROUTING-TRACE] Mid-run escalation trace failed for session ${session.id}:`, err));
-                    }
-                    await storage.updateSessionPhaseRoute(session.id, liveRoute);
-                    for (const reason of govAdapt.adaptation.reasons) {
-                      console.log(`[PUBLIC RUN] Session ${session.id} route adaptation: ${reason}`);
-                    }
-                    await storage.createAuditLog({
-                      sessionId: session.id,
-                      action: "route_adaptation",
-                      details: { trigger: currentPhaseId, added: govAdapt.adaptation.added, removed: govAdapt.adaptation.removed, reasons: govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute, governorAuthority: govAdapt.authority },
-                    });
-                    // Task #601: emit route_contamination_summary audit event for session-level tracking
-                    const mainContaminationBlocked = govAdapt.adaptation.reasons.filter((r: string) => r.includes("[CONTAMINATION-BLOCKED]"));
-                    if (mainContaminationBlocked.length > 0) {
-                      storage.createAuditLog({
-                        sessionId: session.id,
-                        action: "route_contamination_summary",
-                        details: {
-                          trigger: currentPhaseId,
-                          blockedCount: mainContaminationBlocked.length,
-                          blockedReasons: mainContaminationBlocked,
-                          domainFamily: govDomainFamily,
-                          routeCompatibility: "suppressed",
-                        },
-                      }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary main (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
-                    }
-                    }
-                  } else {
-                    console.log(`[GOVERNOR] Session ${session.id}: Route adaptation REJECTED — ${govAdapt.reason}`);
-                    await storage.createAuditLog({
-                      sessionId: session.id,
-                      action: "route_adaptation_rejected",
-                      details: { trigger: currentPhaseId, proposedAdded: govAdapt.adaptation.added, proposedRemoved: govAdapt.adaptation.removed, governorAuthority: govAdapt.authority, rejectionReason: govAdapt.reason },
-                    });
-                  }
-                }
               }
             }
           }
@@ -17468,16 +17074,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }
         } catch (err) {
           // ─── Task #1226 — Two-class IIFE safety net ─────────────────────
-          // The IIFE-wrapped background loop above calls `advanceSession`
-          // directly (not `runSessionToCompletion`), so the safety net
-          // added in `phase-controller.ts:runSessionToCompletionInner`
-          // never fires for the public-run code path. Without this catch-
-          // site classifier, every uncaught throw from inside a phase
-          // handler — including known route exceptions the gate is
-          // designed to convert into a canonical withhold envelope —
-          // forces `failSession()` and ends with `finalStatus="failed"`
-          // (the cross-cutting cause for prompts #6 and #9 in the
-          // Task #1223 diagnostic). The classifier in
+          // The IIFE calls `runSessionToCompletion` (shared executor). The
+          // safety net in `phase-controller.ts:runSessionToCompletionInner`
+          // handles exceptions for the normal execution path. This outer
+          // catch site covers any error that escapes the executor itself
+          // (e.g. throws from pre/post hooks, budget-check logic, or
+          // unexpected executor crashes) — including route exceptions the
+          // gate converts into a canonical withhold envelope — so they
+          // don't force `failSession()` unconditionally. The classifier in
           // `phase-loop-error-classifier.ts` distinguishes:
           //   • "route" — known prompt/route exception → call
           //     writeCanonicalTerminalStatus({reason:"hard_withhold"})

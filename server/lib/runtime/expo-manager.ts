@@ -235,6 +235,8 @@ export async function onGroupComplete(
   ai: AdaptiveIntelligenceShape,
   tier: GovernorTier,
   userInput: string,
+  /** All phase IDs dispatched in this group (passed + failed). Used to mark failed work items. */
+  groupPhaseIds?: string[],
 ): Promise<ExpoGroupResult> {
   const caseFile = readExpoCaseFile(ai);
   if (!caseFile) {
@@ -628,6 +630,25 @@ export async function onGroupComplete(
         event: "work_item_completed",
         data: { item: item.id, phaseId: item.phaseId, groupIdx },
       });
+    }
+  }
+
+  // ── Mark work items for failed phases as "failed" ─────────────────────────
+  // Prevents failed follow-up work from staying "pending" forever, which would
+  // cause the convergence gate to permanently block certification on every
+  // subsequent run of the same session.
+  if (groupPhaseIds && groupPhaseIds.length > 0) {
+    const _failedPhaseIds = groupPhaseIds.filter(id => !passedPhaseIds.includes(id));
+    for (const item of caseFile.workItems) {
+      if (item.status === "pending" && item.phaseId && _failedPhaseIds.includes(item.phaseId)) {
+        item.status = "failed";
+        item.completedAtGroupIdx = groupIdx;
+        appendAudit(caseFile, {
+          ts: Date.now(),
+          event: "work_item_failed",
+          data: { item: item.id, phaseId: item.phaseId, groupIdx },
+        });
+      }
     }
   }
 
