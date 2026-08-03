@@ -1,5 +1,24 @@
 {
-  "raw_runs": [],
+  "fixture_id": "fp-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The decision on whether to take outside investment or stay bootstrapped is a nuanced one, and it depends on your long-term goals, growth aspirations, and risk tolerance. Let's break this down:\n\n### The Offer\nThe investor is offering:\n- $500K in exchange for 20% equity.\n- A $2.5M post-money valuation.\n- **Key condition**: Board control and the potential to legally force a sale after 3 years.\n\nYour business is currently at:\n- $180K ARR.\n- Growing 15% month-over-month.\n- Facing a need for capital to hire.\n\n---\n\n### Considerations for Taking the Investment\n\n**1. Growth and Scaling Needs**\n- At 15% MoM growth, your ARR could potentially exceed $1M within 12 months if this trajectory continues. Hiring additional staff might accelerate that growth further and help you sustain momentum.\n- However, without capital, growth may plateau, and bootstrapping might limit your ability to scale quickly if you're resource-constrained.\n\n**2. Valuation and Equity Dilution**\n- A $2.5M post-money valuation implies an aggressive growth expectation from the investor. If your company's growth slows, this valuation might create pressure during future funding rounds.\n- Giving up 20% equity at such an early stage is significant. Remember, there will likely be more funding rounds in the future, which could dilute you further, potentially impacting your long-term control and upside.\n\n**3. Loss of Control and Forced Sale**\n- The board control and forced-sale provision are concerning. If the investor controls the board, they could push a sale at a time that doesn't align with your vision or optimal market conditions.\n- Consider whether you're comfortable with the potential loss of independence, especially if you're bootstrapping and making autonomous decisions currently.\n\n**4. Bootstrapping vs. External Support**\n- Staying bootstrapped allows you to retain control and equity. However, it might mean slower growth and personal financial strain, especially if the business demands upfront investment for hiring or scaling.\n- External investment can provide the capital you need to grow faster, enter new markets, or build a more competitive product — but it comes with strings attached.\n\n---\n\n### Alternatives to Consider\n\nIf you're uncertain about taking this deal, explore alternatives:\n1. **Revenue-Based Financing or Loans**: Instead of giving away equity, consider debt financing or revenue-based loans. These allow you to retain full control while accessing the capital you need.\n2. **Customer Prepayments**: If possible, negotiate longer-term upfront payments with customers or offer discounts to those willing to pay for a year in advance.\n3. **Bootstrap Without Hiring Full-Time**: Leverage contractors, freelancers, or outsource tasks to reduce the financial pressure of hiring.\n4. **Revisit the Terms**: Negotiate different terms with the investor. For example, aim to retain board control or remove the forced-sale clause after 3 years. These terms are not always \"standard,\" so push back if needed.\n\n---\n\n### Run the Numbers\n\nIf you're projecting a **short runway**, factor in:\n- Your cash flow vs. burn rate.\n- How critical hiring truly is for sustaining or accelerating 15% MoM growth.\n\nIf you can sustain growth without immediate equity dilution, bootstrapping could be the better choice. However, if this growth is contingent on hiring immediately, raising outside money might be necessary.\n\n---\n\n### Founder Vision\n\nThis largely comes down to the type of business you want to build:\n- **If you want to maintain control**: Lean toward staying bootstrapped or finding non-dilutive financing. You'll grow slower but maintain autonomy.\n- **If you want rapid growth and are willing to dial back control**: Take the investment — but assess your personal comfort level with ceding decision-making power.\n\n---\n\n### My Take\nThe forced-sale clause after 3 years introduces a significant risk if your vision for the company doesn't align with the investor's exit timeline. If this clause is truly non-negotiable, and you envision a multi-year, founder-driven roadmap, you should tread carefully. Explore alternatives, negotiate better terms, and consider staying bootstrapped if you can sustain growth without external funding.",
+      "collected_at_iso": "2026-08-03T23:14:23.075Z",
+      "duration_ms": 10092,
+      "valid": true
+    }
+  ],
   "controlled_runs": [
     {
       "arm": "controlled",
@@ -9,12 +28,29 @@
       "provider": "openai",
       "model_version": null,
       "output": "",
-      "collected_at_iso": "2026-08-03T23:14:19.120Z",
-      "duration_ms": 0,
+      "collected_at_iso": "2026-08-03T23:34:22.553Z",
+      "duration_ms": 1209186,
       "resonance_session_id": 2968,
+      "resonance_run_id": null,
+      "publication_state": null,
       "valid": false,
-      "invalid_reason": "in-flight — collection in progress",
-      "collector_state": "in_flight"
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 2968,
+      "recovered": null,
+      "recovered_by": null
     }
-  ]
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim",
+    "all_dimensions"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model"
+  ],
+  "collected_at_iso": "2026-08-03T23:34:22.776Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260803T231236Z-94ea65ee"
 }
