@@ -3,6 +3,8 @@ import {
   _ethicsGateShouldSkipFinalizationGate,
   _buildPrePhaseGuardAbortResult,
   _filterGovernorAdaptInjections,
+  _computeIsLockContention,
+  _shouldDeferToPeer,
 } from "../../../server/lib/runtime/phase-controller";
 
 // ── Task #2715: executor gate invariant unit tests ────────────────────────────
@@ -167,5 +169,66 @@ describe("_filterGovernorAdaptInjections", () => {
       new Set(),
     );
     expect(result).toEqual([]);
+  });
+});
+
+describe("_computeIsLockContention", () => {
+  // (d) Lock-contention sentinel: nextPhaseIndex=-1 is the ONLY true sentinel.
+  //     Soft failures (dependency violation, prereq gap, etc.) return a real
+  //     phase index (>= 0) and must NOT be classified as lock contention.
+
+  it("returns true when nextPhaseIndex is -1 (advanceSession lock-contention sentinel)", () => {
+    expect(_computeIsLockContention(-1)).toBe(true);
+  });
+
+  it("returns false when nextPhaseIndex is 0 (dependency violation or prereq failure at index 0)", () => {
+    expect(_computeIsLockContention(0)).toBe(false);
+  });
+
+  it("returns false for any positive phase index (soft failure, not lock-contention)", () => {
+    for (const idx of [1, 2, 5, 10, 24]) {
+      expect(_computeIsLockContention(idx)).toBe(
+        false,
+        `expected false for nextPhaseIndex=${idx}`,
+      );
+    }
+  });
+});
+
+describe("_shouldDeferToPeer", () => {
+  // (e) Peer-deferral decision: defer ONLY when ALL of:
+  //   1. At least one phase saw the lock-contention sentinel (nextPhaseIndex=-1).
+  //   2. Zero phases passed (no real progress).
+  //   3. No phase failed for a non-contention reason (dep-violation, prereq gap, etc.).
+  // Guards #2 and #3 ensure mixed-outcome runs are never misclassified as peer-owned.
+
+  it("returns true when all attempts were lock-contention, zero completed, and no non-lock failures (true peer-deferral case)", () => {
+    expect(_shouldDeferToPeer(true, false, false)).toBe(true);
+  });
+
+  it("returns false when hadLockContention is false — zero-progress dep-violation run must NOT defer", () => {
+    // Every phase failed with nextPhaseIndex >= 0 (dependency violation or prereq gap).
+    // hadLockContention=false so this is definitively NOT a peer-owned session.
+    expect(_shouldDeferToPeer(false, false, false)).toBe(false);
+  });
+
+  it("returns false for a mixed-outcome run: one lock-contention + one dep-violation, zero passes", () => {
+    // This is the critical new invariant: hadLockContention=true because one phase
+    // contended, but hadAnyNonLockFailure=true because another phase failed for a
+    // different reason.  No peer owns this session — it must finalize normally.
+    expect(_shouldDeferToPeer(true, false, true)).toBe(false);
+  });
+
+  it("returns false when hadAnyRealProgress is true — partial runs with lock-contention must not defer", () => {
+    expect(_shouldDeferToPeer(true, true, false)).toBe(false);
+  });
+
+  it("returns false when both contention flags are false and no progress", () => {
+    expect(_shouldDeferToPeer(false, false, false)).toBe(false);
+  });
+
+  it("returns false when hadAnyRealProgress is true even with no non-lock failures", () => {
+    // At least one phase passed; the session made progress, peer deferral is wrong.
+    expect(_shouldDeferToPeer(true, true, false)).toBe(false);
   });
 });

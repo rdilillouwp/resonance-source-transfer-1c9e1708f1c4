@@ -849,1438 +849,442 @@ async function runSequentialLoop(
   const synthesisPhaseIds = new Set(["phase_19","phase_23","phase_24"]);
   const completedPhaseIds = new Set<string>();
 
-  const startIndex = session?.currentPhaseIndex ?? 0;
-
   const sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const persistedGovernorTier = sessionAI.governorTier as GovernorTier | undefined;
   let governorTier: GovernorTier = persistedGovernorTier ?? governorClassifyInput(input).tier;
   let governorLoopStartMs = Date.now();
   let governorModelCallCount = 0;
-  // Task #2396 — Per-session budget ledger: tracks calls/time consumed during
-  // the DG loop so evaluatePhaseBudgetDispatch() has a live view of utilization.
-  const _budgetLedger = {
-    sessionId,
-    providerCallsUsed: 0,
-    elapsedTimeMs: 0,
-    phaseCallsUsed: {} as Record<string, number>,
-    synthesisCallsUsed: 0,
-    repairCallsUsed: 0,
-    ledgerStartMs: governorLoopStartMs,
-  };
-  // Task #2399 Bug 1: When enter_synthesis fires, skip all remaining non-synthesis
-  // phases to protect the synthesis reserve. Synthesis phases (phase_23, phase_24)
-  // still run normally; mandatory pre-synthesis phases are skipped.
-  let _enterSynthesisMode = false;
   const governorEscalationEvents: EscalationEvent[] = [];
   let governorRetries = 0;
   let governorValidationFailures = 0;
   let governorFinalDecisionType: "deterministic" | "conditional" | "underdetermined" | null = null;
 
+  // timedOutPhases is reset on each hard-restart pass (cleared in prePhaseGuard) and
+  // checked by the post-loop timed_out summary.  The executor no longer adds to it
+  // (timeout is handled inside advanceSession), so it will always be empty — the
+  // summary block simply becomes a no-op.  Kept for post-loop code compatibility.
   const timedOutPhases: string[] = [];
 
-  // ── Expo Manager: initialize case file for sequential sessions ───────────────
-  // Watchdog restarts and admin sequential runs now share the expo coordinator
-  // so mid-run discoveries are tracked consistently across all execution paths.
-  {
-    const { featureFlags: _seqExpoFF } = await import("./lib/runtime/feature-flags");
-    if (_seqExpoFF.sessionExpoManagerV1) {
-      import("./lib/runtime/expo-manager").then(({ initExpoCaseFile: _seqInitFn }) =>
-        _seqInitFn(sessionId, routePhases, sessionAI),
-      ).catch((_seqExpoErr: unknown) => {
-        console.warn(`[EXPO-MANAGER] Session ${sessionId}: sequential-loop init failed (non-fatal):`,
-          _seqExpoErr instanceof Error ? _seqExpoErr.message : String(_seqExpoErr));
-      });
-    }
-  }
+  // ── Unified executor: replaces the old per-phase advanceSession for-loop ─────
+  // The expo manager case-file init, governor route adaptation, invariant
+  // extraction, prePhaseGuard (override-breach enforcement), and group
+  // heartbeat now all flow through runSessionToCompletion / RunToCompletionOpts
+  // — matching the IIFE execution path exactly.
+  //
+  // The ONE thing that stays outside the shared executor is the decision-route
+  // hard-restart lifecycle event (atomicIncrementGenerationAndUpdateRoute).
+  // It mutates the generation counter and must NOT live inside the executor.
+  // A "restart" signal from the prePhaseGuard is how the executor tells this
+  // outer loop that rerouting happened and a new pass is needed.
 
   try {
     let coreFailed = false;
-    let hadLockContention = false;
-    let lastSuccessfulPhaseOutput = "";
 
-    for (let i = startIndex; i < routePhases.length; i++) {
-      const current = await storage.getSession(sessionId);
-      if (!current || current.status === "hardlocked" || current.status === "hardlocked_reviewable" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap" || current.status === "finalizing" || current.status === "degraded" || current.status === "completed_with_errors") {
-        console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
-        break;
-      }
-
-      const sessionElapsedMs = Date.now() - sessionCreatedAt;
-      // Activity-based inactivity cap (fires before the 30-min harness guard).
-      // Uses current.updatedAt — kept fresh by the 120s phase-controller heartbeat
-      // and by every phase completion. Kills only genuinely idle sessions.
-      if (SESSION_INACTIVITY_CAP_MS !== null) {
-        const lastActivity = current?.updatedAt
-          ? new Date(current.updatedAt).getTime()
-          : sessionCreatedAt;
-        const msSinceActivity = Date.now() - lastActivity;
-        if (msSinceActivity >= SESSION_INACTIVITY_CAP_MS) {
-          const capMinutes = Math.round(SESSION_INACTIVITY_CAP_MS / 60000);
-          console.error(
-            `[SEQ-INACTIVITY] Session ${sessionId} inactive for ${Math.round(msSinceActivity / 1000)}s ` +
-            `(cap=${capMinutes}min, lastActivity=${new Date(lastActivity).toISOString()}) — terminating via V2 withheld path`,
-          );
-          await storage.createAuditLog({
-            sessionId,
-            action: "session_inactivity_cap_exceeded",
-            details: {
-              msSinceActivity,
-              capMs: SESSION_INACTIVITY_CAP_MS,
-              capMinutes,
-              lastActivityIso: new Date(lastActivity).toISOString(),
-              sessionElapsedMs,
-              routeProfile,
-              phaseIndex: i,
-              completedPhases: [...completedPhaseIds],
-            },
-          });
-          try {
-            const { persistCanonicalTerminalState } = await import("./lib/runtime/finalization-gate");
-            await persistCanonicalTerminalState(
-              sessionId,
-              current?.status ?? null,
-              "failed",
-              "withheld",
-              {
-                reason: "orchestration_timeout",
-                publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT",
-              },
+    // ── Session-level runtime caps (pre-call guard) ─────────────────────────
+    // Check inactivity / max-runtime before attempting any phases, so a session
+    // that is already over the cap does not spin up the executor at all.
+    {
+      const _preSession = await storage.getSession(sessionId);
+      const _preSessElapsed = Date.now() - sessionCreatedAt;
+      if (_preSession && _preSession.status === "in_progress") {
+        if (SESSION_INACTIVITY_CAP_MS !== null) {
+          const _preLastAct = _preSession.updatedAt
+            ? new Date(_preSession.updatedAt).getTime()
+            : sessionCreatedAt;
+          const _preMsSinceAct = Date.now() - _preLastAct;
+          if (_preMsSinceAct >= SESSION_INACTIVITY_CAP_MS) {
+            const _preCapMin = Math.round(SESSION_INACTIVITY_CAP_MS / 60000);
+            console.error(
+              `[SEQ-INACTIVITY] Session ${sessionId} inactive for ${Math.round(_preMsSinceAct / 1000)}s ` +
+              `(cap=${_preCapMin}min) before executor start — terminating via V2 withheld path`,
             );
-            storage.createAuditLog({
-              sessionId,
-              action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
-              details: {
-                reason: "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED",
-                humanReason: `Session inactive for ${Math.round(msSinceActivity / 1000)}s (cap=${capMinutes}min)`,
-                source: "runSequentialLoop.inactivity_cap_v2_path",
-                priorStatus: current?.status ?? "in_progress",
-                priorPublicationState: current?.publicationState ?? null,
-              },
-            }).catch((e: unknown) => console.warn(`[SEQ-INACTIVITY] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
-          } catch (capErr) {
-            console.error(`[SEQ-INACTIVITY] Session ${sessionId}: V2 withheld write failed (${(capErr as Error).message}) — falling back to markSessionFailedWithRetry`);
-            await storage.markSessionFailedWithRetry(sessionId, i, "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED");
-            storage.createAuditLog({
-              sessionId,
-              action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
-              details: {
-                reason: "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED",
-                humanReason: `Session inactive for ${Math.round(msSinceActivity / 1000)}s (cap=${capMinutes}min)`,
-                source: "runSequentialLoop.inactivity_cap_fallback",
-                priorStatus: current?.status ?? "in_progress",
-                priorPublicationState: current?.publicationState ?? null,
-              },
-            }).catch((e: unknown) => console.warn(`[SEQ-INACTIVITY] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE fallback (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
-          }
-          await storage.restoreSessionCredits(sessionId);
-          break;
-        }
-      }
-      if (sessionElapsedMs >= SESSION_MAX_RUNTIME_MS) {
-        const maxMinutes = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
-        console.error(`[SEQ] Session ${sessionId} exceeded maximum runtime of ${maxMinutes} minutes (elapsed: ${Math.round(sessionElapsedMs / 1000)}s) — terminating`);
-        await storage.createAuditLog({
-          sessionId,
-          action: "session_runtime_timeout",
-          details: {
-            elapsedMs: sessionElapsedMs,
-            maxRuntimeMs: SESSION_MAX_RUNTIME_MS,
-            maxMinutes,
-            routeProfile,
-            phaseIndex: i,
-            completedPhases: [...completedPhaseIds],
-          },
-        });
-        await storage.markSessionFailedWithRetry(sessionId, i, `Session exceeded maximum runtime of ${maxMinutes} minutes`);
-        // Task #1631: audit trail for every max-runtime canonical closure.
-        storage.createAuditLog({
-          sessionId,
-          action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
-          details: {
-            reason: `Session exceeded maximum runtime of ${maxMinutes} minutes`,
-            source: "runSequentialLoop.max_runtime",
-            priorStatus: current?.status ?? "in_progress",
-            priorPublicationState: current?.publicationState ?? null,
-          },
-        }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE max_runtime (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
-        await storage.restoreSessionCredits(sessionId);
-        break;
-      }
-
-      const currentPhaseId = routePhases[i];
-
-      // Task #2399 Bug 1: If enter_synthesis was triggered in a previous iteration,
-      // skip all non-synthesis phases to protect the synthesis reserve. Synthesis
-      // phases (phase_19, phase_23, phase_24) still run normally.
-      if (_enterSynthesisMode && currentPhaseId && !synthesisPhaseIds.has(currentPhaseId)) {
-        continue;
-      }
-
-      const loopAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-
-      // ── Override-breach enforcement (mirrors IIFE prePhaseGuard) ─────────────
-      // Resumed/watchdog sessions with an active decisionInevitableLock must not
-      // execute phases that violate the inevitability contract.
-      {
-        const _seqMode = createActiveModeFromAI(loopAI as unknown as Record<string, unknown>);
-        if (shouldEnforceForbiddenFamilies(_seqMode) && currentPhaseId) {
-          const { isPhaseAllowedUnderOverride: _seqIPAU } = await import("./lib/runtime/inevitability-evaluator");
-          if (!_seqIPAU(currentPhaseId)) {
-            const { PHASE_FAMILY_REGISTRY: _seqReg } = await import("./lib/runtime/decision-route-authority");
-            const _seqFam = (_seqReg as Record<string, string>)[currentPhaseId] || "unknown";
-            console.error(`[EXECUTION-OVERRIDE-BREACH] Session ${sessionId}: Phase ${currentPhaseId} (family="${_seqFam}") attempted in sequential loop under decisionInevitableLock — HARD FAIL`);
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              forbiddenPhaseAttempted: true,
-              overrideBreachPhaseId: currentPhaseId,
-              overrideBreachFamily: _seqFam,
-              overrideFailureReason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${currentPhaseId} (family="${_seqFam}") attempted under decision override`,
-            });
             await storage.createAuditLog({
               sessionId,
-              action: "execution_override_breach",
-              details: { phaseId: currentPhaseId, family: _seqFam, reason: "DECISION_EXECUTION_OVERRIDE_BREACH", phaseIndex: i },
+              action: "session_inactivity_cap_exceeded",
+              details: { msSinceActivity: _preMsSinceAct, capMs: SESSION_INACTIVITY_CAP_MS, capMinutes: _preCapMin, sessionElapsedMs: _preSessElapsed, routeProfile, phaseIndex: 0, completedPhases: [] },
             });
-            await failSession(sessionId, i, "Routes terminal write (route_failed)");
-            break;
-          }
-        }
-      }
-
-      if (loopAI.isDecisionSession) {
-        const { validateNoForbiddenPhaseFamily, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
-        const loopPhaseDef = protocolDef.definition.phases.find((p: any) => p.id === currentPhaseId);
-        const loopSessionRouteFamily = (
-          (typeof loopAI.lockedRouteFamily === "string" && loopAI.lockedRouteFamily.length > 0)
-            ? loopAI.lockedRouteFamily
-            : (typeof loopAI.routeFamily === "string" && loopAI.routeFamily.length > 0)
-              ? loopAI.routeFamily
-              : undefined
-        ) as string | undefined;
-        // Task #2214 (Slice 2): when composition is ON, widen this in-loop decision
-        // guard's allowed families to the active-capability union so a legitimately
-        // activated secondary-capability phase is NOT misread as a forbidden family
-        // and rerouted out mid-run. Flag OFF ⇒ override undefined ⇒ both the
-        // validateNoForbiddenPhaseFamily check and the enforceDecisionRoute reroute
-        // are byte-identical to today. A lone-decision session reduces to today's
-        // {decision, packaging} set (load-bearing invariant).
-        let _loopAllowedOverride: Set<PhaseFamily> | undefined = undefined;
-        if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
-          const _loopActiveView = readActiveCompositionView(loopAI as unknown as Record<string, unknown>);
-          if (_loopActiveView) _loopAllowedOverride = activeFamiliesAllowedSetFromView(_loopActiveView);
-        }
-        const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true, loopPhaseDef, loopSessionRouteFamily, _loopAllowedOverride);
-        if (!familyCheck.valid) {
-          console.error(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: ABORT — forbidden phase ${currentPhaseId} (family=${familyCheck.family}) in decision session. Rerouting and restarting loop.`);
-          await logRouteAuthorityFailure(sessionId, currentPhaseId, familyCheck.family, "reroute_from_forbidden_family");
-          const enforcement = enforceDecisionRoute(routePhases, protocolDef.definition.phases, _loopAllowedOverride);
-          routePhases = enforcement.enforcedPhaseIds;
-          // NOTE: The DB write for routePhases is intentionally deferred here.
-          // updateSessionPhaseRoute is NOT called at this point because it must be
-          // combined atomically with the generation increment below to prevent a TOCTOU
-          // window where a stale phase_passed could be attributed to the new route.
-          // See Task #2359 — the atomicIncrementGenerationAndUpdateRoute call below
-          // performs both writes (phase_route + route_execution_generation) in one
-          // DB transaction.
-          await storage.createAuditLog({
-            sessionId,
-            action: "decision_route_reroute",
-            details: {
-              trigger: currentPhaseId,
-              forbiddenFamily: familyCheck.family,
-              removedPhases: enforcement.removedPhases,
-              addedPhases: enforcement.addedPhases,
-              newRoute: routePhases,
-              routeAuthoritySource: "reroute_from_forbidden_family",
-            },
-          });
-          await storage.updateSessionStatus(sessionId, "in_progress", 0);
-
-          const clearedAccumulators: string[] = [];
-          if (completedPhaseIds.size > 0) {
-            const prevCompletedCount = completedPhaseIds.size;
-            completedPhaseIds.clear();
-            clearedAccumulators.push(`completedPhaseIds (${prevCompletedCount} entries cleared)`);
-          } else {
-            clearedAccumulators.push("completedPhaseIds (already empty)");
-          }
-          if (coreFailed) {
-            coreFailed = false;
-            clearedAccumulators.push("coreFailed (reset to false)");
-          }
-          if (timedOutPhases.length > 0) {
-            const prevCount = timedOutPhases.length;
-            timedOutPhases.length = 0;
-            clearedAccumulators.push(`timedOutPhases (${prevCount} entries cleared)`);
-          }
-          if (governorModelCallCount > 0) {
-            governorModelCallCount = 0;
-            clearedAccumulators.push("governorModelCallCount (reset to 0)");
-          }
-          if (governorRetries > 0) {
-            governorRetries = 0;
-            clearedAccumulators.push("governorRetries (reset to 0)");
-          }
-          if (governorValidationFailures > 0) {
-            governorValidationFailures = 0;
-            clearedAccumulators.push("governorValidationFailures (reset to 0)");
-          }
-          if (governorEscalationEvents.length > 0) {
-            const prevEscCount = governorEscalationEvents.length;
-            governorEscalationEvents.length = 0;
-            clearedAccumulators.push(`governorEscalationEvents (${prevEscCount} entries cleared)`);
-          }
-          if (governorFinalDecisionType !== null) {
-            governorFinalDecisionType = null;
-            clearedAccumulators.push("governorFinalDecisionType (reset to null)");
-          }
-          governorLoopStartMs = Date.now();
-          clearedAccumulators.push("governorLoopStartMs (reset to current time)");
-
-          governorTier = persistedGovernorTier ?? governorClassifyInput(input).tier;
-          clearedAccumulators.push(`governorTier (reset to ${governorTier})`);
-
-          try {
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              decisionState: null,
-              progressiveStatePhases: [],
-            });
-            clearedAccumulators.push("progressiveDecisionState (cleared from DB)");
-          } catch (dsResetErr: any) {
-            console.error(`[SEQ] Session ${sessionId}: Failed to reset progressive decision state on reroute — aborting restart:`, dsResetErr?.message);
-            clearedAccumulators.push("progressiveDecisionState (reset FAILED — aborting)");
-            await storage.createAuditLog({
-              sessionId,
-              action: "decision_route_hard_restart_aborted",
-              details: {
-                reason: "progressive_state_reset_failed",
-                error: dsResetErr?.message?.slice(0, 500),
-                restartFromPhase: routePhases[0],
-                previousPhase: currentPhaseId,
-                clearedAccumulators,
-              },
-            });
-            // ─── V2 GATE (Task #1048) ────────────────────────────────────
-            if (isTerminalOutcomeV2Enabled()) {
-              try {
-                await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({
-                  sessionId,
-                  errorMessage: `Decision route hard restart aborted: progressive state reset failed — ${dsResetErr?.message || "unknown"}`,
-                  errorClass: "DecisionRouteHardRestartAborted",
-                }));
-              } catch (e) {
-                console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in reroute-abort branch:`, e);
-                await failSession(sessionId, i, "Routes terminal write (route_failed)");
-              }
-            } else {
-              await failSession(sessionId, i, "Routes terminal write (route_failed)");
-            }
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              failureReasonCode: "constraint_extraction_failed",
-              failureReasonHuman: `Decision route hard restart aborted: progressive state reset failed — ${dsResetErr?.message || "unknown"}`,
-              triggeringPhase: currentPhaseId || `phase_${i}`,
-            }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-            break;
-          }
-
-          // Bug 3 fix: a concurrent IIFE may have started a cognitive modeling pipeline
-          // for the original (forbidden) phase. Signal phase-controller to abort that
-          // IIFE's DB write if it hasn't fired yet, and clear any already-written result
-          // so the restarted route gets a clean cognitive slate.
-          try {
-            const { setCognitiveRestartAborted } = await import("./lib/runtime/phase-controller");
-            setCognitiveRestartAborted(sessionId);
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              cognitiveModelingResult: null,
-            });
-            clearedAccumulators.push("cognitiveModelingResult (cleared — hard-restart cognitive abort guard set)");
-          } catch (_cogAbortErr) {
-            console.warn(
-              `[SEQ] Session ${sessionId}: cognitive restart abort setup failed (non-fatal):`,
-              _cogAbortErr instanceof Error ? _cogAbortErr.message : String(_cogAbortErr),
-            );
-          }
-
-          await storage.createAuditLog({
-            sessionId,
-            action: "decision_route_hard_restart",
-            details: {
-              reason: "forbidden_phase_encountered",
-              restartFromPhase: routePhases[0],
-              previousPhase: currentPhaseId,
-              loopStateReset: true,
-              clearedAccumulators,
-            },
-          });
-          console.log(`[SEQ] Session ${sessionId}: Loop state reset on reroute — cleared: ${clearedAccumulators.join(", ")}`);
-
-          // Task #2359: Unconditional prerequisite proxy + generation fence.
-          //
-          // Background (Task #1870):
-          // The public_run handler starts an async IIFE that calls advanceSession
-          // for the FIRST phase of the original route (ethics_phase_1 at index 0) BEFORE
-          // this sequential loop starts.  The IIFE holds the session lock for the entire
-          // LLM call (~77 s).  When the sequential loop detects ROUTE_AUTHORITY_FAILURE
-          // and reroutes to the decision route, the IIFE is still in-flight. The
-          // restarted loop hits lock-contention → deferredToAutoRun=true. 77 s later the
-          // IIFE's ethics phase result returns, currentPhaseIndex advances to 1, and
-          // phase_2…phase_24 all fail with dependencyViolation because no phase_passed
-          // for "phase_1" exists.  Resolution: emit a phase_skipped_pre_governor proxy
-          // for routePhases[0] so the prereq scanner sees phase_1 as satisfied.
-          //
-          // Task #1870's original fix queried getPhaseExecutions() to check whether an
-          // IIFE was in flight.  This introduced a 4 ms TOCTOU window: the IIFE may not
-          // have written its phase_execution row yet when the reroute fires.
-          //
-          // Task #2359 removes that DB check entirely.  The proxy is now UNCONDITIONAL
-          // whenever routePhases.length > 0.  The ensurePhasePrerequisiteProxy storage
-          // method is backed by a DB-level UNIQUE constraint, making it idempotent.
-          // A second reroute at the same generation simply gets { inserted: false }.
-          //
-          // Step 1: Atomic generation increment + route update — both committed in one DB
-          // transaction.  Must succeed before any replacement-route work is dispatched.
-          // Failure → terminate the session as withheld.  The route write (phaseRoute) is
-          // deferred from line ~983 above to here precisely so it is fused with the
-          // generation increment, closing the TOCTOU window identified in Task #2359.
-          {
-            let _restartGeneration = 0;
             try {
-              const _genResult = await storage.atomicIncrementGenerationAndUpdateRoute(sessionId, routePhases);
-              _restartGeneration = _genResult.newGeneration;
-              await storage.createAuditLog({
-                sessionId,
-                action: "restart_generation_committed",
-                details: {
-                  newGeneration: _restartGeneration,
-                  restartFromPhase: routePhases[0] ?? null,
-                  previousPhase: currentPhaseId,
-                },
-              }).catch((e: unknown) => console.warn(
-                `[SEQ-RAH1870] Session ${sessionId}: restart_generation_committed audit write failed (non-fatal):`,
-                e instanceof Error ? e.message : String(e),
-              ));
-            } catch (_genErr: unknown) {
-              const _genMsg = _genErr instanceof Error ? _genErr.message : String(_genErr);
+              const { persistCanonicalTerminalState: _pcts0 } = await import("./lib/runtime/finalization-gate");
+              await _pcts0(sessionId, _preSession.status ?? null, "failed", "withheld", { reason: "orchestration_timeout", publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT" });
+              storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED", humanReason: `Session inactive for ${Math.round(_preMsSinceAct / 1000)}s (cap=${_preCapMin}min)`, source: "runSequentialLoop.pre_executor_inactivity_cap", priorStatus: _preSession.status ?? "in_progress" } }).catch(() => {});
+            } catch (_preCapErr) {
+              console.error(`[SEQ-INACTIVITY] Session ${sessionId}: V2 withheld write failed — falling back to markSessionFailedWithRetry`);
+              await storage.markSessionFailedWithRetry(sessionId, 0, "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED");
+            }
+            await storage.restoreSessionCredits(sessionId);
+            return; // exit runSequentialLoop before entering the executor
+          }
+        }
+        if (_preSessElapsed >= SESSION_MAX_RUNTIME_MS) {
+          const _preMaxMin = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
+          console.error(`[SEQ] Session ${sessionId} exceeded maximum runtime of ${_preMaxMin} minutes before executor start — terminating`);
+          await storage.createAuditLog({ sessionId, action: "session_runtime_timeout", details: { elapsedMs: _preSessElapsed, maxRuntimeMs: SESSION_MAX_RUNTIME_MS, maxMinutes: _preMaxMin, routeProfile, phaseIndex: 0, completedPhases: [] } });
+          await storage.markSessionFailedWithRetry(sessionId, 0, `Session exceeded maximum runtime of ${_preMaxMin} minutes`);
+          storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: `Session exceeded maximum runtime of ${_preMaxMin} minutes`, source: "runSequentialLoop.pre_executor_max_runtime", priorStatus: _preSession.status ?? "in_progress" } }).catch(() => {});
+          await storage.restoreSessionCredits(sessionId);
+          return;
+        }
+      }
+    }
+
+    // ── Decision-route hard-restart outer loop ──────────────────────────────
+    // One pass = one call to runSessionToCompletion for the current routePhases.
+    // If the prePhaseGuard detects a forbidden decision-route phase it signals
+    // "restart", sets _seqHardRestartNeeded=true, and returns "restart" to the
+    // executor. After the executor returns, this outer loop performs the atomic
+    // generation increment (atomicIncrementGenerationAndUpdateRoute) and loops
+    // again with the rerouted phase list.
+    let _seqHardRestartNeeded = false;
+    let _seqRestartPhaseId: string | null = null;
+    let _seqRestartPhaseIndex = 0;
+    // Store the last executor result so post-loop code can derive _deferredToAutoRun.
+    let _seqFinalResult: import("./lib/runtime/phase-controller").RunSessionToCompletionResult | null = null;
+
+    do {
+      _seqHardRestartNeeded = false;
+      _seqRestartPhaseId = null;
+
+      const { runSessionToCompletion: _seqRun } = await import("./lib/runtime/phase-controller");
+
+      const _seqIsEthicsRoute = routePhases.some((id: string) => id.startsWith("ethics_phase_"));
+      const _seqPassSession = await storage.getSession(sessionId);
+      const _seqPassAI = (_seqPassSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+      const _seqInevMode = createActiveModeFromAI(_seqPassAI as unknown as Record<string, unknown>);
+      const _seqShouldSkipAdapt = !!shouldSkipRouteAdaptation(_seqInevMode);
+      const _seqShouldSkipInvariant = !!shouldSkipInvariantStructure(_seqInevMode);
+
+      // Derive complexityTier from AI blob; fall back to governorTier approximation.
+      const _seqCTVal = (typeof (_seqPassAI as Record<string, unknown>).complexityTier === "string"
+        ? (_seqPassAI as Record<string, unknown>).complexityTier
+        : (governorTier === "HIGH" ? "deep" : governorTier === "MEDIUM" ? "standard" : "express")) as
+        import("./lib/runtime/execution-governor").ComplexityTier;
+
+      // Derive activePhaseFamilies / isComposite for additive composition (Task #2214 Slice 2).
+      let _seqActiveFamilies: Set<PhaseFamily> | undefined;
+      let _seqIsComposite: boolean | undefined;
+      if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
+        const _seqPassView = readActiveCompositionView(_seqPassAI as unknown as Record<string, unknown>);
+        if (_seqPassView) {
+          _seqActiveFamilies = activeFamiliesAllowedSetFromView(_seqPassView);
+          _seqIsComposite = _seqPassView.isComposite;
+        }
+      }
+
+      const _seqOpts: import("./lib/runtime/phase-controller").RunToCompletionOpts = {
+        invariantExtractMode: (!_seqIsEthicsRoute && !_seqShouldSkipInvariant)
+          ? "enabled" as const
+          : "disabled" as const,
+        isEthicsRoute: _seqIsEthicsRoute,
+        skipRouteAdaptation: _seqShouldSkipAdapt,
+        governorAdaptOptions: (!_seqShouldSkipAdapt && !_seqIsEthicsRoute) ? {
+          tier: governorTier,
+          isDecisionSession: !!_seqPassAI.isDecisionSession,
+          domainFamily: (typeof _seqPassAI.routeFamily === "string" && _seqPassAI.routeFamily.length > 0)
+            ? _seqPassAI.routeFamily as string
+            : null,
+          complexityTier: _seqCTVal,
+          activePhaseFamilies: _seqActiveFamilies,
+          isComposite: _seqIsComposite,
+          // Live budget allocation for feasibility gate inside the executor.
+          budgetAllocationRef: async () => {
+            const _liveSess = await storage.getSession(sessionId);
+            return ((_liveSess?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)
+              ?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)
+              ?.budgetAllocation ?? undefined;
+          },
+        } : undefined,
+
+        // ── prePhaseGuard ──────────────────────────────────────────────────
+        // Handles two concerns in priority order:
+        //   1. Per-group runtime-cap enforcement (mirrors the old per-iteration
+        //      inactivity / max-runtime checks from the for-loop).
+        //   2. Override-breach enforcement (InevitableDecisionMode — IIFE parity).
+        //   3. Decision-route reroute detection (sequential-path-specific; the
+        //      atomicIncrementGenerationAndUpdateRoute happens AFTER the executor
+        //      returns, in the outer hard-restart block below).
+        prePhaseGuard: async (phaseId: string, phaseIndex: number): Promise<"continue" | "abort" | "restart"> => {
+          const _guardSess = await storage.getSession(sessionId);
+          const _guardAI = (_guardSess?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+
+          // 1. Per-group runtime caps ────────────────────────────────────────
+          const _guardElapsed = Date.now() - sessionCreatedAt;
+          if (SESSION_INACTIVITY_CAP_MS !== null) {
+            const _guardLastAct = _guardSess?.updatedAt
+              ? new Date(_guardSess.updatedAt).getTime()
+              : sessionCreatedAt;
+            const _guardMsSinceAct = Date.now() - _guardLastAct;
+            if (_guardMsSinceAct >= SESSION_INACTIVITY_CAP_MS) {
+              const _capMin = Math.round(SESSION_INACTIVITY_CAP_MS / 60000);
               console.error(
-                `[SEQ-RAH1870] Session ${sessionId}: atomicIncrementRouteExecutionGeneration failed — aborting restart:`,
-                _genMsg,
+                `[SEQ-INACTIVITY] Session ${sessionId} inactive for ${Math.round(_guardMsSinceAct / 1000)}s ` +
+                `(cap=${_capMin}min, lastActivity=${new Date(_guardLastAct).toISOString()}) — terminating via V2 withheld path`,
               );
               await storage.createAuditLog({
                 sessionId,
-                action: "restart_generation_transaction_failure",
-                details: {
-                  error: _genMsg.slice(0, 500),
-                  errorClass: "restart_generation_transaction_failure",
-                },
-              }).catch(() => { /* non-fatal */ });
-              if (isTerminalOutcomeV2Enabled()) {
-                try {
-                  await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({
-                    sessionId,
-                    errorMessage: `Decision route hard restart aborted: generation increment failed — ${_genMsg}`,
-                    errorClass: "RestartGenerationTransactionFailure",
-                  }));
-                } catch (e) {
-                  console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in generation-failure branch:`, e);
-                  await failSession(sessionId, i, "Routes terminal write (restart_generation_failure)");
-                }
-              } else {
-                await failSession(sessionId, i, "Routes terminal write (restart_generation_failure)");
-              }
-              break;
-            }
-
-            // Step 2: Unconditional idempotent proxy emission (backed by DB constraint).
-            // Failure here is FATAL — a missing proxy leaves the replacement route's
-            // first phase permanently unsatisfied, causing all downstream phases to
-            // fail with dependencyViolation.  Withhold the session on any DB error.
-            if (routePhases.length > 0) {
+                action: "session_inactivity_cap_exceeded",
+                details: { msSinceActivity: _guardMsSinceAct, capMs: SESSION_INACTIVITY_CAP_MS, capMinutes: _capMin, lastActivityIso: new Date(_guardLastAct).toISOString(), sessionElapsedMs: _guardElapsed, routeProfile, phaseIndex, completedPhases: [...completedPhaseIds] },
+              });
               try {
-                const _proxyResult = await storage.ensurePhasePrerequisiteProxy({
-                  sessionId,
-                  phaseId: routePhases[0],
-                  restartGeneration: _restartGeneration,
-                  substitutePhase: currentPhaseId,
-                });
-                if (_proxyResult.inserted) {
-                  console.log(
-                    `[SEQ-RAH1870] Session ${sessionId}: Prerequisite proxy inserted for ${routePhases[0]} ` +
-                    `(gen=${_restartGeneration}) — IIFE running ${currentPhaseId} at index-0 will satisfy position`,
-                  );
-                } else {
-                  console.log(
-                    `[SEQ-RAH1870] Session ${sessionId}: Prerequisite proxy already exists for ${routePhases[0]} ` +
-                    `(gen=${_restartGeneration}) — idempotent skip`,
-                  );
-                }
-              } catch (_proxyErr: unknown) {
-                const _proxyMsg = _proxyErr instanceof Error ? _proxyErr.message : String(_proxyErr);
-                console.error(
-                  `[SEQ-RAH1870] Session ${sessionId}: ensurePhasePrerequisiteProxy failed — FATAL, withholding session:`,
-                  _proxyMsg,
-                );
-                await storage.createAuditLog({
-                  sessionId,
-                  action: "restart_prerequisite_reconciliation_failure",
-                  details: {
-                    error: _proxyMsg.slice(0, 500),
-                    phaseId: routePhases[0],
-                    restartGeneration: _restartGeneration,
-                    errorClass: "restart_prerequisite_reconciliation_failure",
-                  },
-                }).catch(() => { /* non-fatal */ });
+                const { persistCanonicalTerminalState: _pctsG } = await import("./lib/runtime/finalization-gate");
+                await _pctsG(sessionId, _guardSess?.status ?? null, "failed", "withheld", { reason: "orchestration_timeout", publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT" });
+                storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED", humanReason: `Session inactive for ${Math.round(_guardMsSinceAct / 1000)}s (cap=${_capMin}min)`, source: "runSequentialLoop.inactivity_cap_v2_path", priorStatus: _guardSess?.status ?? "in_progress", priorPublicationState: _guardSess?.publicationState ?? null } }).catch(() => {});
+              } catch (_capErr) {
+                console.error(`[SEQ-INACTIVITY] Session ${sessionId}: V2 withheld write failed — falling back to markSessionFailedWithRetry`);
+                await storage.markSessionFailedWithRetry(sessionId, phaseIndex, "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED");
+              }
+              await storage.restoreSessionCredits(sessionId);
+              return "abort";
+            }
+          }
+          if (_guardElapsed >= SESSION_MAX_RUNTIME_MS) {
+            const _maxMin = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
+            console.error(`[SEQ] Session ${sessionId} exceeded maximum runtime of ${_maxMin} minutes (elapsed: ${Math.round(_guardElapsed / 1000)}s) — terminating`);
+            await storage.createAuditLog({ sessionId, action: "session_runtime_timeout", details: { elapsedMs: _guardElapsed, maxRuntimeMs: SESSION_MAX_RUNTIME_MS, maxMinutes: _maxMin, routeProfile, phaseIndex, completedPhases: [...completedPhaseIds] } });
+            await storage.markSessionFailedWithRetry(sessionId, phaseIndex, `Session exceeded maximum runtime of ${_maxMin} minutes`);
+            storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: `Session exceeded maximum runtime of ${_maxMin} minutes`, source: "runSequentialLoop.max_runtime", priorStatus: _guardSess?.status ?? "in_progress", priorPublicationState: _guardSess?.publicationState ?? null } }).catch(() => {});
+            await storage.restoreSessionCredits(sessionId);
+            return "abort";
+          }
+
+          // 2. Override-breach enforcement ──────────────────────────────────
+          // Resumed / watchdog sessions with an active decisionInevitableLock
+          // must not execute phases that violate the inevitability contract.
+          const _guardMode = createActiveModeFromAI(_guardAI as unknown as Record<string, unknown>);
+          if (shouldEnforceForbiddenFamilies(_guardMode)) {
+            const { isPhaseAllowedUnderOverride: _seqIPAU } = await import("./lib/runtime/inevitability-evaluator");
+            if (!_seqIPAU(phaseId)) {
+              const { PHASE_FAMILY_REGISTRY: _seqReg } = await import("./lib/runtime/decision-route-authority");
+              const _seqFam = (_seqReg as Record<string, string>)[phaseId] || "unknown";
+              console.error(`[EXECUTION-OVERRIDE-BREACH] Session ${sessionId}: Phase ${phaseId} (family="${_seqFam}") attempted in sequential loop under decisionInevitableLock — HARD FAIL`);
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                forbiddenPhaseAttempted: true,
+                overrideBreachPhaseId: phaseId,
+                overrideBreachFamily: _seqFam,
+                overrideFailureReason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${phaseId} (family="${_seqFam}") attempted under decision override`,
+              });
+              await storage.createAuditLog({ sessionId, action: "execution_override_breach", details: { phaseId, family: _seqFam, reason: "DECISION_EXECUTION_OVERRIDE_BREACH", phaseIndex } });
+              await failSession(sessionId, phaseIndex, "Routes terminal write (route_failed)");
+              return "abort";
+            }
+          }
+
+          // 3. Decision-route reroute detection ─────────────────────────────
+          // When a phase from a forbidden family is about to run in a decision
+          // session, stop this pass cleanly ("restart"), reroute routePhases in
+          // the closure, and let the outer hard-restart block do the atomic
+          // generation increment + proxy emit after the executor returns.
+          if (_guardAI.isDecisionSession) {
+            const { validateNoForbiddenPhaseFamily, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
+            const _loopPhaseDef = protocolDef.definition.phases.find((p: any) => p.id === phaseId);
+            const _loopRouteFamily = (
+              (typeof _guardAI.lockedRouteFamily === "string" && _guardAI.lockedRouteFamily.length > 0)
+                ? _guardAI.lockedRouteFamily
+                : (typeof _guardAI.routeFamily === "string" && _guardAI.routeFamily.length > 0)
+                  ? _guardAI.routeFamily
+                  : undefined
+            ) as string | undefined;
+            // Task #2214 (Slice 2): widen to the active-capability union when composition is ON,
+            // so legitimately activated secondary-capability phases are not misread as forbidden.
+            // Flag OFF ⇒ override undefined ⇒ byte-identical to old behavior.
+            let _loopAllowedOverride: Set<PhaseFamily> | undefined = undefined;
+            if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
+              const _loopView = readActiveCompositionView(_guardAI as unknown as Record<string, unknown>);
+              if (_loopView) _loopAllowedOverride = activeFamiliesAllowedSetFromView(_loopView);
+            }
+            const _familyCheck = validateNoForbiddenPhaseFamily(phaseId, true, _loopPhaseDef, _loopRouteFamily, _loopAllowedOverride);
+            if (!_familyCheck.valid) {
+              console.error(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: ABORT — forbidden phase ${phaseId} (family=${_familyCheck.family}) in decision session. Rerouting and restarting.`);
+              await logRouteAuthorityFailure(sessionId, phaseId, _familyCheck.family, "reroute_from_forbidden_family");
+              const _enforcement = enforceDecisionRoute(routePhases, protocolDef.definition.phases, _loopAllowedOverride);
+              routePhases = _enforcement.enforcedPhaseIds;
+              // NOTE: The routePhases DB write is intentionally deferred here.
+              // updateSessionPhaseRoute is NOT called at this point because it must be
+              // combined atomically with the generation increment below to prevent a TOCTOU
+              // window where a stale phase_passed could be attributed to the new route.
+              // See Task #2359 — atomicIncrementGenerationAndUpdateRoute (below) performs
+              // both writes (phase_route + route_execution_generation) in one DB transaction.
+              await storage.createAuditLog({
+                sessionId,
+                action: "decision_route_reroute",
+                details: { trigger: phaseId, forbiddenFamily: _familyCheck.family, removedPhases: _enforcement.removedPhases, addedPhases: _enforcement.addedPhases, newRoute: routePhases, routeAuthoritySource: "reroute_from_forbidden_family" },
+              });
+              await storage.updateSessionStatus(sessionId, "in_progress", 0);
+
+              // Reset all per-pass accumulators so the next pass starts clean.
+              const _clearedAcc: string[] = [];
+              const _prevCPCount = completedPhaseIds.size;
+              completedPhaseIds.clear(); _clearedAcc.push(`completedPhaseIds (${_prevCPCount} entries cleared)`);
+              coreFailed = false; _clearedAcc.push("coreFailed (reset)");
+              timedOutPhases.length = 0; _clearedAcc.push("timedOutPhases (cleared)");
+              governorModelCallCount = 0; _clearedAcc.push("governorModelCallCount (reset)");
+              governorRetries = 0; _clearedAcc.push("governorRetries (reset)");
+              governorValidationFailures = 0; _clearedAcc.push("governorValidationFailures (reset)");
+              governorEscalationEvents.length = 0; _clearedAcc.push("governorEscalationEvents (cleared)");
+              governorFinalDecisionType = null; _clearedAcc.push("governorFinalDecisionType (reset)");
+              governorLoopStartMs = Date.now(); _clearedAcc.push("governorLoopStartMs (reset)");
+              governorTier = persistedGovernorTier ?? governorClassifyInput(input).tier;
+              _clearedAcc.push(`governorTier (reset to ${governorTier})`);
+
+              try {
+                await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionState: null, progressiveStatePhases: [] });
+                _clearedAcc.push("progressiveDecisionState (cleared from DB)");
+              } catch (dsResetErr: any) {
+                console.error(`[SEQ] Session ${sessionId}: Failed to reset progressive decision state on reroute — aborting restart:`, dsResetErr?.message);
+                _clearedAcc.push("progressiveDecisionState (reset FAILED — aborting)");
+                await storage.createAuditLog({ sessionId, action: "decision_route_hard_restart_aborted", details: { reason: "progressive_state_reset_failed", error: dsResetErr?.message?.slice(0, 500), restartFromPhase: routePhases[0], previousPhase: phaseId, clearedAccumulators: _clearedAcc } });
                 if (isTerminalOutcomeV2Enabled()) {
                   try {
-                    await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({
-                      sessionId,
-                      errorMessage: `Decision route hard restart aborted: prerequisite proxy write failed — ${_proxyMsg}`,
-                      errorClass: "RestartPrerequisiteReconciliationFailure",
-                    }));
+                    await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({ sessionId, errorMessage: `Decision route hard restart aborted: progressive state reset failed — ${dsResetErr?.message || "unknown"}`, errorClass: "DecisionRouteHardRestartAborted" }));
                   } catch (e) {
-                    console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in proxy-failure branch:`, e);
-                    await failSession(sessionId, i, "Routes terminal write (proxy_reconciliation_failure)");
+                    console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in reroute-abort branch:`, e);
+                    await failSession(sessionId, phaseIndex, "Routes terminal write (route_failed)");
                   }
                 } else {
-                  await failSession(sessionId, i, "Routes terminal write (proxy_reconciliation_failure)");
+                  await failSession(sessionId, phaseIndex, "Routes terminal write (route_failed)");
                 }
-                break;
+                await storage.updateSessionAdaptiveIntelligence(sessionId, { failureReasonCode: "constraint_extraction_failed", failureReasonHuman: `Decision route hard restart aborted: progressive state reset failed — ${dsResetErr?.message || "unknown"}`, triggeringPhase: phaseId || `phase_${phaseIndex}` }).catch((err: unknown) => console.warn("[ROUTES] audit log write failed (non-fatal):", err instanceof Error ? err.message : String(err)));
+                return "abort";
               }
+
+              // Bug 3 fix (Task #1870): a concurrent IIFE may have started a cognitive
+              // modeling pipeline for the original (forbidden) phase. Signal phase-controller
+              // to abort that DB write and clear any already-written result so the restarted
+              // route gets a clean cognitive slate.
+              try {
+                const { setCognitiveRestartAborted } = await import("./lib/runtime/phase-controller");
+                setCognitiveRestartAborted(sessionId);
+                await storage.updateSessionAdaptiveIntelligence(sessionId, { cognitiveModelingResult: null });
+                _clearedAcc.push("cognitiveModelingResult (cleared — hard-restart cognitive abort guard set)");
+              } catch (_cogAbortErr) {
+                console.warn(`[SEQ] Session ${sessionId}: cognitive restart abort setup failed (non-fatal):`, _cogAbortErr instanceof Error ? _cogAbortErr.message : String(_cogAbortErr));
+              }
+
+              await storage.createAuditLog({ sessionId, action: "decision_route_hard_restart", details: { reason: "forbidden_phase_encountered", restartFromPhase: routePhases[0], previousPhase: phaseId, loopStateReset: true, clearedAccumulators: _clearedAcc } });
+              console.log(`[SEQ] Session ${sessionId}: Loop state reset on reroute — cleared: ${_clearedAcc.join(", ")}`);
+
+              // Signal "restart": the executor will return restartRequested=true.
+              // The atomic generation increment happens in the outer block below.
+              _seqHardRestartNeeded = true;
+              _seqRestartPhaseId = phaseId;
+              _seqRestartPhaseIndex = phaseIndex;
+              return "restart";
             }
           }
 
-          i = -1;
-          continue;
-        }
-      }
+          return "continue";
+        },
 
-      // Task #1721 — Pre-synthesis escalation gate (prevention layer).
-      // On short (express-like) routes (≤3 phases), evaluate the fail-safe
-      // escalation signal against the last completed phase's output BEFORE
-      // running a closing synthesis phase.  If the signal fires and recovery
-      // has not already been attempted, inject the missing analysis phases
-      // into the route NOW.  advanceSession will then receive a route whose
-      // length exceeds its completedPhaseIds count, so isComplete=false — the
-      // early internal finalizeSession call that causes the sequencing bug is
-      // suppressed entirely on this execution path.
-      if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && routePhases.length <= 3) {
-        const preSynthAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-        if (!preSynthAI.escalation_recovery_attempted) {
-          // Task #1721: narrow to protected-category signals ONLY (not UNCERTAINTY_SIGNALS
-          // from evaluateFailSafeEscalation) to avoid over-escalation on generic ambiguity.
-          // The task spec explicitly requires signal-specific (protected-category) detection.
-          const preSynthProtectedHit = PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(lastSuccessfulPhaseOutput));
-          const preSynthGateReason = preSynthProtectedHit
-            ? "Fail-safe: protected-category content emerged in phase output during low-depth run"
-            : null;
-          if (preSynthProtectedHit && preSynthGateReason) {
-            const toInject = [...UNIVERSAL_PHASES, ...STANDARD_CLOSING].filter(
-              pid => !completedPhaseIds.has(pid) && !routePhases.includes(pid),
-            );
-            if (toInject.length > 0) {
-              const fakeAdapt = { added: toInject, removed: [], reasons: [`Pre-synthesis fail-safe gate: ${preSynthGateReason}`] };
-              routePhases = applyRouteAdaptation(routePhases, fakeAdapt, completedPhaseIds);
-              await storage.updateSessionPhaseRoute(sessionId, routePhases);
-              // Task #1721: emit the rich detail event and the standard route_adaptation
-              // contract event so tooling querying route_adaptation audit records can
-              // distinguish prevention-path injections from mid-route governor adaptations.
-              await storage.createAuditLog({
-                sessionId,
-                action: "pre_synthesis_escalation_gate",
-                details: {
-                  triggeringPhase: currentPhaseId,
-                  injectedPhases: toInject,
-                  reason: preSynthGateReason,
-                  newRoute: routePhases,
-                },
-              });
-              await storage.createAuditLog({
-                sessionId,
-                action: "route_adaptation",
-                details: {
-                  trigger: "pre_synthesis_gate",
-                  added: toInject,
-                  removed: [],
-                  reasons: [`Pre-synthesis fail-safe gate: ${preSynthGateReason}`],
-                  newRouteLength: routePhases.length,
-                  newRoute: routePhases,
-                  governorAuthority: "pre_synthesis_gate",
-                  governorApproval: "Pre-synthesis escalation gate injected analysis phases before closing phase",
-                },
-              });
-              console.log(`[SEQ] Session ${sessionId}: Pre-synthesis escalation gate fired before ${currentPhaseId} — injected ${toInject.length} phase(s)`);
-              i--;
-              continue;
-            }
-          }
-        }
-      }
+        // ── onGroupHeartbeat ───────────────────────────────────────────────
+        // Touch lastPhaseCompletedAt before each group so inactivity-cap logic
+        // sees a live session. Mirrors the touchLastPhaseCompleted call that
+        // was at the top of each for-loop iteration in the old path.
+        onGroupHeartbeat: (_groupPhaseIds: string[], _firstIndex: number) => {
+          storage.touchLastPhaseCompleted(sessionId).catch((err: unknown) =>
+            console.warn(`[SEQ] Failed to touch lastPhaseCompletedAt for session ${sessionId}:`, err)
+          );
+        },
+      };
 
-      const isPackaging = currentPhaseId ? packagingPhaseIds.has(currentPhaseId) : false;
-
-      const isSynthesis = currentPhaseId ? synthesisPhaseIds.has(currentPhaseId) : false;
-      if (isPackaging && coreFailed && !isSynthesis) {
-        const remainingPhases = routePhases.slice(i);
-        const allRemainingBlocked = remainingPhases.every(pid => {
-          if (!pid) return false;
-          return packagingPhaseIds.has(pid) && !synthesisPhaseIds.has(pid);
-        });
-        if (allRemainingBlocked) {
-          console.log(`[SEQ] Session ${sessionId} all remaining phases are blocked packaging — terminating early at phase ${i}`);
-          await storage.createAuditLog({
-            sessionId,
-            action: "phase_completion_signal",
-            details: {
-              phase: i + 1,
-              phaseId: currentPhaseId,
-              phaseName: currentPhaseId,
-              pipeline: "packaging",
-              status: "BLOCKED",
-              started: Date.now(),
-              finished: Date.now(),
-              inputSize: input.length,
-              outputSize: 0,
-              dependenciesVerified: false,
-              blockReason: "Core pipeline incomplete: all remaining packaging phases blocked, terminating early",
-            },
-          });
-          break;
-        }
-        console.log(`[SEQ] Session ${sessionId} skipping packaging phase ${currentPhaseId} — core pipeline incomplete`);
-        await storage.createAuditLog({
-          sessionId,
-          action: "phase_completion_signal",
-          details: {
-            phase: i + 1,
-            phaseId: currentPhaseId,
-            phaseName: currentPhaseId,
-            pipeline: "packaging",
-            status: "BLOCKED",
-            started: Date.now(),
-            finished: Date.now(),
-            inputSize: input.length,
-            outputSize: 0,
-            dependenciesVerified: false,
-            blockReason: "Core pipeline incomplete: packaging phase blocked",
-          },
-        });
-        await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
-        continue;
-      }
-
-      if (sessionAbort.signal.aborted) {
-        console.log(`[SEQ] Session ${sessionId} aborted before phase ${currentPhaseId}`);
-        break;
-      }
-
-      storage.touchLastPhaseCompleted(sessionId).catch(err =>
-        console.warn(`[SEQ] Failed to touch lastPhaseCompletedAt at phase start for session ${sessionId}:`, err)
+      _seqFinalResult = await _seqRun(
+        sessionId, protocolDef, input, provider, routePhases,
+        resolvedApiKey, inputContentType, sessionAbort.signal, _seqOpts,
       );
 
-      const phaseAbort = new AbortController();
-      let phaseTimedOut = false;
-      const timeoutId = setTimeout(() => {
-        phaseTimedOut = true;
-        phaseAbort.abort();
-      }, PHASE_TIMEOUT_MS);
-
-      let advResult: Awaited<ReturnType<typeof advanceSession>> | PhaseTimeoutResult;
-      const advancePromise = advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType, undefined, undefined, phaseAbort.signal);
-      try {
-        advResult = await Promise.race([
-          advancePromise,
-          new Promise<PhaseTimeoutResult>((resolve) => {
-            const onAbort = () => {
-              resolve({
-                success: false,
-                sessionComplete: false,
-                message: `Phase ${currentPhaseId} interrupted`,
-                timedOut: true,
-              });
-            };
-            if (phaseAbort.signal.aborted) {
-              onAbort();
-              return;
-            }
-            phaseAbort.signal.addEventListener("abort", onAbort, { once: true });
-            if (!sessionAbort.signal.aborted) {
-              sessionAbort.signal.addEventListener("abort", () => phaseAbort.abort(), { once: true });
-            } else {
-              phaseAbort.abort();
-            }
-          }),
-        ]);
-        clearTimeout(timeoutId);
-      } catch (err) {
-        clearTimeout(timeoutId);
-        throw err;
+      // ── Reconstruct accumulators from phase events ────────────────────────
+      // Post-loop code uses completedPhaseIds, coreFailed, and governorModelCallCount.
+      // Populate them from the executor's phaseEvents so the post-loop logic
+      // (telemetry, finalization status, constraint engine) behaves the same as before.
+      for (const _ev of _seqFinalResult.phaseEvents) {
+        if (_ev.status === "passed") {
+          completedPhaseIds.add(_ev.phaseId);
+          governorModelCallCount += _ev.llmCalls ?? 0;
+        } else if (_ev.status === "failed" && !_seqHardRestartNeeded) {
+          // Only attribute core failures from normal (non-restart) passes.
+          // Lock contention looks like "failed" in phaseEvents but must NOT set
+          // coreFailed — the other executor owns the session in that case.
+          // We approximate: if the executor finalized the session despite failures,
+          // it ran to completion; failures are real. If it did not finalize and
+          // 0 phases passed, we treat it as a deferred-to-peer case.
+          if (_seqFinalResult.finalized && essentialCorePhaseIds.has(_ev.phaseId)) {
+            coreFailed = true;
+            governorValidationFailures++;
+          }
+        }
       }
 
-      if ("timedOut" in advResult && advResult.timedOut) {
-        const ABANDON_GRACE_MS = 5_000;
-        await Promise.race([
-          advancePromise.catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err))),
-          new Promise<void>(resolve => setTimeout(resolve, ABANDON_GRACE_MS)),
-        ]);
-        advancePromise.catch((err) => {
-          console.warn(`[SEQ] Session ${sessionId} abandoned phase ${currentPhaseId} resolved/rejected after timeout:`, err?.message ?? err);
-        });
+      // ── Hard-restart: atomicIncrementGenerationAndUpdateRoute ─────────────
+      // Iff prePhaseGuard signalled "restart" (decision-route reroute detected),
+      // perform the fused generation+route DB transaction and proxy emit here —
+      // exactly as the old for-loop's `i = -1; continue` block did.
+      // Task #2359: the route write is fused with the generation increment to
+      // close the TOCTOU window where a stale phase_passed could be attributed
+      // to the new route. The prePhaseGuard above deferred the DB write intentionally.
+      if (_seqHardRestartNeeded && _seqRestartPhaseId !== null) {
+        let _restartGeneration = 0;
 
-        const wasTimeout = phaseTimedOut;
-        const reason = wasTimeout
-          ? `Phase ${currentPhaseId} exceeded ${PHASE_TIMEOUT_MS / 1000}s timeout`
-          : "Session aborted by admin or watchdog";
-        const auditAction = wasTimeout ? "phase_timeout" : "session_aborted";
-
-        console.error(`[SEQ] Session ${sessionId} phase ${currentPhaseId} interrupted — ${reason}`);
-
-        await storage.createAuditLog({
-          sessionId,
-          action: auditAction,
-          details: {
-            phaseId: currentPhaseId,
-            phaseIndex: i + 1,
-            reason,
-            timeoutMs: wasTimeout ? PHASE_TIMEOUT_MS : undefined,
-            timestamp: Date.now(),
-          },
-        });
-
-        const executions = await storage.getPhaseExecutions(sessionId);
-        for (const exec of executions) {
-          if (exec.status === "executing" || exec.status === "retrying" || exec.status === "running") {
-            await storage.updatePhaseExecution(exec.id, "timed_out", exec.retries ?? 0);
-            console.log(`[SEQ] Session ${sessionId}: Marked phase ${exec.phaseId} as timed_out (was ${exec.status})`);
-          }
-        }
-
-        if (!wasTimeout) {
-          const currentStatus = await storage.getSession(sessionId);
-          if (currentStatus && currentStatus.status !== "failed") {
-            await storage.markSessionFailedWithRetry(sessionId, i, `${reason} — session terminated (admin/watchdog abort)`);
-            await storage.restoreSessionCredits(sessionId).catch(creditErr => console.error(`[SEQ] Failed to restore credits on abort for session ${sessionId}:`, creditErr));
-            await storage.createAuditLog({
-              sessionId,
-              action: "session_failed_aborted",
-              details: {
-                reason: `${reason} — session terminated (admin/watchdog abort)`,
-                phaseId: currentPhaseId,
-                phaseIndex: i + 1,
-                timestamp: Date.now(),
-              },
-            });
-
-            const abortCompletedList = Array.from(completedPhaseIds);
-            const lastAbortPhaseId = abortCompletedList.length > 0 ? abortCompletedList[abortCompletedList.length - 1] : null;
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              failureReasonCode: "session_aborted",
-              failureReasonHuman: `${reason} — session terminated (admin/watchdog abort)`,
-              triggeringPhase: currentPhaseId || `phase_${i}`,
-              lastSuccessfulPhaseArtifact: lastAbortPhaseId ? {
-                phaseId: lastAbortPhaseId,
-                outputSnippet: `Completed ${completedPhaseIds.size} of ${routePhases.length} phases before abort`,
-              } : null,
-            }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-
-            if (completedPhaseIds.size >= 3) {
-              try {
-                const abortSynthLogs = await storage.getAuditLogs(sessionId);
-                const abortPhaseOutputs = abortSynthLogs
-                  .filter(l => l.action === "phase_passed" && l.output)
-                  .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-                  .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
-
-                if (abortPhaseOutputs.length >= 3) {
-                  const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
-                  const abortInputLog = abortSynthLogs.find(l => l.action === "session_input");
-                  const abortOriginalInput = abortInputLog?.prompt || input;
-                  const abortRouteProfile = (currentStatus?.routeProfile as string) || "standard";
-                  const abortLockedRouteFamily = ((currentStatus?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)?.lockedRouteFamily as string | null) || null;
-
-                  // Task #2215 (Slice 3/4): carrier for the abort rescue path.
-                  // Prefer the persisted column; if absent (the main seam never
-                  // ran), rebuild from the EXACT rescue collector (abortPhaseOutputs)
-                  // + persisted active set, composite-only, WITHOUT persisting.
-                  let _mcdAbort2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
-                  if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
-                    try {
-                      const { resolveMergedCapabilityDocumentForSynthesis: _resolveMcd2215 } =
-                        await import("./lib/runtime/merged-capability-document");
-                      _mcdAbort2215 = _resolveMcd2215(currentStatus ?? null, abortPhaseOutputs);
-                    } catch (_mcdErr2215: unknown) {
-                      console.warn(`[MERGED-CAP-DOC][2215] session=${sessionId}: rescue resolve failed (non-fatal):`, _mcdErr2215 instanceof Error ? _mcdErr2215.message : String(_mcdErr2215));
-                      _mcdAbort2215 = null;
-                    }
-                  }
-
-                  const partialResult = await synthesizeFinalAnswer({
-                    originalUserInput: abortOriginalInput,
-                    phaseOutputs: abortPhaseOutputs,
-                    standardOutput: currentStatus?.standardOutput || "",
-                    routeProfile: abortRouteProfile,
-                    lockedRouteFamily: abortLockedRouteFamily,
-                    mergedCapabilityDocument: _mcdAbort2215 ?? undefined,
-                    integrityScore: 0,
-                    totalRetries: 0,
-                    phaseCount: routePhases.length,
-                    completionStatus: "failed",
-                  });
-                  if (partialResult?.synthesizedOutput) {
-                    const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). The session was interrupted by an abort.`;
-                    await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
-                    // ─── V2 GATE (Task #1048) ─────────────────────────────
-                    if (isTerminalOutcomeV2Enabled()) {
-                      try {
-                        const partialOutcome = resolveTerminalOutcome({
-                          sessionId,
-                          userInput: abortOriginalInput || "",
-                          standardOutput: currentStatus?.standardOutput || null,
-                          synthesizedOutput: partialResult.synthesizedOutput + partialWarning,
-                          routeFamily: ((currentStatus as Record<string, unknown> | null)?.routeFamily as string | null) ?? null,
-                        });
-                        const aligned = partialOutcome.publicationState === "advisory"
-                          ? partialOutcome
-                          : { ...partialOutcome, publicationState: "advisory" as TerminalOutcomePublicationState };
-                        await persistTerminalOutcome(storage, aligned);
-                      } catch (e) {
-                        console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 advisory write failed in abort branch:`, e);
-                        await degradeSession(sessionId, i, "Routes terminal write (route_degraded)");
-                      }
-                    } else {
-                      await degradeSession(sessionId, i, "Routes terminal write (route_degraded)");
-                    }
-                    console.log(`[SEQ] Session ${sessionId}: Partial synthesis on abort generated from ${completedPhaseIds.size} completed phases`);
-                  }
-                }
-              } catch (synthErr) {
-                console.error(`[SEQ] Session ${sessionId}: Failed to generate partial synthesis on abort:`, synthErr);
-              }
-            }
-          }
-          break;
-        }
-
-        if (currentPhaseId) {
-          timedOutPhases.push(currentPhaseId);
-        }
-
-        const isCoreTimeout = currentPhaseId ? corePhaseIds.has(currentPhaseId) : false;
-
-        await storage.createAuditLog({
-          sessionId,
-          action: isCoreTimeout ? "phase_timeout_session_failed" : "phase_timeout_skipped",
-          details: {
-            phaseId: currentPhaseId,
-            phaseIndex: i + 1,
-            reason: isCoreTimeout ? `${reason} — core phase timed out, session failed` : `${reason} — phase skipped, session continues`,
-            isCore: isCoreTimeout,
-            timestamp: Date.now(),
-          },
-        });
-
-        if (isCoreTimeout) {
-          console.log(`[SEQ] Session ${sessionId} core phase ${currentPhaseId} timed out — failing session immediately`);
-          await storage.markSessionFailedWithRetry(sessionId, i, `Core phase ${currentPhaseId} timed out after ${PHASE_TIMEOUT_MS / 1000}s`);
-          await storage.restoreSessionCredits(sessionId).catch(creditErr => console.error(`[SEQ] Failed to restore credits on timeout for session ${sessionId}:`, creditErr));
-
-          const timeoutCompletedOutputs = Array.from(completedPhaseIds);
-          const lastCompletedPhaseId = timeoutCompletedOutputs.length > 0 ? timeoutCompletedOutputs[timeoutCompletedOutputs.length - 1] : null;
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            failureReasonCode: "phase_timeout",
-            failureReasonHuman: `Core phase ${currentPhaseId} timed out after ${PHASE_TIMEOUT_MS / 1000}s`,
-            triggeringPhase: currentPhaseId || `phase_${i}`,
-            lastSuccessfulPhaseArtifact: lastCompletedPhaseId ? {
-              phaseId: lastCompletedPhaseId,
-              outputSnippet: `Completed ${completedPhaseIds.size} of ${routePhases.length} phases before timeout`,
-            } : null,
-          }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-
-          if (completedPhaseIds.size >= 3) {
+        // Step 1: Fused transaction (generation + route).  Must succeed before
+        // any replacement-route work is dispatched.  Failure → abort the restart.
+        try {
+          const _genResult = await storage.atomicIncrementGenerationAndUpdateRoute(sessionId, routePhases);
+          _restartGeneration = _genResult.newGeneration;
+          await storage.createAuditLog({
+            sessionId,
+            action: "restart_generation_committed",
+            details: { newGeneration: _restartGeneration, restartFromPhase: routePhases[0] ?? null, previousPhase: _seqRestartPhaseId },
+          }).catch((e: unknown) => console.warn(`[SEQ-RAH1870] Session ${sessionId}: restart_generation_committed audit write failed (non-fatal):`, e instanceof Error ? e.message : String(e)));
+        } catch (_genErr: unknown) {
+          const _genMsg = _genErr instanceof Error ? _genErr.message : String(_genErr);
+          console.error(`[SEQ-RAH1870] Session ${sessionId}: atomicIncrementRouteExecutionGeneration failed — aborting restart:`, _genMsg);
+          await storage.createAuditLog({ sessionId, action: "restart_generation_transaction_failure", details: { error: _genMsg.slice(0, 500), errorClass: "restart_generation_transaction_failure" } }).catch(() => {});
+          if (isTerminalOutcomeV2Enabled()) {
             try {
-              const timeoutSynthLogs = await storage.getAuditLogs(sessionId);
-              const timeoutPhaseOutputs = timeoutSynthLogs
-                .filter(l => l.action === "phase_passed" && l.output)
-                .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-                .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
-
-              if (timeoutPhaseOutputs.length >= 3) {
-                const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
-                const timeoutInputLog = timeoutSynthLogs.find(l => l.action === "session_input");
-                const timeoutOriginalInput = timeoutInputLog?.prompt || input;
-                const timeoutSession = await storage.getSession(sessionId);
-                const timeoutRouteProfile = (timeoutSession?.routeProfile as string) || "standard";
-                const timeoutLockedRouteFamily = ((timeoutSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)?.lockedRouteFamily as string | null) || null;
-
-                // Task #2215 (Slice 3/4): carrier for the timeout rescue path.
-                let _mcdTimeout2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
-                if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
-                  try {
-                    const { resolveMergedCapabilityDocumentForSynthesis: _resolveMcd2215 } =
-                      await import("./lib/runtime/merged-capability-document");
-                    _mcdTimeout2215 = _resolveMcd2215(timeoutSession ?? null, timeoutPhaseOutputs);
-                  } catch (_mcdErr2215: unknown) {
-                    console.warn(`[MERGED-CAP-DOC][2215] session=${sessionId}: rescue resolve failed (non-fatal):`, _mcdErr2215 instanceof Error ? _mcdErr2215.message : String(_mcdErr2215));
-                    _mcdTimeout2215 = null;
-                  }
-                }
-
-                const partialResult = await synthesizeFinalAnswer({
-                  originalUserInput: timeoutOriginalInput,
-                  phaseOutputs: timeoutPhaseOutputs,
-                  standardOutput: timeoutSession?.standardOutput || "",
-                  routeProfile: timeoutRouteProfile,
-                  lockedRouteFamily: timeoutLockedRouteFamily,
-                  mergedCapabilityDocument: _mcdTimeout2215 ?? undefined,
-                  integrityScore: 0,
-                  totalRetries: 0,
-                  phaseCount: routePhases.length,
-                  completionStatus: "failed",
-                });
-                if (partialResult?.synthesizedOutput) {
-                  const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). The analysis was interrupted by a phase timeout.`;
-                  await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
-                  await degradeSession(sessionId, i, "Routes terminal write (route_degraded)");
-                  console.log(`[SEQ] Session ${sessionId}: Partial synthesis on timeout generated from ${completedPhaseIds.size} completed phases`);
-                }
-              }
-            } catch (synthErr) {
-              console.error(`[SEQ] Session ${sessionId}: Failed to generate partial synthesis on timeout:`, synthErr);
+              await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({ sessionId, errorMessage: `Decision route hard restart aborted: generation increment failed — ${_genMsg}`, errorClass: "RestartGenerationTransactionFailure" }));
+            } catch (e) {
+              console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in generation-failure branch:`, e);
+              await failSession(sessionId, _seqRestartPhaseIndex, "Routes terminal write (restart_generation_failure)");
             }
-          }
-
-          break;
-        } else {
-          console.log(`[SEQ] Session ${sessionId} non-core phase ${currentPhaseId} timed out — skipping and continuing`);
-        }
-
-        await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
-        continue;
-      }
-
-      if ("timedOut" in advResult) continue;
-      const phaseResult = advResult;
-
-      if (phaseResult.dependencyViolation) {
-        console.log(`[SEQ] Session ${sessionId} dependency violation at phase ${i + 1}: ${phaseResult.message}`);
-        await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
-        if (!isPackaging) {
-          // Task #1280 — Core-phase prerequisite not met (e.g. phase_7 checked
-          // before phase_6 audit log was visible due to a timing/ordering issue).
-          // Continuing with `continue` causes every subsequent phase that depends
-          // on this one to also be BLOCKED, cascading into hard_phase_gate_failed
-          // with the session left stuck in `in_progress` until the watchdog fires.
-          // Breaking here lets the loop end cleanly so finalization (hard-phase-gate
-          // → Bug-C advisory rescue or proper failed terminal write) can run
-          // immediately rather than after a 10-minute watchdog timeout.
-          console.error(`[SEQ] Session ${sessionId}: Core phase ${currentPhaseId} blocked by unmet prerequisite — breaking loop to prevent cascade (prereq timing or ordering fault)`);
-          break;
-        }
-        continue;
-      }
-
-      if (phaseResult.hardlocked) {
-        break;
-      }
-
-      // Task #2399 Bug 1 Req 3: use ?? 0 (not ?? 1) so phases that complete without
-      // reporting a call count do not falsely inflate the budget counter.
-      const callsUsed = phaseResult.governorSkipped ? 0 : (phaseResult.modelCallsConsumed ?? 0);
-      governorModelCallCount += callsUsed;
-      // Task #2396 — Update ledger so evaluatePhaseBudgetDispatch sees current utilization.
-      if (currentPhaseId && callsUsed > 0) {
-        _budgetLedger.phaseCallsUsed[currentPhaseId] = (_budgetLedger.phaseCallsUsed[currentPhaseId] ?? 0) + callsUsed;
-      }
-      _budgetLedger.providerCallsUsed = governorModelCallCount;
-      _budgetLedger.elapsedTimeMs = Date.now() - _budgetLedger.ledgerStartMs;
-
-      if (phaseResult.success && currentPhaseId) {
-        completedPhaseIds.add(currentPhaseId);
-        storage.touchLastPhaseCompleted(sessionId).catch(err =>
-          console.warn(`[SEQ] Failed to touch lastPhaseCompletedAt for session ${sessionId}:`, err)
-        );
-      }
-
-      // nextPhaseIndex === -1 is the lock-contention sentinel (advanceSession could not acquire
-      // the per-session lock because another concurrent loop — e.g. the auto_run — already holds it).
-      // Lock contention is NOT a phase failure: the other loop is handling execution correctly.
-      // Setting coreFailed here would trigger premature finalization before any phases have run.
-      const isLockContention = phaseResult.nextPhaseIndex === -1
-        && !phaseResult.dependencyViolation
-        && !phaseResult.hardlocked;
-      if (isLockContention) {
-        hadLockContention = true;
-      }
-      if (!phaseResult.success && !phaseResult.sessionComplete && !isLockContention) {
-        if (currentPhaseId && essentialCorePhaseIds.has(currentPhaseId)) {
-          coreFailed = true;
-          governorValidationFailures++;
-        }
-      }
-
-      if (phaseResult.success && currentPhaseId && i <= 3) {
-        const currentSession = await storage.getSession(sessionId);
-        const aiState = (currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-        const decisionState = aiState.decisionState as import("./lib/runtime/decision-state").DecisionState | undefined;
-        const runtimeSuff = checkRuntimeSufficiency(sessionId, decisionState, governorTier, i);
-        if (runtimeSuff.shouldEscalate && runtimeSuff.escalationTarget) {
-          const escalation = buildEscalationEvent(sessionId, governorTier, runtimeSuff.escalationTarget, runtimeSuff.reason, i);
-          governorEscalationEvents.push(escalation);
-          governorTier = runtimeSuff.escalationTarget;
-          logEscalation(sessionId, escalation).catch(err => console.error(`[GOVERNOR] Escalation log failed:`, err));
-          await storage.createAuditLog({
-            sessionId,
-            action: "governor_escalation",
-            details: {
-              fromTier: escalation.fromTier,
-              toTier: escalation.toTier,
-              reason: escalation.reason,
-              phaseIndex: i,
-              sufficiencyScore: runtimeSuff.sufficiencyScore,
-            },
-          });
-        }
-      }
-
-      const budgetLoopAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-      // Task #1995 (H15 fix): use lockedRouteFamily as the authoritative route source for DG budget
-      // resolution. The session routeProfile column is stamped pre-governor and can be stale
-      // (e.g. "decision_ethics_tradeoff") even when the governor locked to personal_advisory_reflection.
-      // getDGExecutionBudget resolves authority via resolveCanonicalRouteAuthority and never uses
-      // routeProfile directly as the budget discriminant.
-      const _dgLockedRouteFamily = (typeof budgetLoopAI.lockedRouteFamily === "string" && budgetLoopAI.lockedRouteFamily.length > 0)
-        ? budgetLoopAI.lockedRouteFamily as string
-        : null;
-      // Task #2396 — Budget-feasibility invariant: read the sealed execution plan's budget
-      // allocation.  When raisedForFeasibility=true the plan already raised the budget above
-      // the preferred DG cap (e.g. above 8 for PAR) to accommodate all mandatory phase calls.
-      // Use the plan-computed maxCalls as the resolved budget so PAR sessions with 25 planned
-      // phases can actually complete them rather than being cut off at call 8.
-      const _dgPlanAllocation = (budgetLoopAI.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
-      const _raisedForFeasibility = _dgPlanAllocation?.raisedForFeasibility === true;
-      const _dgPreferredBudget = getDGExecutionBudget(governorTier, _dgLockedRouteFamily, {
-        sessionId,
-        isDecisionSession: !!budgetLoopAI.isDecisionSession,
-        routeProfile,
-      });
-      // When the plan feasibility invariant raised the budget, honour the plan's maxCalls.
-      // When it did not (feature OFF or route had enough budget), use the preferred DG budget.
-      const _dgResolvedBudget = (_raisedForFeasibility && _dgPlanAllocation)
-        ? { maxCalls: _dgPlanAllocation.maxCalls, maxTimeMs: Math.max(_dgPreferredBudget.maxTimeMs, _dgPlanAllocation.maxTimeMs) }
-        : _dgPreferredBudget;
-      const _dgIsExpressRoute = _dgLockedRouteFamily === "express";
-      // Use checkBudgetExceededWithResolvedBudget so the DG-resolved budget (which used
-      // lockedRouteFamily as the authority source) actually drives enforcement — not a
-      // parallel checkBudgetExceeded call that would re-read stale routeProfile.
-      const budgetCheck = checkBudgetExceededWithResolvedBudget(_dgResolvedBudget, governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, _dgIsExpressRoute, { completedPhases: completedPhaseIds.size, totalPhases: routePhases.length });
-      // Task #2396 / Task #2399 — Typed budget dispatch decision.
-      // Task #2399 Bug 1: passes workClass + phaseMinimumCalls + remainingMandatoryModelCalls
-      // from the sealed plan's phaseEligibility so the reserve check protects synthesis
-      // capacity from mandatory pre-synthesis work.
-      {
-        // Read the full sealed plan (not just budgetAllocation) for phaseEligibility data.
-        const _dgSealedPlan = (budgetLoopAI.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined);
-
-        // Task #2399 Fix 1: Missing-plan dispatch guard.
-        //
-        // A session with a lockedRouteFamily went through the post-2399 route-locking and
-        // plan-sealing code paths. If the plan is absent despite having a lockedRouteFamily,
-        // plan sealing failed (non-fatal try/catch caught an exception or a DB write failed).
-        // In that case: new session must not continue ordinary analysis dispatch — transition
-        // directly to synthesis with typed degradation.
-        //
-        // A session without a lockedRouteFamily predates route locking (legacy or resumed from
-        // crash before route locking ran). Those sessions fall through to the dispatch function
-        // which returns compatibility_mode (Fix 2 operationalises this in evaluatePhaseBudgetDispatch).
-        //
-        // Audit is emitted only when _enterSynthesisMode is false (first detection for new sessions)
-        // to avoid one event per loop iteration; once set, _enterSynthesisMode gates subsequent
-        // non-synthesis iterations before they reach this block.
-        const _isLegacyOrResumedSession = !_dgLockedRouteFamily;
-        if (!_dgSealedPlan && !_isLegacyOrResumedSession && !_enterSynthesisMode) {
-          logSessionEvent(sessionId, "execution_plan_missing_at_dispatch", {
-            phaseId: currentPhaseId,
-            routeFamily: _dgLockedRouteFamily,
-            isLegacyOrResumedSession: false,
-            callCount: governorModelCallCount,
-            note: "plan sealing failed; forcing synthesis with explicit uncertainty",
-          }).catch(() => {});
-          _enterSynthesisMode = true;
-          continue; // skip current phase; _enterSynthesisMode will gate non-synthesis phases going forward
-        }
-
-        let _currentWorkClass: import("./lib/runtime/types").DispatchWorkClass = "unknown";
-        let _phaseMinimumCalls = 0;
-        let _remainingMandatoryModelCalls = 0;
-        if (_dgSealedPlan?.phaseEligibility && currentPhaseId) {
-          const _currentPE = _dgSealedPlan.phaseEligibility.find(pe => pe.phaseId === currentPhaseId);
-          if (_currentPE) {
-            _currentWorkClass =
-              _currentPE.criticality === "optional_enrichment" ? "optional_enrichment" :
-              _currentPE.criticality === "mandatory_pre_synthesis" ? "mandatory_pre_synthesis" :
-              synthesisPhaseIds.has(currentPhaseId) ? "synthesis" : "packaging";
-            _phaseMinimumCalls = _currentPE.cost?.minimumFreshModelCalls ?? 0;
-          }
-          // Remaining mandatory model calls = sum of minimumFreshModelCalls for
-          // all mandatory phases that haven't completed yet (excluding current).
-          _remainingMandatoryModelCalls = _dgSealedPlan.phaseEligibility
-            .filter(pe =>
-              pe.eligibility === "required" &&
-              pe.criticality === "mandatory_pre_synthesis" &&
-              !completedPhaseIds.has(pe.phaseId) &&
-              pe.phaseId !== currentPhaseId
-            )
-            .reduce((sum, pe) => sum + (pe.cost?.minimumFreshModelCalls ?? 0), 0);
-        }
-        const _dispatchDecision = evaluatePhaseBudgetDispatch({
-          callsConsumed: _budgetLedger.providerCallsUsed,
-          elapsedMs: _budgetLedger.elapsedTimeMs,
-          planAllocation: _dgPlanAllocation,
-          preferredBudget: _dgPreferredBudget,
-          isDecisionSession: !!budgetLoopAI.isDecisionSession,
-          workClass: _currentWorkClass,
-          phaseMinimumCalls: _phaseMinimumCalls,
-          remainingMandatoryModelCalls: _remainingMandatoryModelCalls,
-          // Fix 2: passes session generation; evaluatePhaseBudgetDispatch uses this (not
-          // isDecisionSession) as the sole authority for whether compatibility_mode is valid.
-          isLegacyOrResumedSession: _isLegacyOrResumedSession,
-        });
-        if (
-          _dispatchDecision.action === "halt_mandatory_budget_exhausted" ||
-          _dispatchDecision.action === "halt_synthesis_reserve_exhausted"
-        ) {
-          console.log(
-            `[GOVERNOR] Session ${sessionId}: ${_dispatchDecision.action} — ${_dispatchDecision.reason}`,
-          );
-          await storage.createAuditLog({
-            sessionId,
-            action: "governor_budget_exceeded",
-            details: {
-              tier: governorTier,
-              callCount: governorModelCallCount,
-              elapsedMs: _budgetLedger.elapsedTimeMs,
-              reason: _dispatchDecision.reason,
-              phaseIndex: i,
-              dispatchAction: _dispatchDecision.action,
-              raisedForFeasibility: _raisedForFeasibility,
-              resolvedMaxCalls: _dgResolvedBudget.maxCalls,
-            },
-          });
-          break;
-        } else if (_dispatchDecision.action === "enter_synthesis") {
-          // Task #2399 Bug 1 Req 2: Reserve boundary reached for a mandatory phase.
-          // Signal the DG loop to jump to synthesis rather than stopping entirely.
-          // The _enterSynthesisMode flag (set here) makes subsequent loop iterations
-          // skip non-synthesis phases via the check added after currentPhaseId.
-          _enterSynthesisMode = true;
-          console.log(
-            `[GOVERNOR] Session ${sessionId}: enter_synthesis — ${_dispatchDecision.reason}`,
-          );
-          storage.createAuditLog({
-            sessionId,
-            action: "governor_enter_synthesis_mode",
-            details: {
-              tier: governorTier,
-              callCount: governorModelCallCount,
-              elapsedMs: _budgetLedger.elapsedTimeMs,
-              reason: _dispatchDecision.reason,
-              phaseIndex: i,
-              phaseId: currentPhaseId,
-              degradationKind: _dispatchDecision.degradation.kind,
-              degradationReason: _dispatchDecision.degradation.reason,
-              remainingMandatoryModelCalls: _remainingMandatoryModelCalls,
-            },
-          }).catch((e: unknown) =>
-            console.warn(`[GOVERNOR] enter_synthesis audit log failed:`, e instanceof Error ? e.message : String(e))
-          );
-          // Skip the current phase (it triggered the boundary) and continue to
-          // the next iteration where _enterSynthesisMode will gate non-synthesis phases.
-          continue;
-        } else if (_dispatchDecision.action === "skip_optional") {
-          console.log(
-            `[GOVERNOR] Session ${sessionId}: skipping optional phase — ${_dispatchDecision.reason}`,
-          );
-          await storage.createAuditLog({
-            sessionId,
-            action: "governor_budget_skip_optional",
-            details: {
-              phaseId: currentPhaseId,
-              phaseIndex: i,
-              reason: _dispatchDecision.reason,
-              callReason: _dispatchDecision.callReason,
-            },
-          });
-          continue;
-        } else if (_dispatchDecision.action === "compatibility_mode") {
-          // compatibility_mode is returned ONLY when isLegacyOrResumedSession=true
-          // (i.e. !_dgLockedRouteFamily). New sessions with a lockedRouteFamily never
-          // reach this branch: the missing-plan guard above fires first and sets
-          // _enterSynthesisMode=true. The event name reflects the actual semantics:
-          // this is a legacy-path continuation, not a new-session budget exemption.
-          console.log(
-            `[GOVERNOR] Session ${sessionId}: compatibility_mode (legacy) — ${_dispatchDecision.reason}`,
-          );
-          await storage.createAuditLog({
-            sessionId,
-            action: "governor_legacy_compatibility_mode",
-            details: {
-              tier: governorTier,
-              callCount: governorModelCallCount,
-              reason: _dispatchDecision.reason,
-              phaseIndex: i,
-              isLegacySession: true,
-            },
-          });
-          // Fall through — legacy decision-session behaviour; analysis continues.
-        }
-        // "proceed" falls through with no action.
-      }
-
-      if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
-        lastSuccessfulPhaseOutput = phaseResult.result.output;
-        const loopAIAdapt = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-
-        // Task #1721: when the second synthesis completes during recovery (escalation_recovery_attempted
-        // is set AND this is a closing phase), emit synthesis_replaced_by_recovery so the audit trail
-        // records both output lengths and confirms the replacement.
-        if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && loopAIAdapt.escalation_recovery_attempted) {
-          // Task #1721 audit contract: include BOTH first and second synthesis output lengths
-          // so reviewers can confirm the recovery synthesis is substantively richer than the
-          // first. first_synthesis_output_length was captured at recovery time (before the DB
-          // was overwritten) and stored in adaptiveIntelligence.
-          const firstSynthLen = typeof loopAIAdapt.first_synthesis_output_length === "number"
-            ? loopAIAdapt.first_synthesis_output_length
-            : 0;
-          storage.createAuditLog({
-            sessionId,
-            action: "synthesis_replaced_by_recovery",
-            details: {
-              phase: currentPhaseId,
-              firstOutputLength: firstSynthLen,
-              secondOutputLength: phaseResult.result.output.length,
-              reason: "closing-phase escalation recovery: second synthesis replaces first; full analysis context now incorporated after injected analysis phases executed",
-            },
-          }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for synthesis_replaced_by_recovery:`, e instanceof Error ? e.message : String(e)));
-        }
-
-        // Task #2214 (Slice 2): thread the persisted active-capability set into the
-        // in-loop governor adaptation so a secondary-capability producer phase is
-        // not pruned as off-route mid-run. Flag OFF ⇒ _loopAdaptView null ⇒ both
-        // options fields undefined ⇒ governorAdaptRoute call byte-identical to today.
-        const _loopAdaptView = runtimeFeatureFlags.additiveCapabilityCompositionV1
-          ? readActiveCompositionView(loopAIAdapt as unknown as Record<string, unknown>)
-          : null;
-        // Read complexity tier stored in AI blob by the governor; fall back to a
-        // tier approximated from governorTier when absent on early-loop phases.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const _seqCT: any = typeof (loopAIAdapt as Record<string, unknown>).complexityTier === "string"
-          ? (loopAIAdapt as Record<string, unknown>).complexityTier
-          : (governorTier === "HIGH" ? "deep" : governorTier === "MEDIUM" ? "standard" : "express");
-        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, _seqCT, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null, activePhaseFamilies: _loopAdaptView?.activePhaseFamilies, isComposite: _loopAdaptView?.isComposite });
-        if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
-          try {
-            const skipAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-            const existingSkips = (skipAI.skipRecords as Array<Record<string, unknown>>) || [];
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              skipRecords: [...existingSkips, ...govAdapt.preSkipRecords],
-            });
-          } catch (err) {
-            // Best-effort write — preserve original semantics (no rethrow)
-            // but surface the failure so it is observable in logs/alerts
-            // instead of being silently dropped.
-            console.error(
-              `[routes] updateSessionAdaptiveIntelligence skipRecords write failed sid=${sessionId}`,
-              err,
-            );
-          }
-        }
-        if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
-          if (govAdapt.approved && govAdapt.newRoute) {
-            // Task #2399 Fix 3 — Apply route-adaptation feasibility whenever a sealed plan
-            // exists and the adaptation adds phases. raisedForFeasibility is removed as a gate:
-            // a budget that did not need raising can still be made infeasible by an adaptation
-            // that adds mandatory phases beyond the remaining non-synthesis capacity.
-            let _seqAdaptFeasible = true;
-            if (_dgPlanAllocation && govAdapt.adaptation.added.length > 0) {
-              const _adaptFeasibility = evaluateRouteAdaptationFeasibility({
-                callsConsumed: _budgetLedger.providerCallsUsed,
-                resolvedMaxCalls: _dgPlanAllocation.maxCalls,
-                synthesisCallsReserved: _dgPlanAllocation.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE,
-                addedPhaseIds: govAdapt.adaptation.added,
-              });
-              _seqAdaptFeasible = _adaptFeasibility.feasible;
-              if (!_adaptFeasibility.feasible) {
-                console.warn(
-                  `[GOVERNOR] Session ${sessionId}: route_adaptation_rejected_for_feasibility — ${_adaptFeasibility.reason}`,
-                );
-                await storage.createAuditLog({
-                  sessionId,
-                  action: "route_adaptation_rejected_for_feasibility",
-                  details: {
-                    addedPhaseIds: govAdapt.adaptation.added,
-                    reason: _adaptFeasibility.reason,
-                    callsRequiredByAddedPhases: _adaptFeasibility.callsRequiredByAddedPhases,
-                    callsConsumed: _budgetLedger.providerCallsUsed,
-                    resolvedMaxCalls: _dgPlanAllocation.maxCalls,
-                  },
-                });
-              }
-            }
-            if (!_seqAdaptFeasible) {
-              // Infeasible adaptation: skip route mutation and DB update — route stays as-is.
-            } else {
-            routePhases = govAdapt.newRoute;
-            // Task #1915 — trace mid-run escalation when phases were added (sequential path)
-            if (govAdapt.midRunEscalation?.fired) {
-              storage.mergeRoutingDecisionTrace(sessionId, {
-                midRunEscalationApplied: true,
-                escalationReason: govAdapt.midRunEscalation.reason,
-                finalRoute: govAdapt.midRunEscalation.escalatedRouteLabel,
-              }).catch(err => console.warn(`[ROUTING-TRACE] Mid-run escalation trace failed for session ${sessionId}:`, err));
-            }
-            await storage.updateSessionPhaseRoute(sessionId, routePhases);
-            for (const reason of govAdapt.adaptation.reasons) {
-              console.log(`[SEQ] Session ${sessionId} route adaptation: ${reason}`);
-            }
-            // Task #1721: when a closing phase (e.g. phase_24) triggers route adaptation,
-            // label the audit trigger as post_synthesis_recovery so it is distinguishable
-            // from a mid-route adaptation triggered by an analysis phase.
-            const adaptationTrigger =
-              currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && govAdapt.adaptation.added.length > 0
-                ? "post_synthesis_recovery"
-                : currentPhaseId;
-            await storage.createAuditLog({
-              sessionId,
-              action: "route_adaptation",
-              details: {
-                trigger: adaptationTrigger,
-                added: govAdapt.adaptation.added,
-                removed: govAdapt.adaptation.removed,
-                reasons: govAdapt.adaptation.reasons,
-                newRouteLength: routePhases.length,
-                newRoute: routePhases,
-                governorAuthority: govAdapt.authority,
-                governorApproval: govAdapt.reason,
-              },
-            });
-            // Task #601: emit route_contamination_summary audit event if any phases were blocked
-            const contaminationBlockedReasons = govAdapt.adaptation.reasons.filter((r: string) => r.includes("[CONTAMINATION-BLOCKED]"));
-            if (contaminationBlockedReasons.length > 0) {
-              storage.createAuditLog({
-                sessionId,
-                action: "route_contamination_summary",
-                details: {
-                  trigger: currentPhaseId,
-                  blockedCount: contaminationBlockedReasons.length,
-                  blockedReasons: contaminationBlockedReasons,
-                  domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null,
-                  routeCompatibility: "suppressed",
-                },
-              }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
-            }
-
-            // Task #1721 — Closing-phase escalation recovery (in-loop handler).
-            // When a closing synthesis phase (e.g. phase_24 on an express route) runs
-            // last, advanceSession sees isComplete=true and calls finalizeSession
-            // internally — writing a terminal status (completed_with_errors / finalizing /
-            // completed) to the DB BEFORE this adaptation block runs.  The loop's
-            // top-of-iteration status guard (line 779) would then break the loop on the
-            // next iteration, discarding all newly injected analysis phases.
-            //
-            // Recovery: if the triggering phase is a closing phase AND adaptation added
-            // phases AND the session is already in a terminal status, reset the session to
-            // in_progress so the injected phases can execute.  The anti-loop guard
-            // (escalation_recovery_attempted) prevents repeated recovery and infinite loops.
-            if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && govAdapt.adaptation.added.length > 0) {
-              const recoveryAI = (current?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-              if (!recoveryAI.escalation_recovery_attempted) {
-                const recoverySession = await storage.getSession(sessionId);
-                const RECOVERY_ELIGIBLE = new Set(["completed", "completed_with_errors", "finalizing"]);
-                if (recoverySession?.status && RECOVERY_ELIGIBLE.has(recoverySession.status)) {
-                  const priorStatus = recoverySession.status;
-                  const routeBefore = [...routePhases];
-
-                  // Task #1721 — Critical: phase_24 is in completedPhaseIds so applyRouteAdaptation
-                  // placed it in the executed prefix (route becomes [phase_1, phase_24, phase_2, ...]).
-                  // Remove it from completedPhaseIds so canonical re-ordering places it at the tail,
-                  // giving the correct execution order: analysis phases → phase_23 → phase_24.
-                  completedPhaseIds.delete(currentPhaseId);
-                  const recoveredRoute = applyRouteAdaptation(
-                    routePhases,
-                    { added: [], removed: [], reasons: ["recovery: re-queue closing phase at canonical tail"] },
-                    completedPhaseIds,
-                  );
-                  routePhases = recoveredRoute;
-                  await storage.updateSessionPhaseRoute(sessionId, routePhases);
-
-                  console.log(
-                    `[SEQ] Session ${sessionId}: Closing-phase escalation recovery — ` +
-                    `resetting ${priorStatus} → in_progress; route ${JSON.stringify(routeBefore)} → ${JSON.stringify(routePhases)}`,
-                  );
-                  // Use `i` (not i+1): after `i--; continue` the loop's own i++
-                  // brings us back to the same index, which now points to the first
-                  // injected analysis phase in the re-ordered route.  Persisting `i`
-                  // ensures a crash/restart resumes at the correct phase.
-                  await storage.updateSessionStatus(sessionId, "in_progress", i);
-                  const { clearFinalizationDedup } = await import("./lib/runtime/phase-controller");
-                  clearFinalizationDedup(sessionId);
-                  // Task #1721 audit contract: capture first-synthesis length NOW (before the
-                  // second synthesis overwrites synthesizedOutput in the DB) so we can include
-                  // it in the synthesis_replaced_by_recovery audit event.
-                  const firstSynthLength = typeof recoverySession?.synthesizedOutput === "string"
-                    ? recoverySession.synthesizedOutput.length
-                    : 0;
-                  await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                    escalation_recovery_attempted: true,
-                    first_synthesis_output_length: firstSynthLength,
-                  });
-                  await storage.createAuditLog({
-                    sessionId,
-                    action: "closing_phase_escalation_recovery",
-                    details: {
-                      triggeringPhase: currentPhaseId,
-                      priorStatus,
-                      injectedPhases: govAdapt.adaptation.added,
-                      routeBefore,
-                      routeAfter: routePhases,
-                      escalationReasons: govAdapt.adaptation.reasons,
-                    },
-                  });
-                  // Re-enter the loop at the first injected analysis phase.
-                  // i-- here + for-loop i++ = same i value, so routePhases[i] resolves to
-                  // the first analysis phase now sitting at this index position.
-                  i--;
-                  continue;
-                }
-              } else {
-                console.log(`[SEQ] Session ${sessionId}: Escalation recovery already attempted — skipping repeat for ${currentPhaseId}`);
-                storage.createAuditLog({
-                  sessionId,
-                  action: "recovery_skipped_already_attempted",
-                  details: {
-                    triggeringPhase: currentPhaseId,
-                    reason: "escalation_recovery_attempted flag is set — anti-loop guard blocked repeat recovery",
-                  },
-                }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for recovery_skipped_already_attempted:`, e instanceof Error ? e.message : String(e)));
-              }
-            }
-            } // end _seqAdaptFeasible else block
           } else {
-            console.log(`[GOVERNOR] Session ${sessionId}: Route adaptation REJECTED — ${govAdapt.reason}`);
-            await storage.createAuditLog({
+            await failSession(sessionId, _seqRestartPhaseIndex, "Routes terminal write (restart_generation_failure)");
+          }
+          _seqHardRestartNeeded = false; // abort — don't loop again
+        }
+
+        // Step 2: Unconditional idempotent proxy emission (backed by DB UNIQUE constraint).
+        // Failure here is FATAL — a missing proxy leaves the replacement route's first phase
+        // permanently unsatisfied (dependencyViolation cascade).  Withhold the session.
+        if (_seqHardRestartNeeded && routePhases.length > 0) {
+          try {
+            const _proxyResult = await storage.ensurePhasePrerequisiteProxy({
               sessionId,
-              action: "route_adaptation_rejected",
-              details: {
-                trigger: currentPhaseId,
-                proposedAdded: govAdapt.adaptation.added,
-                proposedRemoved: govAdapt.adaptation.removed,
-                governorAuthority: govAdapt.authority,
-                rejectionReason: govAdapt.reason,
-              },
+              phaseId: routePhases[0],
+              restartGeneration: _restartGeneration,
+              substitutePhase: _seqRestartPhaseId,
             });
+            if (_proxyResult.inserted) {
+              console.log(`[SEQ-RAH1870] Session ${sessionId}: Prerequisite proxy inserted for ${routePhases[0]} (gen=${_restartGeneration}) — IIFE running ${_seqRestartPhaseId} at index-0 will satisfy position`);
+            } else {
+              console.log(`[SEQ-RAH1870] Session ${sessionId}: Prerequisite proxy already exists for ${routePhases[0]} (gen=${_restartGeneration}) — idempotent skip`);
+            }
+          } catch (_proxyErr: unknown) {
+            const _proxyMsg = _proxyErr instanceof Error ? _proxyErr.message : String(_proxyErr);
+            console.error(`[SEQ-RAH1870] Session ${sessionId}: ensurePhasePrerequisiteProxy failed — FATAL, withholding session:`, _proxyMsg);
+            await storage.createAuditLog({ sessionId, action: "restart_prerequisite_reconciliation_failure", details: { error: _proxyMsg.slice(0, 500), phaseId: routePhases[0], restartGeneration: _restartGeneration, errorClass: "restart_prerequisite_reconciliation_failure" } }).catch(() => {});
+            if (isTerminalOutcomeV2Enabled()) {
+              try {
+                await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({ sessionId, errorMessage: `Decision route hard restart aborted: prerequisite proxy write failed — ${_proxyMsg}`, errorClass: "RestartPrerequisiteReconciliationFailure" }));
+              } catch (e) {
+                console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in proxy-failure branch:`, e);
+                await failSession(sessionId, _seqRestartPhaseIndex, "Routes terminal write (proxy_reconciliation_failure)");
+              }
+            } else {
+              await failSession(sessionId, _seqRestartPhaseIndex, "Routes terminal write (proxy_reconciliation_failure)");
+            }
+            _seqHardRestartNeeded = false; // abort — don't loop again
           }
         }
       }
+    } while (_seqHardRestartNeeded);
 
-      await new Promise<void>(resolve => setImmediate(resolve));
-    }
     if (timedOutPhases.length > 0) {
       console.log(`[SEQ] Session ${sessionId} completed with ${timedOutPhases.length} timed-out phase(s): ${timedOutPhases.join(", ")}`);
       await storage.createAuditLog({
@@ -2302,7 +1306,15 @@ async function runSequentialLoop(
     // overwrite it back to "passed" via the unconditional updatePhaseExecution call, but
     // it creates a confusing audit trail and risks timing edge-cases where the IIFE reads
     // a "timed_out" status and short-circuits before the LLM result arrives.
-    const _deferredToAutoRun = hadLockContention && completedPhaseIds.size === 0 && !coreFailed;
+    //
+    // Migration note (Task #2714): the old `hadLockContention` sentinel came from
+    // advanceSession's nextPhaseIndex===-1 return.  With runSessionToCompletion,
+    // the executor now explicitly signals this case via deferredToPeer=true: it
+    // detected that every phase attempt was rejected by lock contention (another
+    // process holds the session lock) and returned WITHOUT calling finalizeSession.
+    // Using the explicit signal is safe and race-free; the old heuristic of
+    // "finalized=false AND zero phases" was ambiguous on inactivity-cap aborts.
+    const _deferredToAutoRun = _seqFinalResult !== null && !!_seqFinalResult.deferredToPeer;
 
     if (!_deferredToAutoRun) {
       const finalExecs = await storage.getPhaseExecutions(sessionId);

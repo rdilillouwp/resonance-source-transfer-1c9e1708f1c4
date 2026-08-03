@@ -10310,6 +10310,21 @@ export interface RunSessionToCompletionResult {
   unexpectedStatus?: string;
   ecpeSummary?: Record<string, unknown> | null;
   phaseEvents: RunSessionToCompletionPhaseEvent[];
+  /**
+   * Set when a prePhaseGuard callback returned "restart" — the caller must
+   * perform the generation-increment lifecycle event (e.g.
+   * atomicIncrementGenerationAndUpdateRoute) and re-call runSessionToCompletion
+   * with the updated route. Implies finalized=false and hardlocked=false.
+   */
+  restartRequested?: boolean;
+  /**
+   * Set when every phase attempt in this pass was rejected by lock contention
+   * (another process holds the session lock) and zero phases completed.
+   * The executor skips finalization entirely and returns this flag so the caller
+   * can defer to the peer loop that owns execution.
+   * Implies finalized=false and hardlocked=false.
+   */
+  deferredToPeer?: boolean;
 }
 
 /**
@@ -10359,11 +10374,17 @@ export interface RunToCompletionOpts {
 
   // ── Pre-group phase guard ─────────────────────────────────────────────────────
   /**
-   * Called BEFORE each phase in a group is dispatched. Returning "abort" causes
-   * the executor to fail the session and terminate immediately.
-   * Used for decision-override breach enforcement (InevitableDecisionMode).
+   * Called BEFORE each phase in a group is dispatched.
+   *  "abort"   — fail the session and terminate immediately (hardlock=true returned).
+   *  "restart" — stop the current pass cleanly WITHOUT hardlocking; the caller
+   *              must re-drive the session (e.g. atomicIncrementGenerationAndUpdateRoute
+   *              + re-call runSessionToCompletion). restartRequested=true is set on
+   *              the returned result so the caller can distinguish this case.
+   *  "continue" — proceed normally.
+   * Used for decision-override breach enforcement (InevitableDecisionMode) and
+   * decision-route reroute detection in runSequentialLoop.
    */
-  prePhaseGuard?: (phaseId: string, phaseIndex: number) => Promise<"continue" | "abort">;
+  prePhaseGuard?: (phaseId: string, phaseIndex: number) => Promise<"continue" | "abort" | "restart">;
 
   // ── Group heartbeat ──────────────────────────────────────────────────────────
   /** Fire-and-forget callback emitted before each group. Errors are swallowed. */
@@ -10459,6 +10480,34 @@ export function _filterGovernorAdaptInjections(
       !groups.some((g) => g.includes(pid)) &&
       !completedPhaseIds.has(pid),
   );
+}
+
+/**
+ * Lock-contention sentinel predicate (test-exported mirror of the inline logic).
+ * Returns true iff advanceSession signalled lock-contention by returning nextPhaseIndex=-1.
+ * A soft failure (dependency violation, prereq gap, etc.) has nextPhaseIndex >= 0
+ * and therefore does NOT trigger this predicate.
+ */
+export function _computeIsLockContention(nextPhaseIndex: number): boolean {
+  return nextPhaseIndex === -1;
+}
+
+/**
+ * Peer-deferral decision (test-exported mirror of the inline logic in runSessionToCompletionInner).
+ * Returns true when every phase attempt was rejected by lock contention AND no phase
+ * produced a real result AND no phase failed for a non-contention reason.
+ *
+ * Guard rationale:
+ *  - hadLockContention alone is NOT sufficient: a mixed-failure run (one dep-violation
+ *    + one lock-contention, zero passes) must NOT defer, because no peer loop owns it.
+ *  - hadAnyNonLockFailure blocks deferral for exactly that mixed case.
+ */
+export function _shouldDeferToPeer(
+  hadLockContention: boolean,
+  hadAnyRealProgress: boolean,
+  hadAnyNonLockFailure: boolean,
+): boolean {
+  return hadLockContention && !hadAnyRealProgress && !hadAnyNonLockFailure;
 }
 
 export async function runSessionToCompletion(
@@ -10625,6 +10674,14 @@ async function runSessionToCompletionInner(
     });
   }
 
+  // ── Lock-contention tracking ─────────────────────────────────────────────────
+  // Detect the "ALL phases lock-contended, zero progress, zero non-lock failures"
+  // case so we can skip finalization and return deferredToPeer=true instead of
+  // racing the peer loop.
+  let _hadAnyRealProgress = false;     // set true when any phase passes
+  let _hadLockContention = false;      // set true when any phase sees nextPhaseIndex=-1
+  let _hadAnyNonLockFailure = false;   // set true when any phase fails for a non-contention reason (dep-violation etc.)
+
   for (const group of groups) {
     // Expo Manager: count every iteration (including resume-skipped groups) so
     // the convergence gate correctly detects when all currently-known work is done.
@@ -10721,6 +10778,11 @@ async function runSessionToCompletionInner(
         hardlockReason: result.hardlockReason,
         /** Phase output for governor adapt and invariant extraction — only present on success. */
         phaseOutput: result.success ? (result.result?.output ?? undefined) : undefined,
+        /**
+         * True when advanceSession returned nextPhaseIndex=-1 (lock-contention sentinel):
+         * another process holds the session lock for this phase.
+         */
+        isLockContention: result.nextPhaseIndex === -1,
       };
     };
 
@@ -10743,6 +10805,7 @@ async function runSessionToCompletionInner(
         hardlockReason: result.hardlockReason,
         /** Phase output for governor adapt and invariant extraction — only present on success. */
         phaseOutput: result.success ? (result.result?.output ?? undefined) : undefined,
+        isLockContention: result.nextPhaseIndex === -1,
       };
     };
 
@@ -10952,6 +11015,14 @@ async function runSessionToCompletionInner(
             clearSessionCache(sessionId);
             return { finalized: false, hardlocked: true, hardlockReason: `prePhaseGuard aborted ${_pgPhaseId}`, phaseEvents };
           }
+          if (_pgDecision === "restart") {
+            // Caller (e.g. runSequentialLoop) wants to stop this pass cleanly and
+            // re-drive the session with a mutated route (decision-route reroute).
+            // Return without hardlocking so the caller can call atomicIncrementGenerationAndUpdateRoute
+            // and re-call runSessionToCompletion for the new route.
+            clearSessionCache(sessionId);
+            return { finalized: false, hardlocked: false, restartRequested: true, phaseEvents };
+          }
         }
       }
     }
@@ -11033,6 +11104,9 @@ async function runSessionToCompletionInner(
         durationMs: r.durationMs,
         llmCalls: r.llmCalls,
       });
+      if (r.status === "passed") _hadAnyRealProgress = true;
+      if (r.isLockContention) _hadLockContention = true;
+      if (r.status === "failed" && !r.isLockContention) _hadAnyNonLockFailure = true;
       if (r.hardlocked) {
         clearSessionCache(sessionId);
         return {
@@ -11291,6 +11365,23 @@ async function runSessionToCompletionInner(
   if (finalSession.status !== "in_progress") {
     console.error(`[RUN-TO-COMPLETION] Session ${sessionId}: unexpected terminal status "${finalSession.status}" after phase loop — cannot finalize`);
     return { finalized: false, hardlocked: false, unexpectedStatus: finalSession.status, phaseEvents };
+  }
+
+  // ── Lock-contention deferral guard ────────────────────────────────────────
+  // Defer to a peer loop (IIFE / auto-run) only when ALL of the following hold:
+  //  1. At least one phase saw the nextPhaseIndex=-1 lock-contention sentinel.
+  //  2. Zero phases passed (no real progress was made).
+  //  3. No phase failed for a non-contention reason (dep-violation, prereq gap,
+  //     etc.) — a mixed-failure run must finalize normally, not skip cleanup.
+  // Without guard #3, a session where one phase sees contention and another sees
+  // a soft failure would incorrectly defer and remain in_progress with no owner.
+  if (_hadLockContention && !_hadAnyRealProgress && !_hadAnyNonLockFailure) {
+    console.log(
+      `[RUN-TO-COMPLETION] Session ${sessionId}: all phases had lock contention, ` +
+      `zero phases completed, no non-contention failures — deferring to peer loop`,
+    );
+    clearSessionCache(sessionId);
+    return { finalized: false, hardlocked: false, deferredToPeer: true, phaseEvents };
   }
 
   const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, externalSignal: signal });
