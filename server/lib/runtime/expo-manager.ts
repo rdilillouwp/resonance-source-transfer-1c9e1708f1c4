@@ -44,6 +44,7 @@ import type {
   ExpoConvergencePoint,
   ExpoConvergenceDecision,
   ExpoCaseSummary,
+  ExpoSignal,
 } from "./expo-manager-types";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -67,6 +68,47 @@ const EXPO_CASE_KEY = "_expoCase";
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+// ── Signal type mappers ────────────────────────────────────────────────────────
+
+function _mapSignalToDiscoveryType(type: ExpoSignal["type"]): ExpoDiscovery["type"] {
+  switch (type) {
+    case "claim_pending_validation": return "new_claim";
+    case "evidence_gap":             return "evidence_gap";
+    case "contradiction":            return "contradiction";
+    case "unresolved_question":      return "research_need";
+    case "dependency_unresolved":    return "unresolved_constraint";
+    case "research_needed":          return "research_need";
+  }
+}
+
+function _mapSignalToWorkItemType(type: ExpoSignal["type"]): ExpoWorkItem["type"] {
+  switch (type) {
+    case "claim_pending_validation": return "verification";
+    case "evidence_gap":             return "retrieval";
+    case "contradiction":            return "referee";
+    case "unresolved_question":      return "retrieval";
+    case "dependency_unresolved":    return "convergence_check";
+    case "research_needed":          return "retrieval";
+  }
+}
+
+// ── Public answer formatting ──────────────────────────────────────────────────
+
+/**
+ * Format a set of disclosed uncertainties as a natural-language block for
+ * appending to the delivered answer.  Returns empty string when the input
+ * is empty.
+ *
+ * The format is intentionally plain and non-alarmist: it says what the
+ * coordinator could not fully resolve, not what is "wrong" with the answer.
+ */
+export function formatExpoUncertaintiesForAnswer(uncertainties: string[]): string {
+  const items = uncertainties.filter(u => typeof u === "string" && u.trim().length > 0);
+  if (items.length === 0) return "";
+  const lines = items.map(u => `- ${u.trim()}`).join("\n");
+  return `\n\n---\n**A note on what could not be fully resolved during this session:**\n${lines}`;
 }
 
 // ── Audit trail helpers ───────────────────────────────────────────────────────
@@ -243,6 +285,165 @@ export async function onGroupComplete(
       caseFile.workItems.push(item);
       newDiscoveries.push(disc);
       appendAudit(caseFile, { ts: Date.now(), event: "discovery_added", data: { type: "adversarial", discId: disc.id } });
+    }
+  }
+
+  // ── Signal 2b: structured ExpoSignals written by phases ────────────────
+  // Any phase or subsystem may write structured findings to the AI blob via
+  // patchAdaptiveIntelligence({ expoSignals: [...existing, newSignal] }).
+  // Each signal is converted to a typed discovery + work item here.
+  // Signals with a targetPhaseId are attempted immediately via authorizeRouteAdaptation;
+  // signals without one become pending work items picked up at the convergence gate.
+  {
+    const _rawSignals = Array.isArray(aiRaw.expoSignals)
+      ? (aiRaw.expoSignals as Array<ExpoSignal>)
+      : [];
+    for (const signal of _rawSignals) {
+      if (
+        !signal ||
+        typeof signal.type !== "string" ||
+        typeof signal.sourcePhaseId !== "string" ||
+        typeof signal.summary !== "string"
+      ) continue;
+
+      const _sigDedupKey = `expo_signal:${signal.type}:${signal.sourcePhaseId}`;
+      if (isDuplicate(caseFile, _sigDedupKey)) continue;
+      registerDedup(caseFile, _sigDedupKey);
+
+      const _sigDiscType = _mapSignalToDiscoveryType(signal.type as ExpoSignal["type"]);
+      const _sigDisc = _makeDiscovery(_sigDiscType, signal.sourcePhaseId, groupIdx, signal.summary);
+      const _sigWorkType = _mapSignalToWorkItemType(signal.type as ExpoSignal["type"]);
+      const _sigItem = _makeWorkItem(_sigWorkType, _sigDisc.id, groupIdx, signal.priority, _sigDedupKey);
+
+      if (signal.targetPhaseId) {
+        _sigItem.phaseId = signal.targetPhaseId;
+        const _targetPid = signal.targetPhaseId;
+
+        if (completedPhaseIds.has(_targetPid) || updatedRoute.includes(_targetPid)) {
+          // Phase already complete or in route — mark done
+          _sigItem.status = "completed";
+          _sigItem.completedAtGroupIdx = groupIdx;
+        } else {
+          const _totalProjected = caseFile.additionalPhasesAdded + additionalPhaseIds.length;
+          if (_totalProjected >= EXPO_MAX_ADDITIONAL_PHASES) {
+            _sigItem.status = "skipped_limit";
+            _sigItem.skipReason = "global_phase_limit";
+            const _unc = `${signal.summary} — could not schedule ${_targetPid} (phase addition limit reached)`;
+            if (!caseFile.disclosedUncertainties.includes(_unc)) {
+              caseFile.disclosedUncertainties.push(_unc);
+              appendAudit(caseFile, { ts: Date.now(), event: "uncertainty_disclosed", data: { reason: "phase_limit", signalType: signal.type } });
+            }
+          } else {
+            const _sigBudgetCheck = authorizeRouteAdaptation(tier, [_targetPid], [], updatedRoute.length);
+            if (_sigBudgetCheck.approved) {
+              updatedRoute.push(_targetPid);
+              additionalPhaseIds.push(_targetPid);
+              _sigItem.status = "in_progress";
+              caseFile.additionalPhasesAdded++;
+              caseFile.additionsPerPhase[signal.sourcePhaseId] =
+                (caseFile.additionsPerPhase[signal.sourcePhaseId] ?? 0) + 1;
+              appendAudit(caseFile, {
+                ts: Date.now(),
+                event: "work_item_added",
+                data: { item: _sigItem.id, phaseId: _targetPid, reason: "expo_signal_targeted_phase" },
+              });
+              appendAudit(caseFile, {
+                ts: Date.now(),
+                event: "route_extended",
+                data: { addedPhases: [_targetPid], triggerPhase: signal.sourcePhaseId, reason: signal.summary },
+              });
+            } else {
+              _sigItem.status = "skipped_budget";
+              _sigItem.skipReason = _sigBudgetCheck.reason;
+              const _unc = `${signal.summary} — could not run ${_targetPid} (budget ceiling)`;
+              if (!caseFile.disclosedUncertainties.includes(_unc)) {
+                caseFile.disclosedUncertainties.push(_unc);
+                appendAudit(caseFile, {
+                  ts: Date.now(),
+                  event: "uncertainty_disclosed",
+                  data: { reason: "budget_ceiling", signalType: signal.type, phaseId: _targetPid },
+                });
+              }
+            }
+          }
+        }
+      }
+      // No targetPhaseId: item stays "pending" — picked up by convergence gate
+
+      _sigDisc.triggeredItemIds.push(_sigItem.id);
+      caseFile.discoveries.push(_sigDisc);
+      caseFile.workItems.push(_sigItem);
+      newDiscoveries.push(_sigDisc);
+      appendAudit(caseFile, {
+        ts: Date.now(),
+        event: "discovery_added",
+        data: { type: _sigDiscType, source: signal.sourcePhaseId, discId: _sigDisc.id, signalType: signal.type },
+      });
+    }
+  }
+
+  // ── Signal 2c: contradiction flags from cross-phase referee ─────────────
+  // contradictionFlags is written by the cross-phase contradiction referee
+  // after it processes inter-phase tensions. When non-empty, the referee has
+  // already handled the contradictions. We record a discovery for observability
+  // and create a completed referee work item (no new work needed — existing
+  // referee owns resolution).
+  {
+    const _contradictionFlags = Array.isArray(aiRaw.contradictionFlags) ? aiRaw.contradictionFlags : [];
+    if (_contradictionFlags.length > 0) {
+      const _ctDedupKey = `contradiction_flags:${sessionId}:${groupIdx}`;
+      if (!isDuplicate(caseFile, _ctDedupKey)) {
+        registerDedup(caseFile, _ctDedupKey);
+        const _ctDisc = _makeDiscovery("contradiction", passedPhaseIds[0] ?? "unknown", groupIdx,
+          `${_contradictionFlags.length} cross-phase contradiction flag(s) detected`);
+        const _ctItem = _makeWorkItem("referee", _ctDisc.id, groupIdx, "high", _ctDedupKey);
+        _ctItem.status = "completed"; // existing cross-phase referee has already processed these
+        _ctItem.completedAtGroupIdx = groupIdx;
+        _ctDisc.triggeredItemIds.push(_ctItem.id);
+        caseFile.discoveries.push(_ctDisc);
+        caseFile.workItems.push(_ctItem);
+        newDiscoveries.push(_ctDisc);
+        appendAudit(caseFile, {
+          ts: Date.now(),
+          event: "discovery_added",
+          data: { type: "contradiction", count: _contradictionFlags.length, discId: _ctDisc.id },
+        });
+      }
+    }
+  }
+
+  // ── Signal 2d: evidence alignment downgrade ──────────────────────────────
+  // evidenceAlignmentPrePublicationDowngrade signals that the pre-publication
+  // evidence gate found claims it could not ground. The evidence gate already
+  // performed the downgrade; we record the discovery and disclose the
+  // uncertainty so users know some claims had limited grounding.
+  if (aiRaw.evidenceAlignmentPrePublicationDowngrade === true) {
+    const _eaDedupKey = `evidence_alignment_downgrade:${sessionId}`;
+    if (!isDuplicate(caseFile, _eaDedupKey)) {
+      registerDedup(caseFile, _eaDedupKey);
+      const _eaDisc = _makeDiscovery("evidence_gap", passedPhaseIds[0] ?? "unknown", groupIdx,
+        "Evidence alignment gate found claims without verifiable grounding");
+      const _eaItem = _makeWorkItem("retrieval", _eaDisc.id, groupIdx, "high", _eaDedupKey);
+      _eaItem.status = "completed"; // existing evidence alignment pipeline already handled this
+      _eaItem.completedAtGroupIdx = groupIdx;
+      _eaDisc.triggeredItemIds.push(_eaItem.id);
+      caseFile.discoveries.push(_eaDisc);
+      caseFile.workItems.push(_eaItem);
+      newDiscoveries.push(_eaDisc);
+      const _eaUnc = "Some claims in this answer could not be fully grounded against available evidence; the answer reflects the best available support at time of synthesis";
+      if (!caseFile.disclosedUncertainties.includes(_eaUnc)) {
+        caseFile.disclosedUncertainties.push(_eaUnc);
+        appendAudit(caseFile, {
+          ts: Date.now(),
+          event: "uncertainty_disclosed",
+          data: { reason: "evidence_alignment_downgrade" },
+        });
+      }
+      appendAudit(caseFile, {
+        ts: Date.now(),
+        event: "discovery_added",
+        data: { type: "evidence_gap", discId: _eaDisc.id },
+      });
     }
   }
 

@@ -225,6 +225,19 @@ export async function buildPublicResponseForSession(
   const ai = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   const synthesized = (session.synthesizedOutput as string | null) || null;
 
+  // ── Expo Manager: collect disclosed uncertainties for delivery ────────────
+  // expoDisclosedUncertainties is written by the expo coordinator when capability
+  // phases could not run (budget ceiling), or when the ECPE/evidence pipeline
+  // flagged unresolved findings. Applied to the answer via _applyExpoUncerts
+  // at each return point below — appending, never replacing the synthesis body.
+  const _expoUncerts: string[] = Array.isArray(
+    (ai as Record<string, unknown>).expoDisclosedUncertainties,
+  )
+    ? (
+        (ai as Record<string, unknown>).expoDisclosedUncertainties as unknown[]
+      ).filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+    : [];
+
   const sessionLogs = await storage.getAuditLogs(sessionId);
   const inputLog = sessionLogs.find(l => l.action === "session_input");
   const promptText =
@@ -438,7 +451,7 @@ export async function buildPublicResponseForSession(
       parsedSnapshot: bestDecisionPayload,
       finalRendered: finalResponse?.answer ?? "",
     });
-    return finalResponse;
+    return _applyExpoUncerts(finalResponse, _expoUncerts);
   }
   const { synth: _synthForGate, usedCanonical: _usedCanonical } = _selectSynthForGate({
     synthesized,
@@ -713,7 +726,33 @@ export async function buildPublicResponseForSession(
     humanEvaluationRequired: tiMeta.withheld || tiMeta.chosenSource === "recovery",
   });
 
-  return finalResponse;
+  return _applyExpoUncerts(finalResponse, _expoUncerts);
+}
+
+/**
+ * Append expo coordinator uncertainty disclosures to the user-visible answer
+ * fields of a PublicResponse.  Returns the original value unchanged when
+ * there are no uncertainties or the answer body is empty.  Never replaces or
+ * shortens the synthesis body — only appends a plain-language note.
+ */
+function _applyExpoUncerts<T>(response: T, uncertainties: string[]): T {
+  if (response == null || uncertainties.length === 0) return response;
+  const block = `\n\n---\n**A note on what could not be fully resolved during this session:**\n${uncertainties.map(u => `- ${u.trim()}`).join("\n")}`;
+  const out = { ...(response as Record<string, unknown>) } as Record<string, unknown>;
+  if (typeof out.answer === "string" && out.answer.trim().length > 0) {
+    out.answer = out.answer + block;
+  }
+  if (out.presentation && typeof out.presentation === "object" && out.presentation !== null) {
+    const pres = { ...(out.presentation as Record<string, unknown>) };
+    if (
+      typeof pres.resolvedPublicAnswer === "string" &&
+      pres.resolvedPublicAnswer.trim().length > 0
+    ) {
+      pres.resolvedPublicAnswer = pres.resolvedPublicAnswer + block;
+    }
+    out.presentation = pres;
+  }
+  return out as unknown as T;
 }
 
 async function loadCalibrationProfileForSession(

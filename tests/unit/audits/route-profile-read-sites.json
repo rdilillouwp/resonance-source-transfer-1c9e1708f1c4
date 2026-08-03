@@ -2929,7 +2929,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4466,
+    "line": 4481,
     "column": 39,
     "name": "routeProfile",
     "bucket": "unguarded",

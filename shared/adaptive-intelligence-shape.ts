@@ -650,4 +650,39 @@ export interface AdaptiveIntelligenceShape {
   escalation_recovery_attempted?: boolean | null;
   first_synthesis_output_length?: number | null;
   triggeringPhase?: string | null;
+
+  // ─── Expo Manager signals ─────────────────────────────────────────────────
+  /**
+   * Structured signals written by phases or subsystems to communicate
+   * findings to the expo coordinator.  Each entry describes a finding that
+   * may require follow-up work (validation, retrieval, contradiction-resolution,
+   * specialist analysis).  Written via patchAdaptiveIntelligence; read by
+   * onGroupComplete in expo-manager.ts after every phase group.
+   *
+   * Sources may write freely; the coordinator deduplicates by type+phaseId.
+   */
+  expoSignals?: Array<{
+    type: "claim_pending_validation" | "evidence_gap" | "contradiction" | "unresolved_question" | "dependency_unresolved" | "research_needed";
+    sourcePhaseId: string;
+    summary: string;
+    priority: "critical" | "high" | "normal";
+    timestamp: number;
+    /** Optional concrete phase ID to use for follow-up; when absent the governor decides */
+    targetPhaseId?: string;
+  }> | null;
+
+  /**
+   * Set TRUE by the expo coordinator's pre_publication convergence gate when
+   * at least one unresolved critical work item remains at publication time.
+   * Read by computeFinalizationGate to block certification.
+   */
+  expoBlockCertification?: boolean | null;
+
+  /**
+   * Human-readable uncertainty strings accumulated by the expo coordinator
+   * (one per finding: budget ceiling, ECPE error, skipped work items, etc.).
+   * Read by getPublicResponseForSession and appended to the resolved public
+   * answer in natural language so users see what could not be fully resolved.
+   */
+  expoDisclosedUncertainties?: string[] | null;
 }

@@ -10,6 +10,31 @@
  * decision. The expo manager owns work planning only.
  */
 
+/**
+ * A structured signal written into the AI blob by any phase or subsystem to
+ * communicate a finding that needs follow-up work.  The expo coordinator reads
+ * these in `onGroupComplete` and converts each one into a typed discovery +
+ * work item.  Writers call `patchAdaptiveIntelligence(sessionId, { expoSignals:
+ * [...existing, newSignal] })`.  The coordinator deduplicates by type+phaseId.
+ */
+export interface ExpoSignal {
+  /** What kind of finding this is */
+  type: "claim_pending_validation" | "evidence_gap" | "contradiction" | "unresolved_question" | "dependency_unresolved" | "research_needed";
+  /** The phase ID that produced this finding */
+  sourcePhaseId: string;
+  /** One-line human-readable description */
+  summary: string;
+  /** How urgently this needs follow-up */
+  priority: "critical" | "high" | "normal";
+  /** Unix timestamp (ms) when the signal was emitted */
+  timestamp: number;
+  /**
+   * Optional concrete phase to add for follow-up.
+   * When absent the governor chooses via `governorAdaptRoute`.
+   */
+  targetPhaseId?: string;
+}
+
 export type ExpoDiscoveryType =
   | "new_claim"             // factual/causal claim needing verification
   | "evidence_gap"          // referenced evidence not yet grounded

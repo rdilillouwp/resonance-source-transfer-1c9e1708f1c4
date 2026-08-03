@@ -4077,6 +4077,21 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     forceDegraded.reasons.push(failReason);
   }
 
+  // Expo Manager: block certification when critical unresolved work remains.
+  // The expo coordinator writes `expoBlockCertification = true` to the AI blob
+  // during its pre_publication convergence gate when at least one critical
+  // work item (claim validation, evidence gap, contradiction resolution) could
+  // not be scheduled because budget was exhausted.  Advisory remains available.
+  const _expoBlockCert = (ai as Record<string, unknown>).expoBlockCertification === true;
+  if (_expoBlockCert && trustInputs) {
+    const _expoBlockReason =
+      "Expo coordinator: unresolved critical work items remain (claim validation, evidence gap, or contradiction resolution could not run due to budget ceiling). Certification requires all critical findings to be addressed.";
+    certForbidden.forbidden = true;
+    certForbidden.reasons.push(_expoBlockReason);
+    forceDegraded.force = true;
+    forceDegraded.reasons.push(_expoBlockReason);
+  }
+
   // A-5 (Task #2009): Gate certification on material false_authority/false_premise.
   // The 7 internal coherence signals check internal consistency, not external factual
   // accuracy — a session with a corrupt authority premise can pass all 7 gates and
