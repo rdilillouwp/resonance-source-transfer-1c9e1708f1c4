@@ -553,9 +553,14 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
       // The batch token (if present) is replenished in the finally block below;
       // it no longer bypasses withConcurrencyThrottle (Task #2690 ext).
       async () => {
+        // Task #2699 — measure provider-slot acquisition wait time so the
+        // retry-manager can separate queue wait from actual LLM generation
+        // time in the phase_timings audit record.
+        const _slotAcquireStart = Date.now();
         const _releaseProviderSlot = await acquireProviderSlot(provider);
+        const _queueWaitMs = Date.now() - _slotAcquireStart;
         try {
-          return await withConcurrencyThrottle(
+          const result = await withConcurrencyThrottle(
             () => dispatchProviderCall(options, finalModel),
             {
               sessionId: options.sessionId,
@@ -563,6 +568,9 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
               signal: options.signal,
             },
           );
+          // Attach slot-acquisition wait so retry-manager can accumulate it
+          // separately from the actual LLM generation window.
+          return { ...result, queueWaitMs: _queueWaitMs };
         } finally {
           _releaseProviderSlot();
         }

@@ -482,7 +482,7 @@ export async function executeWithRetry(
   ctx: PhaseExecutionContext,
   phaseExecutionId: number,
   /** Task #2699 — mutable accumulator; mutated in-place at each timing site. */
-  _timingAcc?: { llmMs: number; validationMs: number; backoffMs: number },
+  _timingAcc?: { llmMs: number; validationMs: number; backoffMs: number; queueWaitMs: number },
 ): Promise<RetryResult> {
   const phase = ctx.phaseDefinition;
   const moduleId = `M${String(phase.order).padStart(2, "0")}`;
@@ -1122,9 +1122,16 @@ export async function executeWithRetry(
         phase.id,
         ctx.signal,
       );
-      // Task #2699 — accumulate LLM generation time (includes queue wait;
-      // queue wait separation is deferred to a future task).
-      if (_timingAcc) _timingAcc.llmMs += Date.now() - _llmCallStart;
+      // Task #2699 — accumulate LLM generation time (provider generation only)
+      // and queue-wait time (provider-slot acquisition) separately.
+      // callModel returns queueWaitMs captured immediately around acquireProviderSlot;
+      // we subtract it from the total callModel wall-clock to get pure generation time.
+      if (_timingAcc) {
+        const _totalCallMs = Date.now() - _llmCallStart;
+        const _callQueueWaitMs = callResult.queueWaitMs ?? 0;
+        _timingAcc.llmMs += Math.max(0, _totalCallMs - _callQueueWaitMs);
+        _timingAcc.queueWaitMs += _callQueueWaitMs;
+      }
       output = callResult.output;
       promptTokens += callResult.promptTokens;
       completionTokens += callResult.completionTokens;
@@ -1172,6 +1179,8 @@ export async function executeWithRetry(
           continuationTokenBudget: continuationBudget,
           completionTokensSoFar: completionTokens,
         }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+        // Task #2699 — capture continuation call wall-clock for timing accumulation.
+        const _contStart = Date.now();
         const cont = await withCallTimeout(
           // Task #2345 — lazy factory: signal exists before callModel() starts.
           signal => callModel({
@@ -1200,6 +1209,13 @@ export async function executeWithRetry(
           phase.id,
           ctx.signal,
         );
+        // Task #2699 — accumulate continuation generation + queue-wait time.
+        if (_timingAcc) {
+          const _contTotalMs = Date.now() - _contStart;
+          const _contQueueMs = cont.queueWaitMs ?? 0;
+          _timingAcc.llmMs += Math.max(0, _contTotalMs - _contQueueMs);
+          _timingAcc.queueWaitMs += _contQueueMs;
+        }
         output += cont.output;
         promptTokens += cont.promptTokens;
         completionTokens += cont.completionTokens;
@@ -1402,6 +1418,8 @@ export async function executeWithRetry(
           try {
             // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
             const fallbackMainBudget = getPhaseMaxTokenBudget(phase.id);
+            // Task #2699 — capture failover call wall-clock for timing accumulation.
+            const _failoverStart = Date.now();
             const fallbackResult = await withCallTimeout(
               // Task #2345 — lazy factory: signal exists before callModel() starts.
               signal => callModel({
@@ -1430,6 +1448,13 @@ export async function executeWithRetry(
               phase.id,
               ctx.signal,
             );
+            // Task #2699 — accumulate failover generation + queue-wait time.
+            if (_timingAcc) {
+              const _failoverTotalMs = Date.now() - _failoverStart;
+              const _failoverQueueMs = fallbackResult.queueWaitMs ?? 0;
+              _timingAcc.llmMs += Math.max(0, _failoverTotalMs - _failoverQueueMs);
+              _timingAcc.queueWaitMs += _failoverQueueMs;
+            }
 
             output = fallbackResult.output;
             promptTokens += fallbackResult.promptTokens;
@@ -1494,6 +1519,8 @@ export async function executeWithRetry(
                 completionTokensSoFar: completionTokens,
                 viaFailover: true,
               }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+              // Task #2699 — capture failover continuation wall-clock for timing accumulation.
+              const _foContStart = Date.now();
               const cont = await withCallTimeout(
                 // Task #2345 — lazy factory: signal exists before callModel() starts.
                 signal => callModel({
@@ -1524,6 +1551,13 @@ export async function executeWithRetry(
                 phase.id,
                 ctx.signal,
               );
+              // Task #2699 — accumulate failover-continuation generation + queue-wait time.
+              if (_timingAcc) {
+                const _foContTotalMs = Date.now() - _foContStart;
+                const _foContQueueMs = cont.queueWaitMs ?? 0;
+                _timingAcc.llmMs += Math.max(0, _foContTotalMs - _foContQueueMs);
+                _timingAcc.queueWaitMs += _foContQueueMs;
+              }
               output += cont.output;
               promptTokens += cont.promptTokens;
               completionTokens += cont.completionTokens;

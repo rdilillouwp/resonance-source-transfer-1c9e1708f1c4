@@ -115,6 +115,11 @@ export interface ModelCallResult {
   // the provider's own logs.
   providerResponseBody?: string;
   error?: string;
+  /** Task #2699 — provider-slot acquisition wait time in milliseconds.
+   * Set only by callModel (providers/index.ts) when the caller was the
+   * originator (not a coalesced waiter). Absent for synthesis / non-phase
+   * calls that bypass the coalescer. */
+  queueWaitMs?: number;
 }
 
 // Structured output response format for synthesis calls.

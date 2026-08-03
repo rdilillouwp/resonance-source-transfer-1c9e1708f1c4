@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   FileText, BarChart3, GitBranch, Activity, RefreshCw, AlertOctagon,
   Inbox, Shield, Map, ChevronDown, ChevronRight, Eye,
@@ -12,6 +12,16 @@ interface PhaseTimelineEntry {
   state: "complete" | "retry" | "hardlock" | "skipped" | "pending" | "processing";
   retries: number;
   externalConstraintRetries?: number;
+}
+
+/** Task #2699 — four-segment timing breakdown sourced from the phases endpoint. */
+interface PhaseTimingSegments {
+  phaseId?: string;
+  llm_duration_ms: number | null;
+  validation_duration_ms: number | null;
+  queue_wait_ms: number | null;
+  retry_backoff_ms: number | null;
+  total_phase_duration_ms: number | null;
 }
 
 interface SessionProof {
@@ -512,7 +522,20 @@ function getPhaseStatusLabel(state: string): { label: string; color: string } {
   }
 }
 
-function Section4ExecutionTrace({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }) {
+/** Task #2699 — format a millisecond count for compact display in the trace. */
+function fmtMs(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function Section4ExecutionTrace({
+  phaseTimeline,
+  phaseTimingsMap,
+}: {
+  phaseTimeline: PhaseTimelineEntry[];
+  phaseTimingsMap: Record<string, PhaseTimingSegments>;
+}) {
   return (
     <AdminSection icon={Activity} title="Execution Trace" subtitle="Phase-by-phase list: PASS / RETRY / FAIL / SKIPPED per phase" testId="admin-section-4-trace">
       {phaseTimeline.length === 0 ? (
@@ -526,49 +549,90 @@ function Section4ExecutionTrace({ phaseTimeline }: { phaseTimeline: PhaseTimelin
             const phaseInfo = PHASE_INFO[phaseKey];
             const phaseName = phaseInfo?.name ?? `Phase ${phaseNum}`;
             const isDimPhase = phase.state === "skipped" || phase.state === "pending";
+            // Task #2699 — resolve timing data by phaseId (e.g. "phase_1") or
+            // by sequential index so data still shows when phaseId is absent.
+            const phaseId = (phase as { phaseId?: string }).phaseId;
+            const timings = phaseId
+              ? phaseTimingsMap[phaseId] ?? phaseTimingsMap[`phase_${phaseNum}`]
+              : phaseTimingsMap[`phase_${phaseNum}`];
+            const hasTimings = timings && timings.total_phase_duration_ms != null;
 
             return (
               <div
                 key={idx}
-                className="flex items-center gap-3 px-3 py-2 rounded"
+                className="rounded overflow-hidden"
                 style={{ background: "rgba(0,0,0,0.20)", border: "1px solid rgba(255,255,255,0.04)" }}
                 data-testid={`admin-trace-phase-${phaseNum}`}
               >
-                <div
-                  className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-mono font-bold shrink-0"
-                  style={{
-                    background: isDimPhase ? "rgba(255,255,255,0.05)" : color,
-                    color: isDimPhase ? "rgba(255,255,255,0.35)" : "#0a0e14",
-                  }}
-                >
-                  {phaseNum}
-                </div>
-                <div
-                  className="text-[11px] font-mono font-bold shrink-0 w-14"
-                  style={{ color }}
-                >
-                  {label}
-                </div>
-                <div className="text-[11px] font-mono flex-1 truncate" style={{ color: "rgba(255,255,255,0.55)" }}>
-                  {phaseName}
-                </div>
-                {phase.retries > 0 && (
+                <div className="flex items-center gap-3 px-3 py-2">
                   <div
-                    className="text-[10px] font-mono shrink-0 px-1.5 py-0.5 rounded"
+                    className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-mono font-bold shrink-0"
                     style={{
-                      background: (phase.externalConstraintRetries ?? 0) >= phase.retries
-                        ? "rgba(96,165,250,0.08)"
-                        : "rgba(255,191,0,0.08)",
-                      color: (phase.externalConstraintRetries ?? 0) >= phase.retries
-                        ? "rgba(96,165,250,0.7)"
-                        : "rgba(255,191,0,0.75)",
-                      border: `1px solid ${(phase.externalConstraintRetries ?? 0) >= phase.retries
-                        ? "rgba(96,165,250,0.15)"
-                        : "rgba(255,191,0,0.15)"}`,
+                      background: isDimPhase ? "rgba(255,255,255,0.05)" : color,
+                      color: isDimPhase ? "rgba(255,255,255,0.35)" : "#0a0e14",
                     }}
-                    data-testid={`admin-trace-retries-${phaseNum}`}
                   >
-                    ×{phase.retries}{(phase.externalConstraintRetries ?? 0) > 0 ? " (†ext)" : ""}
+                    {phaseNum}
+                  </div>
+                  <div
+                    className="text-[11px] font-mono font-bold shrink-0 w-14"
+                    style={{ color }}
+                  >
+                    {label}
+                  </div>
+                  <div className="text-[11px] font-mono flex-1 truncate" style={{ color: "rgba(255,255,255,0.55)" }}>
+                    {phaseName}
+                  </div>
+                  {hasTimings && (
+                    <div
+                      className="text-[10px] font-mono shrink-0 px-1.5 py-0.5 rounded"
+                      style={{ color: "rgba(0,229,255,0.55)", background: "rgba(0,229,255,0.04)" }}
+                      data-testid={`admin-trace-total-ms-${phaseNum}`}
+                    >
+                      {fmtMs(timings!.total_phase_duration_ms)}
+                    </div>
+                  )}
+                  {phase.retries > 0 && (
+                    <div
+                      className="text-[10px] font-mono shrink-0 px-1.5 py-0.5 rounded"
+                      style={{
+                        background: (phase.externalConstraintRetries ?? 0) >= phase.retries
+                          ? "rgba(96,165,250,0.08)"
+                          : "rgba(255,191,0,0.08)",
+                        color: (phase.externalConstraintRetries ?? 0) >= phase.retries
+                          ? "rgba(96,165,250,0.7)"
+                          : "rgba(255,191,0,0.75)",
+                        border: `1px solid ${(phase.externalConstraintRetries ?? 0) >= phase.retries
+                          ? "rgba(96,165,250,0.15)"
+                          : "rgba(255,191,0,0.15)"}`,
+                      }}
+                      data-testid={`admin-trace-retries-${phaseNum}`}
+                    >
+                      ×{phase.retries}{(phase.externalConstraintRetries ?? 0) > 0 ? " (†ext)" : ""}
+                    </div>
+                  )}
+                </div>
+                {/* Task #2699 — four-segment timing breakdown row */}
+                {hasTimings && (
+                  <div
+                    className="flex items-center gap-3 px-3 pb-2 pl-12"
+                    data-testid={`admin-trace-timing-${phaseNum}`}
+                  >
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+                      llm {fmtMs(timings!.llm_duration_ms)}
+                    </span>
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.18)" }}>·</span>
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+                      val {fmtMs(timings!.validation_duration_ms)}
+                    </span>
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.18)" }}>·</span>
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+                      wait {fmtMs(timings!.queue_wait_ms)}
+                    </span>
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.18)" }}>·</span>
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+                      backoff {fmtMs(timings!.retry_backoff_ms)}
+                    </span>
                   </div>
                 )}
               </div>
@@ -1365,6 +1429,24 @@ function Section10ConvergenceEngine({ data }: { data: AdminSessionData }) {
 export function AdminReportPanel({ data, onViewAsUser }: AdminReportPanelProps) {
   const phaseTimeline = data.phaseTimeline ?? [];
 
+  // Task #2699 — fetch four-segment timing breakdown from the phases endpoint
+  // and build a phaseId → timing record for Section4ExecutionTrace.
+  const [phaseTimingsMap, setPhaseTimingsMap] = useState<Record<string, PhaseTimingSegments>>({});
+  useEffect(() => {
+    if (!data.sessionId) return;
+    fetch(`/api/sessions/${data.sessionId}/phases`)
+      .then(r => r.ok ? r.json() : null)
+      .then((body: { phases?: Array<{ phaseId?: string; phaseTimings?: PhaseTimingSegments }> } | null) => {
+        if (!body?.phases) return;
+        const m: Record<string, PhaseTimingSegments> = {};
+        for (const p of body.phases) {
+          if (p.phaseId && p.phaseTimings) m[p.phaseId] = p.phaseTimings;
+        }
+        setPhaseTimingsMap(m);
+      })
+      .catch(() => { /* non-fatal — timing breakdown is best-effort */ });
+  }, [data.sessionId]);
+
   return (
     <div
       className="rounded-2xl overflow-hidden"
@@ -1405,7 +1487,7 @@ export function AdminReportPanel({ data, onViewAsUser }: AdminReportPanelProps) 
         <Section1FinalDecision data={data} />
         <Section2ConfidenceBreakdown data={data} />
         <Section3StabilityConflict data={data} />
-        <Section4ExecutionTrace phaseTimeline={phaseTimeline} />
+        <Section4ExecutionTrace phaseTimeline={phaseTimeline} phaseTimingsMap={phaseTimingsMap} />
         <Section5RetryLog data={data} />
         <Section6FailureLimitation data={data} />
         <Section6bDeliveryTier data={data} />

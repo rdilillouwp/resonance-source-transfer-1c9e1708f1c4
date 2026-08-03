@@ -162,6 +162,8 @@ export interface PhaseExecutionResult {
     cognitive_duration_ms: number | null;
     llm_duration_ms: number | null;
     validation_duration_ms: number | null;
+    /** Task #2699 — provider-slot acquisition wait time in milliseconds. */
+    queue_wait_ms: number | null;
     /** Task #2699 — total time spent sleeping in retry backoff across all attempts. */
     retry_backoff_ms: number | null;
     continuation_count: number;

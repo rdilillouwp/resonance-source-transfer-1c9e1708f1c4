@@ -611,7 +611,7 @@ export async function executePhase(
   // executeWithRetry so each segment (LLM generation, validation, retry
   // backoff) is captured at the right layer without threading through return
   // types. Values remain zero on hard timeout or if no attempt is made.
-  const _timingAcc = { llmMs: 0, validationMs: 0, backoffMs: 0 };
+  const _timingAcc = { llmMs: 0, validationMs: 0, backoffMs: 0, queueWaitMs: 0 };
 
   try {
     // Task #2345 — withCallTimeout now requires a lazy factory so the abort
@@ -728,6 +728,7 @@ export async function executePhase(
     cognitive_duration_ms: null,
     llm_duration_ms: _timingAcc.llmMs > 0 ? _timingAcc.llmMs : null,
     validation_duration_ms: _timingAcc.validationMs > 0 ? _timingAcc.validationMs : null,
+    queue_wait_ms: _timingAcc.queueWaitMs > 0 ? _timingAcc.queueWaitMs : null,
     retry_backoff_ms: _timingAcc.backoffMs > 0 ? _timingAcc.backoffMs : null,
     continuation_count: continuationCountFromReceipts,
     retry_count: typeof result.retries === "number" ? result.retries : 0,
