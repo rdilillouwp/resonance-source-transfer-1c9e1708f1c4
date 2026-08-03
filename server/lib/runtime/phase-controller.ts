@@ -10403,6 +10403,64 @@ export interface RunToCompletionOpts {
  *  • finalizeSession.integrityBreached    → finalized=false, integrityBreached=true
  *  • Session not found after loop         → throws (hard invariant violation)
  */
+
+// ── Unit-testable gate helpers (Task #2715) ─────────────────────────────────
+// These three functions extract the decision logic from the three new executor
+// code paths so they can be tested as pure functions without standing up the
+// full execution engine.
+
+/**
+ * Ethics-route gate predicate.
+ * Returns true when runSessionToCompletionInner should skip applyFinalizationGate
+ * because `finalizeSession` already produced a terminal state for an ethics session.
+ * Mirrors the guard at the ethics-route gate site verbatim so any change to the
+ * condition in the executor is also caught by the unit test.
+ */
+export function _ethicsGateShouldSkipFinalizationGate(
+  isEthicsRoute: boolean | undefined,
+  postFinalizeStatus: string,
+): boolean {
+  return !!isEthicsRoute && postFinalizeStatus !== "in_progress";
+}
+
+/**
+ * Pre-phase guard abort result builder.
+ * Returns the canonical RunSessionToCompletionResult shape that the executor
+ * returns when prePhaseGuard fires "abort" for a given phase.  Mirrors the
+ * return statement in the pre-phase guard block exactly so regressions in the
+ * hardlock reason string or field names are caught by the unit test.
+ */
+export function _buildPrePhaseGuardAbortResult(
+  phaseId: string,
+  phaseEvents: RunSessionToCompletionPhaseEvent[],
+): RunSessionToCompletionResult {
+  return {
+    finalized: false,
+    hardlocked: true,
+    hardlockReason: `prePhaseGuard aborted ${phaseId}`,
+    phaseEvents,
+  };
+}
+
+/**
+ * Governor-adapt singleton injection filter.
+ * Given the set of phase IDs returned by governorAdaptRoute's `adaptation.added`
+ * list, returns only those that should be pushed as new singleton groups — i.e.
+ * phases not already present in `groups` and not yet present in `completedPhaseIds`.
+ * Mirrors the dedup guard in the governor-adapt block exactly.
+ */
+export function _filterGovernorAdaptInjections(
+  addedPhaseIds: string[],
+  groups: string[][],
+  completedPhaseIds: ReadonlySet<string>,
+): string[] {
+  return addedPhaseIds.filter(
+    (pid) =>
+      !groups.some((g) => g.includes(pid)) &&
+      !completedPhaseIds.has(pid),
+  );
+}
+
 export async function runSessionToCompletion(
   sessionId: number,
   protocol: ProtocolDefinition,

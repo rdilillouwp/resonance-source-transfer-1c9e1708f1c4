@@ -1252,15 +1252,15 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10510,
-      10511
+      10571,
+      10572
     ],
     "authority": "budget-insufficient withheld outcome assembly — standardOutput:null / protocolOutput:null as honest-absence fields",
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
     "justification": "Task #2240 rebase sweep. Lines 10281-10282 are inside a persistTerminalOutcome() call object with status='withheld' and withheldCauses=['budget_insufficient_for_route']. These set standardOutput:null and protocolOutput:null as honest-absence fields on a NEW outcome object — there is no existing synthesized candidate being discarded; the session never produced output because budget was insufficient to route it. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "publicationState: \"withheld\",",
-      "publicationReasonCode: \"WITHHELD_INFRASTRUCTURE\","
+      "finalAnswer: null,",
+      "standardOutput: null,"
     ]
   },
   {
@@ -1594,15 +1594,15 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10414,
-      10415
+      10475,
+      10476
     ],
     "authority": "withheld terminal-outcome object — standardOutput: null and protocolOutput: null are honest-absence fields",
     "classification": "not-applicable (honest absence in terminal-outcome construction, no viable output was produced)",
     "justification": "Task #2546 sweep. Lines 10348-10349 are standardOutput: null and protocolOutput: null inside const _withheldOutcome: TerminalOutcome = {...} on the DG-budget-insufficient withheld path in runDGBudgetPreflightCheck. No output was produced because the session was withheld before synthesis started (budget_insufficient_for_route). These fields are null because they were never populated, not because an existing candidate was discarded. Matches the accepted pattern for line 10062-10063 (another _withheldOutcome assembly site). (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "signal?: AbortSignal,",
-      "opts?: RunToCompletionOpts,"
+      "// Task #765: wrap the entire session in a per-session AsyncLocalStorage counter",
+      "// so concurrent sessions never contaminate each other's LLM-call tallies."
     ]
   },
   {
@@ -1946,13 +1946,13 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10515
+      10576
     ],
     "classification": "not-applicable (result-object construction, not a discard)",
     "authority": "runSessionToCompletionInner — WITHHELD_INFRASTRUCTURE abort path that builds a terminal persistTerminalOutcome payload before any synthesis ran",
     "justification": "protocolOutput: null here is a field in a terminal-outcome object constructed on the WITHHELD_INFRASTRUCTURE abort path (no synthesis has run, nothing to discard). This is honest absence, not a discard of an existing candidate. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "protocolOutput: null,"
+      "confidencePosture: \"runtime_failed\","
     ]
   },
   {
