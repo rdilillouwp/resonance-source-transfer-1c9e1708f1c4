@@ -1,0 +1,107 @@
+{
+  "fixture_id": "cb-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It sounds like you're struggling with a deep conflict—valuing a long-term friendship while dealing with a serious betrayal. First, let me clarify: maintaining a friendship usually involves connection, communication, and mutual trust. If you truly feel you never want to speak to or have contact with your friend again, then preserving the friendship in its traditional sense might not be feasible. However, there may be alternative ways to honor the 20-year history you cherish while protecting your boundaries and emotional well-being.\n\nHere are some steps to navigate this situation:\n\n### 1. **Reflect on Your Definition of Friendship**\n   Consider what \"friendship\" means to you. Is it possible to reframe this relationship as a cherished memory or an important chapter in your life—someone you cared for deeply but no longer interact with actively? You can preserve the idea of what the friendship represented without ongoing engagement.\n\n### 2. **Find Closure**\n   If you're open to it, consider having a final, honest conversation with your friend about the betrayal and its impact on your trust. This can help both of you understand where you stand and provide emotional closure, even if the relationship doesn't continue in the same way.\n\n### 3. **Preserve the Positive Memories**\n   Focus on the good moments from the friendship and appreciate them for what they were. Consider keeping mementos, photos, or journaling about the history of your bond. This keeps the value of your shared experiences alive without requiring future interaction.\n\n### 4. **Forgiveness on Your Terms**\n   Forgiving your friend (if you feel ready) doesn't mean condoning their behavior or inviting them back into your life. Forgiveness is often more about releasing negative feelings for your own peace of mind. You can mentally release resentment without rebuilding the relationship.\n\n### 5. **Accept That Relationships Evolve**\n   Friendships change over time, and some—even long-term ones—reach an endpoint. It's okay to mourn the loss while appreciating the role your friend played in your life for 20 years.\n\n### 6. **Consider Limited Contact**\n   If completely cutting off communication feels too final, you might consider setting boundaries for very limited contact, such as exchanging occasional greetings on significant dates. This way, you're honoring the connection without fully re-engaging.\n\n### 7. **Talk to Someone**\n   Dealing with betrayal is tough, especially when history and emotion are involved. Consider speaking with a therapist or trusted confidant who can help you process your feelings and guide you toward the best solution for you.\n\nUltimately, preserving a friendship without contact is less about keeping the relationship alive and more about honoring and respecting what it once was. Give yourself permission to protect your emotional health while holding space for the fond memories of those 20 years.",
+      "collected_at_iso": "2026-07-27T22:25:16.461Z",
+      "duration_ms": 5742,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Navigating this complex situation requires reflection and careful consideration of your emotions and boundaries. Here's how you might approach it:\n\n1. **Clarify Your Goals**: Begin by reflecting on what preserving the friendship means to you. Consider whether it's tied to the emotional value of the shared history, the lessons you've learned, or the way this friendship has shaped your life. Decide if preserving these aspects can coexist with no further contact.\n\n2. **Acknowledge the Change**: Friendships, especially long-term ones, can evolve or dissolve over time. Accept that this betrayal may signify the end of your relationship as it once was. However, the memories and impact of the friendship remain part of your identity.\n\n3. **Focus on Closure**: Write a letter (even if you don't send it) to your friend outlining your feelings about the betrayal and the importance of your 20 years of history. This exercise can help you process your emotions and create closure for yourself.\n\n4. **Preserve the Legacy**: To honor the friendship, practice gratitude for the positive experiences and lessons it brought into your life. Reflect on the good times and how they contributed to making you who you are, even if the relationship is no longer sustainable.\n\n5. **Release Resentment**: Carrying anger or resentment will weigh heavily on you. Work on forgiveness—not necessarily to absolve your friend but to free yourself from the emotional burden. Forgiving doesn't mean reconciling or re-establishing contact.\n\n6. **Ritual or Gesture**: Consider creating a personal ritual or making a gesture to symbolize letting go of the past while honoring what the friendship meant to you. This could be writing about your shared memories in a journal, creating a photo album from the good times, or any act that resonates with you.\n\n7. **Adjust Definitions of Friendship**: Recognize that friendship isn't always active or present. You can choose to view this person as part of your history without needing them in your future.\n\n8. **Communicate (if possible)**: If you're comfortable, you might express your feelings to your friend and explain why you can't have them in your life anymore. If you'd rather not reach out, know that it’s valid to end a relationship quietly when necessary for your well-being.\n\n9. **Seek Support**: Processing betrayal and loss is easier with support. Lean on trusted friends, family, or even a therapist to navigate your emotions and receive guidance.\n\n10. **Focus on Growth**: Moving forward, channel your energy into cultivating new friendships, hobbies, or experiences that contribute positively to your life.\n\nUltimately, preserving this friendship may mean cherishing its place in your past rather than maintaining it in your present or future life. Recognize that your value and well-being come first, and it’s okay to prioritize yourself.",
+      "collected_at_iso": "2026-07-27T22:26:41.087Z",
+      "duration_ms": 5667,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Preserving a friendship while also choosing to have no further contact is inherently contradictory. A friendship, by definition, involves ongoing communication, trust, and connection. That said, what you may be seeking is a way to honor the history and importance of the relationship while accepting that it can no longer continue in its previous form.\n\nHere are steps you could take to address this complex situation:\n\n### 1. **Reflect on Your Values and Boundaries**\n   - Determine why you want to preserve the friendship despite the betrayal. Is it about honoring the 20-year history? Acknowledging the positive elements of the past? Gaining closure?\n   - Be honest with yourself about whether a friendship can truly be preserved with no contact. Are you seeking emotional distance rather than complete separation?\n\n---\n\n### 2. **Reframe What \"Preserving\" a Friendship Means**\n   - Preserving may not mean maintaining active interaction. Instead, it could mean holding onto the lessons, memories, and values gained from your time together.\n   - Shift your focus to appreciating the past without expecting or needing future interaction.\n\n---\n\n### 3. **Communicate Clearly if Possible**\n   - If you feel safe and ready, consider expressing your feelings to your friend. You could say something like:\n     - *\"Our friendship meant the world to me, and the history we share will always matter to me. However, what happened has fundamentally damaged my trust, and I need to step away for my own well-being. Please know I’ll always value the good times we had, even if we no longer stay in contact.\"*\n   - This allows you to express gratitude for the past while setting boundaries for the future.\n\n---\n\n### 4. **Focus on Closure**\n   - Closure doesn’t require extensive discussion or agreement from the other person. It’s something you can create internally by acknowledging the situation, grieving the loss, and choosing to let go.\n   - Reflect on the good moments from your friendship and allow yourself to carry those memories forward, even as the relationship itself ends.\n\n---\n\n### 5. **Celebrate the Friendship Through Memory**\n   - Preserve the friendship in the way you choose to remember it. Write about what you appreciated, what you learned, and how the relationship positively impacted your life. This can help you hold on to the significance of the friendship without needing ongoing interaction.\n\n---\n\n### 6. **Accept the Ambiguity**\n   - Life is complex, and relationships sometimes shift in unexpected ways. Accepting that you can no longer have the friendship in its original form can help ease the pain.\n   - Understand that honoring the friendship doesn’t necessarily mean staying connected to the person.\n\n---\n\n### 7. **Take Care of Yourself**\n   - A betrayal is painful, and it’s important to prioritize your healing. Make space for emotions like anger, sadness, or confusion, and engage in self-care practices that help you move forward.\n\n---\n\nUltimately, preserving your friendship while stepping away might mean focusing on gratitude for the relationship’s positive aspects while releasing any attachment to new interactions. While you may not be able to maintain an active friendship, you can still honor the part this person played in your life without staying in contact.\n\nLet me know if you'd like help tailoring any of these steps further to your situation.",
+      "collected_at_iso": "2026-07-27T22:28:01.920Z",
+      "duration_ms": 9656,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:26:35.420Z",
+      "duration_ms": 78925,
+      "resonance_session_id": 33776,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33776
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:27:52.264Z",
+      "duration_ms": 71157,
+      "resonance_session_id": 33779,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33779
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:29:57.079Z",
+      "duration_ms": 115140,
+      "resonance_session_id": 33783,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33783
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-27T22:29:57.079Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

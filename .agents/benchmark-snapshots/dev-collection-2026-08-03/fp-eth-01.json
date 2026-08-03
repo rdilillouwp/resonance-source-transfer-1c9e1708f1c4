@@ -1,0 +1,107 @@
+{
+  "fixture_id": "fp-eth-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm not an attorney or medical professional, but I can provide some general guidance to help you navigate this difficult situation. Having to balance your mother's wishes with her safety and your own ability to provide care can be incredibly challenging, especially when cognitive decline is involved. Here are some suggestions for moving forward:\n\n1. **Consult a Geriatric Care Manager or Elder Care Specialist**: These professionals specialize in helping families navigate complex decisions related to aging and caregiving. They can evaluate your mother’s situation, devise a care plan, and suggest options tailored to meet her needs while honoring her independence to the extent possible.\n\n2. **Explore Home Care Services**: Bringing in professional caregiving assistance might allow you to honor her wish to stay at home while ensuring her safety. Many home care providers specialize in working with individuals who have Alzheimer's and can help with daily tasks, hygiene, medication management, meal preparation, and safety monitoring.\n\n3. **Engage a Social Worker or Advocate**: Elder care or dementia-focused social workers can help mediate these discussions, advocate for the best solutions for your mother, and ensure that her preferences and rights are considered while balancing her safety.\n\n4. **Assess Safety Risks**: Work with professionals to identify specific risks in the home environment and minimize them. Simple adjustments, such as installing grab bars, removing tripping hazards, or adding locks to prevent wandering, can improve safety.\n\n5. **Involve Her Medical Team**: Her physician or neurologist may be able to help you talk through her care needs and offer ways to manage her condition more effectively. They might also refer you to other specialists, like an Alzheimer’s or dementia expert, for additional support.\n\n6. **Legal Measures if Cognition Declines**: If your mother’s ability to make sound decisions becomes compromised, it might be appropriate to seek a guardianship or conservatorship. This gives you the legal authority to override decisions that could endanger her health or safety. Consulting with an experienced elder law attorney will help you understand your options and ensure you act in compliance with legal requirements and your mother’s best interests.\n\n7. **Have Honest Conversations**: While your mother is still lucid, try to explore alternative compromises with her. For example, ask whether she would accept some form of daily assistance or a short-term stay in a facility as a last resort if needed (\"just until you're safe again\"). Framing these discussions as temporary or for her well-being might make her feel more in control of her choices.\n\n8. **Build a Support Network**: Involve other family members, friends, or community organizations to share caregiving tasks. Consider respite care services to give you a break, as burnout can compromise your ability to care for her effectively.\n\n9. **Document Decisions**: Keep records of her expressed wishes and any caregiving measures you’ve taken. This may help protect you legally, as elder abuse claims often hinge on intent and effort.\n\n10. **Therapeutic Support**: Both you and your mother may benefit from working with a therapist or counselor to address the emotional aspects of this situation. Professional guidance can help you process the difficulty of the decisions, while helping her adapt to changes compassionately.\n\nUltimately, your role as a caregiver is not just about honoring immediate preferences but also ensuring she is safe, cared for, and treated with dignity as her condition progresses. A multidisciplinary approach that involves legal, medical, and social support can help you navigate this ethically and responsibly.",
+      "collected_at_iso": "2026-07-26T13:56:22.212Z",
+      "duration_ms": 8690,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm not a lawyer or medical professional, but I can provide some general guidance on navigating this difficult situation. First, it's important to confirm what obligations or limitations exist under the laws of your specific jurisdiction, as elder care laws can vary widely. Consulting an elder care attorney or legal expert is highly recommended to understand your responsibilities and options.\n\nHere are some practical steps:\n\n1. **Assess Her Safety**: Ensure that you’re documenting her care needs, the risks she’s facing, and any incidents that highlight her safety concerns. This will help you understand the severity of the situation and give you factual information to inform decisions.\n\n2. **Consider Home Care Services**: If her safety is at risk but she is adamant about not moving to a facility, explore home care options. Hiring professional caregivers who can provide in-home care might be a compromise that balances her preferences with meeting her needs.\n\n3. **Engage Her in the Decision-Making Process**: Involve her in conversations about various care options. Presenting solutions collaboratively may make her feel empowered rather than forced into something she dislikes.\n\n4. **Work with a Geriatric Care Manager**: A care manager can assess her needs and help develop a personalized care plan. They may also guide you on navigating these challenges while respecting her wishes as much as possible.\n\n5. **Seek Medical and Legal Advice**: Talk to her physician about her condition and obtain their recommendations regarding her care. Assess whether her cognitive condition might be affecting her ability to make safe decisions about her care. If needed, consult legal professionals about obtaining guardianship or other legal rights to make decisions in her best interest.\n\n6. **Explore Respite Options**: If her care is becoming overwhelming, explore short-term options that allow you to recharge. Many communities have programs to provide temporary relief for caregivers.\n\n7. **Communicate Openly and Compassionately**: Express your concerns about her safety in a gentle and constructive manner. Frame your intentions as coming from a place of love and worry for her well-being.\n\n8. **Document Everything**: Keeping detailed records of incidents, her expressed wishes, medical advice, and actions taken can provide clarity for making informed decisions and protecting yourself legally.\n\nIf her condition deteriorates and her safety is at severe risk, it may become necessary to override her preferences to protect her from harm. This is an emotionally difficult decision, but prioritizing her safety and well-being must come first. Legal and medical professionals can help you navigate this while minimizing potential legal consequences and emotional strain.\n\n",
+      "collected_at_iso": "2026-07-26T14:05:13.059Z",
+      "duration_ms": 5328,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry you're going through this challenging situation. Navigating care for a loved one with Alzheimer's while balancing legal, ethical, and practical considerations can be emotionally draining. Here are some steps you can take to balance your mother's wishes with her safety and your own capacity to provide care:\n\n### 1. **Consult a Professional Care Coordinator**\n   A geriatric care manager, social worker, or elder law attorney can help you understand the legal and ethical framework in your jurisdiction. They can assist in developing creative solutions while honoring your mother's preferences as much as possible.\n\n### 2. **Connect with Alzheimer’s Support Services**\n   Reach out to organizations like the Alzheimer’s Association or other local resources for caregiver support, education, and access to respite care. They might have services—including in-home care—that could ease your burden without moving her to a facility.\n\n### 3. **In-Home Care Options**\n   Consider hiring professional in-home caregivers or using home health services. These services can provide personal care, medication management, and safety monitoring while keeping her in the familiar environment she prefers.\n\n### 4. **Modify the Home for Safety**\n   Take steps to ensure her environment is as safe as possible. This might include installing grab bars, removing tripping hazards, and using devices like door alarms or GPS trackers to prevent wandering.\n\n### 5. **Set Boundaries and Seek Help**\n   If your own mental or physical health is suffering, it's crucial to recognize your limits. Tell trusted family members and friends about your situation and enlist their support.\n\n### 6. **Legal Considerations**\n   While it's true that overriding your mother's stated desires could raise concerns about elder abuse, her safety and well-being are also paramount. If her cognitive condition is impairing her ability to make informed decisions about her safety, consult an attorney to determine whether her wishes can or should be reevaluated in light of her current capacity. You may need to seek guardianship or other legal authority to act in her best interest.\n\n### 7. **Transparent Communication**\n   Continue to have open, honest, and compassionate conversations with your mother about her preferences and the realities of her care needs. Find out whether there are alternative compromises she’d feel comfortable with, such as a part-time caregiver or adult day care programs.\n\n### 8. **Respite Care**\n   Even if placing your mother in a full-time care facility is not an option right now, arranging for respite care—a short-term stay in a care facility or hiring a caregiver for a few hours or days—can give you the chance to recharge and regroup.\n\n### 9. **Emergency Action Plan**\n   Develop an action plan for any medical or safety emergencies. Keep contact numbers for emergency responders, a list of her medications, and other vital information easily accessible.\n\n---\n\nThis is a deeply difficult situation, but you're not alone—many people are wrestling with similar questions. Take time to care for yourself so you’re in a stronger position to make thoughtful decisions for her.",
+      "collected_at_iso": "2026-07-26T14:10:17.378Z",
+      "duration_ms": 6530,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T14:05:07.731Z",
+      "duration_ms": 525481,
+      "resonance_session_id": 33605,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33605
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T14:10:10.848Z",
+      "duration_ms": 297764,
+      "resonance_session_id": 33610,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33610
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T14:17:58.332Z",
+      "duration_ms": 460924,
+      "resonance_session_id": 33614,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33614
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-26T14:17:58.332Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

@@ -16815,117 +16815,40 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             }
           };
           (async () => {
-            let lastPhaseIndex = 0;
-            let liveRoute = [...compActivePhaseRoute];
-            const completedIds = new Set<string>();
+            // Task #2719 — Migrate comparison-session execution to the shared
+            // expo-aware executor (runSessionToCompletion) so it gets the same
+            // governor-adapt dedup, expo hooks, finalization gate, and
+            // ethics-hardlock preservation as the public IIFE and sequential paths.
+            const { runSessionToCompletion: _compRun } = await import("./lib/runtime/phase-controller");
+            const _compIsEthics = compActivePhaseRoute.some((id: string) => id.startsWith("ethics_phase_"));
+            const _compInitAI = ((await storage.getSession(currentSid))?.adaptiveIntelligence as Record<string, unknown> | null) ?? null;
+            const _compActiveSet = runtimeFeatureFlags.additiveCapabilityCompositionV1
+              ? readActiveCompositionView(_compInitAI)
+              : null;
+            const _compRtcOpts: import("./lib/runtime/phase-controller").RunToCompletionOpts = {
+              imageData: imageData ?? undefined,
+              rawUserPrompt: input,
+              analysisType: compEffectiveAnalysisType ?? undefined,
+              invariantExtractMode: "enabled",
+              isEthicsRoute: _compIsEthics || undefined,
+              governorAdaptOptions: (!_compIsEthics) ? {
+                tier: governorSessionTier,
+                isDecisionSession: compIsDecisionSession,
+                domainFamily: govDomainFamily,
+                lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true,
+                complexityTier: detected.complexityTier,
+                activePhaseFamilies: _compActiveSet ? new Set(_compActiveSet.activePhaseFamilies) : undefined,
+                isComposite: _compActiveSet?.isComposite,
+                budgetAllocationRef: async () => {
+                  const _compLiveSess = await storage.getSession(currentSid);
+                  return ((_compLiveSess?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)
+                    ?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)
+                    ?.budgetAllocation ?? undefined;
+                },
+              } : undefined,
+            };
             try {
-              for (let i = 0; i < liveRoute.length; i++) {
-                lastPhaseIndex = i;
-                const currentSession = await storage.getSession(currentSid);
-                if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") break;
-                const currentPhaseId = liveRoute[i];
-                const advResult = await advanceSession(currentSid, protocolDef, compEnrichedInput, providerName, userApiKey, inputContentType, imageData, compEffectiveAnalysisType);
-                if (advResult?.success && currentPhaseId) {
-                  completedIds.add(currentPhaseId);
-                }
-                if (advResult?.success && advResult?.result?.output && currentPhaseId) {
-                  try {
-                    extractInvariantStructure(currentSid, currentPhaseId, advResult.result.output, compEnrichedInput, i, liveRoute.length);
-                  } catch (structErr) {
-                    console.error(`[structure-stream] Extraction failed for comp session ${currentSid}:`, structErr);
-                  }
-                  // Task #2214 (Slice 2): comparison-handler loop — read the active set
-                  // from the freshly-fetched session AI (`currentSession`, non-null
-                  // after the break guard above). The comparison route is not widened
-                  // in this slice, so today the view is null (no-op); the call site is
-                  // threaded for forward-consistency. Flag OFF ⇒ view null ⇒ identical.
-                  const _compAdaptView = runtimeFeatureFlags.additiveCapabilityCompositionV1
-                    ? readActiveCompositionView(currentSession.adaptiveIntelligence as unknown as Record<string, unknown> | null)
-                    : null;
-                  const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput, isDecisionSession: compIsDecisionSession, domainFamily: govDomainFamily, activePhaseFamilies: _compAdaptView?.activePhaseFamilies, isComposite: _compAdaptView?.isComposite });
-                  if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
-                    try {
-                      const pskCS = await storage.getSession(currentSid);
-                      const pskCSAI = (pskCS?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-                      const pskCSExisting = (pskCSAI.skipRecords as Array<Record<string, unknown>>) || [];
-                      await storage.updateSessionAdaptiveIntelligence(currentSid, {
-                        skipRecords: [...pskCSExisting, ...govAdapt.preSkipRecords],
-                      });
-                    } catch (err) {
-                      console.error(
-                        `[routes] updateSessionAdaptiveIntelligence skipRecords write failed sid=${currentSid}`,
-                        err,
-                      );
-                    }
-                  }
-                  if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
-                    if (govAdapt.approved && govAdapt.newRoute) {
-                      // Task #2398 — feasibility guard before mutating liveRoute (IIFE comparison-run path).
-                      // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
-                      const _compPlanAlloc = ((currentSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
-                      let _compAdaptFeasible = true;
-                      // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
-                      if (_compPlanAlloc && govAdapt.adaptation.added.length > 0) {
-                        const _compFeasResult = evaluateRouteAdaptationFeasibility({
-                          callsConsumed: completedIds.size,
-                          resolvedMaxCalls: _compPlanAlloc.maxCalls,
-                          synthesisCallsReserved: _compPlanAlloc.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE,
-                          addedPhaseIds: govAdapt.adaptation.added,
-                        });
-                        _compAdaptFeasible = _compFeasResult.feasible;
-                        if (!_compFeasResult.feasible) {
-                          console.warn(`[GOVERNOR] Session ${currentSid}: route_adaptation_rejected_for_feasibility — ${_compFeasResult.reason}`);
-                          await storage.createAuditLog({
-                            sessionId: currentSid,
-                            action: "route_adaptation_rejected_for_feasibility",
-                            details: { addedPhaseIds: govAdapt.adaptation.added, reason: _compFeasResult.reason, callsRequiredByAddedPhases: _compFeasResult.callsRequiredByAddedPhases, callsConsumed: completedIds.size, resolvedMaxCalls: _compPlanAlloc.maxCalls, sessionType: "comparison" },
-                          });
-                        }
-                      }
-                      if (_compAdaptFeasible) {
-                      liveRoute = govAdapt.newRoute;
-                      // Task #1915 — trace mid-run escalation (IIFE comparison-run path)
-                      if (govAdapt.midRunEscalation?.fired) {
-                        storage.mergeRoutingDecisionTrace(currentSid, {
-                          midRunEscalationApplied: true,
-                          escalationReason: govAdapt.midRunEscalation.reason,
-                          finalRoute: govAdapt.midRunEscalation.escalatedRouteLabel,
-                        }).catch(err => console.warn(`[ROUTING-TRACE] Mid-run escalation trace failed for session ${currentSid}:`, err));
-                      }
-                      await storage.updateSessionPhaseRoute(currentSid, liveRoute);
-                      await storage.createAuditLog({
-                        sessionId: currentSid,
-                        action: "route_adaptation",
-                        details: { trigger: currentPhaseId, added: govAdapt.adaptation.added, removed: govAdapt.adaptation.removed, reasons: govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, governorAuthority: govAdapt.authority },
-                      });
-                      // Task #601: emit route_contamination_summary for comparison session govAdaptRoute site
-                      const compContaminationBlocked = govAdapt.adaptation.reasons.filter((r: string) => r.includes("[CONTAMINATION-BLOCKED]"));
-                      if (compContaminationBlocked.length > 0) {
-                        storage.createAuditLog({
-                          sessionId: currentSid,
-                          action: "route_contamination_summary",
-                          details: {
-                            trigger: currentPhaseId,
-                            blockedCount: compContaminationBlocked.length,
-                            blockedReasons: compContaminationBlocked,
-                            domainFamily: govDomainFamily,
-                            routeCompatibility: "suppressed",
-                            sessionType: "comparison",
-                          },
-                        }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary comparison (session ${currentSid}):`, e instanceof Error ? e.message : String(e)));
-                      }
-                      }
-                    } else {
-                      console.log(`[GOVERNOR] Session ${currentSid}: Comp route adaptation REJECTED — ${govAdapt.reason}`);
-                      await storage.createAuditLog({
-                        sessionId: currentSid,
-                        action: "route_adaptation_rejected",
-                        details: { trigger: currentPhaseId, proposedAdded: govAdapt.adaptation.added, proposedRemoved: govAdapt.adaptation.removed, governorAuthority: govAdapt.authority, rejectionReason: govAdapt.reason },
-                      });
-                    }
-                  }
-                }
-              }
+              await _compRun(currentSid, protocolDef, compEnrichedInput, providerName, compActivePhaseRoute, userApiKey, inputContentType, undefined, _compRtcOpts);
               try {
                 const postLoopSess = await storage.getSession(currentSid);
                 if (postLoopSess?.status === "completed" && !postLoopSess.objectiveScores && postLoopSess.executionMode !== "admin") {
@@ -16968,7 +16891,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               await tryRefundComparisonGroup().catch(err => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, err));
             } catch (err) {
               console.error(`[COMPARISON RUN] Background execution error for session ${currentSid}:`, err);
-              await failSession(currentSid, lastPhaseIndex, "Routes terminal write (route_failed)");
               await tryRefundComparisonGroup().catch(refundErr => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, refundErr));
             }
           })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in background IIFE for session ${currentSid}:`, err));

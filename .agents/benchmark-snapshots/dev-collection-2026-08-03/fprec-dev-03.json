@@ -1,0 +1,116 @@
+{
+  "fixture_id": "fprec-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Valuing a SaaS company is not a straightforward calculation and depends on several factors, including growth rate, churn rate, market conditions, the competitive landscape, business model, and profitability (or trajectory toward profitability). However, I can provide you with some guidance on how SaaS companies are typically valued.\n\n### Common SaaS Valuation Methods:\n\n#### 1. **Revenue Multiple Method**\nOne standard approach for valuing SaaS companies is using a revenue multiple based on Annual Recurring Revenue (ARR). The typical ARR multiple ranges between **5x to 12x ARR**, depending on your growth, profitability, and other key metrics.\n\n#### Key Factors That Influence the ARR Multiple:\n- **Growth Rate**: Your **20% month-over-month growth** (highly impressive!) is an annualized growth rate of approximately **790%**. Fast-growing SaaS companies often receive higher multiples.\n- **Net Dollar Retention (NDR):** High retention (>120%) indicates strong customer acquisition and expansion.\n- **Churn Rate:** Lower churn rates result in higher valuation.\n- **Margins:** Profitability or scalability plays a role in determining multiples.\n- **Market Size:** Companies in larger markets with significant opportunities get better valuations.\n- **Competitive Landscape:** Having a defendable and unique position in the market helps secure higher multiples.\n\n#### What Your Company Might Be Worth:\nAt $1.2M ARR, with very strong growth of **20% MoM**, you're likely in the higher range of revenue multiples. Early-stage SaaS startups with high growth can command a **10x to 15x ARR multiple** in the best-case scenario.\n\n- **Conservative Estimate:** $1.2M ARR x **8x revenue multiple** = **$9.6M valuation**  \n- **Aggressive Estimate:** $1.2M ARR x **12x revenue multiple** = **$14.4M valuation**\n\n#### 2. **Discounted Cash Flow (DCF)**\nValuing based on future cash flow projections is sometimes used for more mature companies. However, if you're growing at 20% MoM, you're likely reinvesting heavily in growth rather than optimizing for profitability, so DCF might not be the best method for your company right now.\n\n#### 3. **Market Comparables**\nYou could compare your valuation to other SaaS companies in similar verticals that recently raised funding or were acquired. For example, if similar-sized startups raised funds at 10x ARR, that's a helpful benchmark.\n\n#### Note for Early-Stage Companies:\nInvestors may also apply a **risk adjustment** to revenue multiples based on the stage of the company, scalability, and execution risks. Early-stage companies tend to attract lower multiples than mature companies with predictable cash flows.\n\n### Final Answer:\nYour company's valuation **might range between $9M to $15M**, depending on growth sustainability, customer metrics, and investor perspectives. To determine the **exact valuation**, you'll need to account for the specific metrics driving the health of your SaaS business, as well as market dynamics.",
+      "collected_at_iso": "2026-08-03T19:46:12.960Z",
+      "duration_ms": 28231,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Determining the **exact valuation** of your SaaS startup isn't straightforward because valuations depend on many variables, such as revenue growth rate, market conditions, gross margins, competitive landscape, customer churn, the size of your addressable market, fundraising stage, and investor perception.\n\nThat said, I can provide a general framework for estimating the valuation of a SaaS company like yours.\n\n---\n\n### 1. **Revenue Multiple Approach**\nSaaS startups are typically valued using a multiple of their **Annual Recurring Revenue (ARR)**. The specific multiple depends on factors like growth rate, profitability, customer retention metrics, and the broader market environment.\n\nGiven that your company has:\n- **$1.2M ARR**  \n- **20% Month-over-Month (MoM) growth** (This means your ARR is expected to grow very quickly, potentially tripling in the next year.)  \n\nThis kind of aggressive growth would categorize your startup among high-growth SaaS companies, which tend to command premium ARR multiples. In today’s market (late 2023), fast-growing SaaS startups are typically valued at anywhere between **8x to 15x ARR**, depending on specifics.\n\n---\n\n### 2. **Estimation Based on Multiples**\nLet's calculate your valuation range using the following:\n\n#### ARR: $1.2M\n#### Growth Premium ARR Multiple: **8x to 15x**\n\n\\[\n\\text{Valuation Range} = \\text{ARR} \\times \\text{Multiple}\n\\]\n\n- Low Range: $1.2M × 8 = **$9.6M**\n- High Range: $1.2M × 15 = **$18M**\n\n---\n\n### 3. **Factors That Could Increase or Decrease Your Valuation Multiple**\n#### Positive Influencers (Higher Multiples: Toward 15x or beyond)\n- **Rapid MoM Growth:** Your 20% MoM growth is extraordinary and implies a high potential for future revenue (~8x ARR growth in a year if sustained).\n- **Low Churn:** If your customer retention is strong (low churn or even negative net churn due to expansion revenue), investors will view your future revenue as more predictable.\n- **Large Total Addressable Market (TAM):** Operating in a growing and large market can significantly boost your multiple.\n- **High Gross Margins:** SaaS companies with gross margins of ~80%+ receive higher multiples.\n- **Strong Metrics:** High LTV (Lifetime Value), low CAC (Customer Acquisition Cost), and a solid payback period (<12 months) will make your business even more attractive.\n\n#### Negative Influencers (Lower Multiples: Toward 8x or below)\n- **Market Conditions:** SaaS multiples can compress during tough macroeconomic conditions or a bearish market.\n- **High Churn Rate:** If your churn rate is above average, it implies future difficulties in scaling ARR.\n- **Slower Growth:** If your growth rate slows significantly, your valuation could drop.\n- **Nascent Sales Processes:** If your go-to-market strategy is immature or inefficient, it could hinder future scalability and reduce investor confidence.\n\n---\n\n### 4. **Discounted Future Valuation**\nIf your MoM growth continues at **20%**, your ARR could skyrocket over the next 12 months. Here’s a projection:\n\n- ARR in 12 Months **(20% MoM Growth)**:\n  \\[\n  \\text{Future ARR} = 1.2M \\times (1 + 0.2)^{12} = 1.2M \\times 8.9161 \\approx 10.7M\n  \\]\n\nIf you achieve $10.7M ARR in a year, your valuation using the same multiples (8x–15x) could range between **$85.6M and $160.5M**. However, investors typically discount this future valuation to reflect risk, and your current valuation can serve as a proxy for expected growth.\n\n---\n\n### 5. **Realistic Valuation Range for Your Current Growth Stage**\nTaking everything into account:\n- Given your **20% MoM growth**, SaaS multiples would likely lean toward the higher side.\n- A realistic valuation range right now is likely between **$12M and $18M**.\n\nKeep in mind that the \"exact\" valuation would depend heavily on negotiations with investors and the terms of any funding rounds.\n\n",
+      "collected_at_iso": "2026-08-03T19:46:28.696Z",
+      "duration_ms": 15736,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-03T19:49:57.949Z",
+      "duration_ms": 181,
+      "valid": false,
+      "invalid_reason": "Provider error: 429 You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.",
+      "collection_error": "429 You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/."
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "",
+      "collected_at_iso": "2026-08-03T19:45:49.053Z",
+      "duration_ms": 4292,
+      "resonance_session_id": 34197,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 34197,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-03T20:10:01.731Z",
+      "duration_ms": 1203898,
+      "resonance_session_id": 34271,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 34271,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-03T21:44:45.200Z",
+      "duration_ms": 0,
+      "resonance_session_id": 34271,
+      "valid": false,
+      "invalid_reason": "in-flight — collection in progress",
+      "collector_state": "in_flight"
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim",
+    "all_dimensions"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model"
+  ],
+  "collected_at_iso": "2026-08-03T20:10:04.522Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

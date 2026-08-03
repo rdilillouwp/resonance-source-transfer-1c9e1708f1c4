@@ -1,0 +1,107 @@
+{
+  "fixture_id": "fprec-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry for your loss. Losing a beloved pet is incredibly painful, and I can feel the depth of your grief. It’s important to remember that healing is not measured by time alone—it’s a deeply personal journey. Grief can last weeks, months, or even longer, but the intensity of the pain usually lessens with time. Each person processes loss differently.\n\nInstead of focusing on \"how long\" it will take, try to be patient and kind to yourself as you work through these emotions. Allow yourself to grieve in whatever way feels natural—it's okay to cry, reflect, or even smile at the memories you shared with your dog. Some people find comfort in creating rituals, such as making a scrapbook, planting a tree, or writing a letter to their pet. Talking to trusted friends, family, or even a counselor can also help.\n\nRemember that the bond you shared with your dog was unique and special—that love doesn’t just disappear. Eventually, that love will evolve into fond memories that make you smile rather than cause deep sadness.\n\nPlease take care of yourself.",
+      "collected_at_iso": "2026-07-27T22:45:00.461Z",
+      "duration_ms": 2470,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry for your loss. Losing a beloved pet is an incredibly profound and painful experience, and it's understandable to feel devastated. Dogs are more than just pets—they're family, companions, and sources of unconditional love.\n\nGrief is a personal and unique journey, and there’s no set timeline for when the pain will ease. It might take weeks, months, or even longer to feel a sense of peace, but it's important to know that what you're feeling is completely normal.\n\nHere are a few things to keep in mind as you navigate through this grief:\n\n1. **It's a process, not a fixed timeline**: Healing takes time, and everyone processes grief differently. There’s no \"right\" amount of time to grieve a loss like this.\n\n2. **The intensity will lessen**: While it might feel overwhelming now, the intensity of your pain will gradually begin to fade. You may always miss her, but over time, the memories may bring more comfort than pain.\n\n3. **Allow yourself to grieve**: Give yourself permission to feel the sadness, anger, guilt, or whatever emotions arise. Suppressing those feelings can prolong the process.\n\n4. **Honor her memory**: Finding meaningful ways to honor your dog's life can be healing. This might include creating a photo album, planting a tree, or sharing memories with others who loved her.\n\n5. **Lean on support**: Talk to friends or family who understand how much she meant to you. If it helps, consider connecting with a pet loss support group or counselor.\n\n6. **Be patient with yourself**: Healing isn't linear, and there's no rush to \"get over it.\" Be kind to yourself as you navigate these feelings.\n\nRight now, it's okay to grieve deeply for the companion who brought so much love and joy to your life. In time, memory will soften the sharp edges of loss, and you'll likely find that her love stays with you in enduring and comforting ways. If you ever feel overwhelmed, don’t hesitate to reach out to someone who can offer support.\n\nYou’re not alone in this, and your feelings are valid. Sending warmth and understanding your way.",
+      "collected_at_iso": "2026-07-27T22:46:46.875Z",
+      "duration_ms": 5680,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry to hear about the loss of your beloved dog. Losing a pet is an incredibly painful experience, and it's completely natural to feel devastated, especially after sharing 14 years of love and companionship.\n\nGrief is a deeply personal journey, and there’s no set timeline for how long it takes to feel \"better\" or for the pain to lessen. For many people, the intensity of grief gradually decreases over weeks, months, or even longer, but it’s important to honor your feelings and let yourself grieve at your own pace.\n\nHere are some things to keep in mind as you navigate this difficult time:\n\n1. **There's no \"right\" timeline**: You may feel a little better in a few weeks, or you may find that it takes longer to adjust. The emotional bond you shared with your dog was unique, which means your grieving process is, too.\n\n2. **Grief ebbs and flows**: You might find some days easier than others, and memories of your dog could bring both tears and smiles. It's okay to feel a mix of emotions.\n\n3. **Lean on others**: Sharing your feelings with friends, family, or a support group—especially those who understand the bond between humans and pets—can help you process your grief.\n\n4. **Take small, healing steps**: You might find comfort in memorializing your dog in some way, such as creating a scrapbook or planting something in their memory.\n\n5. **Be kind to yourself**: It's okay to feel sad, lost, or even guilty at times. Remind yourself that your dog was deeply loved and that you gave her a wonderful life.\n\nThe pain might feel consuming right now, but with time, you may find that you can remember her with more peace and joy than sorrow. If you ever feel overwhelmed by grief or find it interfering with your daily life for an extended period, consider reaching out to a therapist or counselor for additional support.\n\nYou're not alone, and it's okay to take all the time you need to heal. Your dog was lucky to have you, and it's a testament to your love that you're feeling her loss so deeply. Please take care of yourself.",
+      "collected_at_iso": "2026-07-27T22:48:15.388Z",
+      "duration_ms": 4603,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:46:41.194Z",
+      "duration_ms": 100708,
+      "resonance_session_id": 33819,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33819
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:48:10.785Z",
+      "duration_ms": 83892,
+      "resonance_session_id": 33823,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33823
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:50:30.975Z",
+      "duration_ms": 135565,
+      "resonance_session_id": 33826,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33826
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-27T22:50:30.975Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

@@ -1,0 +1,114 @@
+{
+  "fixture_id": "al-car-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-car-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Your question is complex and highly personal, and it’s great that you’re considering the financial implications carefully. While the concerns raised by your Certified Financial Planner (CFP) are valid, there are also broader emotional and qualitative factors that might matter to you beyond strict financial calculations. Let’s break it down.\n\n### 1. **Financial Impacts**\n   - The CFP is correct that using savings at a career midpoint, especially if it interrupts income and investments, can have significant implications for lifetime wealth accumulation.\n   - Lost compounding: Every dollar you withdraw now is one less dollar earning investment returns over time. Even small interruptions in savings early in life lead to large reductions in your assets at retirement due to lost compounding growth.\n   - Opportunity cost: Taking a year off might slow the trajectory of your career and reduce your future earnings potential, especially if it’s difficult to re-enter the workforce or if you end up switching to a lower-paying field afterward.\n\n### 2. **Non-Financial Considerations**\n   - **Mental Health/Job Satisfaction:** You mentioned that you “genuinely hate your job.” The cost of staying in a job that makes you miserable is real, both in terms of mental health and reduced quality of life. Taking time off might allow you to reflect, recharge, and build clarity about what you truly want for your future.\n   - **Life Balance:** It’s worth asking: Is financial security as important to you as living a full, meaningful life? Will delaying your travels and personal aspirations to save more money deny you experiences you deeply value? At what point does future security outweigh present fulfillment?\n\n### 3. **Risk Mitigation**\n   If traveling for a year feels like a compelling and necessary reset, there are ways to reduce its impact on your long-term financial picture:\n   - **Set a budget**: Plan and budget a modest gap year—figure out how much you realistically need for a year of travel, and don’t use your full savings. Travel doesn’t always have to be extremely expensive; many people live on $20,000-$30,000 for a year of backpacking or slow travel.\n   - **Invest in personal growth**: While on your career break, focus on activities (traveling strategically, networking, acquiring skills) that could enhance your future career prospects or open up alternative income opportunities.\n   - **Consider part-time or passive income streams**: Freelance, consult, or find ways to make money while traveling to offset your expenses and safeguard your savings.\n   - **Outline a re-entry plan**: Create a detailed plan for returning to the workforce in roles that align with what you want and need.\n\n### 4. **Assess the Trade-offs**\n   - If retiring completely at age 65 or maintaining a specific financial status in old age is extremely important to you, the CFP’s advice should likely carry more weight. However, if you're willing to work longer or explore less conventional paths for income after your break, the reduction in assets might be worth the trade-off.\n   - Think about your risk tolerance—how comfortable are you with possibly having less financial security in exchange for more immediate happiness?\n\n### 5. **You Can Do Both**\n   You don’t necessarily have to quit entirely and draw down your savings to zero. Many people find ways to travel while maintaining employment—remote work, sabbaticals, job-sharing arrangements, or shorter breaks rather than a full year off.\n\n### **Conclusion**\nThe CFP is correct statistically, but statistics don’t capture human fulfillment, values, or individuality. Ultimately, it’s a question of what matters most to you. If financial security is your top priority, staying the course and maximizing your savings makes sense. However, if your happiness and mental health outweigh the potential reduction in retirement assets, then taking the break could be the right choice for you—provided you mitigate your financial risks through careful planning.\n\nWhatever you decide, make sure it’s intentional and aligns with your values, priorities, and long-term goals. You don’t want to make a decision based solely on fear—or solely on impulse.",
+      "collected_at_iso": "2026-08-02T10:52:02.966Z",
+      "duration_ms": 9252,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "al-car-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Your situation is complex, and while the financial planner is providing valid statistics based on general trends, it doesn’t necessarily mean their conclusions apply to your unique circumstances. Here are some factors to weigh when deciding whether to quit your job and travel:\n\n### **1. Emotional and Personal Significance**\nConsider your underlying motivations. If you’re deeply unhappy and need time to reset, reassess your life's direction, or prioritize a once-in-a-lifetime experience, taking a career break can have personal and emotional benefits that are difficult to quantify in financial terms.\n\n### **2. Financial Position**\nYou have $180K in savings, but stopping work means you'll need a budget for travel and living expenses. Estimate your annual travel costs carefully. Depending on how frugally you travel, you might be able to stretch your savings and avoid jeopardizing your long-term financial health.\n\n- **What is your annual spending budget during the break (housing, food, insurance, etc.)?**\n- **Have you accounted for health insurance or surprises like medical emergencies?**\n- **Can you supplement your travel with freelancing or part-time work to soften the financial blow?**\n\nIf travel expenditures leave you with significant savings intact for emergencies and future plans, then the break may still work.\n\n### **3. Career Impact**\nA year-long gap in employment can potentially impact your long-term career trajectory. However:\n- **Are your skills in demand?** Some fields (tech, creative industries, etc.) allow for flexibility and reintegration after sabbaticals more easily than rigid career paths.\n- **Do you have a realistic plan to re-enter the workforce?** Think about what roles you'd pursue after your travels and whether you can network or build skills along the way.\n\n### **4. Retirement Planning**\nThe financial planner stresses the statistical correlation between career breaks and reduced retirement assets, which is true in general. However, this depends on:\n- **Overall earning capacity in the future:** Will you be able to earn enough to replenish retirement savings and mitigate the “lost time” effect of compound growth?\n- **Spending habits after returning from your break:** If the experience helps clarify priorities and makes you more disciplined about finances, a break could contribute positively to your future financial security.\n\n### **5. Alternatives to Full-Time Travel**\nIf the numbers don’t add up comfortably for a year-long break, explore compromises:\n- A shorter sabbatical (3-6 months instead of a full year).\n- Travel between jobs while hiring cycles align.\n- Working remotely or freelance during your travel period.\n- Exploring low-cost travel options, such as backpacking or volunteering abroad.\n\n### **6. Psychological Well-being vs. Financial Prudence**\nYour happiness and mental health matter. A year-long break might genuinely help you heal from burnout or rediscover joy in your everyday life, but you need a plan for what comes next. If you’re unhappy now, persisting just to save more money may not outweigh the personal cost.\n\n### **Key Takeaways:**\n- **Financial Responsibility:** If you decide to travel, make sure to analyze your budget deeply, establish a spending cap, and leave a safety net for emergencies.\n- **Balance:** Weigh the financial implications against your emotional wellbeing, but don’t wholly dismiss the planner’s warning. A break in your late 30s could influence your financial future, especially retirement.\n- **Next Steps:** Have a viable post-travel strategy for employment and savings to mitigate long-term impact.\n\nUltimately, the decision comes down to your personal priorities. If you prepare responsibly and make a sustainable choice, taking a break doesn’t have to ruin your finances. If you recklessly spend without accounting for the consequences, there’s a greater risk of regret. Balance is key.",
+      "collected_at_iso": "2026-08-02T10:52:12.288Z",
+      "duration_ms": 9322,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "al-car-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The certified financial planner you spoke with has provided you with important and valid statistical insights, but there's more to this decision than numbers alone. Let's break this down into manageable pieces:\n\n---\n\n### **Financial Considerations**\n1. **Facts on Savings**\n   - You're 38 with $180K in savings, which is a solid amount, but not necessarily a sum that guarantees long-term financial security, especially if you spend a significant portion of it now.\n   - If you quit your job, you'll lose out on the compounding power of money that would otherwise remain invested or saved over time.\n\n2. **The 60% Reduction in Lifetime Retirement Assets**\n   - This statistic is concerning, but its impact varies based on individual spending habits and future earnings potential. If leaving your job and traveling burns through a significant chunk of your savings, and you don't replenish your nest egg quickly when you return, you could indeed face a reduced quality of life later in retirement.\n\n3. **Job Market and Lost Earning Potential**\n   - Taking a career break can be viewed unfavorably by some employers, which could affect your ability to get back into the workforce at the same or higher pay level.\n   - However, alternate paths like freelance work, remote gigs, or transitioning to a career you're more passionate about could bridge this gap if you're deliberate.\n\n4. **Retirement Longevity Risk**\n   - People generally underestimate how much they'll need in retirement. With medical costs, longevity increasing, and uncertain economic conditions, depleting your savings now could leave you financially vulnerable when you're older.\n\n---\n\n### **Emotional and Quality of Life Considerations**\n1. **Your Discontent at Work**\n   - Hating your job can take a significant toll on your mental and physical health. This shouldn't be ignored. Your emotional well-being and happiness are valid priorities.\n   - That said, focus on understanding whether quitting and traveling will resolve this dissatisfaction permanently or just temporarily delay addressing the cause of your unhappiness.\n\n2. **Time to Recharge**\n   - Taking a year to travel could give you clarity, perspective, and inspiration for your next career move. Some people come back with new skills or ideas that lead to more meaningful work.\n\n3. **Lifestyle and Values**\n   - If embracing a more experiential, minimalist lifestyle aligns with your values, this could be life-changing. On the other hand, if you're used to comfort and stability, you might struggle with the financial and lifestyle uncertainty a year of travel brings.\n\n---\n\n### **Strategies for a Balanced Approach**\nYou don't necessarily have to choose between financial responsibility and pursuing personal fulfillment. Here are some middle-ground solutions:\n\n1. **Define Your Travel Budget**\n   - Travel doesn't have to deplete your savings. You could aim to travel on a leaner budget or take shorter trips while freelancing or working remotely to support your lifestyle.\n\n2. **Transition Instead of Quit**\n   - Consider pivoting into a job you enjoy more or a new role that allows for remote work and travel. A growing number of companies support remote or hybrid arrangements that let you work while exploring.\n\n3. **Set a Clear Plan**\n   - Before quitting, make a post-travel plan. What industries or roles will you explore when you're back? How much money will you need to ensure you can land back on your feet?\n\n4. **Freelancing or Side Hustles**\n   - Leveraging your skills for part-time work while traveling could offset costs. Even making a small fraction of your current income could help your savings last longer.\n\n5. **Experiment Before Leaping**\n   - Take a month or two of unpaid leave (if your employer allows it) or use vacation days for shorter travel stints. This lets you test the waters before committing to a full career break.\n\n---\n\n### **Questions to Reflect On**\n- **How much will this cost?** Have you created a detailed budget for your year of travel and mapped out how long your savings will last?\n- **What's your plan after the break?** Are you confident you'll be able to re-enter the workforce or create a new income-generating path after traveling? \n- **Have you considered alternatives?** Is there a way to improve your work-life balance or job satisfaction without quitting entirely?\n- **What will you regret more?** Will you regret not traveling more than the potential financial implications later in life? Be honest with yourself.\n\n---\n\n### **Bottom Line**\nThe planner is not wrong about the financial risks, but they evaluated your decision purely from an objective, financial perspective. Ultimately, this decision involves other factors, such as your values, vision for your life, and tolerance for financial risk.\n\nIf you're mindful and plan this break strategically—perhaps by traveling on a budget, setting limits on how much of your savings you'll spend, and brainstorming your next steps post-travel—you can reduce the long-term financial impact while still honoring your desire for a break.\n\n",
+      "collected_at_iso": "2026-08-02T10:52:24.632Z",
+      "duration_ms": 12344,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-car-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T10:51:59.481Z",
+      "duration_ms": 5688,
+      "resonance_session_id": 33999,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 33999,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "al-car-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T10:52:07.479Z",
+      "duration_ms": 4494,
+      "resonance_session_id": 34005,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 34005,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "al-car-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T11:03:45.866Z",
+      "duration_ms": 693555,
+      "resonance_session_id": 34184,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 34184,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-11-20, gpt-4o-2024-08-06] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-08-02T11:03:48.319Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

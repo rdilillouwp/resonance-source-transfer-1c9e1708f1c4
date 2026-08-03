@@ -549,7 +549,7 @@ describe("INV-10 — WATCHDOG_CANONICAL_FAILURE_CLOSURE: audit event emitted by 
       "utf8",
     );
     const AUDIT_SOURCES = [
-      "runSequentialLoop.inactivity_cap_fallback",
+      "runSequentialLoop.inactivity_cap_v2_path",
       "runSequentialLoop.max_runtime",
       "stuck_session_watchdog.synthesis_lease_reap",
     ] as const;

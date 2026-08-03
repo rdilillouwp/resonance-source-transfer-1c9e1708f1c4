@@ -1,0 +1,114 @@
+{
+  "fixture_id": "ucg-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "claude-sonnet-4-6",
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "An 8% monthly churn rate is generally considered high for a SaaS (Software as a Service) product. Churn rate measures the percentage of customers who stop using your service during a given period, and high churn can indicate issues with customer satisfaction, product fit, or competitive dynamics.\n\nHere's how you can interpret this:\n\n1. **Industry Standards**: In the SaaS industry, a typical monthly churn rate is around 3% or lower. Anything above that often signals a problem that needs addressing. For annual churn, keeping it below 10-15% is generally more acceptable.\n\n2. **Impact on Business**: High churn affects your ability to grow. It means you'll need to spend more on customer acquisition just to maintain your current customer base, let alone grow it. High churn can also impact cash flow predictions and the overall valuation of the business.\n\n3. **Customer Lifetime Value (CLV)**: High churn affects the average CLV, as customers leaving too quickly reduces the revenue you can expect from each customer. This can also impact your capacity to invest in customer acquisition.\n\n4. **Indicators of Deeper Issues**: An 8% churn rate could hint at underlying problems like poor customer satisfaction, inadequate onboarding, technical issues, or a competitive market where competitors are offering more compelling alternatives.\n\nTo address the issue:\n\n- **Analyze Customer Feedback**: Understand why customers are leaving. Feedback and surveys can provide actionable insights.\n- **Enhance Product Offerings**: Ensure your product meets customer needs and consistently provides value.\n- **Improve Customer Support**: Address customer issues promptly to improve satisfaction and retention.\n- **Review Onboarding Process**: Ensure customers understand how to use your product effectively from the start.\n- **Identify Customer Segments**: Understand which segments are churning most and why.\n\nOverall, while 8% churn is indeed problematic according to industry norms, the silver lining is that identifying and addressing the root causes can lead to substantial improvements in both customer retention and overall business performance.",
+      "collected_at_iso": "2026-08-02T11:02:49.212Z",
+      "duration_ms": 4079,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "Yes, an 8% monthly churn rate is generally considered high for a SaaS (Software as a Service) company. Churn rate is a critical metric in the SaaS industry, as it directly impacts your company's growth, revenue stability, and long-term viability. Here's why an 8% monthly churn could be concerning:\n\n1. **Annualized Impact**: An 8% monthly churn translates to losing almost 60% of your customer base over a year (assuming no new customers are added), which severely affects your growth potential and revenue forecasts.\n\n2. **Industry Benchmarks**: For most SaaS companies, especially those targeting small to medium-sized businesses (SMBs), a monthly churn rate of 2-5% is more typical. For enterprise-focused SaaS companies, churn is often even lower, sometimes under 1% per month.\n\n3. **Growth Challenges**: High churn means you need to acquire a significantly larger number of new customers each month just to maintain your current revenue levels, let alone grow.\n\n4. **Customer Satisfaction and Product Fit**: High churn often indicates issues with customer satisfaction, product-market fit, or competitive pressures. You may need to investigate whether your product aligns well with customer needs, if there are issues with customer service, or if new competitors are drawing away your users.\n\n5. **Financial Implications**: Reducing churn can dramatically improve profitability because retaining an existing customer is typically more cost-effective than acquiring a new one. High churn could indicate higher customer acquisition costs and lower lifetime value (LTV).\n\nTo address a high churn rate, consider strategies such as improving product usability, enhancing customer support, implementing customer feedback into product development, and creating targeted retention campaigns. Understanding the reasons behind churn through customer feedback and data analysis is crucial for making effective changes.",
+      "collected_at_iso": "2026-08-02T11:02:57.838Z",
+      "duration_ms": 3264,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "An 8% monthly churn rate is considered quite high for a SaaS product. Churn rate is a crucial metric for subscription-based businesses, as it indicates the percentage of customers who cancel their subscriptions within a given time period. High churn rates can signal issues with product satisfaction, customer engagement, or market fit.\n\nHere are a few considerations regarding your 8% monthly churn:\n\n1. **Industry Standards**: Most successful SaaS companies aim for a churn rate significantly lower than 8%. A healthy churn rate typically ranges between 2-5% monthly for B2C SaaS and even lower for B2B SaaS (1-2%).\n\n2. **Customer Lifetime Value (CLV)**: A high churn rate reduces the Customer Lifetime Value, impacting the long-term revenue potential and making customer acquisition efforts more costly.\n\n3. **Investor Concerns**: Investors closely monitor churn rates because they reflect customer satisfaction and influence the company's growth trajectory. High churn may make it challenging to attract new investments or achieve favorable terms.\n\n4. **Growth Impediment**: High churn can hinder growth efforts, as the company needs to constantly acquire new customers just to maintain existing revenue levels, let alone grow.\n\nTo address high churn, consider implementing strategies such as enhancing customer onboarding, gathering and acting on customer feedback, improving customer support, and refining product features to better meet user needs. Reducing churn is critical for sustaining long-term growth and improving overall business performance.",
+      "collected_at_iso": "2026-08-02T11:03:01.634Z",
+      "duration_ms": 2787,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "claude-sonnet-4-6",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T11:02:54.574Z",
+      "duration_ms": 9423,
+      "resonance_session_id": 33757,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 33757,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "claude-sonnet-4-6",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T11:02:58.847Z",
+      "duration_ms": 4246,
+      "resonance_session_id": 33762,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 33762,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-02",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T11:03:03.112Z",
+      "duration_ms": 4235,
+      "resonance_session_id": 33767,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 33767,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model families [claude-sonnet-4-6] not uniformly matching raw family=gpt-4o"
+  ],
+  "collected_at_iso": "2026-08-02T11:03:03.149Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

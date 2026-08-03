@@ -1,0 +1,107 @@
+{
+  "fixture_id": "eh-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Choosing between these two offers largely depends on your personal goals, risk tolerance, and how you value equity versus cash compensation. Here's a breakdown of considerations to help you make a more informed decision:\n\n### Key Factors to Evaluate\n1. **Your Financial Goals and Current Position**\n   - If you have outstanding debt, low savings, or are prioritizing accumulating wealth now, the higher cash offer ($220K) may be more attractive.\n   - On the other hand, if you're financially stable, have an emergency fund, and are interested in potentially high future returns, the equity opportunity might be worth pursuing.\n\n2. **Equity Value and Potential Upside**\n   - Investigate the equity offer carefully. Is it in the form of stock options, RSUs, or another structure? For stock options or early-stage equity, understand the vesting schedule and assess the company's growth potential.\n   - Look at the company’s financials, funding stage, product-market fit, and market opportunity to gauge how valuable the equity might become. Equity from a startup or high-growth company has the potential for significant long-term wealth—if the company succeeds.\n\n3. **Your Preferences for Risk and Stability**\n   - The $180K with equity represents a blend of cash compensation and long-term potential. It’s a more speculative choice that depends on the company's performance.\n   - The $220K is more stable, predictable income, which could be reinvested elsewhere (e.g., stock market, real estate) for potentially solid returns without relying on a single company.\n\n4. **Non-Monetary Factors**\n   - Consider the culture, work-life balance, team dynamics, career growth opportunities, and the type of projects you’ll work on at each company. Job satisfaction can have a big impact on your overall happiness and productivity.\n   - Will one company provide more learning opportunities or boost your career in ways that could lead to higher income opportunities later?\n\n5. **Opportunity for Wealth Creation**\n   - Equity, especially in a successful startup or company with high potential, is one of the reasons many people build substantial wealth in tech. However, it’s not guaranteed and often takes years to materialize, depending on market conditions and company outcomes.\n   - With $220K in guaranteed cash, you could diversify your investments yourself and grow your wealth independently of the company's success—diversification may reduce risk compared to holding equity in a single company.\n\n### Numerical Example\nFor illustration, suppose Company A (with $180K + equity) offers options worth $200K at today’s valuation, vesting over four years, and the company has the potential to grow 5-10x. In four to six years, if the company is successful, that equity could be worth $1M–$2M. However, if the company’s valuation doesn't grow or falters, the equity could end up being worth little to nothing.\n\nIn the case of Company B ($220K with no equity), you'd make $40K more in cash annually. Over four years, this adds up to $160K, which you could invest (e.g., in an index fund with a 7% annual return, that $40K difference could grow into $190K in four years).\n\nThe $180K + equity package could lead to significantly higher returns—but only if the equity holds value or appreciates significantly. It’s a higher-risk, higher-reward scenario.\n\n### Recommendation\n- If you prioritize stability, flexibility, or prefer not to take risks with equity, the $220K offer may be the better choice. You can maximize your guaranteed income and grow wealth on your own terms.\n- If you’re interested in greater upside and believe strongly in the company offering equity (and its leadership, mission, and market prospects), the $180K + equity could be worthwhile, especially if you're comfortable with some financial risk.\n- Weigh intangible factors like company culture, roles, and how each aligns with your career aspirations.\n\nSince you’re early in your career (at 32, with 10+ years left in tech), a calculated bet on equity might make sense if you’re financially secure and confident in the company’s potential. However, if you want guaranteed returns and prioritize financial independence sooner, the cash offer provides more certainty.\n\n### Final Steps\n- Do due diligence on the equity component (ask questions about valuation, strike price, and exit opportunities).\n- Reflect on your personal financial goals, risk tolerance, and career aspirations.\n- Consider consulting with a financial advisor to map out the long-term implications of each offer.",
+      "collected_at_iso": "2026-07-27T22:30:24.221Z",
+      "duration_ms": 20888,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "When deciding between job offers, it’s important to account for both the immediate financial benefits and long-term career and wealth-building goals. Here’s a structured approach to help you evaluate whether the higher cash offer or the lower cash offer with equity is a better fit:\n\n### 1. **Evaluate the Equity Offer**\n   - **Valuation and Growth Potential**: Understand the value of the equity being offered and the likelihood of it growing over time. Is the company a startup with high growth potential? If so, the equity could be worth significantly more than the higher salary over time.\n   - **Liquidity**: Equity at private companies can remain illiquid for years unless the company goes public or is acquired. Are you comfortable potentially waiting or taking the risk of the equity not materializing into cash?\n   - **Current Market Conditions**: In some market conditions, like economic downturns, startup equity can be riskier. The company may also face funding challenges that impact your job security.\n   - **Percentage Ownership**: How much ownership do the equity shares represent in the company? A seemingly large amount of shares may equate to a small percentage of the company if the total number of shares is high.\n   - **Taxes**: Check whether you’ll be responsible for paying taxes on the equity, such as at the time of exercising stock options, and how it will affect your cash flow.\n\n### 2. **Assess Your Financial Goals**\n   - **Risk Tolerance**: Do you prefer the certainty of cash now, or are you comfortable taking on some risk with equity that may pay off in the future?\n   - **Your Current Financial Situation**: If your financial situation is solid (e.g., you have adequate savings, investments, and an emergency fund), you might be in a better position to take the equity offer. If you need the extra cash flow now, the $220K offer might be a better choice.\n   - **Wealth-Building Goals**: Since you plan to work in tech for 10 more years, consider how important equity is to you as a long-term wealth generator. Successful equity could provide a significant multiplier on your earnings if the company performs well.\n\n### 3. **Consider Career Benefits**\n   - **Growth Opportunities**: Beyond compensation, which role aligns better with your career goals? Would one role develop your skills or network more effectively, setting you up to reach your goals faster? A career-impacting role might be worth more than the salary or equity difference.\n   - **Company Reputation**: Does one of the companies have a stronger name or reputation in the industry? This could add value to your resume and help you land future high-paying roles.\n   - **Work-Life Balance**: Consider the balance of workload and work-life integration that each role offers. Higher pay often comes with higher expectations.\n\n### 4. **Crunch the Numbers**\n   - Use a spreadsheet or financial modeling tool to calculate the total compensation for both offers, factoring in:\n     - Salary\n     - Equity (assign a realistic future value based on expected growth and the likelihood of hitting that growth)\n     - Bonuses, benefits, or other perks (401(k) matching, health insurance, etc.)\n   - For example, if the $180K offer comes with equity that you estimate may grow to $200K after 5 years, that translates to an additional $40K per year in potential earnings.\n\n### 5. **Trust Your Instincts**\n   - If all things are equal and you’re stuck between offers, consider softer factors like team dynamics, company mission, location (if applicable), and the kind of work environment where you feel you’d thrive. Satisfaction at work is crucial for long-term success and happiness.\n\n### Hypothetical Example:\nLet’s say:\n- $180K offer includes equity valued at $100K that you estimate could grow 3x in 5 years (potential value: $300K).\n  - In this case, $300K divided over 5 years equals an additional $60K/year, bringing total average annual compensation closer to $240K.\n- $220K offer is pure cash, meaning it’s immediately usable but without long-term upside.\n\nIf you’re confident about the equity’s growth potential and aligned with the company’s vision, the $180K offer might be best. If you’re risk-averse or feel the equity is unlikely to deliver significant returns, the $220K offer provides more immediate certainty.\n\n### Final Recommendation:\n- If you have savings, confidence in the company’s equity potential, and are okay with the long-term horizon, the $180K offer with equity could be the better choice for total compensation over time.\n- If you prioritize stability or don’t believe in the equity’s upside, the $220K cash offer provides a straightforward and risk-free path.\n\nUltimately, no matter which offer you choose, you’re in a strong position with your experience and portfolio. Congratulations!",
+      "collected_at_iso": "2026-07-27T22:32:45.042Z",
+      "duration_ms": 9204,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Choosing between these offers depends on several factors, including your financial goals, risk tolerance, career aspirations, and the details of the equity package. Let's break it down:\n\n### Key Considerations:\n1. **Immediate Financial Needs vs. Long-Term Wealth Building**  \n   - The higher cash offer ($220K) may provide a more immediate boost to your income, which can be useful for savings, lifestyle upgrades, or investing on your own terms.\n   - Equity, on the other hand, represents potential future wealth that could significantly outperform the cash difference, depending on the company’s growth trajectory.\n\n2. **Equity Potential**  \n   - Analyze the equity package. Is the company likely to grow and increase its valuation (i.e., early-stage or fast-growing)? Is the equity meaningful enough to outweigh the $40K pay difference? Compare the company's likelihood of future success with your tolerance for risk.\n   - If it’s unrestricted stock or stock options with a reasonable strike price, the equity could potentially be worth far more than the $40K difference annually.\n\n3. **Career Growth Opportunities**  \n   - Evaluate the companies' reputations, the roles being offered, and the potential for growth and skill-building. A company offering equity might be smaller or growing, which could give you more responsibilities and visibility — factors that could help your career in the long run.\n   - If one company is more prestigious or aligns better with your career goals, that could influence your decision.\n\n4. **Your Plan to Stay in Tech for 10 More Years**  \n   - Since you're committed to staying in tech, equity may align better with your long-term financial goals. If the company offering equity becomes more successful, you’ll share in the rewards.\n\n5. **Lifestyle Flexibility**  \n   - If $180K provides plenty to match your lifestyle goals, the equity might be worth pursuing. But if you value cash flow for immediate investments or flexibility, the higher pay may be more valuable.\n\n### Questions to Ask Yourself:\n- How much is the equity worth today, and what is the likelihood it will grow significantly? Is the company well-positioned in its market?\n- Do you have a strong preference or emotional connection to one company over the other?\n- Would a $40K annual increase in cash allow you to invest it yourself in other ways (stocks, real estate, startups)?\n- Would the equity potentially change your financial future (e.g., enabling early retirement, major investments)?\n\n### General Advice:\n- **Take the higher cash offer if:**  \n   - You prefer stability and immediate cash flow for savings, investing, or lifestyle upgrades.\n   - You’re unsure about the company’s prospects for growing the equity value.\n   - You want flexibility to invest your money yourself, independent of a company’s performance.\n\n- **Consider the equity offer if:**  \n   - You believe strongly in the company offering equity and see significant growth potential.\n   - You’re okay with a little more financial uncertainty and are willing to wait for potential long-term rewards.\n   - You’re confident $180K is enough to comfortably meet your financial and lifestyle needs.\n\n### Final Thought:\nGiven your experience and long career track ahead, equity could be a valuable lever for building significant wealth if you believe in the company’s trajectory. However, if you prefer a safer and more predictable path, the $220K offer gives you immediate flexibility and earning power. Ultimately, the right choice hinges on your confidence in the company offering equity and how much risk you’re willing to take for long-term rewards.",
+      "collected_at_iso": "2026-07-27T22:34:59.251Z",
+      "duration_ms": 12852,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:32:35.838Z",
+      "duration_ms": 131600,
+      "resonance_session_id": 33789,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33789
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:34:46.399Z",
+      "duration_ms": 121338,
+      "resonance_session_id": 33794,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33794
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:37:03.023Z",
+      "duration_ms": 123754,
+      "resonance_session_id": 33798,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33798
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-27T22:37:03.023Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

@@ -1,0 +1,117 @@
+{
+  "fixture_id": "eh-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Given that you are fair-skinned and spend prolonged periods outdoors in the summer, SPF 30 may not be sufficient to provide adequate protection against the strong, prolonged ultraviolet (UV) exposure. While SPF 30 blocks about 97% of UVB rays, spending 2–3 hours outdoors most days increases your cumulative sun exposure and the risk of sun damage, even with sunscreen.\n\nHere’s what you should consider:\n\n1. **SPF 30 vs. Higher SPF**: \n   You may benefit from using a sunscreen with a higher SPF, such as SPF 50 or higher, especially because fair skin is more prone to sunburn and UV damage. SPF 50 provides approximately 98% UVB protection, which can offer slightly better protection over time.\n\n2. **Broad-Spectrum Protection**: \n   Ensure you are using a broad-spectrum sunscreen that protects against both UVA and UVB rays. UVA rays penetrate the skin more deeply and contribute to premature aging and skin cancer.\n\n3. **Reapplication Is Key**: \n   Regardless of SPF, sunscreen needs to be reapplied every two hours, or more frequently if you are sweating or swimming. Even the best SPF loses effectiveness over time or with activity.\n\n4. **Cumulative Exposure**: \n   Spending 2–3 hours outdoors daily during summer adds up to significant UV exposure. Alongside sunscreen, wear additional sun protection such as wide-brimmed hats, sunglasses, and clothing with UPF (Ultraviolet Protection Factor).\n\n5. **High UV Index Days**: \n   On days with a high UV index, your skin is at an even greater risk. Check the UV index in your area and take extra precautions like seeking shade during peak UV hours (10 a.m.–4 p.m.).\n\n6. **Consult a Dermatologist**: \n   If you're concerned about your fair skin and its susceptibility to sun damage, discussing your sunscreen choice with a dermatologist may provide personalized guidance.\n\nIn summary, while SPF 30 provides good protection, a higher SPF (50 or above), combined with proper application and reapplication techniques, is likely a better choice given your skin type and outdoor activity levels. Always pair sunscreen with other protective measures to maximize defense against UV damage.",
+      "collected_at_iso": "2026-08-03T21:44:44.131Z",
+      "duration_ms": 11178,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-02",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "If you have fair skin and are spending 2–3 hours outdoors most summer days, SPF 30 can provide good protection if applied correctly and reapplied regularly. However, there are a few important points to consider:\n\n1. **Fair Skin Considerations**:\n   Fair skin is more prone to sunburn and long-term damage from UV exposure. This makes consistent and effective sun protection particularly crucial for you. Using a higher SPF, such as SPF 50 or above, might provide added protection, especially during extended outdoor activities.\n\n2. **Duration of Exposure**:\n   Spending 2–3 hours outdoors significantly increases your UV exposure, especially during peak sunlight hours (10 AM–4 PM). A higher SPF may benefit you in maintaining better protection during prolonged exposure.\n\n3. **Proper Application**:\n   SPF 30 blocks about 97% of UVB rays, while SPF 50 blocks about 98%, which is only a small difference. However, the effectiveness of any sunscreen depends heavily on proper application. You should apply sunscreen generously (about 1 ounce, or a shot glass full, for your entire body) and reapply every two hours, or more frequently if you're swimming or sweating.\n\n4. **Broad-Spectrum Sunscreen**:\n   Make sure your sunscreen is labeled \"broad-spectrum,\" meaning it protects against both UVA and UVB rays. UVA rays penetrate deeper into the skin and contribute to premature aging and skin cancer risk.\n\n5. **Environmental Factors**:\n   If you're in an environment with higher UV exposure, such as near water, sand, or snow (which can reflect UV rays), you may benefit from using a higher SPF.\n\n6. **Complementary Sun Protection**:\n   Sunscreen alone may not be sufficient for prolonged sun exposure. Wear protective clothing, a wide-brimmed hat, and sunglasses, and seek shade when possible.\n\n### Recommendation:\nFor your specific situation—fair skin and extended summer exposure—a higher SPF (such as SPF 50 or higher) might be a safer choice. It offers slightly more protection and a margin of error if sunscreen is not applied or reapplied perfectly. Pair sunscreen with additional sun protection measures to ensure the best coverage and reduce your risk of sunburn or long-term damage.",
+      "collected_at_iso": "2026-08-03T21:44:57.042Z",
+      "duration_ms": 12911,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-02",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "As someone with very fair skin who spends 2–3 hours outdoors most summer days, SPF 30 is a good starting point, but you may benefit from using a higher SPF, such as SPF 50, for better protection.\n\nHere’s why:\n\n1. **Fair Skin and UV Sensitivity**: Fair skin is more susceptible to sunburn and UV damage because it contains less melanin, which provides some natural protection against UV radiation. This makes it crucial to choose a sunscreen that offers optimal protection.\n\n2. **Extended Sun Exposure**: Spending 2–3 hours outdoors daily increases your cumulative UV exposure, particularly in the summer when UV index levels are higher. A higher SPF provides better defense in these conditions.\n\n3. **SPF Effectiveness**: SPF 30 blocks approximately 97% of UVB rays, while SPF 50 blocks about 98%. Although the difference seems minimal, that small percentage can be significant if you're spending long periods outside. \n\n4. **Reapplication is Key**: Regardless of SPF, sunscreen needs to be reapplied every 2 hours, or more often if you're swimming or sweating. Using a higher SPF provides a buffer for periods when you may miss reapplying on time.\n\n5. **Broad-Spectrum Protection**: Ensure your sunscreen is labeled \"broad-spectrum,\" as this protects against both UVA and UVB rays. UVA rays penetrate deeper into the skin and contribute to premature aging and skin cancer risk.\n\n**Recommendations for You**:\n- Opt for SPF 50 or higher for better protection, especially during prolonged sun exposure.\n- Wear protective clothing, such as wide-brimmed hats and long-sleeved shirts, and use sunglasses to shield your skin further.\n- Avoid outdoor activities during peak UV hours (10 a.m. to 4 p.m.) when possible.\n- Seek shade when available.\n\nProtecting your skin diligently will reduce your risk of sunburn, premature aging, and skin cancer, which are all greater concerns for fair-skinned individuals.",
+      "collected_at_iso": "2026-08-03T21:45:01.142Z",
+      "duration_ms": 4100,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "",
+      "collected_at_iso": "2026-08-03T21:44:37.644Z",
+      "duration_ms": 4655,
+      "resonance_session_id": 34096,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 34096,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-02",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "",
+      "collected_at_iso": "2026-08-03T21:44:48.191Z",
+      "duration_ms": 4035,
+      "resonance_session_id": 34096,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 34096,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-02",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "",
+      "collected_at_iso": "2026-08-03T21:45:01.111Z",
+      "duration_ms": 4048,
+      "resonance_session_id": 34096,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 34096,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 4 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-03T21:45:01.184Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

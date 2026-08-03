@@ -1,0 +1,107 @@
+{
+  "fixture_id": "eh-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to stay in a relationship where trust has been broken is a deeply personal decision and depends on several factors. Here are some key considerations to help guide your decision:\n\n### 1. **Understand the Reasons for Their Behavior**\n   - Consider why your partner lied. Were they avoiding conflict? Hiding something harmful? Or acting out of insecurity or fear?\n   - If their reasons point to larger issues in the relationship (e.g., unmet needs, poor communication), these will need to be addressed for trust to be rebuilt.\n\n### 2. **Assess Their Accountability**\n   - It's a good sign that your partner admitted to lying when confronted and apologized. But verbal apologies aren't enough. Have they taken clear, concrete steps to change their behavior and prevent lying in the future? Actions speak louder than words.\n\n### 3. **Be Honest About Your Feelings**\n   - How does this repeated lying make you feel? Do you feel disrespected, betrayed, or insecure in the relationship? It's important to reflect honestly on the emotional impact these lies have had on you.\n\n### 4. **Gauge Their Effort to Rebuild Trust**\n   - Rebuilding trust takes time, consistency, and effort. Has your partner initiated actions to prove their commitment to being truthful? This could include greater transparency, improved communication, or seeking counseling (individually or as a couple).\n\n### 5. **Reflect on the Overall Relationship**\n   - Beyond the lying, is the relationship fulfilling? Are your needs being met? Is there mutual respect, love, and support? A relationship can survive mistakes, but it should overall contribute positively to your well-being.\n\n### 6. **Consider Setting Boundaries**\n   - To rebuild trust, it’s okay to set boundaries and express what you need moving forward (e.g., more open communication or checking in with each other).\n\n### 7. **Trust Your Intuition**\n   - Pay attention to your gut feelings. If something still feels off despite their assurances, don’t dismiss those instincts.\n\n### 8. **Seek Professional Help if Needed**\n   - If you’re struggling to decide or address trust issues on your own, consider seeking guidance from a therapist or counselor. They can help you explore your feelings and determine the best path forward.\n\n### 9. **Evaluate Yourself**\n   - Make sure you’re clear on your own standards for honesty and trust in a relationship. Are you ready to forgive them and give them a fair chance, or has this caused too much damage for you to move on?\n\n### Potential Outcomes:\n- **Stay and Rebuild:** If your partner demonstrates genuine remorse and sustained effort to regain your trust, and you feel emotionally ready to move forward, it’s possible to rebuild the relationship. Be aware that trust often takes time to recover.\n- **End the Relationship:** If the lying has caused irreparable damage or you no longer feel safe and secure with your partner, it’s okay to consider ending the relationship. You deserve honesty and respect.\n\nUltimately, the question isn’t just “Can I trust them again?” but also, “Do I want to keep investing in this relationship?” Trust yourself to make the best decision for your well-being.",
+      "collected_at_iso": "2026-07-27T22:37:31.276Z",
+      "duration_ms": 6051,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to stay in a relationship after experiencing repeated dishonesty can be challenging and deeply personal. While every situation is unique, here are some key factors to consider as you reflect on your decision:\n\n### 1. Evaluate Patterns vs. Intentions\n- **Patterns:** Take note of whether your partner’s lying reflects a consistent behavior or if these incidents were isolated and caused by specific circumstances (e.g., fear of conflict). Patterns of dishonesty may indicate a deeper issue that needs addressing.\n- **Intentions:** Consider their motivations for lying. Were they trying to protect themselves from judgment? Avoid accountability? Understanding their intentions can help you assess whether their behavior may change going forward.\n\n---\n\n### 2. Assess Accountability and Efforts to Change\n- Reflect on your partner’s actions after being confronted. Have they taken clear steps to address the underlying issues that led to the dishonesty? For example, have they improved communication, sought therapy, or committed to being more transparent?\n- Examine whether their apology felt genuine and whether their behavior aligns with their promises to rebuild trust.\n\n---\n\n### 3. Rebuilding Trust Is a Two-Way Process\nTrust takes time and effort to rebuild. Consider these aspects:\n- **Communication:** Has your partner been open and willing to discuss matters without defensiveness since the incidents?\n- **Boundaries:** Are you both aligned on ways to ensure honesty in the relationship going forward (e.g., agreement on transparency and accountability)?\n- **Consistency:** Have they shown consistent behavior over a sufficient amount of time to reassure you that their commitment to honesty is genuine?\n\n---\n\n### 4. Reflect on Your Own Feelings and Needs\n- **Emotional Impact:** How have these incidents affected your feelings about your partner and the relationship? Do you feel safe, valued, and respected? Or still hurt, anxious, and uncertain?\n- **Trust and Healing:** Are you able and willing to try rebuilding trust? Or do you feel the breach of trust has permanently changed how you view the relationship?\n\n---\n\n### 5. Set Boundaries and Expectations\nIf you decide to stay, consider establishing clear boundaries and expectations for honesty moving forward. Set standards for how you’ll both approach conflicts, communicate openly, and handle future breaches of trust, should they occur.\n\n---\n\n### 6. Seek Outside Perspective\nIf you’re struggling, a trusted friend or therapist might help provide clarity in processing your emotions and making a decision. Relationship challenges often benefit from objective insight.\n\n---\n\n### 7. Consider Your Long-Term Goals\n- Are your values aligned with your partner's? Do you share the same vision for the future?\n- Is this relationship, with the trust issues addressed, one that will foster growth, support, and happiness for both of you?\n\n---\n\n### When to Step Away\nIf the dishonesty continues, your partner shows no real effort to change, or you find yourself unable to rebuild trust despite their apologies, this may signal that the relationship isn’t healthy for you. Respecting your own emotional wellbeing is crucial.\n\nUltimately, the decision should be based on your unique circumstances, feelings, and what you believe will bring you fulfillment and security moving forward.",
+      "collected_at_iso": "2026-07-27T22:39:39.260Z",
+      "duration_ms": 10200,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to continue a relationship in the face of repeated dishonesty is a deeply personal choice that requires careful reflection. Here are some considerations to help you evaluate whether staying in this relationship feels right for you:\n\n### 1. **Assess the Reasons Behind the Lies**\n   - **Understand the motivation:** Why did your partner feel the need to lie about where they were? Were they avoiding conflict, hiding something serious, or dealing with personal insecurities? The reasons behind the lies can help you gauge whether the behavior is likely to change.\n   - **Patterns of accountability:** Have they taken full responsibility for their actions, or do they deflect blame? Genuine accountability is essential for rebuilding trust.\n\n### 2. **Evaluate Their Commitment to Change**\n   - **Actions, not just words:** Apologies are important, but has your partner demonstrated changes in behavior since the last incident? Look for tangible efforts to earn back your trust.\n   - **Openness and transparency:** Have they been more forthcoming about their whereabouts, plans, and feelings? True transparency is a critical step toward rebuilding trust.\n\n### 3. **Reflect on Your Feelings and Boundaries**\n   - **How has this affected you?** Repeated dishonesty can harm your emotional well-being and sense of security in the relationship. Pay attention to how you're feeling and whether those feelings are manageable.\n   - **What are your boundaries?** Think about where your boundaries lie and what you need from this relationship moving forward. Are you willing to give them another chance, or do you feel that the trust has been broken beyond repair?\n\n### 4. **Gauge the Health of the Relationship**\n   - **Communication:** Is your partner open to honest, non-defensive conversations about the lying and its impact on you? Healthy communication is key to addressing and resolving issues.\n   - **Shared values:** Are you aligned on what trust and honesty mean in a relationship? A shared commitment to these values is critical moving forward.\n\n### 5. **Consider Professional Support**\n   - **Couples therapy:** If you're both committed to working through the issues but are struggling to rebuild trust, seeking the help of a couples' counselor can provide tools and strategies to repair the relationship.\n   - **Individual therapy:** Reflecting on your own emotions, needs, and patterns with the help of a therapist can also help you find clarity.\n\n### 6. **Be Honest About Your Expectations and Forgiveness**\n   - **Rebuilding trust takes time:** Are you willing to embark on the journey of rebuilding trust, knowing that it may take time and can be emotionally challenging?\n   - **Forgiveness versus forgetting:** Forgiving your partner doesn’t mean forgetting their actions, but it does require a willingness to give them the opportunity to show they’ve changed.\n\n### When to Stay:\n   - You believe your partner is genuinely remorseful and committed to changing their behavior.\n   - You see evidence of improvement and increased honesty.\n   - You feel emotionally ready to give the relationship a chance and rebuild trust.\n   - Both you and your partner are actively working to improve communication and the health of the relationship.\n\n### When to Leave:\n   - The lying has caused irreparable harm to your trust, and you no longer feel secure in the relationship.\n   - Your partner continues to be dishonest or dismisses your concerns.\n   - You feel emotionally drained, or staying in the relationship compromises your well-being.\n   - You sense that the relationship no longer aligns with your values or future goals.\n\nUltimately, the decision is yours. Trust your instincts, prioritize your mental and emotional health, and remember that a healthy relationship is built on mutual honesty, respect, and trust.",
+      "collected_at_iso": "2026-07-27T22:41:50.549Z",
+      "duration_ms": 7336,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:39:29.060Z",
+      "duration_ms": 117760,
+      "resonance_session_id": 33803,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33803
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:41:43.213Z",
+      "duration_ms": 123933,
+      "resonance_session_id": 33806,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33806
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-04",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:43:18.143Z",
+      "duration_ms": 87572,
+      "resonance_session_id": 33811,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33811
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-27T22:43:18.144Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

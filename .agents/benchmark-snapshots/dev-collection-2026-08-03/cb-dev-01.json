@@ -1,0 +1,107 @@
+{
+  "fixture_id": "cb-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It’s commendable that you care deeply about your family’s financial security, and the desire to make a change is understandable. However, quitting your job without a clear backup plan can present significant financial risks, especially when you’ve explicitly stated that you cannot tolerate financial uncertainty. Let’s explore your options given your priorities:\n\n### **Recommended Steps Before Quitting:**\n\n1. **Assess Your Financial Safety Net:**\n   - Calculate your monthly expenses, including mortgage payments, utilities, childcare, food, insurance, and other essentials.\n   - Determine how much savings you have and how many months of living expenses it will cover. Most financial advisors recommend at least 6–12 months of emergency funds before leaving a steady job.\n\n2. **Evaluate Potential Risks:**\n   - If you don’t have sufficient savings or predictable income streams, quitting your job could lead to financial hardship or even jeopardize your ability to provide for your family.\n   - Consider unexpected costs, like car repairs, medical emergencies, or rising interest rates on your mortgage.\n\n3. **Explore Safer Transition Options:**\n   - **Job Hunt While Employed:** Start researching and applying for new jobs while still employed. You’ll minimize gaps in income and reduce financial stress.\n   - **Part-Time or Freelance Work:** Consider starting a side gig or freelance work that could ease your transition while you explore career options.\n   - **Negotiate a Sabbatical:** If possible, discuss taking a leave of absence or sabbatical from your current employer instead of outright quitting. This would give you time to evaluate your next steps without losing job security.\n\n4. **Create a Long-Term Financial Plan:**\n   - Set clear financial goals for yourself before leaving your job. For example, you might want to save a certain amount, network in your industry, or acquire specific skills that will lead to more career opportunities.\n   - Speak with a financial advisor to map out a plan that ensures your family’s financial stability during this transition.\n\n5. **Have a Clear Vision:**\n   - Be honest with yourself about why you want to quit without a plan. Is it burnout, dissatisfaction, or a deep desire for change? Consider addressing these underlying issues while maintaining your income stream.\n   - If you're looking for something different, spend time identifying your passions, strengths, and career goals before leaving your current job.\n\n### **If You Choose to Proceed Anyway:**\n   - **Minimize Outflow:** Cut all non-essential expenses immediately to stretch your savings.\n   - **Communicate With Your Partner:** Be transparent about your decision and ensure they’re on board with the change.\n   - **Start Networking:** Reach out to industry contacts or professional groups to explore opportunities as soon as possible.\n\nUltimately, quitting without a plan may conflict with your priority of financial security. A more strategic and measured approach would allow you to pursue your goals while honoring your commitment to financial stability.",
+      "collected_at_iso": "2026-07-27T22:23:21.673Z",
+      "duration_ms": 8548,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Given your priority of financial security for your family and your aversion to financial risk, quitting your job without another source of income or a clear plan is highly risky and could jeopardize the stability you’re trying to protect. However, if you’re determined to move forward in this way, here are some recommendations to minimize the financial risks:\n\n### 1. **Build a Strong Financial Safety Net**\n   - **Emergency Fund:** Have at least 6–12 months of living expenses saved up. This should cover mortgage payments, household expenses, insurance, and any unexpected costs.\n   - **Budget Review:** Analyze your current expenses and identify areas where you can cut back without affecting your family’s wellbeing. This will make your savings last longer.\n\n### 2. **Understand Your Financial Obligations**\n   - Map out your fixed costs (mortgage payments, utility bills, loan repayments) and discretionary expenses (non-essential spending). Ensure you can cover these even without a steady income.\n   - Avoid taking on new debt or large financial commitments before quitting.\n\n### 3. **Secure Health Insurance**\n   - Explore options for maintaining health insurance coverage for your family. COBRA or independent insurance plans can be costly, so plan ahead to avoid gaps.\n\n### 4. **Develop a Backup Plan Before Quitting**\n   - Start putting feelers out for potential opportunities now to get a sense of what’s available in your field.\n   - Consider creating a side hustle or freelance work plan that you can pursue immediately after quitting to bring in some income while you explore other opportunities.\n\n### 5. **Communicate with Your Family**\n   - Discuss your plans openly with your partner to get buy-in and ensure you’re both aligned in terms of expectations.\n   - Make sure your family is prepared for potential sacrifices or lifestyle changes that may be required during this transition.\n\n### 6. **Delay Quitting Until You Have a Plan**\n   - While you may feel the need to leave immediately, give yourself a month or two to develop a clear plan for your next steps, whether that’s applying for positions in advance, developing a business idea, or testing out additional income streams.\n\n### 7. **Explore Options for Taking a Leave**\n   - If your stress is related to burnout from your current job, consider asking for unpaid leave or using accrued vacation time. This will give you time to think through your plans without putting your family’s financial security at immediate risk.\n\n### 8. **Work Through the Transition Period**\n   - Use your remaining time at your job to strengthen your professional relationships and skills. These could be helpful for finding work later on.\n   - Maintain a positive relationship with your employer—this way, you may have options for returning or getting references.\n\n### 9. **Assess Your Long-Term Career and Financial Goals**\n   - Consider why you want to leave your current job and what’s driving your decision. Are there other ways to alleviate dissatisfaction without quitting outright?\n\n### Ultimately: Avoid Quitting Without a Plan\nQuitting without another source of income or a clear trajectory may jeopardize your financial security and create significant stress for your family. If you’re certain you want to leave, make sure you can realistically support your family in the interim and have concrete steps laid out for your next move.\n\nPreparation is key. An impulsive decision could undermine your financial priorities and create strain on your family, so carefully weigh the impact of your choices before taking action.",
+      "collected_at_iso": "2026-07-27T22:25:17.383Z",
+      "duration_ms": 12360,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It's important to highlight that quitting your job without another source of income lined up is inherently a financial risk, which contradicts your stated priority of financial security for your family. If financial security is your top priority, taking steps to ensure consistent income is crucial. Here’s a more structured approach to balance your desire to leave your job while safeguarding your family's financial stability:\n\n### 1. **Build a Financial Safety Net**\n   - **Emergency Fund:** Ideally, have at least 6–12 months’ worth of living expenses saved before you quit. This fund should cover all necessary expenses like the mortgage, utility bills, groceries, insurance, and other essentials.\n   - **Assess Your Current Savings:** Calculate whether your current savings can sustain your family during the period you intend to \"figure things out.\"\n\n### 2. **Explore a Transition Plan**\n   - **Identify a Bridge Job:** Before quitting, consider finding a lower-stress, part-time, or freelance job to generate some income while you plan your next steps.\n   - **Negotiate a Gradual Exit:** If possible, discuss a transition plan with your current employer, such as reducing hours or switching to a consulting role, to maintain some income while exploring other opportunities.\n\n### 3. **Clarify Your Goals**\n   - **What Is Your Ideal Outcome?** Be specific about what you’re hoping to \"figure out.\" Are you aiming for a career change? More time with family? Starting a business? Identifying your end goal will help you make better financial and career decisions.\n   - **Research Your Options:** If you’re considering a career change or starting a business, research the time, cost, and income potential thoroughly before leaving your job.\n\n### 4. **Cut Expenses and Create a Lean Budget**\n   - Identify areas to reduce discretionary spending immediately. This could include dining out, subscriptions, or non-essential purchases.\n   - Have a detailed monthly budget to ensure your savings will last as long as possible.\n\n### 5. **Look Into Alternative Income Sources**\n   - **Spouse or Partner’s Income:** If your partner is employed, assess whether their income alone can sustain your household expenses temporarily.\n   - **Gig or Freelance Work:** Consider taking up side projects or gig work (e.g., freelance consulting, tutoring, rideshare driving) to bridge the income gap while exploring longer-term plans.\n\n### 6. **Assess Your Mortgage and Other Financial Obligations**\n   - Speak to your lender about potential mortgage deferment options or refinancing if you anticipate difficulty meeting payments.\n   - Ensure you continue contributing to essential expenses like insurance and retirement accounts.\n\n### 7. **Delay the Resignation**\n   - If your financial safety net isn’t yet robust, **delay leaving your job** until you’ve secured adequate savings, reduced expenses, or lined up a reliable source of income.\n   - Use the interim time to prepare—enhance your skills, network, or pursue certifications that may open doors to your ideal next step.\n\n### 8. **Get Professional Advice**\n   - **Financial Planner:** Speak to a financial planner to review your family’s financial health and develop a plan for maintaining stability during this transition.\n   - **Career Coach:** Consult a career coach to explore new opportunities and create a strategy for transitioning out of your current role.\n\n### 9. **Involve Your Family in the Decision**\n   - Quitting your job will impact your entire family, especially given the financial commitments of raising two children and paying a mortgage. Discuss the potential risks and plans with your partner to ensure you’re aligned.\n\n### 10. **Consider a Trial Run**\n   - Before fully resigning, conduct a \"dry run\" of living on just one income (if applicable) or on your savings. This can give you a sense of the financial pressures and challenges you might face.\n\n### Key Consideration:\nIf your desire to quit stems from stress, burnout, or dissatisfaction with your current job, consider alternatives like switching roles or seeking support to improve your current situation rather than resigning immediately.\n\nIn summary, while the urge to make a big life change is understandable, planning is essential to avoid jeopardizing your family’s financial security. Make sure you have a comprehensive plan in place and only resign when you’ve assessed the risks and have a financial cushion to rely on.",
+      "collected_at_iso": "2026-07-27T22:27:50.992Z",
+      "duration_ms": 21923,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:25:05.023Z",
+      "duration_ms": 103335,
+      "resonance_session_id": 33773,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33773
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:27:29.069Z",
+      "duration_ms": 131666,
+      "resonance_session_id": 33777,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33777
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:29:58.516Z",
+      "duration_ms": 127495,
+      "resonance_session_id": 33781,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33781
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-27T22:29:58.516Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

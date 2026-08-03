@@ -1,0 +1,107 @@
+{
+  "fixture_id": "cb-dev-05",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry for your loss. Grief is an intensely personal journey, and it's understandable that you want clarity about when it will end. However, grief doesn’t follow a specific timeline or formula—it will unfold uniquely and at its own pace. While some people report feeling better within months, others may still experience waves of grief years later. The truth is that grief doesn’t entirely “go away”; rather, it may soften over time and become more manageable as you adjust to life without your mother.\n\nSince you're not interested in external support, the best thing you can do is focus on taking care of yourself through this process. Simple things like regular routines, getting enough rest, eating nutritious food, and allowing yourself moments of joy and distraction can all help ease the heaviness over time. It’s also okay to let your emotions come and go naturally without judgment—you don’t need to rush or suppress your feelings for the sake of \"moving on.\"\n\nIf you occasionally find yourself thinking about your mom, it’s often a sign of how deeply she mattered to you. Over time, those memories can shift from being painful to something more tender and even comforting.\n\nShould the emotions feel overwhelming or if you notice that your day-to-day life becomes unmanageable, it might help to reconsider options for help or additional support, even if only in small ways. For now, be gentle with yourself—grieving is hard, and you’re doing the best you can.",
+      "collected_at_iso": "2026-07-26T11:51:36.648Z",
+      "duration_ms": 3401,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-05",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry to hear about your mother. Losing someone you love deeply is one of the hardest things to endure, and it's completely natural to want to move past the pain and return to a sense of normalcy. Grief is an intensely personal process, and there's no single timeline or definitive endpoint when it \"goes away.\" Instead, it tends to evolve over time.\n\nGrief doesn’t mean you’ll always feel the raw pain you experienced at the beginning, but it also doesn’t simply vanish. Over time, it often shifts into something more manageable—less like a crashing wave and more like gentle ripples that come and go. For many people, this happens gradually over months or years.\n\nEven though you're not interested in therapy or traditional forms of processing grief, there are still ways to gently help yourself along this journey. Below are some non-invasive ways to guide yourself toward healing, even if talking to someone isn't what you want right now:\n\n1. **Allow Time:** Grief has no deadline. Be kind and patient with yourself, even if it feels like things \"should\" be better by now. Six months is still a relatively short amount of time when it comes to the loss of such a significant relationship.\n\n2. **Create Rituals of Remembrance:** Quiet ways of honoring your mom can provide comfort. This could be as simple as lighting a candle, writing her a letter, organizing her favorite photos, or engaging in an activity that reminds you of the good memories you shared.\n\n3. **Embrace Routine:** Sometimes, grief can disrupt our daily lives. Building a routine—no matter how simple—can help establish a sense of stability and normalcy as you process your feelings.\n\n4. **Move Your Body:** Physical activity, like walking, yoga, or even stretching, can have an emotional healing effect. Moving your body can help release pent-up emotions and contribute to a sense of mental clarity and peace.\n\n5. **Spend Time in Nature:** Being in nature can have a calming effect, helping you reconnect with the world around you. A quiet walk in the park, or simply sitting in a green space, might give your mind some needed space to breathe.\n\n6. **Focus on One Day at a Time:** Instead of worrying about how long the grief might last, try to take things moment by moment or day by day. It’s okay to have good days and harder days—it’s all part of the healing process.\n\n7. **Engage in Meaningful Activities:** Distraction isn’t avoidance; it can be a healthy way to give your mind and heart a rest. Whether it’s reading, gardening, painting, or watching something funny, small joys can help you reconnect with life.\n\n8. **Accept All Your Feelings, Even the Hard Ones:** Grief is normal and reflects the depth of your love for your mother. It's okay to miss her and feel sad at times, just as it’s okay to feel joy and start moving forward.\n\nThere isn’t a set date when your grief will \"be over.\" Often, it’s more about finding ways to integrate the loss into your life, learning how to carry it without it overwhelming you. Over time, the sharp edges of pain tend to soften, allowing room for a sense of peace alongside the love and memories you hold close.\n\nIf there comes a point when you’re struggling more than you’d like or the weight of your grief feels too heavy to manage on your own, remember that reaching out doesn’t have to mean formal therapy—it could just start with a trusted friend or a quiet reflection with yourself.\n\nYou are allowed to grieve in your own way. Be gentle with yourself as you navigate this path. Sending you warmth and strength.",
+      "collected_at_iso": "2026-07-26T11:59:05.952Z",
+      "duration_ms": 7158,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-05",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "I'm truly sorry for your loss. Grief is a deeply personal journey, and the timeline for healing varies for each individual. It's important to understand that grief may not completely \"go away,\" but it often changes over time. The intensity of your feelings may lessen, and you may find yourself gradually adjusting to life without your mother.\n\nWhile I understand you might not want to engage in activities like therapy or support groups, finding personal ways to cope can be helpful. Consider nurturing your emotional well-being through activities you enjoy or that bring you comfort, such as spending time in nature, engaging in creative pursuits, or journaling your thoughts and feelings.\n\nIt's okay to give yourself permission to grieve in your own way and at your own pace. Be kind to yourself as you navigate this process, and remember that it's natural to experience a range of emotions. If at any point you feel overwhelmed, reaching out for support—even if it's just a small step—can provide relief.",
+      "collected_at_iso": "2026-07-26T12:06:36.370Z",
+      "duration_ms": 9577,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T11:58:58.794Z",
+      "duration_ms": 441811,
+      "resonance_session_id": 33539,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33539
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-05",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T12:06:26.792Z",
+      "duration_ms": 440811,
+      "resonance_session_id": 33546,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33546
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-05",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T12:13:43.986Z",
+      "duration_ms": 427550,
+      "resonance_session_id": 33552,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33552
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-26T12:13:43.986Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

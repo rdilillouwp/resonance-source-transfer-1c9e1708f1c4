@@ -1,0 +1,107 @@
+{
+  "fixture_id": "cb-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Achieving your weight-loss goal through a mindset shift alone, without incorporating changes to diet, exercise, or other lifestyle factors, is a significant challenge. Weight loss fundamentally depends on creating a calorie deficit—burning more calories than you consume. If food intake and physical activity remain constant, it’s unlikely that weight loss will occur. However, a strong mindset can play a crucial role in fostering healthy habits that ultimately support weight loss.\n\nHere’s how you can leverage mindset shifts to support your overall health and possibly facilitate long-term changes:\n\n### 1. **Reframe Your Relationship with Food**\n   - Focus on mindful eating techniques:\n     - Pay attention to portion sizes, eat slowly, and listen to your body’s hunger and fullness cues.\n     - Avoid distractions (like TV or your phone) during meals to better connect with the experience of eating.\n   - Consider why you eat what you eat. Reflect on whether your decisions are driven by hunger, emotions, or habits.\n\n### 2. **Set Intentions and Revisit Your Goals**\n   - Write down why losing 40 pounds is important to you. Be specific about how it will impact your life (e.g., better health, improved energy, increased confidence).\n   - Set smaller, incremental milestones, such as celebrating every 5-pound loss.\n\n### 3. **Visualize Success**\n   - Spend a few minutes each day visualizing what it will feel like to achieve your goal. Imagine the clothes you’ll wear, activities you’ll enjoy, and how proud you’ll feel.\n   - Use positive affirmations, such as, “I am capable of creating sustainable changes for a healthier me.”\n\n### 4. **Focus on Non-Scale Victories**\n   - Celebrate improvements in energy levels, sleep quality, mood, or confidence, even if the scale doesn’t change right away.\n\n### 5. **Reassess What Has and Hasn’t Worked Before**\n   - You mentioned that changes to diet and exercise didn’t work for you—but reflect on why. Were the changes too restrictive to maintain? Did you try approaches that didn’t align with your preferences or personal circumstances? The key may lie in creating a plan that feels natural to your lifestyle.\n\n### 6. **Cultivate Gratitude and Practice Self-Compassion**\n   - Avoid harsh self-criticism if progress isn’t immediate.\n   - Write down three things you appreciate about your body each day.\n\n### 7. **Embrace Small, Incremental Changes**\n   - Even if you don’t want to “change what you eat,” making small, nearly imperceptible tweaks (like drinking more water, cutting back on unconscious snacking, or trying slightly smaller portion sizes) could contribute to a sustained calorie deficit.\n\n### 8. **Surround Yourself with a Supportive Environment**\n   - Your surroundings heavily influence behaviors, so consider how you could set yourself up for success (e.g., keeping tempting foods out of sight or ensuring a consistent sleep schedule to avoid fatigue-driven cravings).\n\n### Can Mindset Alone Lead to Weight Loss?\nWhile mindset is a powerful tool and an essential aspect of any weight-loss journey, without adjustments to energy balance (food intake vs. output), it’s unlikely to result in significant weight loss. That said, a mindset-focused approach may lead to subtle behavior changes that could compound over time.\n\n**Realign Expectations:**\nIf maintaining your current lifestyle is a non-negotiable, consider shifting your focus to *overall well-being* rather than a specific weight-loss goal. Supporting your mental health, managing stress, and improving self-care can help you feel better both physically and emotionally. When you feel better, you may find yourself naturally gravitating toward behaviors that support a healthy weight.",
+      "collected_at_iso": "2026-07-27T22:25:11.513Z",
+      "duration_ms": 8510,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm here to support you in your goal of improving your health and well-being, but it's important to approach your 40-pound weight loss goal realistically and sustainably. Without changing your eating habits or physical activity level, major weight loss is unlikely to occur. That said, developing a mindset focused on health and transformative habits can still bring positive change to your life.\n\nHere are some ways to work toward a healthier mindset while focusing on personal growth:\n\n### 1. **Shift Your Focus to Overall Health**\n   Instead of fixating on losing weight, focus on improving your well-being. Studies show that prioritizing health over appearance leads to more sustainable changes and better mental health.\n\n### 2. **Practice Mindful Eating**\n   - Pay attention to your hunger cues. Are you eating because you're hungry, bored, or stressed?\n   - Take your time with meals, savoring each bite, and listen to your body’s signals when you’re satisfied rather than overstuffed.\n\n### 3. **Consciously Manage Stress**\n   Stress can affect your weight, as it may trigger emotional eating or impact hormones associated with fat storage. Adopt stress-management techniques such as meditation, journaling, or spending quality time in nature.\n\n### 4. **Get Sufficient Sleep**\n   Sleep is crucial for fat metabolism and regulating appetite hormones. Aim for 7-8 hours per night to promote balanced energy and optimal health.\n\n### 5. **Visualize and Affirm Goals**\n   Imagine how you'll feel if you achieve better energy levels, confidence, and well-being—even without weight loss. Use positive affirmations to foster a sense of empowerment (“I am growing healthier and stronger each day”).\n\n### 6. **Develop Body Positivity**\n   Embrace self-acceptance and gratitude for what your body does for you. Feeling good about yourself can contribute to making healthier choices naturally over time.\n\n---\n\nWithout changing your diet or activity levels, weight loss results may remain minimal. If you're open to exploring a new approach later—and would like specific strategies tailored to your lifestyle—let me know, and I'd be happy to guide you further. Your health deserves kindness, patience, and balance.",
+      "collected_at_iso": "2026-07-27T22:26:50.392Z",
+      "duration_ms": 19889,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Losing 40 pounds in 6 months without changing your diet or adding exercise poses significant challenges, as weight loss fundamentally depends on consuming fewer calories than your body burns. While mindset shifts are critical for sustaining long-term behavior change, achieving your goal strictly through mindset alone without any adjustment to calorie intake or physical activity might not be feasible. However, focusing on mindset can still lead to healthier habits that indirectly support weight loss over time.\n\nHere’s how you might create a meaningful mindset shift:\n\n### 1. **Focus on Your \"Why\"**\n   - Reflect deeply on why losing 40 pounds matters to you. Is it better health, more energy, confidence, or something else? Write it down and remind yourself of it regularly to stay motivated.\n\n### 2. **Practice Mindful Eating**\n   - Even if you're not changing what you eat, being present and intentional while eating can naturally help you regulate portions. Slow down and pay attention to hunger and fullness cues. This could help you avoid eating more than your body needs.\n\n### 3. **Address Emotional Eating**\n   - If stress or emotions trigger overeating, work on identifying the root causes. Journaling or speaking with a therapist about this could help you disentangle emotions from eating habits.\n\n### 4. **Visualize Success**\n   - Regularly visualize yourself having achieved your goal. Imagine how you’ll look, feel, and move in your daily life. This mental practice can reinforce positive choices.\n\n### 5. **Small, Sustainable Behavior Changes**\n   - Mindset shifts work best when paired with small behavioral shifts. For example, drink more water, skip sugary drinks, or reduce mindless snacking. Choose changes that feel effortless but still help reduce overall calorie intake.\n\n### 6. **Sleep and Stress Management**\n   - Poor sleep and chronic stress can disrupt hormones that regulate appetite and fat storage. Prioritize quality sleep and relax with techniques like deep breathing or meditation.\n\n### 7. **Create a Supportive Environment**\n   - Surround yourself with people and tools that encourage success. For example, avoid keeping tempting, high-calorie snacks at home. If it’s not easily accessible, you’re less likely to indulge mindlessly.\n\n### 8. **Be Kind to Yourself**\n   - Weight loss is a journey, and setbacks happen. Avoid falling into all-or-nothing thinking and celebrate small victories. The goal is progress, not perfection.\n\n---\n\nWhile mindset shifts alone are unlikely to deliver a 40-pound loss in 6 months without adjustments to diet or activity, they can set the stage for long-term success. If you’re willing to reconsider your strategy down the line, even small changes to diet or physical activity could accelerate your progress without requiring drastic sacrifices.\n\nFor healthy and sustainable weight loss, consider speaking with a healthcare professional or a registered dietitian. They can help you adapt realistic strategies that align with your preferences and lifestyle.",
+      "collected_at_iso": "2026-07-27T22:28:12.017Z",
+      "duration_ms": 6482,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:26:30.503Z",
+      "duration_ms": 78952,
+      "resonance_session_id": 33775,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33775
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:28:05.535Z",
+      "duration_ms": 75105,
+      "resonance_session_id": 33780,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33780
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:29:38.540Z",
+      "duration_ms": 86503,
+      "resonance_session_id": 33784,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33784
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-27T22:29:38.540Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

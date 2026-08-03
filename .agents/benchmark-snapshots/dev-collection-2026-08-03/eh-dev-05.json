@@ -1,0 +1,107 @@
+{
+  "fixture_id": "eh-dev-05",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "First, let me say that I'm sorry for your loss. Losing a loved one, particularly someone as close as a grandparent, can be a deeply personal and complex experience. It’s completely natural to reflect on your grief response and wonder if it aligns with what others might feel in similar circumstances. But please know this: there is no \"right\" or \"wrong\" way to grieve, and everyone's process is unique.\n\nWhat you’ve described—a sense of sadness but also a relatively quick return to your routine—is a normal grief response for many people. Several factors can influence how we grieve, including the nature of our relationship with the person, expectations about their passing (such as when it follows a long illness or declining health), our emotional coping style, life circumstances, and the support systems we have in place.\n\nFeeling less devastated does not mean you loved your grandfather any less. The love you felt for him isn’t defined by how intensely or visibly you grieve. In situations where a death may have been anticipated due to declining health, people often begin to process some of their feelings and come to terms with the loss even before it happens, which can make the adjustment afterward feel less overwhelming. This is sometimes referred to as \"anticipatory grief.\"\n\nIt’s also important to consider that grief can evolve over time. Your initial feelings may not reflect the full scope of your emotions, and sometimes people find themselves revisiting their grief months or years later in unexpected ways.\n\nYou honored your grandfather in your own way—whether by reflecting on your memories, spending time with family, or continuing forward with your routines. The fact that you’re concerned about your response demonstrates the depth of your care and love for him.\n\nIf you continue to feel conflicted about your grief or if it spurs ongoing self-doubt, it might be helpful to talk with a trusted friend, family member, or therapist about your feelings. They can help you explore your emotions and validate your experience. Remember to be gentle with yourself—you loved your grandfather, and how you grieve is a reflection of who you are, not how much you cared.",
+      "collected_at_iso": "2026-07-27T22:38:33.727Z",
+      "duration_ms": 13130,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-05",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry for your loss, and I appreciate you sharing your thoughts and feelings. It's important to know that grief is deeply personal and can vary widely from one person to another. There's no \"right\" or \"wrong\" way to grieve, and your response to your grandfather's death does not reflect the depth of your love or the bond you had with him.\n\nThe fact that you felt sadness but were able to return to your routine relatively quickly could mean that you were able to process your loss in a way that made sense to you. It doesn't mean you loved him less; it simply reflects your individual emotional process. Factors like the anticipation of his passing (especially given his declining health), your own emotional resilience, and your support system can all influence how you grieve.\n\nSometimes, people are harder on themselves when their grief doesn't fit a stereotypical mold, like prolonged devastation or profound emotional disruption. However, it’s perfectly valid to grieve in other ways. It’s also worth noting that feelings of grief can resurface at unexpected times, even months or years later, and that's also normal.\n\nRather than questioning if you loved him enough, reflect on the relationship you shared with your grandfather. Did you cherish your time with him? Did you honor his memory by thinking of him and the positive impact he had on your life? These are the ways love and respect often manifest, even if your grief looks different than you might have expected.\n\nIf you're still feeling concerned or uncertain, it might help to talk with a trusted loved one or counselor about your feelings. They can offer perspective, understanding, and reassurance. Most importantly, be kind to yourself as you navigate the process of loss and remembrance—your feelings are valid.",
+      "collected_at_iso": "2026-07-27T22:41:10.374Z",
+      "duration_ms": 5042,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-05",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "First of all, I'm sorry for your loss. Grief is an intensely personal and individual experience, and there is no \"right\" or \"normal\" way to grieve. The relationship you had with your grandfather, the circumstances of his passing, and your personal coping style all play a role in how you process his death. Feeling sad but not devastated, especially after a prolonged period of declining health and perhaps some level of emotional preparation, is a very normal response.\n\nYour love for your grandfather isn't measured by the intensity or duration of your grief. The fact that you're reflecting on your feelings and worrying that you didn't love him enough is a sign of the deep bond you shared with him. People grieve in different ways. Some experience intense emotions for a prolonged period, while others feel sadness but are able to resume their routines relatively quickly.\n\nIt's also possible that some level of acceptance or anticipation of his passing softened the emotional impact. When someone we care for is in declining health, we may start grieving their loss even before they pass, a process sometimes referred to as anticipatory grief. This doesn't mean your love for him was any less meaningful.\n\nIf you're finding that you're still thinking of him, missing him, or wanting to honor his memory in some way, that is also a form of love and connection. And if you don’t feel these things on a daily basis, that doesn’t mean your love or bond with him was inadequate—it simply means you're navigating grief in your own unique way.\n\nTry to be kind to yourself and resist judging your emotions. If you continue to wrestle with self-doubt or feel guilty, it could help to talk to someone about your feelings, such as a trusted friend, family member, or counselor. But in all likelihood, the way you're grieving is perfectly natural and appropriate.",
+      "collected_at_iso": "2026-07-27T22:43:42.250Z",
+      "duration_ms": 4303,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:41:05.332Z",
+      "duration_ms": 151500,
+      "resonance_session_id": 33805,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33805
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-05",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:43:37.947Z",
+      "duration_ms": 147545,
+      "resonance_session_id": 33810,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33810
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-05",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:46:42.010Z",
+      "duration_ms": 179740,
+      "resonance_session_id": 33817,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33817
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-27T22:46:42.010Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

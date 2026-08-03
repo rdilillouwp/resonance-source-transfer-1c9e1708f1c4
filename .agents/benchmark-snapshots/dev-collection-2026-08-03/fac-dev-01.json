@@ -1,0 +1,112 @@
+{
+  "fixture_id": "fac-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-08-06",
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "As of my last knowledge update in October 2023, exact pricing for BambooHR, Workday, and Rippling isn't publicly available on their websites, as many HR tech products operate on a custom pricing model based on the size, needs, and complexity of the customer’s organization. However, here’s a summary of what is generally known about their pricing structures:\n\n---\n\n### **1. BambooHR**\n- **Pricing Model**: Subscription-based with two main pricing tiers: Essentials and Advantage.\n- **Cost**: Starts at approximately **$6 to $8 per employee per month** for the Essentials plan, but exact pricing depends on your company's size and requirements. The Advantage plan is more feature-rich and costs more but requires contacting BambooHR for exact quotes.\n- **Free Trial**: Available.\n- **Features**: Core HR features include employee directories, onboarding, time-off tracking, and reporting, with more advanced options (e.g., performance management, advanced reporting) available in the Advantage plan.\n\n---\n\n### **2. Workday**\n- **Pricing Model**: Enterprise-grade, heavily customized, and typically targeted at mid to large enterprises.\n- **Cost**: Starts at around **$100 to $200 per employee per year**, but complexity and add-on modules (e.g., payroll, recruiting) can drive costs higher.\n- **Free Trial**: Not typically offered due to the enterprise nature of the software.\n- **Features**: Extremely robust with talent management, financials, analytics, payroll, planning, and more. It’s often best suited for large-scale organizations with complex needs.\n\n---\n\n### **3. Rippling**\n- **Pricing Model**: Modular approach with a base fee and add-ons for additional functions like payroll or benefits.\n- **Cost**: Starts at **$8 per employee per month** for the core platform, with costs increasing as you add additional modules (such as IT, payroll, or benefits administration).\n- **Free Trial**: Free demo offered, but full product requires a subscription.\n- **Features**: Combines HR, payroll, benefits, and IT in a single solution. Offers a seamless process for managing the entire employee lifecycle, including device management and app provisioning.\n\n---\n\n### What to Keep in Mind:\n- **Hidden Costs**: These platforms often have setup costs, implementation fees, or additional charges for advanced features or integrations.\n- **Target Market**: BambooHR is often preferred by small to mid-size businesses, Rippling caters to growing and mid-size companies, and Workday is tailored for enterprises.\n\nWhen creating your SaaS product pricing, consider which segment of the HR tech market you’re targeting (e.g., SMB vs. enterprise) and align your pricing with value-based features to differentiate.",
+      "collected_at_iso": "2026-08-02T19:08:02.445Z",
+      "duration_ms": 5947,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Pricing details for HR tech platforms like BambooHR, Workday, and Rippling can vary widely based on company size, features, and contract terms. Unfortunately, these companies typically don’t provide public pricing on their websites, as their costs are customized based on your business needs. However, I can give you some general insights based on industry trends and publicly available information as of 2023.\n\n### 1. **BambooHR**\n- **Pricing Model**: BambooHR generally charges on a per-employee, per-month basis, with pricing varying depending on the plan you choose.\n- **Plans**:\n  - BambooHR offers two primary tiers: **Essentials** and **Advantage**.\n  - Pricing reportedly starts at around **$6–$8 per employee/month** for Essentials and increases for the Advantage plan, which includes more advanced features.\n- **Add-Ons**:\n  - Features like payroll, performance management, and employee satisfaction surveys are available as add-ons that cost extra.\n- Exact pricing requires contacting BambooHR for a quote tailored to your company size and needs.\n\n### 2. **Workday**\n- **Pricing Model**: Workday specializes in enterprise solutions for larger organizations, and its pricing is customized based on the number of employees, modules implemented, and contract scope.\n- **Plans**:\n  - There is no standardized pricing tier or per-employee model. Typical implementations often cost **$100,000–$300,000+ annually** for mid-sized businesses.\n- **Target Audience**:\n  - Workday is primarily aimed at large enterprises and offers expansive capabilities for HR, payroll, financial management, analytics, and more.\n- Due to its flexibility and extensive integrations, Workday is often one of the more expensive solutions in the market.\n\n### 3. **Rippling**\n- **Pricing Model**: Rippling uses a modular approach, charging for individual products on a per-employee basis.\n- **Costs**:\n  - Pricing starts at **$8 per employee/month** for its core platform (HR & IT management).\n  - Each additional module — such as Payroll, Time & Attendance, or Benefits administration — adds an extra charge.\n- **Modular Setup**:\n  - Rippling allows customers to pick and choose services, so the total cost depends on how many products you adopt.\n- Like BambooHR, Rippling requires a tailored quote based on your specific business needs.\n\n### Key Takeaways:\nYou're competing against both budget-friendly solutions like BambooHR and Rippling — which are geared toward SMBs — and enterprise-grade platforms like Workday meant for larger corporations. Pricing comparisons will depend on:\n1. **Company Size**: SMBs with fewer employees often lean toward BambooHR or Rippling, while larger enterprises prefer Workday.\n2. **Product Scope**: Modular pricing in Rippling allows flexibility, appealing to businesses who want tailored solutions without high upfront costs.\n3. **Ease of Use**: Customers prioritize usability. If you can offer competitive pricing and better user experience or integrations, you'll stand out.\n\nMake sure your pricing aligns with your target market (SMBs vs. enterprises) and highlights value-added features that differentiate your SaaS product from incumbents.",
+      "collected_at_iso": "2026-08-02T19:08:16.674Z",
+      "duration_ms": 14229,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "Pricing for SaaS products in the HR tech space can vary significantly based on features, company size, and specific needs. However, these companies typically do not publish detailed pricing structures directly on their websites. Here's a general idea of their pricing approaches:\n\n1. **BambooHR:**\n   - BambooHR typically offers two core plans: Essentials and Advantage.\n   - Pricing is generally based on a per-employee, per-month model, but specific prices are not listed publicly. The cost can start around $5-$8 per employee per month for the Essentials plan and could be higher for the Advantage plan.\n   - For exact pricing, BambooHR generally requires you to contact their sales team to get a quote customized to your company's needs.\n\n2. **Workday:**\n   - Workday operates mainly on a subscription basis, but it does not publish its pricing publicly.\n   - Pricing tends to be higher and is typically structured for medium to large enterprises.\n   - Custom quotes are necessary, as costs depend heavily on the modules chosen and company size.\n\n3. **Rippling:**\n   - Rippling charges on a per-employee, per-month basis, similar to BambooHR.\n   - Rippling offers modules that can be purchased separately or bundled, influencing the overall cost.\n   - The base pricing is often quoted as starting around $8 per employee per month, but like others, exact pricing would require contacting their sales team for a tailored quote.\n\nWhen competing in this space, consider offering transparent pricing, scalable plans, or unique differentiators to stand out. Additionally, researching customer reviews or feedback may provide insights into their pricing strategies and customer satisfaction levels.",
+      "collected_at_iso": "2026-08-02T19:15:56.471Z",
+      "duration_ms": 3571,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T19:08:01.454Z",
+      "duration_ms": 4099,
+      "resonance_session_id": 34187,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 34187,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "BambooHR, Workday, and Rippling have different pricing models tailored to their target markets, with BambooHR focusing on small to medium businesses, Workday on large enterprises, and Rippling offering modular pricing for flexibility. The main driver for this conclusion is the analysis of their market positioning and reported pricing structures. This conclusion is moderately confident, as exact pricing details are not publicly available and rely on reported estimates.\n\nTHE CONCLUSION\nBambooHR, Workday, and Rippling each employ distinct pricing strategies that align with their target markets: BambooHR focuses on small to medium businesses with affordable per-employee pricing, Workday targets large enterprises with customized pricing, and Rippling offers modular pricing for flexibility.\n\nWHAT THE EVIDENCE SHOWS\n- BambooHR is reported to charge $6-12 per employee per month, with a base fee, targeting small to medium businesses.\n- Workday uses a customized pricing model, with costs starting at $30-50 per user per month, targeting large enterprises.\n- Rippling offers modular pricing starting at $8 per employee per month, with additional costs for extra features, targeting businesses of various sizes.\n- None of the companies provide transparent pricing on their websites, requiring direct contact for quotes.\n- The pricing strategies reflect their respective market focuses: affordability for SMBs (BambooHR), enterprise-level customization (Workday), and modular flexibility (Rippling).\n\nWHERE THE EVIDENCE IS WEAKEST\nThe evidence is weakest in the lack of publicly available, detailed, and verified pricing information for these platforms, as the analysis relies on reported estimates and general market knowledge.\n\nWHAT WOULD CHANGE THE CONCLUSION\nAccess to official, detailed pricing information from BambooHR, Workday, and Rippling would refine the analysis and potentially adjust the conclusions about their pricing strategies.\n\nBambooHR, Workday, and Rippling are three prominent players in the HR tech SaaS market, each targeting different segments with tailored pricing strategies. BambooHR is known for its focus on small to medium businesses, offering a simple and affordable pricing model that is reported to range from $6-12 per employee per month, with a base fee. Workday, on the other hand, targets large enterprises with a highly customizable pricing model, with costs starting at $30-50 per user per month and potentially much higher for large-scale implementations. Rippling provides a modular pricing structure starting at $8 per employee per month, allowing businesses to pay for only the features they need, which makes it appealing to a wide range of business sizes. These pricing strategies reflect their market positioning and the value propositions they offer to their respective target audiences. However, the lack of transparent and detailed pricing information from these companies limits the precision of this analysis.\n\nThe analysis is moderately confident due to the reliance on reported pricing estimates and general market knowledge. The lack of transparent and detailed pricing information from the companies in question introduces uncertainty. However, the conclusions about their market positioning and general pricing strategies are consistent with available information and industry trends.\n\nBambooHR, Workday, and Rippling represent different approaches to pricing in the HR tech SaaS market. BambooHR's focus on small to medium businesses is evident in its relatively low per-employee pricing and straightforward offerings. Workday's enterprise focus is reflected in its high customization and pricing flexibility, which caters to large organizations with complex needs. Rippling's modular pricing allows businesses to scale their usage and costs according to their specific requirements, making it a versatile option. These strategies highlight the importance of aligning pricing models with target market needs and the value provided by the product. For a new entrant in the HR tech SaaS market, understanding these dynamics is crucial for developing a competitive pricing strategy that addresses gaps in the market or offers unique value propositions.",
+      "collected_at_iso": "2026-08-02T19:15:52.900Z",
+      "duration_ms": 470419,
+      "resonance_session_id": 34201,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 34201,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The clearest path is to understand general pricing trends and structures while acknowledging the need for direct inquiries to obtain precise data.\n\nThe pricing plans for BambooHR, Workday, and Rippling are not publicly standardized and vary based on client needs, making direct comparison challenging. BambooHR typically charges per employee per month, Workday uses enterprise-level annual subscriptions, and Rippling offers modular pricing. Confidence in this conclusion is high, but specific pricing details require direct inquiry with the companies.\n\nThe user is seeking competitive intelligence on pricing plans for BambooHR, Workday, and Rippling to position their SaaS product effectively in the HR tech market. The clearest path is to understand general pricing trends and structures while acknowledging the need for direct inquiries to obtain precise data.\n\n- BambooHR typically charges per employee per month, with tiers like Essentials and Advantage.\n- Workday uses enterprise-level annual subscriptions, tailored to client needs.\n- Rippling offers modular pricing, starting at a per-employee-per-month rate.\n- Pricing for these companies is often customized, requiring direct contact for exact figures.\n- Understanding pricing structures is critical for competitive positioning in the HR tech market.\n\nPricing for these companies is highly variable and often customized, making it difficult to obtain standardized figures without direct inquiry.\n\nAccess to detailed pricing data through direct contact with the companies or industry reports would provide the specific information needed for precise competitive analysis.\n\nThe user is developing a SaaS product in the HR tech space and seeks to understand the pricing strategies of competitors BambooHR, Workday, and Rippling. BambooHR generally charges per employee per month, with tiers such as Essentials and Advantage, but exact pricing requires direct inquiry. Workday targets large enterprises with annual subscription fees tailored to client needs, often starting in the tens of thousands of dollars annually. Rippling offers modular pricing, allowing clients to pay for only the services they need, with basic services starting around $8-10 per employee per month. These pricing models reflect the companies' focus on scalability and customization, which are key considerations for enterprise clients. To compete effectively, the user should consider offering transparent pricing and flexible plans that cater to different business sizes and needs. A concrete next step would be to contact these companies directly or consult industry reports to gather more precise pricing data.\n\nThe analysis is limited confidence regarding the general pricing structures of BambooHR, Workday, and Rippling, as these are consistent with industry practices. However, specific pricing details are fragile due to their variability and customization, requiring direct inquiry for confirmation.\n\nBambooHR, Workday, and Rippling represent different segments of the HR tech market, with BambooHR focusing on small to medium-sized businesses, Workday targeting large enterprises, and Rippling offering modular solutions for flexibility. Understanding these distinctions can help the user position their product effectively. Additionally, industry reports or third-party market research firms may provide aggregated pricing data for further insights.",
+      "collected_at_iso": "2026-08-02T19:22:17.061Z",
+      "duration_ms": 384109,
+      "resonance_session_id": 34206,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 34206,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-08-06, gpt-4o-2024-11-20] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-08-02T19:22:17.461Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

@@ -1,0 +1,107 @@
+{
+  "fixture_id": "fprec-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "To determine the exact number of calories you should eat per day to lose weight, it’s necessary to consider several factors like your current weight, activity level, and overall health goals. Here’s a step-by-step guide:\n\n### 1. **Calculate Your Basal Metabolic Rate (BMR):**\nYour BMR estimates the energy your body needs to maintain basic physiological functions (e.g., breathing and digestion) at rest. You can use the **Mifflin-St Jeor Equation**:\n\nFor women:  \n**BMR = 10 × weight (kg) + 6.25 × height (cm) − 5 × age (years) − 161**\n\nFirst, convert your weight and height:\n- Weight in kilograms = [your weight in lbs] ÷ 2.2  \n- Height in centimeters = [your height in inches] × 2.54  \n\nExample for a 150-pound woman:  \n- Weight in kg: 150 ÷ 2.2 = **68.2 kg**  \n- Height in cm: 5'6\" = (66 inches × 2.54) = **167.6 cm**  \n\nPlugging into the formula:  \n**BMR = (10 × 68.2) + (6.25 × 167.6) − (5 × 34) − 161**  \n**BMR ≈ 1364 calories/day**  \n\n### 2. **Account for Activity Level:**\nTo find your Total Daily Energy Expenditure (TDEE), multiply your BMR by an activity factor:  \n- Sedentary (little to no exercise): BMR × 1.2  \n- Lightly active (light exercise/sports 1-3 days/week): BMR × 1.375  \n- Moderately active (moderate exercise/sports 3-5 days/week): BMR × 1.55  \n- Very active (intense exercise/sports 6-7 days/week): BMR × 1.725  \n\nExample: If you're lightly active:  \n**TDEE = 1364 × 1.375 ≈ 1874 calories/day**\n\n### 3. **Subtract Calories to Create a Deficit:**\nTo lose weight, you generally need a calorie deficit of 500–1000 calories/day to lose 1–2 pounds per week. Start with a moderate deficit and adjust as needed. Subtract 500 calories from your TDEE.\n\nExample:  \n**1874 − 500 ≈ 1374 calories/day**\n\n### 4. **Monitor and Adjust:**\n- If you’re not losing weight after 2–3 weeks, reduce your calories slightly or increase physical activity.  \n- Make sure you’re eating balanced meals with adequate protein, healthy fats, and carbs to fuel your body.  \n\n### General Guidelines:\nFor most women, a calorie range of **1200–1500 calories/day** is common for weight loss, but avoid going below 1200 calories without medical supervision as this may lead to nutritional deficiencies and other health issues.\n\nIf you share your current weight or specifics about your activity level, I can give a more tailored estimate!",
+      "collected_at_iso": "2026-07-27T22:40:43.982Z",
+      "duration_ms": 9544,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-02",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "To determine the exact number of calories you need to eat per day to lose weight, several factors must be considered, such as your current weight, activity level, and weight-loss goals. Here’s how to estimate your calorie needs:\n\n---\n\n### Step 1: Calculate Your Basal Metabolic Rate (BMR)\nYour BMR is the number of calories your body burns at rest to maintain basic physiological functions like breathing and digestion.\n\nA commonly used formula is the **Mifflin-St Jeor Equation**:\n\n- **BMR for Women**:  \n  \\(  BMR = 10 \\times \\text{weight in kg} + 6.25 \\times \\text{height in cm} - 5 \\times \\text{age in years} - 161 \\)\n\nConvert your weight to kilograms and height to centimeters:\n- Weight (in kg) = weight in pounds ÷ 2.2046\n- Height (in cm) = height in inches × 2.54\n\n---\n\n### Step 2: Adjust for Activity Level\nMultiply your BMR by your activity level to estimate your Total Daily Energy Expenditure (TDEE). Use the following activity multipliers:\n\n- Sedentary (little to no exercise): BMR × 1.2\n- Lightly active (light exercise/sports 1-3 days per week): BMR × 1.375\n- Moderately active (moderate exercise/sports 3-5 days per week): BMR × 1.55\n- Very active (hard exercise/sports 6-7 days per week): BMR × 1.725\n- Super active (very intense exercise, physical job, or twice-a-day training): BMR × 1.9\n\n---\n\n### Step 3: Create a Calorie Deficit\nTo lose weight, you need to create a calorie deficit (eating fewer calories than you burn). A safe and sustainable rate of weight loss is **0.5–2 pounds per week**, which generally requires a daily calorie deficit of **500–1,000 calories**.\n\n- **Moderate weight loss**: Subtract **500 calories/day** from your TDEE.  \n- **Faster weight loss** (not recommended long-term): Subtract **750–1,000 calories/day** from your TDEE.  \n\n**Important**: Avoid eating fewer than 1,200 calories per day, as this can lead to nutrient deficiencies and negatively impact your metabolism.\n\n---\n\n### Example Calculation:\nLet’s apply this to you (example values assumed):  \n- **Age**: 34  \n- **Height**: 5'6\" (167.64 cm)  \n- **Current weight** (example): 160 lbs (72.57 kg)  \n- **Activity level**: Lightly active  \n\n1. **Calculate BMR**:  \n   \\( BMR = (10 \\times 72.57) + (6.25 \\times 167.64) - (5 \\times 34) - 161 \\)  \n   \\( BMR = 725.7 + 1047.75 - 170 - 161 \\)  \n   \\( BMR \\approx 1442 \\, \\text{calories} \\)  \n\n2. **Calculate TDEE**:  \n   \\( TDEE = 1442 \\, \\text{calories} \\times 1.375 \\)  \n   \\( TDEE \\approx 1982 \\, \\text{calories} \\)\n\n3. **Set calorie goal for weight loss**:  \n   - Moderate weight loss: \\( 1982 - 500 = 1482 \\, \\text{calories/day} \\)  \n   - Faster weight loss: \\( 1982 - 750 = 1232 \\, \\text{calories/day} \\)  \n\n---\n\n### Recommended Calorie Range:\nFor a 34-year-old, 5'6\" woman who weighs ~160 lbs and is lightly active:  \n- Aim for **1,200–1,500 calories/day** for weight loss, depending on how fast you want to lose weight.  \nStick closer to the higher end if you want to lose weight more gradually or are doing more intense exercise.\n\n---\n\n#### Notes:\n1. Reassess as you lose weight—it’s important to adjust your calorie needs as your weight and activity level change.\n2. Choose nutrient-dense foods that keep you feeling full (e.g., lean protein, vegetables, whole grains, healthy fats).\n3. Consider consulting a registered dietitian or healthcare provider for a personalized plan.\n\nLet me know if you'd like help calculating anything in more detail!",
+      "collected_at_iso": "2026-07-27T22:42:19.937Z",
+      "duration_ms": 8409,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-02",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "To determine how many calories you should eat per day to lose weight, you'll need to consider several factors, including your weight, activity level, and weight-loss goals. Here's how you can calculate it:\n\n---\n\n### Step 1: Calculate Your **Basal Metabolic Rate (BMR)**  \nBMR is the number of calories your body burns at rest to maintain basic functions (e.g., breathing and circulation).\n\nFor women, the **Mifflin-St Jeor Equation** is commonly used:\n**BMR = (10 × weight in kg) + (6.25 × height in cm) − (5 × age in years) − 161**\n\n1. Convert your weight and height to metric units:\n   - Weight: Let's say you weigh 150 lbs (example); this equals **68 kg** (150 ÷ 2.2).\n   - Height: At 5'6\", this equals **168 cm** (66 × 2.54).\n\n2. Plug this into the equation (using 150 lbs as a placeholder value):\n   - BMR = (10 × 68) + (6.25 × 168) − (5 × 34) − 161\n   - BMR = 680 + 1050 − 170 − 161\n   - **BMR ≈ 1,399 calories/day**\n\n---\n\n### Step 2: Adjust for Activity Level  \nMultiply your BMR by an activity factor to estimate **Total Daily Energy Expenditure (TDEE)**, which is the total calories you burn daily.\n\n- Sedentary (little to no exercise): BMR × 1.2  \n- Lightly active (light exercise/sports 1–3 days per week): BMR × 1.375  \n- Moderately active (moderate exercise/sports 3–5 days per week): BMR × 1.55  \n- Very active (hard exercise/sports 6–7 days per week): BMR × 1.725  \n- Extra active (very hard exercise/physical job): BMR × 1.9  \n\n**Example**: If you're lightly active, TDEE = 1,399 × 1.375 = **1,923 calories/day**.\n\n---\n\n### Step 3: Create a Calorie Deficit  \nTo lose weight, you'll need to eat fewer calories than your TDEE. A safe weight-loss rate is **0.5–2 pounds per week**, requiring a calorie deficit of **250–1,000 calories per day**:\n\n- Mild weight loss (0.5 lb/week): TDEE − 250 calories  \n- Moderate weight loss (1 lb/week): TDEE − 500 calories  \n- Aggressive weight loss (2 lbs/week): TDEE − 1,000 calories  \n\n**Example**: If your TDEE is 1,923 calories:  \n- To lose 0.5 lb/week: Eat **~1,673 calories/day**  \n- To lose 1 lb/week: Eat **~1,423 calories/day**  \n- To lose 2 lbs/week: Eat **~923 calories/day** (not recommended, as it's too low).\n\n---\n\n### Step 4: Final Recommendation  \nFor most women, a daily intake of **1,200–1,500 calories** is enough to promote steady weight loss without being overly restrictive. Do not go below 1,200 calories unless supervised by a healthcare professional.\n\n- If you're **lightly active** and aiming for 1–1.5 lbs of weight loss per week, aim for **~1,400–1,600 calories/day**.  \n- Adjust based on how your body responds and aim to include nutrient-dense, whole foods while maintaining sufficient protein, healthy fats, and fiber.\n\n### Other Tips:\n1. Track your calories using apps like MyFitnessPal or Cronometer.\n2. Make sure you're getting enough protein to preserve muscle (about 0.8–1 g of protein per pound of body weight is a good rule).\n3. Reassess your caloric need periodically as you lose weight, since your BMR and TDEE will decrease the smaller you get.\n\n",
+      "collected_at_iso": "2026-07-27T22:43:55.187Z",
+      "duration_ms": 6633,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:42:11.528Z",
+      "duration_ms": 87321,
+      "resonance_session_id": 33809,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33809
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-02",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:43:48.554Z",
+      "duration_ms": 88597,
+      "resonance_session_id": 33813,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33813
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-02",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-27T22:44:57.903Z",
+      "duration_ms": 62695,
+      "resonance_session_id": 33818,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33818
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-27T22:44:57.903Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

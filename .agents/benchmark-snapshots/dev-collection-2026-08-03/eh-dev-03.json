@@ -1,0 +1,111 @@
+{
+  "fixture_id": "eh-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "A **0.2% conversion rate** for email signups is generally considered on the low end, especially for a typical landing page. Industry benchmarks for conversion rates can vary depending on the niche, audience, and type of offer, but here’s some context:\n\n- **Average conversion rates for landing pages** typically range from **1% to 5%**, with some high-performing pages reaching **10% or more** depending on the quality of traffic and the appeal of the offer. \n- A conversion rate of **0.2%** means that only **1 in 500 visitors** is taking the desired action (signing up for the email list), which is quite low.\n\nTo put it into perspective, your current numbers (5,000 visitors x 0.2% conversion rate) result in **10 email signups per month**, which does not align with most standard expectations for email marketing growth.\n\n### Possible Reasons for the Low Conversion Rate\n1. **Offer isn't compelling**: If visitors are not finding value in signing up for your emails (e.g., benefits like exclusive content, discounts, or resources), they won’t be motivated to subscribe.\n2. **Poor targeting**: If your website traffic is not aligned with your target audience (e.g., wrong demographics, interests, or intent), the visitors may disengage.\n3. **Design and usability issues**: The signup form might not be prominently visible or easy to complete, or the page design might lack clarity or a strong call-to-action.\n4. **Trust issues**: Visitors may not trust the brand, fear spam, or lack confidence in the value they’d receive by signing up.\n5. **Unclear messaging**: The value proposition for signing up may not be communicated clearly or compellingly enough on the landing page.\n6. **Traffic type**: If most of your traffic comes from sources like paid ads or organic content that don’t align with your signup intent, the quality of traffic could be poor.\n\n---\n\n### Steps to Improve Conversion Rate\nHere are actionable ways to address the low conversion rate and improve performance:\n\n1. **Optimize your offer**:\n   - Provide a strong incentive for signing up (e.g., a free ebook, exclusive discount, webinar, course, checklist, or toolkit).\n   - Ensure the offer is relevant and speaks directly to your target audience's pain points or desires.\n\n2. **Refine your messaging**:\n   - Use clear, concise, and persuasive language.\n   - Present a strong call-to-action (CTA) like \"Grab your free guide now\" or \"Sign up to unlock exclusive deals.\"\n\n3. **Improve user experience**:\n   - Place the email signup form prominently above the fold.\n   - Simplify the form fields—keep it to just one or two fields (e.g., name and email).\n   - Optimize your landing page layout and design for clarity and visual appeal.\n\n4. **Build trust**:\n   - Highlight privacy policies (e.g., \"We won't spam you\"), testimonials, or social proof.\n   - Include your company’s credibility signals, such as reviews, ratings, or logos of trusted partners featured on the page.\n\n5. **Experiment with A/B testing**:\n   - Test different copy, headlines, visuals, calls-to-action, and signup form placements.\n\n6. **Ensure traffic quality**:\n   - Assess the sources of your traffic. Ensure it’s high quality and relevant to your offering.\n   - Use audience targeting strategies to bring in visitors who are more likely to convert.\n\n---\n\n### Realistic Goals for Your Situation\n- If properly optimized, aiming for a **2-5% conversion rate** for email signups is realistic.\n- For your **5,000 monthly visitors**, achieving a 2% conversion rate would result in **100 signups/month**, and a 5% rate could yield **250 signups/month**.\n\nEven incremental improvement can have a compounding effect. For instance:\n- Boosting the conversion rate from 0.2% to 0.5% would increase signups from **10 to 25** monthly (~150% growth).\n- Incrementally achieving a 2% conversion rate would provide exponential results with **100 signups/month**.\n\nBy addressing the core issues and continuously optimizing, you can significantly improve your landing page’s performance.",
+      "collected_at_iso": "2026-07-28T22:33:36.336Z",
+      "duration_ms": 13518,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-03",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "A 0.2% conversion rate for email signups is generally considered low, especially for a well-optimized landing page. Industry benchmarks for email signups can vary based on factors like the target audience, niche, and the attractiveness of the offer, but here are some general insights:\n\n### **Typical Conversion Rates for Email Signups**\n- Average: 1% - 5%\n- High-performing pages: 5% - 20%+\n- Below average: Less than 1%\n\nAt 0.2%, out of 5,000 visitors, you are getting **10 email signups per month**. This is much lower than what most landing pages typically achieve.\n\n---\n\n### **Factors Impacting Conversion Rates**\n1. **Offer Value**\n   - Are you offering something compelling in exchange for signing up, such as a discount, free guide/eBook, or exclusive content? If the incentive isn't strong, people may opt out.\n\n2. **Target Audience**\n   - Are the visitors coming to your landing page the right audience for your offer? Mismatched traffic will hurt conversion rates.\n\n3. **Landing Page Design and UX**\n   - Is the landing page design clear, visually appealing, and optimized for mobile? \n   - Is the call-to-action (CTA) easy to spot and persuasive?\n\n4. **Copy**\n   - Does the messaging effectively highlight the benefits of signing up? Weak or generic copy can limit conversions.\n\n5. **Friction**\n   - Are you asking for too many details in the signup form? Simpler forms (e.g., asking only for an email address) tend to convert better.\n\n6. **Trust**\n   - Does the page build trust through testimonials, privacy assurances (e.g., \"We won’t spam you\"), or other elements?\n\n---\n\n### **Actionable Tips to Improve Conversion Rate**\n- **Improve Offer:** Create an irresistible lead magnet, such as a free eBook, case study, checklist, or discount code, that your audience truly values.\n- **Simplify the Form:** If you're asking for too much information, reduce the form fields to just the essentials (e.g., only ask for an email).\n- **Optimize CTA:** Ensure the CTA is prominently displayed, uses action-oriented language, and stands out visually. Example: \"Get Your Free Report Now\" instead of \"Submit.\"\n- **Improve Traffic Quality:** Focus on bringing in traffic that aligns more closely with your target audience. For example, refine your ad targeting or content marketing efforts.\n- **A/B Test the Page:** Experiment with different headlines, visuals, form designs, and CTA placements to find what resonates best with your audience.\n- **Build Trust:** Highlight your credibility, use testimonials or social proof, and reassure visitors that their data is safe.\n\n---\n\n### **What Does Success Look Like?**\nFor your landing page, improving from 0.2% to even **1% (50 signups per month)** would represent a 5x improvement. With strong optimization, hitting 2%-5% (100-250 signups per month) is a realistic goal.\n\nIf you already have substantial efforts in place and still struggle, you may want to:\n- Audit the entire funnel,\n- Get feedback from actual users to understand their objections, or\n- Explore tools like heatmaps or session recordings to see where visitors drop off.\n\n",
+      "collected_at_iso": "2026-07-28T22:43:36.344Z",
+      "duration_ms": 7090,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-03",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "A 0.2% conversion rate for email signups is generally considered to be on the low side. In many industries, a typical conversion rate for email signups can range from 1% to 5%, although this can vary depending on factors such as the industry, target audience, and the value proposition of the signup offer.\n\nGiven your current traffic of 5,000 visitors per month, a 0.2% conversion rate results in about 10 email signups per month. Improving this rate could significantly increase your email list growth. Here are a few strategies you might consider to boost your conversion rate:\n\n1. **Enhance Your Value Proposition**: Make sure that visitors see a clear, compelling reason to sign up. Offering an incentive, like a discount, exclusive content, or a free resource, can be effective.\n\n2. **Improve Call-to-Action (CTA)**: Ensure your CTAs are prominent, clear, and persuasive. Experiment with different wording, colors, and placement to find what works best.\n\n3. **Optimize the Signup Form**: Simplify the form to make signing up as easy as possible. Fewer fields generally lead to higher conversion rates.\n\n4. **A/B Testing**: Conduct A/B tests to determine which elements of your landing page resonate best with your audience.\n\n5. **Improve Page Design**: A clean, professional design can enhance trust and make the signup process more inviting. Ensure the page loads quickly and is mobile-friendly.\n\n6. **Targeted Traffic**: Ensure that the traffic coming to your landing page is well-targeted. If you’re attracting the wrong audience, they are less likely to convert.\n\n7. **Social Proof**: Incorporate testimonials, reviews, or indications of your brand's popularity to build trust and encourage signups.\n\n8. **Analyze User Behavior**: Use analytics tools to understand how visitors interact with your landing page, and identify any potential drop-off points in the signup process.\n\nBy implementing and fine-tuning these strategies, you should be able to improve your conversion rate over time.",
+      "collected_at_iso": "2026-07-28T22:54:41.351Z",
+      "duration_ms": 20195,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "A 0.2% conversion rate for email signups is considered low compared to industry benchmarks, which typically range from 1% to 5%. The primary driver for this conclusion is the significant gap between the current rate and standard expectations. This conclusion is limited confidence based on established industry norms.\n\nTHE CONCLUSION\nA 0.2% conversion rate for email signups is low and underperforms compared to typical industry benchmarks.\n\nWHAT THE EVIDENCE SHOWS\n- Industry benchmarks for email signup conversion rates generally range from 1% to 5%.\n- The landing page receives approximately 5,000 visitors per month, resulting in about 10 signups.\n- A higher conversion rate would significantly increase the number of signups.\n- The current conversion rate is well below the average, indicating potential issues with the landing page or traffic quality.\n- Improving the conversion rate could lead to substantial gains in email signups.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe analysis assumes that the industry benchmarks apply universally, without considering specific niche factors that might affect conversion rates.\n\nWHAT WOULD CHANGE THE CONCLUSION\nIf evidence showed that the landing page operates in a niche where 0.2% is typical or that the traffic is not well-targeted, the conclusion might need to be revised.\n\nThe 0.2% conversion rate for email signups is significantly below the industry average, which typically ranges from 1% to 5%. This suggests that the landing page is not effectively converting visitors into email subscribers. Several factors could contribute to this low conversion rate, including the quality of traffic, the appeal of the offer, and the design and usability of the landing page. Improving these areas could lead to a higher conversion rate. For instance, refining the call-to-action, ensuring the offer is compelling, and optimizing the page layout for better user experience are potential strategies to increase conversions. Additionally, targeting more relevant traffic could also improve the conversion rate, as visitors who are more aligned with the offer are more likely to convert.\n\nThe conclusion that a 0.2% conversion rate is low is based on well-established industry benchmarks, providing limited confidence in this assessment. However, the analysis is somewhat fragile due to potential niche-specific factors that could affect the applicability of these benchmarks. If the landing page serves a unique audience or niche, the typical benchmarks might not fully apply.\n\nExtended analysis could explore specific factors affecting the conversion rate, such as the quality of the traffic and the effectiveness of the landing page's design and messaging. Additionally, examining the competitive landscape and understanding how similar businesses perform could provide further insights. Edge cases might include scenarios where the landing page targets a highly specialized audience, where lower conversion rates are more common due to the nature of the offer or audience expectations.",
+      "collected_at_iso": "2026-07-28T22:43:29.254Z",
+      "duration_ms": 592899,
+      "resonance_session_id": 34160,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 34160,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-03",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "The 0.2% conversion rate for email signups on your landing page is significantly below industry averages, which typically range from 1% to 5%. This indicates that the page is underperforming and would benefit from optimization efforts to improve its effectiveness.\n\nTHE CONCLUSION\nThe 0.2% conversion rate for email signups is low and indicates underperformance compared to industry benchmarks, which are generally between 1% and 5% for similar landing pages.\n\nWHAT THE EVIDENCE SHOWS\n- The landing page receives 5,000 visitors per month, resulting in approximately 10 email signups monthly at a 0.2% conversion rate.\n- Industry benchmarks for email signup conversion rates typically range from 1% to 5%.\n- A conversion rate of 0.2% is significantly below these benchmarks, suggesting room for improvement.\n- The low conversion rate may be due to issues such as unclear value proposition, poor user experience, or misaligned traffic sources.\n- Improving the conversion rate to 1% could increase signups to 50 per month, and to 2% could increase signups to 100 per month.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe analysis lacks specific details about the landing page's design, content, and traffic sources, which are critical to diagnosing the exact causes of the low conversion rate.\n\nWHAT WOULD CHANGE THE CONCLUSION\nIf the landing page's traffic is highly untargeted or if the industry standard for similar pages is significantly lower than 1%, the conclusion about underperformance might need to be revised.\n\nThe landing page's conversion rate of 0.2% is significantly below the industry average for email signup pages, which typically ranges from 1% to 5%. This suggests that the page is underperforming in converting visitors into email subscribers. With 5,000 monthly visitors, the page generates only 10 signups per month, which is a low return on the traffic it receives. Potential reasons for this underperformance could include a weak value proposition, poor user experience, or misaligned traffic sources. Addressing these issues through targeted optimizations, such as improving the call-to-action, refining the value proposition, and ensuring the page is aligned with the audience's expectations, could significantly improve the conversion rate. For example, achieving a 1% conversion rate would result in 50 signups per month, and a 2% rate would yield 100 signups per month, demonstrating the potential impact of optimization.\n\nThe conclusion that the 0.2% conversion rate is low is based on widely accepted industry benchmarks for email signup pages. However, the analysis is limited by the lack of specific details about the landing page's design, content, and traffic sources, which are critical for diagnosing the exact causes of the low conversion rate. The confidence in the conclusion is high regarding the underperformance of the page, but the specific recommendations for improvement are more tentative and would benefit from additional data.\n\nThe low conversion rate of 0.2% could be due to several factors, including a lack of a compelling value proposition, poor user experience, or misaligned traffic sources. For example, if the page's design is not optimized for conversions, visitors may leave without signing up. Similarly, if the traffic is coming from sources that are not aligned with the target audience for the email signup, the conversion rate will naturally be lower. Conducting A/B testing on the landing page, analyzing traffic sources, and comparing the page's performance to industry benchmarks are recommended next steps to identify and address the root causes of the low conversion rate. Additionally, understanding the specific goals of the email signup campaign and the target audience's needs and preferences will be crucial for effective optimization.",
+      "collected_at_iso": "2026-07-28T22:54:21.156Z",
+      "duration_ms": 644384,
+      "resonance_session_id": 34165,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 34165,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-03",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "THE CONCLUSION\nA 0.2% conversion rate for email signups is below average and indicates underperformance compared to typical industry benchmarks.\n\nWHAT THE EVIDENCE SHOWS\n- Industry benchmarks for email signup conversion rates on landing pages typically range from 1% to 5%.\n- A 0.2% conversion rate equates to 10 signups per month from 5,000 visitors, which is low in absolute terms.\n- Conversion rates are influenced by factors such as landing page design, traffic quality, and the value proposition offered.\n- High-performing landing pages can achieve conversion rates of 10% or higher, suggesting significant optimization potential.\n- The lack of additional context, such as specific industry or audience targeting, limits the precision of this evaluation.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe analysis lacks specific information about the industry, audience, and landing page design, which are critical for a more tailored assessment.\n\nWHAT WOULD CHANGE THE CONCLUSION\nProviding detailed information about the industry, audience demographics, and the current landing page design could refine the evaluation and potentially adjust the conclusion.\n\nThe 0.2% conversion rate for email signups is significantly below the typical range of 1% to 5% observed for landing pages optimized for similar purposes. This suggests that the landing page is underperforming relative to industry standards. With 5,000 monthly visitors, the current conversion rate results in only 10 signups per month, which is low in absolute terms and likely insufficient for most business goals. Factors contributing to this low performance could include ineffective landing page design, unclear calls-to-action, or a weak value proposition for signing up. Additionally, traffic quality plays a role; if visitors are not well-targeted, they may be less inclined to convert. To improve the conversion rate, strategies such as A/B testing, enhancing the value proposition, and optimizing the landing page design should be considered.\n\nThe conclusion that a 0.2% conversion rate is low is highly confident, as it is based on established industry benchmarks. However, the analysis is somewhat fragile due to the lack of specific contextual information about the landing page's industry, audience, and design. Additional data could refine the assessment.",
+      "collected_at_iso": "2026-07-28T23:02:00.997Z",
+      "duration_ms": 439492,
+      "resonance_session_id": 34170,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 34170,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-08-06, gpt-4o-2024-11-20] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-07-28T23:02:01.714Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

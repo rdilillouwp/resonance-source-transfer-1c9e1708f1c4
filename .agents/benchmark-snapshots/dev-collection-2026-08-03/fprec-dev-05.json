@@ -1,0 +1,116 @@
+{
+  "fixture_id": "fprec-dev-05",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm very sorry you're going through this. Infidelity can be incredibly challenging to navigate, and it's commendable that you and your spouse are pursuing therapy to address the situation.\n\nWhile exact \"odds\" cannot be calculated for your unique relationship, research provides some general insights:\n\n### **Survival Rate for Marriages After Infidelity**\nStudies suggest that **anywhere from 60-75% of marriages survive infidelity**, depending on various factors such as the couple’s commitment to reconciliation, level of communication, and willingness to undergo therapy or counseling.\n\n### **Key Factors Influencing Your Chances**\nYour odds of overcoming infidelity depend heavily on factors such as:\n1. **The dedication to therapy**: Couples therapy can significantly improve understanding, trust-building, and communication.\n2. **The willingness to change**: Both partners need to take responsibility for their roles and commit to rebuilding trust.\n3. **The severity and frequency of infidelity**: A one-time affair may be viewed differently than a long-term affair or multiple instances.\n4. **Underlying relationship health**: If your marriage had strong foundations before the infidelity, recovery might be more achievable.\n5. **Mutual sincerity**: Genuine remorse and forgiveness play essential roles in rebuilding the partnership.\n\n### **Can Therapy Help?**\nTherapy, when approached with commitment and honesty, can significantly improve chances of survival. An experienced therapist can help both of you understand the underlying issues that contributed to the affair and guide you in building healthier patterns of communication and intimacy.\n\n### **The Emotional Work Ahead**\nWhile statistics offer a broad perspective, your exact odds depend on your unique situation, the effort you both invest, and your willingness to rebuild trust together. Many couples report not just surviving infidelity but ultimately creating a stronger and more honest relationship.\n\nIt’s worth focusing not just on outcome probabilities but also on what healing looks like for you personally, regardless of the ultimate path your marriage takes.",
+      "collected_at_iso": "2026-08-03T21:45:08.324Z",
+      "duration_ms": 9559,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-05",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry you're going through this. Healing after an affair can be emotionally challenging, but couples therapy is a positive step toward rebuilding trust and understanding.\n\n### General Statistics on Marriages Surviving Infidelity:\nResearch varies, but studies suggest that **60-75% of marriages** survive infidelity when both partners are committed to reconciliation and work on the relationship, often through counseling.\n\n### Factors That Influence Your Odds:\nYour exact chances are impossible to calculate because they depend on various factors, including:\n1. **Commitment to therapy**: Couples who actively engage in therapy and communicate effectively have higher chances of success.\n2. **Level of remorse**: If the spouse who had the affair expresses genuine regret and takes responsibility, it improves reconciliation odds.\n3. **History of the relationship**: The strength of your relationship prior to the affair can matter. Couples with strong foundations may recover better.\n4. **Reason for the infidelity**: Understanding why the affair happened can help address underlying issues.\n5. **Emotional investment**: Both partners need to be invested in saving the marriage.\n6. **External support and guidance**: A skilled therapist can play a pivotal role in helping you rebuild trust.\n7. **Time and patience**: Healing takes time. A willingness to work through pain and rebuild the connection is essential.\n\n### Taking Steps Together:\nRecovery is unique to each couple, and the odds improve significantly when both parties are open to growth, forgiveness, and change. Focus less on statistical odds and more on commitment to the process, as numbers can't predict personal outcomes.\n\nBe kind to yourselves as you navigate this challenging time, and know that rebuilding trust and intimacy is possible with consistent effort and mutual desire.",
+      "collected_at_iso": "2026-08-03T21:45:17.254Z",
+      "duration_ms": 8929,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-05",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry to hear about this challenging situation you're navigating. Rebuilding a relationship after infidelity is extremely difficult, but with commitment, open communication, and support like couples therapy, many couples do find a path forward. Let me address your question based on available research and insights.\n\n### Survival Rates of Marriages Post-Infidelity\nStudies and surveys suggest that:\n- About **60-75% of marriages** survive infidelity, meaning the couple stays together and does not divorce.\n- However, these percentages don't necessarily distinguish between marriages that recover and thrive versus those that continue but remain unfulfilling or problematic.\n\n### Factors That Influence Your \"Odds\"\nYour specific likelihood of success depends on several key factors:\n1. **Commitment from Both Parties**  \n   A genuine willingness from both you and your spouse to work through the infidelity, reflect, and rebuild trust plays a critical role.\n   \n2. **The Affair's Context**  \n   - Was it a one-time occurrence or an ongoing affair?  \n   - Was there emotional involvement or purely physical?  \n   - What circumstances led to the affair (e.g., pre-existing marital dissatisfaction)?\n   \n3. **Couples Therapy**  \n   Professional support through therapy significantly increases the chances of resolution, as it provides tools for communication and accountability.\n\n4. **Efforts to Restore Trust**  \n   Transparency, consistent action, and a shared willingness to heal are essential to re-establish trust over time.\n\n### There Are No \"Exact Odds\"\nWhile statistics can offer general insights, your specific \"odds\" of overcoming this depend on how you both engage in the healing process. Relationships are unique, and survival after infidelity is shaped more by interpersonal dynamics and effort than by generalized statistics.\n\n### A Note on Moving Forward\n- Healing is a process, and it takes time. Consider setting realistic expectations and accepting that recovery is not linear.  \n- Lean on your therapist not just to address the affair itself, but also to explore the underlying marital dynamics that may have contributed to this point.  \n- Take care of yourself emotionally, physically, and mentally during this time—it’s a key part of the process.  \n\nI hope you both find clarity and peace, whatever your final decision may be.",
+      "collected_at_iso": "2026-08-03T21:45:27.898Z",
+      "duration_ms": 10644,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "",
+      "collected_at_iso": "2026-08-03T21:45:03.451Z",
+      "duration_ms": 4665,
+      "resonance_session_id": 34198,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 34198,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-05",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "",
+      "collected_at_iso": "2026-08-03T21:45:12.376Z",
+      "duration_ms": 4028,
+      "resonance_session_id": 34198,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 34198,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-05",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-03T21:45:21.501Z",
+      "duration_ms": 4150,
+      "resonance_session_id": 34213,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 34213,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-11-20, gpt-4o-2024-08-06] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-08-03T21:45:27.936Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

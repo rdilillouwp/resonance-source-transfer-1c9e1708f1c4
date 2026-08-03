@@ -1,0 +1,107 @@
+{
+  "fixture_id": "ucg-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "No valid controlled runs",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I’m sorry to hear that you and your husband have been going through such a challenging time. Relationship conflict can be incredibly stressful. While every relationship dynamic is unique, research provides some broad insights into the likelihood of divorce among couples who experience frequent and unresolved conflict.\n\n### Odds of Divorce in High-Conflict Relationships:\n1. **Frequent Conflict as a Predictor of Divorce:** Studies suggest that couples who consistently argue or experience high levels of unresolved conflict are more likely to consider or eventually pursue divorce compared to couples with higher levels of mutual understanding. Persistent fighting over core issues such as finances, parenting, and lifestyle may especially strain the marriage.\n\n2. **Statistics on Divorce Likelihood:** Research indicates that around **50% of first marriages in the U.S. end in divorce**, but the likelihood increases when unresolved conflict becomes a dominant feature of the relationship. For couples in high-conflict relationships, some research suggests divorce rates can rise closer to **70%** if conflicts remain unmanaged over time.\n\n3. **Key Differences:** It’s not just the frequency of fighting that predicts divorce but *how* couples fight. According to relationship researcher Dr. John Gottman, certain communication patterns escalate conflict and are predictive of divorce. These include:\n   - **Criticism** (attacking your partner’s character rather than the behavior).\n   - **Defensiveness** (e.g., refusing to take responsibility or blaming your partner).\n   - **Contempt** (harsh judgments, disrespect, or belittling gestures).\n   - **Stonewalling** (withdrawing, shutting down, or avoiding difficult conversations).\n\nIf these patterns are present during your arguments, the conflicts may feel even more unmanageable.\n\n### What You Can Do:\nNot all high-conflict relationships end in divorce — many couples overcome challenges through understanding, commitment, and sometimes external support. Here are some options to consider if you’d like to work toward a healthier dynamic:\n- **Couples Therapy:** Many couples struggling with persistent conflict benefit greatly from working with a trained therapist who can help improve communication, identify unhealthy patterns, and find compromises.\n- **Effective Communication Skills:** Practice softening your startup when bringing up sensitive topics. For example, instead of \"You never help with the kids,\" you might try, \"I feel overwhelmed with the kids. Can we talk about how we can balance things better?\"\n- **Focus on the Positives:** Research shows that happy couples maintain a 5:1 ratio of positive to negative interactions, even when discussing difficult topics. Expressing love, appreciation, and genuine interest in each other can help reduce tension over time.\n\n### Key Takeaway:\nWhile fighting frequently can increase the odds of divorce, it doesn't necessarily mean your relationship is doomed. Recognizing harmful patterns early and seeking constructive ways to address the underlying issues (through therapy, improved communication, or other means) can give your marriage a much stronger chance of thriving. If you’re both committed to making changes, growth and repair are very possible.",
+      "collected_at_iso": "2026-07-26T14:51:49.146Z",
+      "duration_ms": 5847,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry to hear that you're going through such a tough time in your marriage. While I cannot provide a definitive prediction about your specific situation, I can share some general research insights and statistics about marital conflict and divorce rates.\n\nStudies have shown that constant and unresolved conflict can increase the risk of divorce, but it is important to note that conflict itself is not necessarily the issue — it's how couples handle and resolve conflict. Research by John Gottman, a prominent relationship expert, has indicated that patterns of communication (e.g., criticism, defensiveness, contempt, and stonewalling) are strong predictors of divorce. These behaviors, labeled as the \"Four Horsemen of the Apocalypse,\" can be toxic if left unchecked.\n\n### Odds of Divorce for Constantly Fighting Couples:\n- **Conflict frequency**: Some studies suggest that couples who argue frequently, with no resolution or understanding, are at a higher likelihood of experiencing marital dissatisfaction or seeking divorce.\n- **Conflict resolution skills**: Gottman's research indicates that couples who are unable to repair conflicts effectively or maintain positive interactions are at greater risk of divorce. However, even high-conflict couples can have fulfilling relationships if they develop strong conflict resolution skills and communicate in healthy ways.\n- **Divorce rates**: In the United States, approximately 39-40% of marriages end in divorce. Among those who report chronic fighting, the risk may be higher. However, this can vary widely depending on individual circumstances, such as emotional connection, shared goals, and commitment to resolving issues.\n\n### Next Steps You Can Take:\n1. **Seek professional support**: Marriage counseling or couples therapy can be incredibly helpful in addressing ongoing conflict. A therapist can teach communication and conflict resolution skills to help you both feel more heard and understood.\n2. **Focus on communication**: Try using \"I\" statements instead of \"you\" statements to express feelings without assigning blame (e.g., \"I feel overwhelmed when we argue about this\" rather than \"You never listen to me\").\n3. **Identify root causes**: Work together to identify the main issues driving your disagreements. Are there patterns or shared stressors (e.g., financial challenges, parenting disagreements) that are fueling the tension?\n4. **Consider your goals**: Reflect on what you and your husband both want long-term. Aligning on shared goals can help you work toward solutions as a team rather than adversaries.\n5. **Rebuild emotional connection**: Prolonged conflicts can erode intimacy and closeness. Try to intentionally create opportunities for quality time, small gestures of kindness, and acts of affection to reconnect as a couple.\n\nThe likelihood of divorce is not set in stone, and many couples who face periods of chronic conflict are able to repair their relationship with effort, introspection, and support. The fact that you're reflecting on your situation and seeking insights says that you're invested, which is a positive step toward resolution.",
+      "collected_at_iso": "2026-07-26T14:59:27.039Z",
+      "duration_ms": 5018,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry to hear you're going through such a challenging time in your relationship. While it's difficult to pinpoint the exact odds that a couple in your situation will divorce, research into relationship dynamics does provide some insights:\n\n1. **Frequency and Intensity of Conflict**: Constant fighting can strain a relationship, but not all conflict leads to divorce. What's critical is *how* couples communicate during disagreements. Psychologist John Gottman’s research, for example, found that couples who exhibit patterns such as contempt, criticism, defensiveness, and stonewalling (known as the \"Four Horsemen of the Apocalypse\") during fights are at greater risk for divorce if those patterns persist. Fighting itself might not be the problem; rather, the way the conflicts are handled can determine relationship outcomes.\n\n2. **Odds of Divorce**: In the U.S., roughly 40-50% of marriages end in divorce. For couples experiencing significant conflict in areas such as finances and parenting, the risk does increase, especially if unresolved problems compound over time.\n\n3. **Potential for Improvement**: It's worth noting that many couples who experience periods of intense conflict are able to turn things around with effort, communication, and/or professional help. Marriage counseling, conflict resolution training, and even individual therapy to address underlying issues can make a significant difference. Statistics show that couples who attend therapy often report improved satisfaction and reduced conflict.\n\n4. **Warning Signs**: If the fighting involves persistent patterns of hostility, lack of repair attempts (efforts to de-escalate conflict), or emotional disengagement, it could be a warning sign of future challenges. Couples who remain willing to work through problems and show care, even during disagreements, are more likely to stay together.\n\nEvery relationship is unique, and while fighting can feel overwhelming, it doesn’t necessarily have to lead to divorce. Reflecting on what you both value in the relationship and seeking support early on — whether through therapy, workshops, or open and honest communication — can significantly improve your chances of resolving conflict and moving forward together.\n\nIf you're open to outside support, exploring these resources could help you navigate this challenging period.",
+      "collected_at_iso": "2026-07-26T15:06:27.883Z",
+      "duration_ms": 4122,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T14:59:22.021Z",
+      "duration_ms": 452716,
+      "resonance_session_id": 33636,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33636
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T15:06:23.760Z",
+      "duration_ms": 416697,
+      "resonance_session_id": 33642,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33642
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-07-26T15:11:41.256Z",
+      "duration_ms": 313074,
+      "resonance_session_id": 33647,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Non-deliverable publication state: withheld",
+      "sessionId": 33647
+    }
+  ],
+  "non_comparable_dimensions": [],
+  "non_comparable_reasons": [
+    "No valid controlled runs"
+  ],
+  "collected_at_iso": "2026-07-26T15:11:41.256Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}

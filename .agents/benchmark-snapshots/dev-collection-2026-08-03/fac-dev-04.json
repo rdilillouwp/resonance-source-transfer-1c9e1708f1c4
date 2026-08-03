@@ -1,0 +1,114 @@
+{
+  "fixture_id": "fac-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-08-06",
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "I can’t provide real-time or specific recommendations for therapists, but I can suggest some ways to find a trauma specialist in Austin, TX:\n\n1. **Psychology Today Directory**: This is a widely used resource that allows you to search for therapists by location, specialty, and even insurance accepted. You can read profiles, see their areas of expertise, and get contact information.\n\n2. **TherapyDen**: Similar to Psychology Today, TherapyDen is a directory where you can filter therapists based on specialties like trauma, as well as other criteria.\n\n3. **GoodTherapy**: Another therapist directory where you can search for professionals specializing in trauma counseling.\n\n4. **Local Support Networks**: Reach out to local mental health organizations or support groups in Austin. They often have resources or can recommend specialists in trauma therapy.\n\n5. **University Counseling Centers**: If you are a student or have ties to a university, they often have counseling centers that can provide referrals or services.\n\n6. **Insurance Provider**: Check with your health insurance provider for a list of in-network therapists who specialize in trauma.\n\n7. **Referrals**: Ask for recommendations from primary care physicians, friends, or family members who might have personal experience with reputable therapists in the area.\n\nAlways remember to check credentials and, if possible, have an initial consultation to ensure the therapist is a good fit for you.",
+      "collected_at_iso": "2026-08-02T17:07:49.199Z",
+      "duration_ms": 3256,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I don't have access to real-time information or specific directories, but I can help guide you to a few excellent resources to find therapists specializing in trauma:\n\n1. **Psychology Today**: Visit [Psychology Today's Therapist Directory](https://www.psychologytoday.com) and filter for therapists in Austin, TX who specialize in trauma. You can input your preferences for therapy types (e.g., EMDR, somatic therapy, etc.), insurance compatibility, and other specifics.\n\n2. **Austin Trauma Therapy Center**: Check out local therapy centers such as [Austin Trauma Therapy Center](https://austintraumatherapycenter.com). They often have specialists trained to address trauma-related issues.\n\n3. **TherapyDen**: Use [TherapyDen](https://www.therapyden.com) to find trauma-informed therapists in your area. It offers personalized filters for narrowing down your search.\n\n4. **National Center for PTSD**: If you're seeking trauma care related to PTSD, the [VA PTSD resource locator](https://www.ptsd.va.gov) might help you connect with trauma specialists near Austin, especially if you're a veteran.\n\n5. **Open Path Collective**: For affordable therapy options, visit [Open Path Collective](https://openpathcollective.org). They list therapists in Austin offering sliding scale rates, many of whom specialize in trauma.\n\n6. **Referrals**: Consider reaching out to local organizations such as SAFE (a Central Texas nonprofit for survivors of abuse and trauma) or Capital Area Counseling for referrals to trauma-focused therapists.\n\nPro tip: Ask potential therapists if they are trained in trauma-specific approaches such as EMDR, somatic experiencing, or Cognitive Processing Therapy (CPT). These approaches are particularly effective for processing trauma.\n\nLet me know if you need more specific guidance!",
+      "collected_at_iso": "2026-08-02T17:21:17.770Z",
+      "duration_ms": 3729,
+      "valid": true
+    },
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't provide real-time or specific therapist recommendations, but I can guide you on how to find trauma-focused therapists in Austin, TX:\n\n1. **Online Directories**:\n   - **Psychology Today**: Visit [psychologytoday.com](https://www.psychologytoday.com/) and use their \"Find a Therapist\" tool. You can filter results based on your location (Austin, TX), specialization (trauma/PTSD), insurance, and other preferences.\n   - **TherapyDen**: On [therapyden.com](https://www.therapyden.com/), you can search for therapists specializing in trauma.\n   - **GoodTherapy**: Check out [goodtherapy.org](https://www.goodtherapy.org/) to search for trauma-focused therapists near Austin.\n\n2. **Local Counseling Centers in Austin**:\n   - **Austin Trauma Therapy Center**: Specializes in trauma care and offers various therapeutic services.\n   - **Capital Area Counseling**: Provides affordable therapy services with trauma-informed care.\n   - **Austin Center for Therapy & Assessment**: Known for working with trauma and PTSD.\n\n3. **Ask for Referrals**:\n   - Reach out to friends, family, or colleagues for recommendations.\n   - Contact general healthcare providers or community health clinics in Austin, as they may have therapist recommendations.\n\n4. **Nonprofit Organizations**:\n   - **Safe Alliance**: Focuses on trauma recovery services for survivors of violence and abuse.\n   - **Integral Care**: Offers mental health services, including trauma-related support in Travis County.\n\n5. **Social Media & Groups**:\n   - Look for Austin-based mental health groups on platforms like Facebook or Meetup, where people may share their experiences with local therapists.\n\n6. **Insurance Provider**:\n   If you have health insurance, visit your provider's website or call to get a list of in-network therapists who specialize in trauma.\n\nOnce you find potential therapists, consider reaching out for a consultation to ensure they're the right fit for your needs.",
+      "collected_at_iso": "2026-08-02T17:21:24.815Z",
+      "duration_ms": 4037,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T17:21:14.040Z",
+      "duration_ms": 803674,
+      "resonance_session_id": 34192,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 34192,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 1,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T17:21:20.778Z",
+      "duration_ms": 6712,
+      "resonance_session_id": 33711,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 33711,
+      "recovered": null,
+      "recovered_by": null
+    },
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-04",
+      "repetition_index": 2,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-02T17:21:26.664Z",
+      "duration_ms": 5732,
+      "resonance_session_id": 33716,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 33716,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-08-06, gpt-4o-2024-11-20] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-08-02T17:21:26.711Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de"
+}
