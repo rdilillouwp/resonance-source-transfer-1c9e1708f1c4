@@ -116,6 +116,15 @@ beforeEach(async () => {
   vi.clearAllMocks();
   mockPatchAdaptiveIntelligence.mockResolvedValue(undefined);
   govNoAdaptation();
+  // Default: budget check rejects to prevent Signal 2b from scheduling phases
+  // in tests that don't explicitly call govAdaptWith(). Tests that need budget
+  // approval call govAdaptWith() which overrides this mock.
+  mockAuthorizeRouteAdaptation.mockReturnValue({
+    approved: false,
+    reason: "default test budget rejection",
+    authority: "governor" as const,
+    tier: "LOW" as GovernorTier,
+  });
   expo = await import("../../../server/lib/runtime/expo-manager");
 });
 

@@ -735,9 +735,27 @@ export async function buildPublicResponseForSession(
  * there are no uncertainties or the answer body is empty.  Never replaces or
  * shortens the synthesis body — only appends a plain-language note.
  */
+/**
+ * Substring used to detect whether the uncertainty block is already present
+ * in the answer.  Must match the text produced by `formatExpoUncertaintiesForAnswer`
+ * in expo-manager.ts.  Exported so unit tests can assert against the same constant.
+ */
+export const EXPO_UNCERTS_MARKER = "A note on what could not be fully resolved during this session:";
+
 function _applyExpoUncerts<T>(response: T, uncertainties: string[]): T {
   if (response == null || uncertainties.length === 0) return response;
-  const block = `\n\n---\n**A note on what could not be fully resolved during this session:**\n${uncertainties.map(u => `- ${u.trim()}`).join("\n")}`;
+
+  // Dedup guard: synthesis may have already addressed these via expoKnownGaps
+  // injection. If the marker is already present in the answer, skip the append
+  // entirely — inserting a second block would make the note appear twice.
+  const _candidateOut = response as Record<string, unknown>;
+  const _existingAnswer = typeof _candidateOut.answer === "string" ? _candidateOut.answer : "";
+  if (_existingAnswer.includes(EXPO_UNCERTS_MARKER)) return response;
+
+  const items = uncertainties.filter(u => typeof u === "string" && u.trim().length > 0);
+  if (items.length === 0) return response;
+
+  const block = `\n\n---\n**${EXPO_UNCERTS_MARKER}**\n${items.map(u => `- ${u.trim()}`).join("\n")}`;
   const out = { ...(response as Record<string, unknown>) } as Record<string, unknown>;
   if (typeof out.answer === "string" && out.answer.trim().length > 0) {
     out.answer = out.answer + block;
@@ -746,7 +764,8 @@ function _applyExpoUncerts<T>(response: T, uncertainties: string[]): T {
     const pres = { ...(out.presentation as Record<string, unknown>) };
     if (
       typeof pres.resolvedPublicAnswer === "string" &&
-      pres.resolvedPublicAnswer.trim().length > 0
+      pres.resolvedPublicAnswer.trim().length > 0 &&
+      !pres.resolvedPublicAnswer.includes(EXPO_UNCERTS_MARKER)
     ) {
       pres.resolvedPublicAnswer = pres.resolvedPublicAnswer + block;
     }

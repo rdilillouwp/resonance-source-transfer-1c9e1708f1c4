@@ -4835,6 +4835,19 @@ Return ONLY the question text, nothing else.`,
           // fall back to String(sessionId) for pre-2384 sessions without a plan.
           _artifactPlanId: (synthCurrentAI.executionPlan as Record<string, unknown> | null)
             ?.planId as string | undefined ?? String(sessionId),
+          // Task #2706: Wire expo coordinator disclosed uncertainties so the LLM
+          // addresses gaps in the Confidence & Fragility section before synthesis.
+          // expoDisclosedUncertainties is written to the AI blob by the pre-synthesis
+          // convergence gate (runSessionToCompletionInner:10936) before finalizeSession
+          // is called, so synthCurrentAI already has the populated value here.
+          expoKnownGaps: Array.isArray(
+            (synthCurrentAI as Record<string, unknown>).expoDisclosedUncertainties,
+          )
+            ? (
+                (synthCurrentAI as Record<string, unknown>)
+                  .expoDisclosedUncertainties as unknown[]
+              ).filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+            : null,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;

@@ -279,6 +279,14 @@ export interface SynthesisInput {
    * ArtifactGraph during synthesis.  Absent on sessions predating Task #2384.
    */
   _artifactPlanId?: string | null;
+  /**
+   * Expo coordinator disclosed uncertainties — gaps identified during phase
+   * execution that could not be resolved before synthesis.  When non-empty
+   * the synthesizer prepends a [COORDINATOR GAPS] block so the LLM addresses
+   * them naturally in the Confidence & Fragility section rather than having
+   * them appended post-hoc at the delivery layer.
+   */
+  expoKnownGaps?: string[] | null;
 }
 
 /**
@@ -3428,6 +3436,28 @@ export function _shouldAdoptRetryCandidate(
   return true;
 }
 
+/**
+ * Builds the [COORDINATOR GAPS] block from expo coordinator disclosed
+ * uncertainties.  Returns an empty string when gaps is null/empty so the
+ * block is a zero-cost no-op on sessions where the expo manager found nothing.
+ *
+ * The block is placed between the authoritative governing preamble and
+ * FIDELITY_CORE so the LLM treats these as governing constraints it must
+ * address in the Confidence & Fragility section.
+ */
+function _buildExpoGapBlock(gaps: string[] | null | undefined): string {
+  const items = (gaps ?? []).filter(g => typeof g === "string" && g.trim().length > 0);
+  if (items.length === 0) return "";
+  const lines = items.map(g => `- ${g.trim()}`).join("\n");
+  return (
+    `[COORDINATOR GAPS — MUST ADDRESS IN CONFIDENCE & FRAGILITY]\n` +
+    `The session coordinator identified the following items it could not fully resolve ` +
+    `before synthesis. You MUST acknowledge each gap explicitly in your Confidence & ` +
+    `Fragility section. Do NOT fabricate resolutions. State what is known and what ` +
+    `remains uncertain.\n${lines}\n[/COORDINATOR GAPS]\n\n`
+  );
+}
+
 function buildSynthesisPrompt(input: SynthesisInput): string {
   const phaseContent = input.phaseOutputs
     // Task #2157 (P1 / BUG-02/03/08/10) — strip scaffold field labels before
@@ -3529,7 +3559,10 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
 
   const _qgBlock2377 = _buildQGContextBlock2377(input.quantitativeGroundingArtifact);
   const _qgeObBlock2391 = _buildQGEObligationBlock2391(input.quantitativeGroundingArtifact, input.lockedRouteFamily);
-  return `${documentStructureAnchor}${_assGoverningPreamble1576}${FIDELITY_CORE}
+  // Task #2706: inject coordinator gaps between governing preamble and FIDELITY_CORE
+  // so the LLM addresses evidence gaps in the Confidence & Fragility section.
+  const _expoGapBlock2706 = _buildExpoGapBlock(input.expoKnownGaps);
+  return `${documentStructureAnchor}${_assGoverningPreamble1576}${_expoGapBlock2706}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 

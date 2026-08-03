@@ -46,6 +46,7 @@ import type {
   ExpoCaseSummary,
   ExpoSignal,
 } from "./expo-manager-types";
+import { deriveSignalsFromAiBlob, mergeAndDeduplicateSignals } from "./expo-signal-deriver";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -288,16 +289,29 @@ export async function onGroupComplete(
     }
   }
 
-  // ── Signal 2b: structured ExpoSignals written by phases ────────────────
+  // ── Signal 2a: centrally derived signals from AI blob ─────────────────────
+  // Inspects all fields the runtime already writes after each phase group.
+  // No model calls — reads blob state only. Produces ExpoSignal[] that are
+  // merged with any explicit expoSignals written by phases. Explicit wins.
+  const _derivedSignals2a = deriveSignalsFromAiBlob(
+    aiRaw,
+    passedPhaseIds[0] ?? "unknown",
+    completedPhaseIds,
+    updatedRoute,
+  );
+
+  // ── Signal 2b: explicit + derived signals merged ────────────────────────
   // Any phase or subsystem may write structured findings to the AI blob via
   // patchAdaptiveIntelligence({ expoSignals: [...existing, newSignal] }).
-  // Each signal is converted to a typed discovery + work item here.
-  // Signals with a targetPhaseId are attempted immediately via authorizeRouteAdaptation;
-  // signals without one become pending work items picked up at the convergence gate.
+  // Explicit signals are merged with the centrally derived set; explicit wins
+  // on type+sourcePhaseId collision. Each signal is converted to a typed
+  // discovery + work item. Signals with a targetPhaseId are attempted
+  // immediately; signals without one become pending items for the convergence gate.
   {
-    const _rawSignals = Array.isArray(aiRaw.expoSignals)
+    const _rawExplicit2b = Array.isArray(aiRaw.expoSignals)
       ? (aiRaw.expoSignals as Array<ExpoSignal>)
       : [];
+    const _rawSignals = mergeAndDeduplicateSignals(_derivedSignals2a, _rawExplicit2b);
     for (const signal of _rawSignals) {
       if (
         !signal ||
@@ -682,7 +696,9 @@ export async function runConvergenceGate(
   }
   caseFile.convergenceGateCount++;
 
-  // Count pending work
+  // Count pending work — two buckets:
+  // pendingCapabilityItems: capability_phase items that CAN be scheduled as new
+  // LLM phases. Used by the pre_synthesis scheduling loop.
   const pendingCapabilityItems = caseFile.workItems.filter(
     item =>
       item.status === "pending" &&
@@ -690,8 +706,20 @@ export async function runConvergenceGate(
       item.phaseId != null &&
       !completedPhaseIds.has(item.phaseId),
   );
-  const unresolvedCritical = pendingCapabilityItems.filter(i => i.priority === "critical").length;
-  const unresolvedHigh = pendingCapabilityItems.filter(i => i.priority === "high").length;
+  // _pendingNonExecutable: verification/retrieval/referee items that cannot be
+  // turned into new LLM phases. Unresolved *critical* ones still block
+  // certification — they represent work that was identified but never completed.
+  const _pendingNonExecutable = caseFile.workItems.filter(
+    item =>
+      item.status === "pending" &&
+      item.type !== "capability_phase",
+  );
+  const unresolvedCritical =
+    pendingCapabilityItems.filter(i => i.priority === "critical").length +
+    _pendingNonExecutable.filter(i => i.priority === "critical").length;
+  const unresolvedHigh =
+    pendingCapabilityItems.filter(i => i.priority === "high").length +
+    _pendingNonExecutable.filter(i => i.priority === "high").length;
 
   if (point === "pre_synthesis") {
     const canSchedule = remainingBudget > 0 &&
