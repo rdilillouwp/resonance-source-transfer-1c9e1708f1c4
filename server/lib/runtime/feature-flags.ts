@@ -787,6 +787,23 @@ export const featureFlags = {
   get canonicalPublicationAuthorityV1(): boolean {
     return readBoolEnv("CANONICAL_PUBLICATION_AUTHORITY_V1", true);
   },
+
+  /**
+   * SESSION_EXPO_MANAGER_V1 — the live session coordination layer.
+   *
+   * When ON, a persistent case file is maintained for every session.  After
+   * each phase group the coordinator ingests structured AI-blob signals,
+   * authorises additional phases through the execution governor, and enforces
+   * two convergence gates (pre-synthesis, pre-publication).  Route additions
+   * are subject to the governor's budget authority at all times.
+   *
+   * **Default ON** — set SESSION_EXPO_MANAGER_V1=0 as an emergency kill switch.
+   * All failures inside the coordinator are non-fatal and do not affect normal
+   * phase execution or synthesis.
+   */
+  get sessionExpoManagerV1(): boolean {
+    return readBoolEnv("SESSION_EXPO_MANAGER_V1", true);
+  },
 };
 
 /**

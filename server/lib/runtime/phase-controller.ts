@@ -10452,7 +10452,39 @@ async function runSessionToCompletionInner(
     }
   }
 
+  // ── Expo Manager setup ─────────────────────────────────────────────────────
+  // SESSION_EXPO_MANAGER_V1 (default ON) activates the live coordination layer.
+  // It maintains a persistent case file, dynamically extends the route via the
+  // governor, and enforces convergence gates before synthesis and publication.
+  // All expo manager failures are non-fatal and never affect phase execution.
+  const { featureFlags: _expoFF } = await import("./feature-flags");
+  const _expoEnabled = _expoFF.sessionExpoManagerV1;
+  // _expoDynamicRoute mirrors the live phase route, extended by the coordinator.
+  let _expoDynamicRoute: string[] = [...phaseRoute];
+  // Tracks phase IDs that passed this run — for deduplication in the coordinator.
+  const _expoCompletedPhaseIds = new Set<string>();
+  // Counts every group iteration (including resume-skipped) for convergence gate.
+  let _expoGroupsDoneCount = 0;
+  // Prevents the convergence gate from firing more than once.
+  let _expoConvergenceRan = false;
+  // Tier from the sealed AI blob — needed for budget checks inside the loop.
+  const _expoTier: GovernorTier = ((_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
+    ?.governorTier as GovernorTier | undefined) ?? "LOW";
+
+  if (_expoEnabled) {
+    const _expoInitAI = (_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape) ?? {};
+    await import("./expo-manager").then(({ initExpoCaseFile: _fn }) =>
+      _fn(sessionId, phaseRoute, _expoInitAI)
+    ).catch((_ei: unknown) => {
+      console.warn(`[EXPO-MANAGER] Session ${sessionId}: init failed (non-fatal):`,
+        _ei instanceof Error ? _ei.message : String(_ei));
+    });
+  }
+
   for (const group of groups) {
+    // Expo Manager: count every iteration (including resume-skipped groups) so
+    // the convergence gate correctly detects when all currently-known work is done.
+    _expoGroupsDoneCount++;
     // Task #1403 CR fix: capture _groupRouteStart BEFORE incrementing
     // _cumulativePhaseCount.  This is the deterministic route offset of the
     // first phase in this group and is used as groupStartIndex below.
@@ -10833,6 +10865,87 @@ async function runSessionToCompletionInner(
     }
 
     await new Promise<void>(resolve => setImmediate(resolve));
+
+    // ── Expo Manager: ingest group results and extend route ─────────────────
+    // Runs after every executed group. Non-fatal: any error is caught and
+    // logged; phase execution and synthesis proceed regardless.
+    if (_expoEnabled) {
+      try {
+        const _expoAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape ?? {};
+        const _expoPassedIds = groupResults.filter(r => r.status === "passed").map(r => r.phaseId);
+        for (const pid of _expoPassedIds) _expoCompletedPhaseIds.add(pid);
+
+        const { onGroupComplete: _expoOGC, runConvergenceGate: _expoRCG } = await import("./expo-manager");
+
+        const _expoGroupResult = await _expoOGC(
+          sessionId,
+          _expoPassedIds,
+          _expoDynamicRoute,
+          _expoCompletedPhaseIds,
+          _expoGroupsDoneCount - 1,
+          _expoAI,
+          _expoTier,
+          userInput,
+        );
+
+        if (_expoGroupResult.routeExtended) {
+          _expoDynamicRoute = _expoGroupResult.newRoute;
+          await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
+          // Push singleton groups for each new phase so the for...of iteration
+          // picks them up. Array iterator visits newly pushed items (V8 behaviour
+          // confirmed; ECMAScript Array Iterator reads array.length per step).
+          for (const pid of _expoGroupResult.additionalPhaseIds) {
+            groups.push([pid]);
+          }
+          console.log(
+            `[EXPO-MANAGER] Session ${sessionId}: route extended ` +
+            `+${_expoGroupResult.additionalPhaseIds.length} phases after group ${_expoGroupsDoneCount - 1}`,
+          );
+        }
+
+        // Pre-synthesis convergence gate: fire when no more unexecuted groups
+        // remain in the current queue (dynamically added groups reset this check).
+        if (_expoGroupsDoneCount >= groups.length && !_expoConvergenceRan) {
+          _expoConvergenceRan = true;
+          const { EXPO_MAX_ADDITIONAL_PHASES } = await import("./expo-manager");
+          const _expoRemainingBudget = Math.max(
+            0,
+            TIER_BUDGETS[_expoTier].maxCalls - _expoDynamicRoute.length,
+            EXPO_MAX_ADDITIONAL_PHASES - (_expoDynamicRoute.length - phaseRoute.length),
+          );
+          const _expoConvResult = await _expoRCG(
+            sessionId,
+            "pre_synthesis",
+            _expoDynamicRoute,
+            _expoCompletedPhaseIds,
+            _expoGroupsDoneCount,
+            _expoAI,
+            _expoTier,
+            _expoRemainingBudget,
+          );
+          if (_expoConvResult.additionalPhaseIds.length > 0) {
+            _expoDynamicRoute = _expoConvResult.newRoute;
+            await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
+            for (const pid of _expoConvResult.additionalPhaseIds) {
+              groups.push([pid]);
+            }
+            console.log(`[EXPO-MANAGER] Session ${sessionId}: convergence gate scheduled ${_expoConvResult.additionalPhaseIds.length} additional phases`);
+          }
+          if (_expoConvResult.disclosedUncertainties.length > 0 || _expoConvResult.blockCertification) {
+            await patchAdaptiveIntelligence(sessionId, {
+              expoDisclosedUncertainties: _expoConvResult.disclosedUncertainties,
+              expoBlockCertification: _expoConvResult.blockCertification,
+            });
+          }
+          console.log(`[EXPO-MANAGER] Session ${sessionId}: pre-synthesis convergence decision=${_expoConvResult.decision}`);
+        }
+      } catch (_expoErr) {
+        console.warn(
+          `[EXPO-MANAGER] Session ${sessionId}: group hook failed (non-fatal):`,
+          _expoErr instanceof Error ? _expoErr.message : String(_expoErr),
+        );
+      }
+    }
   }
 
   const finalSession = await getCachedSession(sessionId);
@@ -10858,6 +10971,39 @@ async function runSessionToCompletionInner(
       integrityBreached: true,
       phaseEvents,
     };
+  }
+
+  // ── Expo Manager pre-publication convergence gate ──────────────────────────
+  // Writes expoBlockCertification and expoDisclosedUncertainties to the AI blob
+  // so the finalization gate can read them when determining certification.
+  // Non-fatal: any error is caught; finalization proceeds regardless.
+  if (_expoEnabled) {
+    try {
+      const _expoPrePubAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape ?? {};
+      const { runConvergenceGate: _expoPrePubRCG } = await import("./expo-manager");
+      const _expoPrePubResult = await _expoPrePubRCG(
+        sessionId,
+        "pre_publication",
+        _expoDynamicRoute,
+        _expoCompletedPhaseIds,
+        groups.length,
+        _expoPrePubAI,
+        _expoTier,
+        0, // no budget remaining at publication point
+      );
+      if (_expoPrePubResult.blockCertification || _expoPrePubResult.disclosedUncertainties.length > 0) {
+        await patchAdaptiveIntelligence(sessionId, {
+          expoBlockCertification: _expoPrePubResult.blockCertification,
+          expoDisclosedUncertainties: _expoPrePubResult.disclosedUncertainties,
+        });
+      }
+      console.log(`[EXPO-MANAGER] Session ${sessionId}: pre-publication convergence decision=${_expoPrePubResult.decision}`);
+    } catch (_expoPrePubErr) {
+      console.warn(
+        `[EXPO-MANAGER] Session ${sessionId}: pre-publication gate failed (non-fatal):`,
+        _expoPrePubErr instanceof Error ? _expoPrePubErr.message : String(_expoPrePubErr),
+      );
+    }
   }
 
   try {
