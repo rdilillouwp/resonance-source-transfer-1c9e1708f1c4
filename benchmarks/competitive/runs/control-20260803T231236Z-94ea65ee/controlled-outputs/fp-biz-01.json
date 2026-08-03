@@ -1,0 +1,20 @@
+{
+  "raw_runs": [],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-03T23:14:19.120Z",
+      "duration_ms": 0,
+      "resonance_session_id": 2968,
+      "valid": false,
+      "invalid_reason": "in-flight — collection in progress",
+      "collector_state": "in_flight"
+    }
+  ]
+}
