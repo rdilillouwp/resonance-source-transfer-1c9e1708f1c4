@@ -149,6 +149,10 @@ const outputDir = requireArg("--output");
 const _inviteCodesRaw = getArg("--invite-codes") ?? getArg("--invite-code") ?? "";
 const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map((s) => s.trim()).filter(Boolean);
 const isSmokeMode = args.includes("--smoke");
+// Pilot-only mode: run exactly the first 3 fixtures (pilot wave) and exit
+// after the pilot gate passes without running the remaining dev fixtures.
+// Used for no-spend smoke validation against production before the full run.
+const isPilotOnly = args.includes("--pilot-only");
 // In smoke mode, force repetitions to 1 regardless of --repetitions flag.
 const repetitionsArg = isSmokeMode
   ? 1
@@ -1611,6 +1615,15 @@ async function main(): Promise<void> {
       r.controlled_publication_state?.includes("withheld"),
     ).length;
     console.log(`[PILOT GATE PASS] ${validCount}/${PILOT_SIZE} valid, ${withheldCount}/${PILOT_SIZE} withheld. Proceeding with ${tasks.length - PILOT_SIZE} remaining fixtures.\n`);
+
+    // --pilot-only: stop here after the gate passes — do not run the remaining
+    // fixtures. Used for no-spend smoke validation before the full official run.
+    if (isPilotOnly) {
+      console.log(`[PILOT-ONLY] Gate passed. Stopping after pilot wave (${PILOT_SIZE} fixtures).`);
+      console.log(`[PILOT-ONLY] Output written to: ${outputDir}`);
+      console.log(`[PILOT-ONLY] Run the full benchmark without --pilot-only to proceed with all ${tasks.length} fixtures.`);
+      return;
+    }
   }
 
   // ── Main run ──────────────────────────────────────────────────────────────
