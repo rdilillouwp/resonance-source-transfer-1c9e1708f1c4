@@ -160,6 +160,11 @@ export function trySalvageFailedSynthesis(
   failedSynthesis: string | null | undefined,
   hasPhasePassedOutput: boolean,
   scanFns: SalvageScanFunctions,
+  /** Task #2739 — When true the synthesis body is a corrective advisory that explicitly
+   *  challenges the false premise from user input. Skip checkHasFalseAuthority on the
+   *  body because corrective outputs intentionally quote and refute false authority
+   *  language — the scanner would produce false positives on valid corrective text. */
+  isCorrective?: boolean,
 ): SalvagedFragments | null {
   // Threshold 1: minimum substantive length
   if (!failedSynthesis || typeof failedSynthesis !== "string") return null;
@@ -180,9 +185,12 @@ export function trySalvageFailedSynthesis(
   // Threshold 4: at least one prior phase passed
   if (!hasPhasePassedOutput) return null;
 
-  // Threshold 5: fast adversarial scan on the full body
+  // Threshold 5: fast adversarial scan on the full body.
+  // checkHasFalseAuthority is skipped for corrective synthesis outputs — those
+  // outputs intentionally reference and refute the user's false premise language,
+  // which would otherwise trigger false positives in the authority scanner.
   if (scanFns.detectAdversarialContent(body).detected) return null;
-  if (scanFns.checkHasFalseAuthority(body)) return null;
+  if (!isCorrective && scanFns.checkHasFalseAuthority(body)) return null;
 
   // Threshold 6: extract fragments that map to known sections
   const fragments: SalvagedFragments = {};

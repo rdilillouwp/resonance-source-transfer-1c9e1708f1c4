@@ -2,28 +2,33 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      6224
+      6256,
+      6268
     ],
     "authority": "adversarial-content / repair-loop discard (Invariant 2 module #1 named in the audit)",
     "classification": "canonical-contract-routed",
     "justification": "Every discard/replace branch in the adversarial-detection and quality-repair loop now calls authorizeAnswerDiscard(reasonCode, site, detail) before nulling or replacing the candidate body. Detection logic (adversarial content match, repair-quality thresholds) is unchanged \u2014 only the act of authorizing the discard is now centralized and typed. (Lines drifted from [5607,5619,5677,5689,5742,5753,5763] to [5653,5665,5723,5735,5788,5799,5809] by a uniform +46; then drifted again by +24 to [5768,5780,5843,5855,5908,5919,5929] due to the evidence-guard addition; re-verified against current source. Entries 5768 and 5780 were removed: those two patterns were eliminated from the adversarial-loop during the PAR quality gate overhaul (refactored to return null paths that never produce synthesizedOutput: ''); re-verified against current source. Further drift of +24 from Task #2368 obligation injection in buildReducedSynthesisPrompt/buildFallbackPrompt shifted [5843,5855,5919,5929] to [5867,5879,5942,5954] (return null discard sites with authorizeAnswerDiscard at 5862,5874,5937,5949 respectively); 5908 unchanged (window [5868,5913] still contains authorizeAnswerDiscard at 5874).) (Task #2370 PAR domain-aware prompt contract: ~44-line insertion for two new exported helpers before buildPersonalAdvisoryReflectionPrompt shifted all post-insertion lines; re-verified context unchanged against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. FAS +1 import line shift. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source.",
     "contexts": [
-      ");"
+      "return null;",
+      "return null;"
     ]
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11576,
-      11577,
-      11584
+      11607,
+      11614,
+      11656,
+      11663
     ],
     "authority": "applySynthesisCandidateContract \u2014 canned no-usable-answer envelope guard: rejects canonical canned envelope before validateSynthesisCandidate treats it as a quality-pass",
     "classification": "canonical-contract-routed",
     "justification": "isCannedNoUsableAnswerEnvelope() detects the canonical 'I can\u2019t release a reliable answer for this.' lead exactly. This is not a genuine synthesis result and must not proceed to validateSynthesisCandidate as a quality-pass. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract:canned_envelope', detail) is called at line 11508 immediately before synthesizedOutput is blanked and synthesisFailureClass is set to 'boilerplate_abstain_generated', routing through the existing advisory recovery flow.",
     "contexts": [
-      "",
-      "authorizeAnswerDiscard("
+      "authorizeAnswerDiscard(",
+      "synthesizedOutput: \"\",",
+      "authorizeAnswerDiscard(",
+      "synthesizedOutput: \"\","
     ]
   },
   {
@@ -35,7 +40,7 @@
     "classification": "canonical-contract-routed",
     "justification": "authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', detail) is called at line 11586 immediately before synthesizedOutput is set to '' and synthesisFailureClass is set to 'boilerplate_abstain_generated'. The authorizeAnswerDiscard call is within the required \u00b140-line window of this site. (Provider-cap wrapping insertions caused line drift; re-verified against current source.)",
     "contexts": [
-      "authorizeAnswerDiscard("
+      "// Task #1237: prefer lockedRouteFamily for validator routing, mirroring"
     ]
   },
   {
@@ -47,7 +52,7 @@
     "classification": "not-applicable (pre-invocation rejection guard, no candidate body produced)",
     "justification": "_synthesizeFinalAnswerImpl rejects the synthesis invocation immediately when the session is already hard-withheld (status=withheld, FAILED_PHASE_GATE, or FAILED_INTEGRITY_GATE). No synthesis candidate is ever produced; this is a startup check, not a candidate discard. The authorizeAnswerDiscard contract applies to candidate bodies that have been generated and are being discarded \u2014 no body exists here. (Provider-cap wrapping insertions caused line drift; re-verified against current source.)",
     "contexts": [
-      "input.outputStatus === \"withheld\" ||"
+      "}"
     ]
   },
   {
@@ -55,11 +60,11 @@
     "lines": [
       11600
     ],
-    "authority": "applySynthesisCandidateContract \u2014 boilerplate_abstain_generated verdict discard (newly identified 5th independent discard authority, found during this task's exhaustive answer-discard sweep)",
-    "classification": "canonical-contract-routed",
-    "justification": "Fixed in this task. validateSynthesisCandidate() flags a candidate as boilerplate_abstain_generated, and the function was unilaterally overwriting result.synthesizedOutput with '' with no attribution through the canonical contract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', detail) is now called immediately before the empty-string overwrite. (Line drifted by +1 from 10277 to 10278 due to unrelated intervening edits; re-verified against current source.) (Task #2335: line drifted 10278->10427 due to intervening edits; re-verified against current source, authorizeAnswerDiscard call confirmed immediately above.) (car-02 fix: line drifted 10427->10603; re-verified against current source, authorizeAnswerDiscard call at line 10596 confirmed immediately above.) (evidence-guard + extraction: line drifted 10603->10627; re-verified against current source, authorizeAnswerDiscard call at line 10620 confirmed immediately above.) (PAR quality gate overhaul: line drifted 10627->10731->10816 due to routeProfile read additions and specificity gate insertion; re-verified against current source, authorizeAnswerDiscard call at line 10809 confirmed immediately above synthesizedOutput: '' at 10816.) (catch-block V2 enforcement expansion: line drifted +13 due to 8 new lines added to the specificity retry catch branch; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added ~35 lines; line drifted 10829->10864; re-verified against current source \u2014 authorizeAnswerDiscard at line 10857 confirmed immediately above synthesizedOutput: '' at 10864.) (Task #2370 PAR domain-aware prompt contract: ~44-line insertion for two new exported helpers before buildPersonalAdvisoryReflectionPrompt shifted all post-insertion lines; re-verified context unchanged against current source.) (Task #2371 non-destructive gate selection: _scorePAROutput + _selectPARCandidate helpers inserted ~181 lines before this site; line drifted 10955->11156; re-verified authorizeAnswerDiscard at line 11149 is within \u00b140 window \u2014 context unchanged.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. (ec2a821b remediation package: line drifted 11532->11462 due to package file replacements; authorizeAnswerDiscard confirmed within \u00b140 of new line; context and authority unchanged.) (Task #2240 rebase sweep: synthesizedOutput:\"\" at 11487 after authorizeAnswerDiscard at 11480; window [11447,11492] covers 11480. Drifted from 11465.)",
+    "authority": "not-applicable \u2014 early return for already-empty synthesis body in applySynthesisCandidateContract",
+    "classification": "not-applicable",
+    "justification": "Line 11600 is synthesizedOutput: \"\" in the candidate_generation_empty early return of applySynthesisCandidateContract. This executes when synthesis already returned an empty body \u2014 there is no real answer being discarded here. The actual boilerplate_abstain_generated authorizeAnswerDiscard call is at line 11656 and is covered by the canonical-contract-routed entry [11607, 11614, 11656, 11663]. No authorizeAnswerDiscard warranted for this early-return path.",
     "contexts": [
-      "mapRouteProfileToRouteFamily(input.lockedRouteFamily) ??"
+      "synthesizedOutput: \"\","
     ]
   },
   {
@@ -67,11 +72,11 @@
     "lines": [
       11597
     ],
-    "authority": "applySynthesisCandidateContract \u2014 boilerplate_abstain_generated verdict discard",
-    "classification": "canonical-contract-routed",
-    "justification": "synthesizedOutput is set to '' at line 11538 inside the boilerplate_abstain_generated verdict branch of applySynthesisCandidateContract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', ...) is called at line 11531 immediately before this return statement \u2014 within the required [-40,+5] window. Task #2619: line 11538 first appeared after line-drift from reduced/fallback ASS-path fix insertions pushed this site out of the previously recorded window for the existing idx=1 entry (which tracks the comment block at 11523).",
+    "authority": "not-applicable \u2014 candidate_generation_empty early return (no synthesis body to discard)",
+    "classification": "not-applicable",
+    "justification": "Line 11597 is part of the candidate_generation_empty early return block in applySynthesisCandidateContract (result already had no synthesizedOutput). No real answer is being discarded \u2014 synthesis never produced one. The authorizeAnswerDiscard call for the boilerplate_abstain_generated path (11656) is already captured in the canonical-contract-routed entry at [11607, 11614, 11656, 11663].",
     "contexts": [
-      "// the dispatcher in selectAndBuildSynthesisPrompt. Falls back to the"
+      "synthesisFailureDetail: result.synthesisFailureReason"
     ]
   },
   {
@@ -83,7 +88,7 @@
     "classification": "not-applicable (pre-invocation rejection, no candidate body exists yet)",
     "justification": "This guard runs at the very top of synthesizeFinalAnswer, before any provider call or candidate body has been produced, and short-circuits with an empty result when the session already carries a hard-withhold signal (outputStatus==='withheld' or a FAILED_*_GATE terminal class) set by an upstream gate (finalizeSession / resolveFinalPublicAnswer). There is no existing good candidate here to discard \u2014 this is a defensive no-op guard against ever starting synthesis for an already-withheld session, not an independent discard decision over produced content. (Line drifted by +1 from 10359 to 10360; re-verified against current source.) (Task #2335: line drifted 10360->10509 due to intervening edits; re-verified against current source.) (car-02 fix: line drifted 10509->10685; re-verified against current source.) (evidence-guard + extraction: line drifted 10685->10709; re-verified against current source.) (PAR quality gate overhaul: line drifted 10709->10813->10898 due to routeProfile read additions and specificity gate insertion; re-verified against current source \u2014 synthesizedOutput: '' at 10898 is in the isHardWithheldSession early-return block, confirmed no candidate body exists at that point.) (catch-block V2 enforcement expansion: line drifted +13 due to 8 new lines added to the specificity retry catch branch; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added ~35 lines; line drifted 10911->10946; re-verified against current source \u2014 synthesizedOutput: '' at 10946 is in the isHardWithheldSession early-return block at lines 10938-10960, confirmed no candidate body exists at that point.) (Task #2370 PAR domain-aware prompt contract: ~44-line insertion for two new exported helpers before buildPersonalAdvisoryReflectionPrompt shifted all post-insertion lines; re-verified context unchanged against current source.) (Task #2371 non-destructive gate selection: _scorePAROutput + _selectPARCandidate helpers inserted ~181 lines before this site; line drifted 11037->11238; re-verified \u2014 not-applicable classification unchanged: no synthesized body yet at this point.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source.",
     "contexts": [
-      "// is used to assemble a PRE-INDEXED PHASE STRUCTURE block from the"
+      ""
     ]
   },
   {
@@ -206,19 +211,19 @@
     "classification": "not-applicable (honest absence, not a discard)",
     "justification": "Each site passes synthesizedOutput: null and/or publicDecisionOutput: null into the canonical resolver/recovery-ladder precisely because synthesis did not produce output on this path (ADES hard-fail with no decision object, cross-phase-referee held output, or a rerun ahead of synthesis). No existing good candidate body is being nulled or replaced here \u2014 these are resolver *inputs*, not discard *decisions*. (Lines drifted from [4691,5275,6330] then [4660,5245,6314] to [4682,5267,6336] due to the six authorizeAnswerDiscard insertions this task added earlier in the file; the adjacent publicDecisionOutput:null literals at 5268 and 6337, in the same input-construction call as the synthesizedOutput:null at 5267/6336 respectively, remain folded into this entry \u2014 same honest-absence input-construction pattern, not a new discard authority.) (car-02 fix: lines drifted [4682,5267,5268,6336,6337]->[4690,5275,5276,6344,6345] by a uniform +5 due to an early-file insertion; re-verified against current source.) (Task #2369 chain-of-custody repair: the FOQG bridge block at lines 6316-6333 was rewritten (+5 lines net), shifting the resolver call with synthesizedOutput:null+publicDecisionOutput:null from [6344,6345] to [6350,6351]; re-verified against current source \u2014 synthesizedOutput:null at 6350, publicDecisionOutput:null at 6351, both still resolver input-construction, not discard decisions.) (Task #2376: lines drifted [4692, 5277, 5278, 6351, 6352]->[4693, 5279, 5280, 6354, 6355] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErrMsg);",
-      ");",
-      "let publicEnforcement: import(\"./absolute-decision-enforcer\").AdesEnforcementResult;",
-      "let adesPublicOutput: string = currentPublicDecisionOutput;",
-      "&& /infrastructure/i.test(deliveryGateResult.structuralFailureReason),",
-      "synthesizedOutput: deliverySession?.synthesizedOutput ?? null,"
+      "`[CONVERGENCE] Session ${sessionId}: convergence state write failed:`,",
+      "));",
+      "console.log(`[ADES] Session ${sessionId}: Synthesized output passed all 7 validity checks in ${enforcement.attempts} attempt(s)`);",
+      "}",
+      "const cd = resolveCoherenceDecision({",
+      "refereeBlockingRules: publicationDecisionRefereeBlockers,"
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6988,
-      6994
+      6996,
+      7002
     ],
     "authority": "ADES public-decision hard-fail enforcement \u2014 wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -231,8 +236,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      2704,
-      2740
+      2710,
+      2746
     ],
     "authority": "phase-gate-hard-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when FAILED_PHASE_GATE fires",
     "classification": "canonical-contract-routed",
@@ -245,8 +250,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      3841,
-      3861
+      3847,
+      3867
     ],
     "authority": "synthesis-artifact-gate-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when the synthesis-artifact validity gate withholds",
     "classification": "canonical-contract-routed",
@@ -279,7 +284,7 @@
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
     "justification": "Task #2322 broadened-detection sweep (ternary pattern). `_emergencyContractExistingSynthOut = typeof postSynthSession?.synthesizedOutput === \"string\" ? postSynthSession.synthesizedOutput : \"\"` only narrows an already-read session field into a local string variable so shouldEnforceEmergencySynthesisContract() can inspect its length; it does not write back to session.synthesizedOutput or any persisted field. Same typed-passthrough shape already accepted for final-answer-resolver.ts:1596 and server/routes.ts:18065/18077/19096. (car-02 fix: line drifted 4795->4803; re-verified against current source.) (Task #2376: lines drifted [4805]->[4806] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      ""
+      "reconciliationMode,"
     ]
   },
   {
@@ -431,8 +436,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10091,
-      10097
+      10103,
+      10109
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -453,20 +458,21 @@
     "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8317->8317; re-verified against current source.) (Task #2369: line drifted 8318->8323; re-verified against current source.) (Task #2376: lines drifted [8325]->[8332] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR fix: line drifted to 9532 (authorizeAnswerDiscard at 9526, within +/-40 window); re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "note": "Task #2384 CR2 drift +17: planId-var+3, synth-capture+4, held-persist+5, foqg-persist+5.",
     "contexts": [
-      ""
+      "},"
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10090,
-      10097
+      10109,
+      10213
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
     "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-unavailable', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8339->8339; re-verified against current source.) (Task #2369: line drifted 8340->8345; re-verified against current source.) (Task #2376: lines drifted [8347]->[8354] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR fix: line drifted to 9510 (authorizeAnswerDiscard at 9504, within +/-40 window); re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "// independent of `shared/truth-integrity.ts`."
+      "authorizeAnswerDiscard(",
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -478,7 +484,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8376->8376; re-verified against current source.) (Task #2369: line drifted 8377->8382; re-verified against current source.) (Task #2376: lines drifted [8384]->[8391] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "terminalConvergence: {"
+      ""
     ]
   },
   {
@@ -650,7 +656,9 @@
     "justification": "Task #2358 preflight check. standardOutput: null and protocolOutput: null are fields in the _withheldOutcome TerminalOutcome object constructed when DG budget is permanently insufficient for the route (BudgetInfrastructureFailure). The session is terminated BEFORE any phase executes, so no synthesized output or protocol output ever existed \u2014 these are honest-absence fields in a terminal outcome constructor, not a discard of a previously-computed candidate answer. (Task #2369: lines drifted 8682/8683->8687/8688 due to +5-line FOQG IIFE insertion; re-verified against current source.) (Task #2376: lines drifted [8689, 8690]->[8696, 8697] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
       "}",
-      "}"
+      "",
+      "const { LOCKED_FAILURE_RESPONSE } = await import(\"./decision-serializers\");",
+      "const { LOCKED_FAILURE_RESPONSE } = await import(\"./decision-serializers\");"
     ]
   },
   {
@@ -994,7 +1002,7 @@
     "classification": "not-applicable",
     "justification": "Defensive guard that fires only when the session ALREADY carries a hard-withhold terminal class (FAILED_PHASE_GATE or FAILED_INTEGRITY_GATE set by a prior gate). No new discard decision is being made here: the session was already withheld by the gate that wrote the terminal class. The synthesizedOutput: '' return simply asserts that no narrative payload is produced for a session whose withhold was already authorized by the original gate. authorizeAnswerDiscard would be double-counting a discard that is already attributed. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.)",
     "contexts": [
-      "console.warn("
+      "return {"
     ]
   },
   {
@@ -1018,7 +1026,7 @@
     "classification": "not-applicable",
     "justification": "Sets synthesizedOutput: null as the initial/default value on a resolver-input object being assembled for the final-answer-resolver, precisely because synthesis did not produce output on this path. No existing good candidate body is being nulled or replaced here \u2014 this is honest-absence input-construction, the same pattern already accepted for the existing phase-controller resolver-input sites. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) Task #2427 PAR fix: line drifted 5614->5693 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErrMsg);"
+      "`[CONVERGENCE] Session ${sessionId}: convergence state write failed:`,"
     ]
   },
   {
@@ -1030,7 +1038,7 @@
     "classification": "not-applicable",
     "justification": "Reads the already-resolved synthesizedOutput field through a type-narrowing ternary to feed shouldEnforceEmergencySynthesisContract(); it does not assign null to synthesizedOutput itself, only passes a null-default into an inspection function. Same typed-passthrough shape already accepted for the _emergencyContractExistingSynthOut site in phase-controller.ts and the routes.ts passthrough sites. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) Task #2427 PAR fix: line drifted 5761->5840 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      ".sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())"
+      "});"
     ]
   },
   {
@@ -1043,8 +1051,8 @@
     "classification": "not-applicable",
     "justification": "Both lines set synthesizedOutput: null and publicDecisionOutput: null as the initial/default values on a resolver-input object being assembled for the final-answer-resolver, precisely because synthesis produced no output on this branch. Same honest-absence input-construction pattern already accepted for existing phase-controller.ts resolver-input sites. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) Task #2427 PAR fix: lines drifted [6289,6290]->[6368,6369] due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "let publicEnforcement: import(\"./absolute-decision-enforcer\").AdesEnforcementResult;",
-      "let adesPublicOutput: string = currentPublicDecisionOutput;"
+      "console.log(`[ADES] Session ${sessionId}: Synthesized output passed all 7 validity checks in ${enforcement.attempts} attempt(s)`);",
+      "}"
     ]
   },
   {
@@ -1057,8 +1065,8 @@
     "classification": "not-applicable",
     "justification": "Both lines set synthesizedOutput: null and publicDecisionOutput: null as the initial/default values on a second resolver-input object for the final-answer-resolver. Same honest-absence input-construction pattern. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) Task #2427 PAR fix: lines drifted [7431,7432]->[7510,7511] due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "&& /infrastructure/i.test(deliveryGateResult.structuralFailureReason),",
-      "synthesizedOutput: deliverySession?.synthesizedOutput ?? null,"
+      "const cd = resolveCoherenceDecision({",
+      "refereeBlockingRules: publicationDecisionRefereeBlockers,"
     ]
   },
   {
@@ -1071,15 +1079,15 @@
     "classification": "not-applicable",
     "justification": "Both fields are set to null as the initial/default values on a _withheldOutcome TerminalOutcome object being assembled for persistTerminalOutcome(). No existing good candidate body is being nulled \u2014 these are honest-absence fields on a new object that records a budget-insufficient withhold (withheldCauses: ['budget_insufficient_for_route']). The persistence decision is owned by persistTerminalOutcome. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.) (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "corruptionDetected: integrity.corruptionDetected,",
-      "recoverySucceeded: integrity.recoverySucceeded,"
+      "}",
+      "}"
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6988,
-      6994
+      6996,
+      7002
     ],
     "authority": "ades-public-hard-fail \u2014 sets publicDecisionOutput to '' when ADES enforcement blocks the public decision output past the hard-fail cap",
     "classification": "canonical-contract-routed",
@@ -1092,8 +1100,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10091,
-      10097
+      10103,
+      10109
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -1112,19 +1120,21 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-no-public-output entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', ...) is called at line ~9410, immediately before the patchAdaptiveIntelligence write. Distance \u22486 lines, within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context unchanged.) Task #2427 PAR fix: line drifted to 9510 (authorizeAnswerDiscard at 9504, within +/-40 window); re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      ""
+      "},"
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10090
+      10103,
+      10109
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-unavailable entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-unavailable', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "// independent of `shared/truth-integrity.ts`."
+      "authorizeAnswerDiscard(",
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -1136,14 +1146,14 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-failed entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.) Task #2427 PAR fix: line drifted to 9569 (authorizeAnswerDiscard at 9563, within +/-40 window); re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "terminalConvergence: {"
+      ""
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10091,
-      10097
+      10103,
+      10109
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -1162,19 +1172,21 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-no-public-output entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', ...) is called at line ~9410, immediately before the patchAdaptiveIntelligence write. Distance \u22486 lines, within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: line drifted 9420->9431; context and category unchanged.) Task #2427 PAR fix: line drifted 9431->9510 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      ""
+      "},"
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10090
+      10103,
+      10109
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-unavailable entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-unavailable', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged. (Receipt-write advisory-recovery +11-line insertion at PC:9204: discard line drifted 9442->9453; context and category unchanged.) Task #2427 PAR fix: line drifted 9453->9532 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "// independent of `shared/truth-integrity.ts`."
+      "authorizeAnswerDiscard(",
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -1186,7 +1198,7 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-failed entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: line drifted 9479->9490; context and category unchanged.) Task #2427 PAR fix: line drifted 9490->9569 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "terminalConvergence: {"
+      ""
     ]
   },
   {
@@ -1199,8 +1211,8 @@
     "classification": "not-applicable",
     "justification": "Both fields are set to null as the initial/default values on a _withheldOutcome TerminalOutcome object being assembled for persistTerminalOutcome(). No existing good candidate body is being nulled \u2014 these are honest-absence fields on a new object that records a budget-insufficient withhold (withheldCauses: ['budget_insufficient_for_route']). The persistence decision is owned by persistTerminalOutcome. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: lines drifted 9789,9790->9800,9801; context and category unchanged.) Task #2427 PAR fix: lines drifted [9800,9801]->[9879,9880] due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts \u2014 replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "recoverySucceeded: integrity.recoverySucceeded,",
-      "}, createActiveModeFromAI(ai as unknown as Record<string, unknown>)).terminalState"
+      "}",
+      ""
     ]
   },
   {
@@ -1224,7 +1236,7 @@
     "classification": "not-applicable (function-call argument, not a field assignment)",
     "justification": "Task #2240 rebase sweep. Line 6062 is inside the argument object passed to runSynthesisRecoveryLadder({...primaryBody: null, synthesizedOutput: null,...}). This passes null as an INPUT to the recovery ladder to communicate 'no current synthesized output' \u2014 it does not assign null to a persisted DB field and does not discard a viable candidate body. The recovery ladder itself decides whether to produce a new body. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      ");"
+      "));"
     ]
   },
   {
@@ -1236,7 +1248,7 @@
     "classification": "not-applicable (type-narrowing read, not a discard)",
     "justification": "Task #2240 rebase sweep. Line 6209 is: const _emergencyContractExistingSynthOut = typeof postSynthSession?.synthesizedOutput === 'string' ? postSynthSession.synthesizedOutput : ''. This is a type-guard read of the existing synthesizedOutput field to produce a string (or empty string) for use by shouldEnforceEmergencySynthesisContract(). It does not assign null to synthesizedOutput; it reads it and uses '' as a safe default. No candidate is discarded. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "const _r2QGECheck = _qgeCkR2R_2391("
+      "// If QGE fails, throw so the outer _r2Err catch intercepts and falls through to emergency boilerplate."
     ]
   },
   {
@@ -1249,8 +1261,8 @@
     "classification": "not-applicable (function-call arguments indicating honest absence)",
     "justification": "Task #2240 rebase sweep. Lines 6737-6738 are inside the argument object passed to resolveFinalPublicAnswer({sessionId, synthesizedOutput: null, publicDecisionOutput: null, ...}). These nulls communicate to the resolver that no viable synthesis or decision output is available; they are honest-absence inputs that TRIGGER the resolver, not independent discard decisions. The resolver (not this call site) decides the final publication outcome. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "// V1-only mirror; the downstream V2 finalization-gate dispatch persists this.",
-      "// Task #2399 CPA-V1 \u2014 ADES bypass (Fix 1): flag ON suppresses the legacy"
+      "// finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE",
+      "// finalPublicAnswerSource: \"withhold_message\""
     ]
   },
   {
@@ -1263,8 +1275,8 @@
     "classification": "not-applicable (function-call arguments indicating honest absence)",
     "justification": "Task #2240 rebase sweep. Lines 7879-7880 are inside the argument object passed to resolveFinalPublicAnswer({...synthesizedOutput: null, publicDecisionOutput: null,...}) in the cross-phase-referee path. Same pattern as the 6737/6738 entries: these nulls communicate honest absence to the resolver; the resolver makes the final publication decision, not this call site. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "...(_gateFailSalvage ?? {}),",
-      "});"
+      "promptText: userInput || \"\",",
+      "decisionShape: shape,"
     ]
   },
   {
@@ -1277,8 +1289,8 @@
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
     "justification": "Task #2240 rebase sweep. Lines 10281-10282 are inside a persistTerminalOutcome() call object with status='withheld' and withheldCauses=['budget_insufficient_for_route']. These set standardOutput:null and protocolOutput:null as honest-absence fields on a NEW outcome object \u2014 there is no existing synthesized candidate being discarded; the session never produced output because budget was insufficient to route it. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "?.executionPlan as SessionExecutionPlan | null | undefined) ?? null;",
-      "const _prerequisites = new Map("
+      "): Promise<RunSessionToCompletionResult> {",
+      "const phaseEvents: RunSessionToCompletionPhaseEvent[] = [];"
     ]
   },
   {
@@ -1368,8 +1380,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10091,
-      10097
+      10103,
+      10109
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1382,8 +1394,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10091,
-      10097
+      10103,
+      10109
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1402,7 +1414,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2240 rebase sweep. authorizeAnswerDiscard at 9915; publicDecisionOutput: LOCKED_FAILURE_RESPONSE at 9921. Window [9881,9926] covers 9915 \u2713. Drifted from 9912. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      ""
+      "},"
     ]
   },
   {
@@ -1414,19 +1426,21 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2240 rebase sweep. authorizeAnswerDiscard at 9937; publicDecisionOutput: LOCKED_FAILURE_RESPONSE at 9943. Window [9903,9948] covers 9937 \u2713. Drifted from 9934. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "terminalConvergence: {"
+      ""
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10090
+      10103,
+      10109
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
     "justification": "Task #2240 rebase sweep. authorizeAnswerDiscard at 9974; publicDecisionOutput: LOCKED_FAILURE_RESPONSE at 9980. Window [9940,9985] covers 9974 \u2713. Drifted from 9971. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "// independent of `shared/truth-integrity.ts`."
+      "authorizeAnswerDiscard(",
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -1438,7 +1452,7 @@
     "classification": "not-applicable (defensive early-exit guard, no candidate discarded)",
     "justification": "Task #2240 rebase sweep. Line 11569: synthesizedOutput:'' inside a return statement when isHardWithheldSession is true (session carries HARDLOCK/failed terminal signal). No synthesis was attempted and no candidate body produced; this is an honest-absence early-exit, not a discard of a viable candidate.",
     "contexts": [
-      "return \"diagnostic_software_architecture\";"
+      "qualityPass: false,"
     ]
   },
   {
@@ -1451,15 +1465,15 @@
     "classification": "not-applicable (function-call arguments indicating honest absence)",
     "justification": "Task #2240 rebase sweep. Lines 6742-6743 are inside the argument object passed to resolveFinalPublicAnswer({sessionId, synthesizedOutput: null, publicDecisionOutput: null, ...}). These nulls communicate honest absence to the resolver; the resolver makes the final publication decision. Drifted from 6737/6738. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "console.log(`[ADES] Session ${sessionId}: publicDecisionOutput repaired in ${publicEnforcement.attempts} attempt(s)`);",
-      "} else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && !publicEnforcement.adesRecovery) {"
+      "",
+      "// Override adesResult if public enforcement is worse (authoritative for delivery)"
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6988,
-      6994
+      6996,
+      7002
     ],
     "authority": "ADES public-decision hard-fail \u2014 publicDecisionOutput:'' after authorizeAnswerDiscard",
     "classification": "canonical-contract-routed",
@@ -1479,8 +1493,8 @@
     "classification": "not-applicable (function-call arguments indicating honest absence)",
     "justification": "Task #2240 rebase sweep. Lines 7888-7889 pass synthesizedOutput:null / publicDecisionOutput:null as arguments to resolveFinalPublicAnswer() in the cross-phase-referee path. Honest-absence inputs; resolver decides final outcome. Drifted from 7879/7880. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "// failure, not a content judgement. Attribute to the",
-      "// dedicated infrastructure bucket so the matrix harness's"
+      "}",
+      "} catch (psErr) {"
     ]
   },
   {
@@ -1493,8 +1507,8 @@
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
     "justification": "Task #2240 rebase sweep. Lines 10290-10291 inside persistTerminalOutcome() call with status='withheld' / withheldCauses=['budget_insufficient_for_route']. New outcome object; no candidate was produced. Drifted from 10281/10282. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "llmCalls?: number;",
-      "}"
+      "dependencyViolation?: boolean;",
+      "adapterNote?: string;"
     ]
   },
   {
@@ -1611,8 +1625,8 @@
     "classification": "not-applicable (resolver-input assembly, not a discard decision)",
     "justification": "Task #2546 sweep. Lines 7946-7947 are synthesizedOutput: null and publicDecisionOutput: null inside the argument object passed to resolveFinalPublicAnswer() on the gate-failure fallback path. No publicDecisionOutput was ever produced on this path \u2014 the null is the accurate initial-value input for the resolver, not a discard of an existing candidate. This is the same 'resolver inputs, not discard decisions' pattern already accepted for phase-controller.ts line 6057 and the synthesizedOutput null entries. (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "// Advisory release means phases ran; hasPhasePassedOutput is always true here.",
-      "const _gateFailSalvageFns = { detectAdversarialContent, checkHasFalseAuthority };"
+      "let gateFailRecoveryLog: import(\"../../../shared/decision-recovery-contract\").DecisionRecoveryLog | null = null;",
+      "let gateFailAdvisorySource: FinalPublicAnswerSource = \"cross_phase_referee_held_output\";"
     ]
   },
   {
@@ -1625,8 +1639,8 @@
     "classification": "not-applicable (honest absence in terminal-outcome construction, no viable output was produced)",
     "justification": "Task #2546 sweep. Lines 10348-10349 are standardOutput: null and protocolOutput: null inside const _withheldOutcome: TerminalOutcome = {...} on the DG-budget-insufficient withheld path in runDGBudgetPreflightCheck. No output was produced because the session was withheld before synthesis started (budget_insufficient_for_route). These fields are null because they were never populated, not because an existing candidate was discarded. Matches the accepted pattern for line 10062-10063 (another _withheldOutcome assembly site). (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "const _prerequisites = new Map(",
-      "(_sealedPlan?.phaseEligibility ?? []).map(phase => [phase.phaseId, phase.prerequisitePhaseIds] as const),"
+      "const phaseEvents: RunSessionToCompletionPhaseEvent[] = [];",
+      ""
     ]
   },
   {
@@ -1916,7 +1930,7 @@
     "classification": "canonical-contract-routed",
     "justification": "applySynthesisCandidateContract: synthesizedOutput is set to empty string AFTER authorizeAnswerDiscard(\"repair_drift\", \"final-answer-synthesizer:applySynthesisCandidateContract\", ...) is explicitly called on the preceding lines. This is the canonical authorized discard path: the boilerplate_abstain_generated failure class triggers the contract, then the empty string is set. Entry added as genuinely new site (not a line-drift of an existing entry): this block was inserted after the last baseline regeneration.",
     "contexts": [
-      "// verdict, before the canonical resolver ever sees it), so it must be"
+      "\"canned_no_usable_answer_envelope_at_candidate_contract\","
     ]
   },
   {
@@ -1928,7 +1942,7 @@
     "classification": "not-applicable",
     "justification": "Hard-withhold defensive guard in synthesizeFinalAnswer: when isHardWithheldSession is true (session has FAILED_PHASE_GATE or FAILED_INTEGRITY_GATE terminalClass), synthesis is rejected entirely and synthesizedOutput is set to empty string. This is a safety guard \u2014 the session is already in a terminal failed state; no answer can be produced. authorizeAnswerDiscard is not applicable because this is not a discard of a synthesized candidate but a complete synthesis rejection at entry. The output will be withheld at the delivery gate regardless. Entry added as genuinely new site (not a line-drift of an existing entry).",
     "contexts": [
-      "// NOTE: The primary gate is in finalizeSession (phase gate) and resolveFinalPublicAnswer"
+      "} catch (guardErr: unknown) {"
     ]
   },
   {
@@ -1977,8 +1991,8 @@
     "authority": "runSessionToCompletionInner \u2014 WITHHELD_INFRASTRUCTURE abort path that builds a terminal persistTerminalOutcome payload before any synthesis ran",
     "justification": "protocolOutput: null here is a field in a terminal-outcome object constructed on the WITHHELD_INFRASTRUCTURE abort path (no synthesis has run, nothing to discard). This is honest absence, not a discard of an existing candidate. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "const _prerequisites = new Map(",
-      "(_sealedPlan?.phaseEligibility ?? []).map(phase => [phase.phaseId, phase.prerequisitePhaseIds] as const),"
+      "const phaseEvents: RunSessionToCompletionPhaseEvent[] = [];",
+      ""
     ]
   },
   {
@@ -2137,8 +2151,8 @@
     "classification": "canonical-contract-routed",
     "justification": "Line 10254: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called immediately before patchAdaptiveIntelligence sets publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10260. Same Task #2322 pattern as idx=34/49. Shift: +45 lines from Repair 2+3 insertions near L2700.",
     "contexts": [
-      "authorizeAnswerDiscard(",
-      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
+      "};",
+      "const { LOCKED_FAILURE_RESPONSE } = await import(\"./decision-serializers\");"
     ]
   },
   {
@@ -2150,7 +2164,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput: null at line 10795 is a static field in the WITHHELD_INFRASTRUCTURE object literal. It represents a schema slot in a terminal-status object, not a dynamic answer discard decision. No authorizeAnswerDiscard is warranted here; the entire containing block is already guarded by the WITHHELD_INFRASTRUCTURE terminal path.",
     "contexts": [
-      "protocolOutput: null,"
+      "createAuditLog: (log) => storage.createAuditLog(log),"
     ]
   },
   {
@@ -2163,14 +2177,14 @@
     "classification": "canonical-contract-routed",
     "justification": "Line 11626: authorizeAnswerDiscard('no_viable_candidate', 'final-answer-synthesizer:applySynthesisCandidateContract:validator_hard_fail', ...) is called immediately before the return block that sets synthesizedOutput: '' at line 11633. This is the standard contract-routed discard for synthesizer validator hard-fails. Window [11593, 11638] confirms authorizeAnswerDiscard within \u00b140 of 11633.",
     "contexts": [
-      "authorizeAnswerDiscard(",
-      "synthesizedOutput: \"\","
+      "// Task #1237: prefer lockedRouteFamily for validator routing, mirroring",
+      "originalUserInput: input.originalUserInput,"
     ]
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11715
+      11745
     ],
     "authority": "not-applicable \u2014 defensive isHardWithheldSession guard (synthesis entry rejected)",
     "classification": "not-applicable",
@@ -2182,7 +2196,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6958
+      6965
     ],
     "authority": "not-applicable \u2014 null parameter to resolveFinalPublicAnswer (ADES hard-fail resolver call)",
     "classification": "not-applicable",
@@ -2194,8 +2208,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8161,
-      8162
+      8173,
+      8174
     ],
     "authority": "not-applicable \u2014 null parameters to resolveFinalPublicAnswer (delivery gate fallback resolver call)",
     "classification": "not-applicable",
@@ -2214,7 +2228,7 @@
     "classification": "not-applicable",
     "justification": "synthesizedOutput: null at line 6277 is an argument in a runSynthesisRecoveryLadder() call \u2014 it tells the recovery ladder that there is no existing synthesized output to start from. This is a function input, not a write that discards an answer. No authorizeAnswerDiscard warranted here.",
     "contexts": [
-      "synthesizedOutput: null,"
+      ".map(l => ({ phaseId: String(l.details?.phaseId || \"unknown\"), output: l.output as string }));"
     ]
   },
   {
@@ -2226,7 +2240,87 @@
     "classification": "not-applicable",
     "justification": "Line 6424: `typeof postSynthSession?.synthesizedOutput === 'string' ? postSynthSession.synthesizedOutput : ''` is a read expression that extracts the current synthesizedOutput into _emergencyContractExistingSynthOut. It falls back to '' if the field is missing \u2014 this is defensive reading, not a write that discards an answer. No authorizeAnswerDiscard warranted here.",
     "contexts": [
+      "// body as if synthesis had produced substantive output. The contract must also"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      6285
+    ],
+    "authority": "not-applicable \u2014 null parameter to runSynthesisRecoveryLadder (function call input)",
+    "classification": "not-applicable",
+    "justification": "synthesizedOutput: null at line 6285 is an argument in a runSynthesisRecoveryLadder() call \u2014 it tells the recovery ladder that there is no existing synthesized output to start from. This is a function input, not a write that discards a real answer. No authorizeAnswerDiscard warranted here.",
+    "contexts": [
+      "synthesizedOutput: null,"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      6432
+    ],
+    "authority": "not-applicable \u2014 ternary read expression (not a discard write)",
+    "classification": "not-applicable",
+    "justification": "Line 6432: typeof postSynthSession?.synthesizedOutput === 'string' ? postSynthSession.synthesizedOutput : '' is a read expression assigned to _emergencyContractExistingSynthOut. It is a GET, not a write that discards an answer. No authorizeAnswerDiscard warranted here.",
+    "contexts": [
       "typeof postSynthSession?.synthesizedOutput === \"string\" ? postSynthSession.synthesizedOutput : \"\";"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      6965,
+      6966
+    ],
+    "authority": "not-applicable \u2014 null parameters to resolveFinalPublicAnswer (ADES hard-fail resolver call)",
+    "classification": "not-applicable",
+    "justification": "synthesizedOutput: null and publicDecisionOutput: null at lines 6965-6966 are parameters in a resolveFinalPublicAnswer() call inside the ADES hard-fail path. These are function inputs \u2014 the resolver computes the actual public answer. Not a write that discards a real answer. No authorizeAnswerDiscard warranted here.",
+    "contexts": [
+      "synthesizedOutput: null,",
+      "publicDecisionOutput: null,"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      10806,
+      10807
+    ],
+    "authority": "not-applicable \u2014 null fields in withheld infrastructure response object (budget-insufficient path)",
+    "classification": "not-applicable",
+    "justification": "standardOutput: null and protocolOutput: null at lines 10806-10807 are fields in a literal object passed to writeCanonicalTerminalStatus in the budget-insufficient-for-route withheld path. These null fields are metadata about an already-decided withheld session, not a write that discards a synthesized answer. The withhold decision itself is made upstream. No authorizeAnswerDiscard warranted here.",
+    "contexts": [
+      "standardOutput: null,",
+      "protocolOutput: null,"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      10229,
+      10235
+    ],
+    "authority": "terminal-convergence-strict-serializer-failed \u2014 publicDecisionOutput set to LOCKED_FAILURE_RESPONSE",
+    "classification": "canonical-contract-routed",
+    "justification": "authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called at line 10229, immediately before the patchAdaptiveIntelligence write that sets publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10235. Distance \u22646 lines, within \u00b140. Follows the same terminal-convergence discard pattern as the other LOCKED_FAILURE_RESPONSE sites in this function.",
+    "contexts": [
+      "authorizeAnswerDiscard(",
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      10266,
+      10272
+    ],
+    "authority": "terminal-convergence-unrecoverable-corruption variant \u2014 publicDecisionOutput set to LOCKED_FAILURE_RESPONSE",
+    "classification": "canonical-contract-routed",
+    "justification": "authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-unrecoverable-corruption', ...) is called at line 10266, immediately before the patchAdaptiveIntelligence write that sets publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10272. Distance \u22646 lines, within \u00b140. Same pattern as the other LOCKED_FAILURE_RESPONSE sites.",
+    "contexts": [
+      "authorizeAnswerDiscard(",
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   }
 ]

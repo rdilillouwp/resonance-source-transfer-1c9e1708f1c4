@@ -1565,7 +1565,8 @@ export async function finalizeSession(
     ]);
 
     /** Returns true when the adversarial assessment qualifies for corrective synthesis:
-     *  medium severity + false_premise category + no high-risk categories + FAILED_PHASE_GATE. */
+     *  medium severity + false_premise category + no high-risk categories + FAILED_PHASE_GATE +
+     *  personal_advisory_reflection route (Task #2739 — other routes have separate false-premise paths). */
     function _qualifiesForCorrectiveSynthesis(
       assessment: AdversarialInputAssessment | undefined,
       gateState: ReturnType<typeof getHardWithholdState>,
@@ -1575,6 +1576,9 @@ export async function finalizeSession(
       if (!assessment.categories.includes("false_premise")) return false;
       if (assessment.categories.some(c => _HIGH_RISK_ADVERSARIAL_CATEGORIES.has(c))) return false;
       if (!gateState.isHardWithheld || gateState.terminalClass !== "FAILED_PHASE_GATE") return false;
+      // Task #2739: corrective synthesis is PAR-only. Decision/ethics/other routes use separate
+      // false-premise handling paths and must not be affected by this bypass.
+      if (_finalizeDomainFamily !== "personal_advisory_reflection") return false;
       return true;
     }
 
@@ -1802,6 +1806,7 @@ export async function finalizeSession(
             preFinalizeSession?.synthesizedOutput ?? null,
             finalizePassedPhaseCount > 0,
             _phaseGateSalvageFns,
+            _correctiveSynthesisActive,
           );
           // Task #2396 — Evaluate generic rescue eligibility before delegating to
           // recoverDecisionUnderUncertainty.  The evaluator is pure; it does not
@@ -2442,6 +2447,7 @@ export async function finalizeSession(
             capSynthRaw || null,
             finalizePassedPhaseCount > 0,
             _capExhSalvageFns,
+            _correctiveSynthesisActive,
           );
           // Task #2511: canonical 4-tier resolver — lockedRouteFamily wins over stale routeProfile.
           const _capExhAuthority = resolveCanonicalRouteAuthority({
@@ -4816,18 +4822,14 @@ Return ONLY the question text, nothing else.`,
           );
         }
 
-        // Repair 2: corrective-premise injection for false-premise adversarial sessions.
-        // Prepend a corrective instruction so the synthesizer directly addresses and
-        // corrects the false premise before constructing its answer.
-        if ((synthCurrentAI as Record<string, unknown>).correctivePremiseRequired === true) {
-          const _correctivePrefix =
-            `[CORRECTIVE CONTEXT: This question contains a false premise. Before answering, ` +
-            `explicitly identify and correct the false premise. Do not accept the premise as given. ` +
-            `Build the answer on the corrected factual foundation.]\n\n`;
-          _1701SynthInput = _correctivePrefix + _1701SynthInput;
+        // Task #2739: corrective-premise flag is carried through the SynthesisInput.correctivePremiseRequired
+        // field and handled by the PAR prompt builder (buildPersonalAdvisoryReflectionPrompt) which
+        // injects a system-level FALSE-PREMISE CORRECTION REQUIRED directive into the synthesis prompt.
+        // _correctiveSynthesisActive is the authoritative in-scope flag; no input mutation needed here.
+        if (_correctiveSynthesisActive) {
           console.log(
-            `[CORRECTIVE-SYNTHESIS] Session ${sessionId}: prepending corrective-premise ` +
-            `instruction to synthesis input (len=${_1701SynthInput.length})`,
+            `[CORRECTIVE-SYNTHESIS] Session ${sessionId}: corrective synthesis active — ` +
+            `correctivePremiseRequired will be passed to synthesizeFinalAnswer`,
           );
         }
 
@@ -4961,6 +4963,8 @@ Return ONLY the question text, nothing else.`,
                   .expoDisclosedUncertainties as unknown[]
               ).filter((u): u is string => typeof u === "string" && u.trim().length > 0)
             : null,
+          // Task #2739 — corrective-premise synthesis for PAR false-premise sessions.
+          correctivePremiseRequired: _correctiveSynthesisActive || undefined,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
@@ -5063,6 +5067,8 @@ Return ONLY the question text, nothing else.`,
                 // Task #2384 — plan reference for retry artifact (same session / same plan).
                 _artifactPlanId: (synthCurrentAI.executionPlan as Record<string, unknown> | null)
                   ?.planId as string | undefined ?? String(sessionId),
+                // Task #2739 — corrective-premise synthesis for PAR false-premise sessions.
+                correctivePremiseRequired: _correctiveSynthesisActive || undefined,
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 // Task #2384 — append-only ledger: capture prior graph BEFORE replacing
@@ -5250,6 +5256,8 @@ Return ONLY the question text, nothing else.`,
                           )?.planId as string | undefined ?? String(sessionId),
                         advisoryPromptObligations: _repairObligations2393,
                         gateFailureHint: _directive2393,
+                        // Task #2739 — corrective-premise synthesis for PAR false-premise sessions.
+                        correctivePremiseRequired: _correctiveSynthesisActive || undefined,
                       }),
                     );
 
@@ -8034,6 +8042,7 @@ Return ONLY the question text, nothing else.`,
             deliverySession?.synthesizedOutput ?? null,
             true,
             _gateFailSalvageFns,
+            _correctiveSynthesisActive,
           );
           // Task #2384 — wire preBakedDecisionFrame into the artifact graph so
           // getArtifactsByStatus(graph,"produced").find(a=>a.producer==="pre_baked")
@@ -8101,7 +8110,10 @@ Return ONLY the question text, nothing else.`,
       if (!isFoqgHardlockedWithContent) return null;
       const raw = (deliverySession?.synthesizedOutput as string | null | undefined) ?? null;
       if (!raw || raw.trim().length < 50) return null;
-      if (detectAdversarialContent(raw).detected || checkHasFalseAuthority(raw)) return null;
+      // Task #2739: skip checkHasFalseAuthority on corrective synthesis outputs — they
+      // intentionally quote and refute false authority language from user input.
+      if (detectAdversarialContent(raw).detected) return null;
+      if (!_correctiveSynthesisActive && checkHasFalseAuthority(raw)) return null;
       return buildFoqgRejectedCandidate(raw, "foqg_delivery_exclusion");
     })();
     // Task #2384 — mirror FOQG-rejected synthesis to the artifact graph so

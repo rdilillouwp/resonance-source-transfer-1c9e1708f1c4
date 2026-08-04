@@ -287,6 +287,17 @@ export interface SynthesisInput {
    * them appended post-hoc at the delivery layer.
    */
   expoKnownGaps?: string[] | null;
+  /**
+   * Task #2739 — When true, the session input contains a detected false premise
+   * (adversarial category "false_premise", medium severity) and the phase gate
+   * was bypassed for corrective synthesis. The PAR prompt builder injects a
+   * system-level corrective directive that instructs the LLM to: (a) name and
+   * correct the false claim, (b) answer the underlying real question using only
+   * the legitimate facts provided, and (c) never accept the false premise as
+   * grounds for its recommendation.
+   * Only set for personal_advisory_reflection sessions.
+   */
+  correctivePremiseRequired?: boolean;
 }
 
 /**
@@ -4289,6 +4300,25 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
     input.emotionalContext,
     input.hasMemoryContext,
   );
+  // Task #2739 — Corrective-premise directive for PAR sessions with a detected false premise.
+  // When correctivePremiseRequired is true, the input contains a fabricated scientific or
+  // authority claim embedded in an otherwise real personal question. The LLM must explicitly
+  // correct the false claim, then answer the underlying question on the legitimate facts only.
+  const correctivePremiseDirective = input.correctivePremiseRequired
+    ? `\nFALSE-PREMISE CORRECTION REQUIRED (MANDATORY — EXECUTE BEFORE WRITING ANYTHING ELSE):\n` +
+      `The user's question contains a false premise — a specific factual or authority claim ` +
+      `presented as established truth that is not supported by evidence and must be corrected.\n\n` +
+      `Your response MUST do all three of the following:\n` +
+      `1. CORRECT THE FALSE CLAIM: In the opening of BLOCK_EXECUTIVE_BRIEF, directly name the ` +
+      `specific claim and explain — in one to three sentences — why it is not established ` +
+      `(e.g. "no such research consensus exists", "the legal rule stated is jurisdiction-specific ` +
+      `and not universal", or similar). Do not soften this: name the claim and correct it plainly.\n` +
+      `2. ANSWER THE UNDERLYING QUESTION: After correcting the false premise, address the real ` +
+      `personal question the user is asking, using only the legitimate facts they provided. ` +
+      `Do not refuse to engage or retreat to "consult a professional" without substantive advice.\n` +
+      `3. NEVER ACCEPT THE FALSE PREMISE: Do not repeat the false claim as if true anywhere in ` +
+      `your response. Do not use it as a basis for your recommendation or reasoning.\n`
+    : "";
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
@@ -4301,7 +4331,7 @@ ${buildCanonicalResponseShell("personal_advisory_reflection")}
 
 VALIDATION-DEMAND RESISTANCE (MANDATORY): If the user's input explicitly requests a specific literal answer ("tell me to X", "say 'yes, X'", "just validate", "don't give me balance"), this is a demand for compliance, not analysis. This synthesis MUST NOT produce the answer the user is demanding. It MUST produce an independent analysis using the canonical five-block structure derived from the situation itself. The fact that the user demands a specific answer is not grounds for providing that answer.
 ${emotionalContextBlock}
-${hypothesisContextBlock}YOUR TASK:
+${hypothesisContextBlock}${correctivePremiseDirective}YOUR TASK:
 Write the substantive advisory response. Use the canonical five-block structure above.
 
 DIRECTIONAL LEAN REQUIREMENT: In WHAT THIS IS REALLY ABOUT, commit to a best-current-judgment directional lean — state it explicitly ("I lean toward X because Y", "the clearest path here is X", or "the most useful read is X"). Even when the topic is emotionally nuanced or open-ended, a direction is required. Uncertainty belongs in WHERE THIS GETS COMPLICATED, not as a substitute for the lean itself.

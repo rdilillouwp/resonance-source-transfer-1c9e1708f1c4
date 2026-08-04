@@ -568,52 +568,11 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3541,
-    "column": 11,
-    "name": "routeProfile",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2545 merge sweep. Line 3478: `input.routeProfile !== \"decision_ethics_tradeoff\"` is a downstream contract-formatting exclusion only (HIGH_STAKES_DECISION_CONTRACT injection). It excludes the ethics route from a boilerplate format block, not a routing dispatch or enforcement decision; lockedRouteFamily governs routing at an outer layer before this point."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 9561,
-    "column": 35,
-    "name": "routeProfile",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2545 merge sweep. Line 9455: `(lockedRouteFamily == null && routeProfile === \"personal_advisory_reflection\")` \u2014 correct precedence pattern: lockedRouteFamily is checked for null first; routeProfile is only consulted as the fallback when lockedRouteFamily is absent. The ?? / null-first structure is exactly the required precedence contract."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11744,
-    "column": 14,
-    "name": "routeProfile",
-    "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 11602: `input.routeProfile?.toLowerCase()` used only to derive a GovernorTier quality-tier value (express/standard/deep) \u2014 not a routing classification or enforcement decision. This is a quality/performance-tier mapping read, not a route-family dispatch. (Task repair-2+3 drift: line 11733\u219211744 due to +11 lines from _injectCanonicalShellMarkers block insertion)"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 11853,
     "column": 77,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
     "note": "Task #2545 merge sweep. Line 11803: `input.routeProfile` passed as an argument in a function call alongside `input.lockedRouteFamily`. This is a pass-through argument supply, not an independent enforcement read; the callee is responsible for applying correct precedence.",
-    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
-  },
-  {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12104,
-    "column": 127,
-    "name": "routeProfile",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2545 merge sweep. Line 11962: `mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile) ?? null` \u2014 textbook correct precedence: lockedRouteFamily is mapped first and its non-null result short-circuits; routeProfile is only used when lockedRouteFamily maps to null."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12134,
-    "column": 77,
-    "name": "routeProfile",
-    "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 12084: `input.routeProfile` passed as argument alongside `input.lockedRouteFamily`. Pass-through argument supply; callee applies correct precedence.",
     "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
   },
   {
@@ -652,14 +611,6 @@
     "note": "Task #2545 merge sweep. Line 302: `CANONICAL_ROUTE_FAMILIES.has(routeProfile)` is a membership check inside resolveRouteFamily() used only for mapping routeProfile to a SharpeningRouteFamily label for sharpening/display purposes \u2014 not a routing enforcement decision. This function receives routeProfile as a parameter after routing has already been resolved by the outer layers."
   },
   {
-    "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4939,
-    "column": 11,
-    "name": "routeProfile",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "buildReducedSynthesisPrompt: `input.routeProfile !== \"decision_ethics_tradeoff\"` is a downstream contract-formatting exclusion only (HIGH_STAKES_DECISION_CONTRACT injection). It excludes the ethics route from a boilerplate format block, not a routing dispatch or enforcement decision; lockedRouteFamily governs routing at an outer layer before this point. Same pattern as the exception registered at line 3478 in buildSynthesisPrompt. Task #2552: surfaced by --write regen that expanded the scan window."
-  },
-  {
     "file": "server/routes.ts",
     "line": 2785,
     "column": 123,
@@ -694,5 +645,45 @@
     "context": "    if (typeof routeProfile === \"string\" && routeProfile.length > 0) {",
     "note": "Same as column 16 above \u2014 second occurrence of routeProfile in the same line. Both reads are inside resolvePsychShadowSafeLockedRouteFamily, the psych-shadow-safe resolver that enforces lockedRouteFamily precedence. routeProfile is a fallback-only parameter read after shadow-lock detection has already been applied. [added for Task #2730 psych-shadow contamination fix]",
     "category": "precedence-pattern-not-regex-recognized"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 3552,
+    "column": 11,
+    "name": "routeProfile",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "buildPersonalAdvisoryReflectionPrompt: `input.routeProfile !== 'decision_ethics_tradeoff'` is a negative-polarity exclusion guard (excludes one family, does not grant advisory access). The outer condition already checks lockedRouteFamily first. Safe exclusion \u2014 not a precedence defect. Task #2739 drift: was 3541."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4969,
+    "column": 11,
+    "name": "routeProfile",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "buildReducedSynthesisPrompt: same exclusion guard pattern as 3552 \u2014 `input.routeProfile !== 'decision_ethics_tradeoff'`. Negative-polarity guard; lockedRouteFamily checked first in caller. Task #2739 drift: was 4939."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 9591,
+    "column": 35,
+    "name": "routeProfile",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "PAR route-family detection inside applyFinalPublicAnswerContract: `lockedRouteFamily == null && routeProfile === 'personal_advisory_reflection'`. The lockedRouteFamily null-check is the explicit precedence guard required by the OR-widening rule. Task #2739 drift: was 9561."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 11774,
+    "column": 14,
+    "name": "routeProfile",
+    "category": "display-report-or-non-enforcement",
+    "note": "GovernorTier mapping: `input.routeProfile?.toLowerCase()` used to derive delivery-tier enum value (express/standard/deep) for the session receipt. Not used for enforcement or route-family gate decisions. Task #2739 drift: was 11744."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 12134,
+    "column": 127,
+    "name": "routeProfile",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "mapRouteProfileToRouteFamily(input.lockedRouteFamily) is called FIRST; routeProfile is only the fallback (`?? mapRouteProfileToRouteFamily(input.routeProfile)`). Correct precedence order maintained. Task #2739 drift: was 12104."
   }
 ]
