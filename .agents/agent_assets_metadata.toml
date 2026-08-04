@@ -4296,3 +4296,10 @@ id = "g8qDo0R_8cgJe1mftFf1j"
 uri = "file://benchmark-post-2625.zip"
 type = "unspecified"
 title = "Benchmark Post-2625 — Outputs + Scores + Report"
+
+[[outputs]]
+id = "hTHr1pqW5Gd_8Ugy-kS-1"
+uri = "file://evidence-package-pilot-20260804.zip"
+type = "unspecified"
+title = "Evidence Package — pilot-20260804"
+description = "5 defect reports + 3 appendices (key types, test inventory, design constraints). 9 markdown files, 21 KB zipped."
