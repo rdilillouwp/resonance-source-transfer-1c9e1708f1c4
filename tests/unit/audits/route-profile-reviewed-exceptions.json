@@ -676,5 +676,23 @@
     "category": "precedence-pattern-not-regex-recognized",
     "note": "Task #2553 \u2014 aliased routeProfile variable. Same `synthRouteProfile` as the construction at line 2770 (`resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || 'standard'`). This is the main-path `extractDecisionStateFromSynthesis` call (the fallback-path equivalent is at line 2783). Both calls receive the already-resolved signal. The scanner cannot statically trace the construction-site precedence to this use site because the resolver call is ~123 lines away \u2014 outside the bounded 650-char window of `isNearCanonicalResolverCall`. The precedence contract is enforced at construction, not here.",
     "context": "synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 400,
+    "column": 16,
+    "name": "routeProfile",
+    "context": "    if (typeof routeProfile === \"string\" && routeProfile.length > 0) {",
+    "note": "Parameter read inside resolvePsychShadowSafeLockedRouteFamily \u2014 the psych-shadow-safe locked-route-family resolver. This function IS the lockedRouteFamily precedence enforcer; routeProfile is a caller-supplied fallback that is returned ONLY when the shadow-lock check has already resolved that the PAR lock is shadow-only and dbRouteFamily is absent. No enforcement decision is gated here; the value is forwarded as a safe fallback after the precedence hierarchy is resolved. [added for Task #2730 psych-shadow contamination fix]",
+    "category": "precedence-pattern-not-regex-recognized"
+  },
+  {
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 400,
+    "column": 45,
+    "name": "routeProfile",
+    "context": "    if (typeof routeProfile === \"string\" && routeProfile.length > 0) {",
+    "note": "Same as column 16 above \u2014 second occurrence of routeProfile in the same line. Both reads are inside resolvePsychShadowSafeLockedRouteFamily, the psych-shadow-safe resolver that enforces lockedRouteFamily precedence. routeProfile is a fallback-only parameter read after shadow-lock detection has already been applied. [added for Task #2730 psych-shadow contamination fix]",
+    "category": "precedence-pattern-not-regex-recognized"
   }
 ]

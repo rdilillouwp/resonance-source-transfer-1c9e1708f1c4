@@ -22,6 +22,7 @@
 - [Benchmark sessionDone terminal status coverage](benchmark-sessiondone-terminal-statuses.md) — hardcoded status list missed 5 terminal states; must match TERMINAL_SESSION_STATUSES in shared/session-state-machine.ts
 - [Comparison-group scaffold bypass — FIXED](comparison-group-scaffold-bypass.md) — FIXED — detectScaffoldLeak runs on non-admin comparison branch (routes.ts:18226-18232); every new comparison-group serve path needs the same check.
 - [PAR route detection — use precedence not OR](par-or-widening-fix.md) — `lockedRouteFamily || routeProfile === "PAR"` widens incorrectly; use `(lockedRouteFamily ?? routeProfile) === "PAR"` instead
+- [Psych-shadow contamination fix](psych-shadow-contamination-fix.md) — raw ai.lockedRouteFamily must never be used at synthesis/DG/CPA; always call resolvePsychShadowSafeLockedRouteFamily()
 - [Organization credit balance access pattern](org-credit-balance-access.md) — Organization type from listOrganizations() has NO creditBalance; use getOrganizationSubscriptionStatus(orgId).creditsBalance (via getApiCreditsBalance) for live ledger balance
 - [Budget-feasibility invariant — enforcement active](budget-feasibility-invariant.md) — FIXED — enforcement active at routes.ts:16891,17069,18040; any new phase-budget mutation must pass evaluateRouteAdaptationFeasibility.
 - [Advisory Recovery Rescue-Prohibition Pattern](advisory-recovery-rescue-prohibition.md) — advisory-recovery template can silently overwrite prior synthesis in DB; every new advisory-recovery write path needs a rescue-prohibition guard (floor 800 chars)

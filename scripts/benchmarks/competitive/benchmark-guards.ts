@@ -338,14 +338,22 @@ export function evaluatePilotGate(
     };
   }
 
-  // Gate #2 — All runs show invalid_model_attribution → attribution tracking broken.
+  // Gate #2 — All runs show invalid_model_attribution → no phase_passed events.
+  // Sub-classify: when all runs are also publication_state=withheld the cause
+  // is almost certainly budget-preflight early termination (zero phases ran),
+  // not an attribution parser or endpoint bug. The message distinguishes these
+  // two very different root causes so operators debug the right thing.
   if (runs.length > 0 && invalidAttrCount === runs.length) {
-    return {
-      pass: false,
-      reason: `All ${runs.length} pilot run(s) show invalid_model_attribution — model attribution tracking is broken`,
-      issues,
-      runs,
-    };
+    const allWithheld = runs.every(r =>
+      (r.controlled_publication_state ?? "").includes("withheld"),
+    );
+    const reason = allWithheld
+      ? `All ${runs.length} pilot run(s) were withheld with zero phases executed — ` +
+        `budget preflight likely terminated sessions before phase 1 ` +
+        `(check for shadow-route PAR-cap contamination or DG budget mismatch)`
+      : `All ${runs.length} pilot run(s) show invalid_model_attribution — ` +
+        `no phase_passed audit events recorded; check attribution endpoint and session routing`;
+    return { pass: false, reason, issues, runs };
   }
 
   // Gate #3 — 2+ raw arms hit 429 → local provider key can't sustain the full run.

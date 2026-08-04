@@ -334,6 +334,80 @@ export function isStaleEthicsRouteProfileOverride(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// PSYCH SHADOW SAFE ROUTE FAMILY RESOLVER (Task #2730)
+//
+// When the psych shadow-relevance block fires for a non-PAR session it writes
+// `lockedRouteFamily="personal_advisory_reflection"` to the AI blob as an
+// OBSERVATIONAL signal (shadow assessment, no psych phases in the plan).
+// This shadow lock MUST NOT be consumed as the authoritative route family by
+// synthesis, final-language-sharpening, delivery gate, or canonical-publication-
+// decision — doing so causes:
+//   • 10 ethics analysis phases suppressed (routing_shadow_suppression)
+//   • PAR output template applied to decision_ethics sessions
+//   • isHighStakesFamily=false → high-stakes sharpening enforcement disabled
+//   • isNonDecisionAdvisory=true → session mis-classified for certification
+//
+// Two defenses are applied (defense-in-depth for older sessions):
+//   1. Explicit flag  : ai.psychLockedRouteShadowOnly=true (written atomically
+//      by routes.ts immediately after the psych_shadow_relevance event fires).
+//   2. Structural DID : lockedRouteFamily=PAR but DB session.routeFamily is a
+//      non-PAR family → lock is shadow-only by structural inference even when
+//      the explicit flag is absent (sessions created before this fix shipped).
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Task #2730 — Psych-shadow-safe locked route family resolver.
+ *
+ * Returns the effective locked route family for all route-sensitive runtime
+ * enforcement decisions, bypassing a shadow-only PAR lock when present.
+ * Use at synthesis entry, sharpening, delivery gate, and CPA call sites.
+ *
+ * @param ai           The adaptive intelligence blob (needs lockedRouteFamily,
+ *                     psychLockedRouteShadowOnly).
+ * @param dbRouteFamily  session.routeFamily DB column (null for advisory
+ *                     sessions). Used as the real-route source when shadow
+ *                     is detected.
+ * @param routeProfile session.routeProfile (fallback when dbRouteFamily null).
+ * @returns The effective locked route family — never a shadow-only PAR lock.
+ */
+export function resolvePsychShadowSafeLockedRouteFamily(
+  ai: { lockedRouteFamily?: unknown; psychLockedRouteShadowOnly?: unknown },
+  dbRouteFamily: string | null | undefined,
+  routeProfile: string | null | undefined,
+): string | null {
+  const raw =
+    typeof ai.lockedRouteFamily === "string" && ai.lockedRouteFamily.length > 0
+      ? ai.lockedRouteFamily
+      : null;
+
+  // Fast path: not a PAR lock — no shadow check needed.
+  if (raw !== "personal_advisory_reflection") return raw;
+
+  // Defense 1 (explicit): psychLockedRouteShadowOnly=true written by routes.ts.
+  const isShadowOnly = ai.psychLockedRouteShadowOnly === true;
+  // Defense 2 (structural, older sessions): DB routeFamily is set to a non-PAR
+  // family, proving the lock is shadow-only even without the explicit flag.
+  const dbIsDifferentFamily =
+    typeof dbRouteFamily === "string" &&
+    dbRouteFamily.length > 0 &&
+    dbRouteFamily !== "personal_advisory_reflection";
+
+  if (isShadowOnly || dbIsDifferentFamily) {
+    // Return the real route: DB routeFamily wins, routeProfile is fallback.
+    if (typeof dbRouteFamily === "string" && dbRouteFamily.length > 0) {
+      return dbRouteFamily;
+    }
+    if (typeof routeProfile === "string" && routeProfile.length > 0) {
+      return routeProfile;
+    }
+    // Both absent (shouldn't occur for non-advisory sessions, but safe fallback).
+    return null;
+  }
+
+  return raw; // genuine PAR lock
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // CANONICAL ROUTE AUTHORITY RESOLVER (Task #1957, extended Task #2356)
 //
 // Single source of truth for all post-lock enforcement consumers.

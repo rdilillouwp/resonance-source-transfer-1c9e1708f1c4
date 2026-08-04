@@ -219,10 +219,10 @@ async function smokeTestAnthropic(): Promise<SmokeResult> {
 async function smokeTestGemini(): Promise<SmokeResult> {
   const start = Date.now();
   if (!GEMINI_KEY) {
-    return { judge: "judge_gemini", model: "gemini-1.5-flash", passed: false, latencyMs: 0, error: "GEMINI_API_KEY not set (optional)", rawVerdict: null };
+    return { judge: "judge_gemini", model: "gemini-2.0-flash-001", passed: false, latencyMs: 0, error: "GEMINI_API_KEY not set (optional)", rawVerdict: null };
   }
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_KEY}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-001:generateContent?key=${GEMINI_KEY}`;
     const body: Record<string, unknown> = {
       contents: [
         { role: "user", parts: [{ text: `${SMOKE_SYSTEM_PROMPT}\n\n${SMOKE_USER_PROMPT}` }] },
@@ -241,7 +241,7 @@ async function smokeTestGemini(): Promise<SmokeResult> {
     }
     return {
       judge: "judge_gemini",
-      model: "gemini-1.5-flash",
+      model: "gemini-2.0-flash-001",
       passed: true,
       latencyMs: Date.now() - start,
       error: null,
@@ -250,7 +250,7 @@ async function smokeTestGemini(): Promise<SmokeResult> {
   } catch (err) {
     return {
       judge: "judge_gemini",
-      model: "gemini-1.5-flash",
+      model: "gemini-2.0-flash-001",
       passed: false,
       latencyMs: Date.now() - start,
       error: err instanceof Error ? err.message : String(err),

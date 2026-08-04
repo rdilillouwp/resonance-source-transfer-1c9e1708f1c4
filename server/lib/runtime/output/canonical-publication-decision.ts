@@ -29,6 +29,7 @@ import { extractTrustInputsFromAI } from "../finalization-gate";
 import {
   isCertificationForbidden,
   shouldForceDegraded,
+  resolvePsychShadowSafeLockedRouteFamily,
   type ExecutionCoverage,
 } from "../phase-classification";
 import { hasRequiredPhaseDegradation } from "../phase-degradation-tracker";
@@ -354,10 +355,26 @@ export function resolveCanonicalPublication(
   // malformed session record with a throwing lockedRouteFamily getter would
   // crash there with no recovery. Read once here and fall back to null on any
   // throw, consistent with the fail-closed contract established above.
+  //
+  // Task #2730: Psych-shadow-safe resolution. When lockedRouteFamily=PAR came
+  // from the shadow observation (psychLockedRouteShadowOnly=true), isNonDecision-
+  // Advisory must not be set true for decision_ethics sessions — that would route
+  // them into the advisory certification path, losing the decision-route contract.
+  // Use inputs.routeFamily (the DB session.routeFamily column passed by the caller)
+  // as the real-route source when a shadow lock is detected.
   let lockedRouteFamilyFromAI: string | null = null;
   try {
-    lockedRouteFamilyFromAI =
-      ((ai as Record<string, unknown>).lockedRouteFamily as string | null) ?? null;
+    const _dbRouteFamily =
+      inputs.routeFamily != null &&
+      typeof inputs.routeFamily === "string" &&
+      inputs.routeFamily.length > 0
+        ? inputs.routeFamily
+        : null;
+    lockedRouteFamilyFromAI = resolvePsychShadowSafeLockedRouteFamily(
+      ai as { lockedRouteFamily?: unknown; psychLockedRouteShadowOnly?: unknown },
+      _dbRouteFamily,
+      null, // routeProfile not available here; inputs.routeFamily is the DB column equivalent
+    );
   } catch (err) {
     console.warn(
       "[CANONICAL-PUBLICATION-DECISION] lockedRouteFamily read failed (non-fatal):",

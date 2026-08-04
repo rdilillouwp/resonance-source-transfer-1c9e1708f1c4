@@ -1419,15 +1419,34 @@ async function main(): Promise<void> {
   // Declaring it after the loop (as a const) creates a TDZ error at runtime.
   const PILOT_SIZE = 3;
 
-  let taskIdx = 0;
+  // Task #2730: Durable invite-code lease pool.
+  // Round-robin index assignment causes HTTP 403 when fixture N+poolSize starts
+  // before fixture N's server session has released its invite code. The lease
+  // pool prevents concurrent assignment of the same code by waiting for a free
+  // slot (retrying every 2 s) before assigning.
+  const _leasedCodes = new Set<string>();
+  async function _acquireInviteCode(): Promise<string> {
+    if (INVITE_CODES.length === 0) return "";
+    return new Promise<string>((resolve) => {
+      const tryAcquire = (): void => {
+        const freeCode = INVITE_CODES.find(c => !_leasedCodes.has(c));
+        if (freeCode !== undefined) {
+          _leasedCodes.add(freeCode);
+          resolve(freeCode);
+        } else {
+          setTimeout(tryAcquire, 2000); // all codes in use — retry after 2 s
+        }
+      };
+      tryAcquire();
+    });
+  }
+  function _releaseInviteCode(code: string): void {
+    if (code) _leasedCodes.delete(code);
+  }
+
   const tasks: Array<() => Promise<void>> = [];
 
   for (const fixture of fixtures) {
-    const taskCode = INVITE_CODES.length > 0
-      ? INVITE_CODES[taskIdx % INVITE_CODES.length]
-      : "";
-    taskIdx++;
-
     // Capture the 0-based fixture index BEFORE pushing so the closure has the
     // correct value. Used to identify pilot fixtures (first PILOT_SIZE tasks).
     tasks.push(async () => {
@@ -1446,6 +1465,11 @@ async function main(): Promise<void> {
         return;
       }
 
+      // Task #2730: Acquire a free invite code from the lease pool.
+      // Waits if all codes are currently in use by concurrent tasks.
+      // Released in the finally block after collectFixturePair completes.
+      const taskCode = await _acquireInviteCode();
+      try {
       // Each task creates its own CSRF state + auth — parallel tasks must NOT
       // share a single global cookie. bootstrapCsrf() + authenticate() are
       // lightweight (2 HTTP round-trips) and safe to call per-task.
@@ -1511,6 +1535,10 @@ async function main(): Promise<void> {
           `ctrl_valid=${ctrlValidCount}/${repetitionsArg} ` +
           `fixture_total=${fixtureTotalSec}s`,
         );
+      }
+      } finally {
+        // Return the invite code to the pool for the next fixture to claim.
+        _releaseInviteCode(taskCode);
       }
     });
   }

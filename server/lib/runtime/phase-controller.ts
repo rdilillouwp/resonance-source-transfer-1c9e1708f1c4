@@ -53,7 +53,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, LIGHTWEIGHT_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, resolvePsychShadowSafeLockedRouteFamily, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, LIGHTWEIGHT_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -4644,10 +4644,18 @@ Return ONLY the question text, nothing else.`,
         // personal_advisory_reflection / decision_ethics_tradeoff /
         // research_analysis_evidence even when routeProfile carries a
         // legacy execution-tier id ("full" / "creative" / "psych" / "express").
-        const synthLockedRouteFamily =
-          (typeof synthCurrentAI.lockedRouteFamily === "string" && synthCurrentAI.lockedRouteFamily.length > 0)
-            ? (synthCurrentAI.lockedRouteFamily as string)
-            : null;
+        // Task #2730: Psych-shadow-safe effective route family for synthesis.
+        // When the psych shadow relevance block fires for a non-PAR session it
+        // writes lockedRouteFamily="personal_advisory_reflection" as an OBSERVATIONAL
+        // shadow signal (psychLockedRouteShadowOnly=true). Synthesis MUST use the
+        // real route (DB session.routeFamily or routeProfile) — not the shadow lock
+        // — to select the output template, sharpening rules, delivery format, and
+        // certification path. See resolvePsychShadowSafeLockedRouteFamily().
+        const synthLockedRouteFamily = resolvePsychShadowSafeLockedRouteFamily(
+          synthCurrentAI,
+          (synthSession?.routeFamily as string | null | undefined) ?? null,
+          synthRouteProfile,
+        );
 
         // Task #1576: Build AuthoritativeSynthesisState when flag is ON.
         // Catches any builder error and falls back to null (legacy path).
@@ -7558,6 +7566,19 @@ Return ONLY the question text, nothing else.`,
     }
   }
 
+  // Task #2730: Compute shadow-safe locked route family once before delivery gate.
+  // deliveryAI.lockedRouteFamily may carry a shadow-only PAR lock written by the
+  // psych relevance block. Using the raw value causes isEthicsRoute=false for
+  // decision_ethics sessions, blocking the ethics-refusal check. The shadow-safe
+  // resolver returns the real route (DB session.routeFamily or routeProfile) when
+  // psychLockedRouteShadowOnly=true or the DB column reveals a non-PAR real route.
+  const _deliverySafeLockedFamily = resolvePsychShadowSafeLockedRouteFamily(
+    deliveryAI,
+    (deliverySession?.routeFamily as string | null | undefined) ?? null,
+    (deliveryAI.routeProfile as string | null | undefined) ??
+      (deliverySession?.routeProfile as string | null | undefined) ??
+      null,
+  );
   if (process.env.MUTATION_TRACE === "1") {
     try {
       const { recordMutationTrace: _rmtDG } = await import("./mutation-tracer");
@@ -7569,20 +7590,18 @@ Return ONLY the question text, nothing else.`,
     synthesizedOutput: deliverySession?.synthesizedOutput || null,
     publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
     isDecisionSession: deliveryIsDecision,
-    // Task #1957: pass lockedRouteFamily so the gate can resolve canonical route authority
-    // internally, independently of the pre-resolved deliveryIsDecision boolean.
-    lockedRouteFamily: typeof deliveryAI.lockedRouteFamily === "string" ? deliveryAI.lockedRouteFamily : null,
+    // Task #2730: pass shadow-safe lockedRouteFamily so isEthicsRoute fires correctly
+    // for decision_ethics sessions that also have a psych shadow lock.
+    lockedRouteFamily: _deliverySafeLockedFamily,
     sessionFailed: deliverySession?.status === "failed",
-    // Task #1289 parity: use lockedRouteFamily as the authoritative route signal so
-    // the delivery gate's ethics-refusal check does not fire on sessions where the
-    // governor locked the route to personal_advisory_reflection but the legacy
-    // routeProfile field still carries "decision_ethics_tradeoff".
+    // Task #2730: routeProfile uses shadow-safe family as authoritative signal so
+    // the ethics-refusal check does not fire on sessions where the governor locked
+    // the route to personal_advisory_reflection (genuine PAR) but NOT for decision
+    // sessions with a shadow-only PAR observation.
     routeProfile:
-      (typeof deliveryAI.lockedRouteFamily === "string" && deliveryAI.lockedRouteFamily.length > 0
-        ? (deliveryAI.lockedRouteFamily as string)
-        : null) ||
-      (deliveryAI.routeProfile as string | null) ||
-      (deliverySession?.routeProfile as string | null) ||
+      _deliverySafeLockedFamily ??
+      (deliveryAI.routeProfile as string | null) ??
+      (deliverySession?.routeProfile as string | null) ??
       null,
     crossPhaseRefereeHold: refereeHoldForGate,
   });
@@ -8523,6 +8542,10 @@ Return ONLY the question text, nothing else.`,
       synthesizedOutput: finalPublicAnswer ?? null,
       finalPublicAnswerSource: resolvedAnswer.finalPublicAnswerSource,
       resolverFiredIntegrityGate,
+      // Task #2730: Pass DB routeFamily so the shadow-safe lockedRouteFamilyFromAI
+      // resolution inside resolveCanonicalPublication can use the real route for
+      // isNonDecisionAdvisory classification when a psych shadow lock is present.
+      routeFamily: (sessionForDecision?.routeFamily as string | null | undefined) ?? null,
       // The certified-delivery branch reaches this site only when the
       // delivery gate has already accepted a candidate. Cross-phase
       // referee blockers and ADES holds were resolved upstream — they
@@ -14232,6 +14255,55 @@ async function advanceSessionInner(
       } catch (ecreErr: unknown) {
         const ecreErrMsg = ecreErr instanceof Error ? ecreErr.message : String(ecreErr);
         await logSessionEvent(sessionId, "ecre_error", { error: ecreErrMsg, timedOut: ecreErrMsg === ECRE_TIMEOUT_MESSAGE });
+        // Task #2730: After ECRE timeout the 60-second wait can give the
+        // ghost-session watchdog enough time to externally terminate this session.
+        // If the session is now in a terminal state, abort phase_9b cleanly instead
+        // of continuing to mark it "passed" — that causes an illegal state-machine
+        // transition (knowledge_gap / failed → in_progress) in the main phase loop.
+        if (ecreErrMsg === ECRE_TIMEOUT_MESSAGE) {
+          try {
+            const _ecrePostSession = await storage.getSession(sessionId);
+            const _ecrePostStatus = _ecrePostSession?.status ?? null;
+            const _ECRE_TERMINAL_STATUSES: ReadonlySet<string> = new Set([
+              "knowledge_gap", "withheld", "failed",
+              "hardlocked", "hardlocked_reviewable",
+              "completed_with_errors", "advisory",
+            ]);
+            if (_ecrePostStatus !== null && _ECRE_TERMINAL_STATUSES.has(_ecrePostStatus)) {
+              await logSessionEvent(sessionId, "phase_9b_aborted_terminal_during_ecre", {
+                sessionStatus: _ecrePostStatus,
+                reason: "session reached terminal state during ECRE timeout window — aborting phase_9b",
+              });
+              await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
+              const _ecreAbortSignal: PhaseCompletionSignal = {
+                phase: currentPhaseIndex + 1,
+                phaseId: "phase_9b",
+                phaseName: currentPhase.name,
+                pipeline: "core",
+                status: "FAILED",
+                started: startTs,
+                finished: Date.now(),
+                inputSize: 0,
+                outputSize: 0,
+                dependenciesVerified: true,
+                failureReason: `Phase IX-B aborted: session already in terminal state (${_ecrePostStatus}) after ECRE timeout`,
+              };
+              await logPhaseCompletionSignal(sessionId, _ecreAbortSignal);
+              return {
+                success: false,
+                hardlocked: false,
+                sessionComplete: false,
+                nextPhaseIndex: currentPhaseIndex,
+                message: `Phase IX-B aborted: session already in terminal state ${_ecrePostStatus} after ECRE timeout`,
+                completionSignal: _ecreAbortSignal,
+              };
+            }
+          } catch (_ecrePostCheckErr: unknown) {
+            // Non-fatal: if the status check fails, proceed normally.
+            console.warn(`[ECRE] Session ${sessionId}: post-timeout terminal check failed (non-fatal):`,
+              _ecrePostCheckErr instanceof Error ? _ecrePostCheckErr.message : String(_ecrePostCheckErr));
+          }
+        }
       }
 
       const ecreInfo = ecreReport
