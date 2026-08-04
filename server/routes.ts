@@ -65,8 +65,14 @@ import {
   publicationStateToDeliveryState,
   isTerminalOutcomePublicationState,
   mapColumnToCanonicalPublicationState,
+  FAILURE_ENVELOPE_FINAL_ANSWER,
   type TerminalOutcomePublicationState,
 } from "./lib/runtime/terminal-outcome";
+import {
+  persistCanonicalPublicationDecision,
+  emptyTerminalDecisionEvidence,
+  type CanonicalPublicationDecision,
+} from "./lib/runtime/terminal-outcome/canonical-publication-decision";
 import { ensureCanonicalTerminalClosure } from "./lib/runtime/terminal-closure";
 import { getConcurrencyStats, runWithPartialBatchReservation, WorkloadClass, QueueTimeoutError, forceReleaseSessionSlots } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress, classifyMidRunStalled, computeHeartbeatAgeMs } from "./lib/runtime/session-state-guards";
@@ -6520,7 +6526,51 @@ export async function registerRoutes(
       if (existingAbort) {
         existingAbort.abort();
       }
-      await failSession(sessionId, session.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
+
+      // Task #2725: Force-fail on legacy sessions (and any session without a canonical
+      // publication decision record) must bypass two blockers that cause the write to
+      // silently no-op or throw:
+      //
+      //   1. The finalization-claim gate in persistTerminalOutcome returns {skipped:true}
+      //      when another writer holds the claim (e.g. a stalled execution loop). The
+      //      function succeeds without error, so failSession returns cleanly and the
+      //      endpoint responds {"failed":true} while the session stays in_progress.
+      //
+      //   2. The CPA-V1 guard in persistTerminalTruthAtomic throws when no
+      //      canonicalPublicationDecisionId is supplied, which blocks any write going
+      //      through persistTerminalOutcome → persistTerminalTruthAtomic.
+      //
+      // Fix: when V2 + CPA-V1 are both active, call persistCanonicalPublicationDecision
+      // directly with a minimal runtime_failure decision. This:
+      //   - Calls persistTerminalTruthAtomic directly (skips the claim-gate in
+      //     persistTerminalOutcome), so the write is never silently skipped.
+      //   - Supplies a canonicalPublicationDecisionId generated inside the function
+      //     (satisfies the CPA-V1 payload check).
+      //   - Sets terminalStateLocked=true in the AI blob so any racing write from
+      //     a recovered execution loop is dropped at the v2RouteTerminal entry guard.
+      let durablelyTerminated = false;
+      if (isTerminalOutcomeV2Enabled() && runtimeFeatureFlags.canonicalPublicationAuthorityV1) {
+        const userInput = ((session as Record<string, unknown>).userInput as string | undefined) ?? "";
+        const adminFailDecision: CanonicalPublicationDecision = {
+          publicationClass: "runtime_failure",
+          publicationState: "failed",
+          selectedArtifactId: null,
+          selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
+          reasonCode: "RUNTIME_FAILURE",
+          terminalStatus: "failed",
+          evidence: emptyTerminalDecisionEvidence(sessionId, userInput),
+          boundedBody: null,
+          decidedAt: new Date().toISOString(),
+        };
+        await persistCanonicalPublicationDecision(storage, adminFailDecision, {
+          sessionId,
+          routeFamily: session.routeFamily ?? null,
+        });
+        durablelyTerminated = true;
+      } else {
+        await failSession(sessionId, session.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
+        durablelyTerminated = true;
+      }
 
       await storage.createAuditLog({
         sessionId,
@@ -6530,6 +6580,10 @@ export async function registerRoutes(
           phaseIndex: session.currentPhaseIndex,
           reason: req.body?.reason || "Manually marked as failed by admin",
           timestamp: Date.now(),
+          durablelyTerminated,
+          path: (isTerminalOutcomeV2Enabled() && runtimeFeatureFlags.canonicalPublicationAuthorityV1)
+            ? "cpa_v1_direct"
+            : "legacy_fail_session",
         },
       });
 
@@ -6546,8 +6600,8 @@ export async function registerRoutes(
         });
       }
 
-      console.log(`[ADMIN] Session ${sessionId} force-failed at phase ${session.currentPhaseIndex}`);
-      res.json({ failed: true, sessionId, previousStatus: session.status });
+      console.log(`[ADMIN] Session ${sessionId} force-failed at phase ${session.currentPhaseIndex} (durablelyTerminated=${durablelyTerminated})`);
+      res.json({ failed: true, sessionId, previousStatus: session.status, durablelyTerminated });
     } catch (err: any) {
       console.error(`[ADMIN] Failed to force-fail session ${req.params.id}:`, err);
       res.status(500).json({ message: "Internal server error." });
