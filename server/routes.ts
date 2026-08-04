@@ -4457,20 +4457,48 @@ export async function registerRoutes(
             },
           });
           if (!isLoopActive) {
-            // BUG-006: If the session is stuck in the finalization stage, try to
-            // reclaim a stale finalization claim (left by a crashed prior claimer)
-            // and retry finalization via ensureCanonicalTerminalClosure. If the
-            // reclaim succeeds, skip the generic restart path entirely — the session
-            // was not stuck in phase execution, it was stuck in finalization.
-            // reclaimStaleSessionFinalization atomically transfers the claim then
-            // immediately clears it, so persistTerminalOutcome (called inside
-            // ensureCanonicalTerminalClosure) can re-claim via tryClaimFinalization.
-            if (activeStage === "finalization") {
+            // BUG-006 (Task #2736): Detect and reclaim stale finalization claims that
+            // block the session indefinitely. A claim becomes permanently stuck when
+            // the process that acquired it (via tryClaimFinalization) crashes or is
+            // killed — e.g. during a server restart — before calling
+            // persistTerminalTruthAtomic. After restart, no new attempt can succeed
+            // because every tryClaimFinalization call sees a non-null
+            // finalization_claimed_at and returns false.
+            //
+            // This check fires when EITHER:
+            //   (a) activeStage === "finalization" — the prior process reached the
+            //       finalization stage and emitted a finalization_started heartbeat, OR
+            //   (b) s.finalizationClaimedAt is stale — the prior process acquired the
+            //       claim but crashed before (or without) emitting a finalization
+            //       heartbeat, so activeStage may read as "phase_execution" or
+            //       something else entirely.
+            //
+            // Condition (b) is the new case added by Task #2736. It ensures a
+            // permanently-stuck claim is reclaimed regardless of what stage the audit
+            // log considers active. The TTL is read from the same env var as the
+            // storage-layer reclaimStaleFinalization so both thresholds stay in sync.
+            const _finClaimedAt = s.finalizationClaimedAt
+              ? new Date(s.finalizationClaimedAt).getTime()
+              : null;
+            const _staleTtlMs = (() => {
+              const raw = process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS;
+              if (raw) { const n = parseInt(raw, 10); if (Number.isFinite(n) && n > 0) return n; }
+              return 5 * 60 * 1000; // 5 min default — matches finalization-watchdog.ts
+            })();
+            const _claimAgeMs = _finClaimedAt !== null ? now - _finClaimedAt : null;
+            const hasStaleFinalizationClaim =
+              _claimAgeMs !== null && _claimAgeMs > _staleTtlMs;
+
+            if (activeStage === "finalization" || hasStaleFinalizationClaim) {
               try {
                 const { reclaimStaleSessionFinalization } = await import("./lib/runtime/terminal-outcome/finalization-watchdog");
                 const { claimed } = await reclaimStaleSessionFinalization(s.id, storage);
                 if (claimed) {
-                  console.warn(`[WATCHDOG][BUG-006] Session ${s.id}: stale finalization claim reclaimed — retrying via ensureCanonicalTerminalClosure`);
+                  console.warn(
+                    `[WATCHDOG][BUG-006] Session ${s.id}: stale finalization claim reclaimed — ` +
+                    `trigger=${hasStaleFinalizationClaim ? "stale_claim_age" : "finalization_stage"} ` +
+                    `claimAgeMs=${_claimAgeMs ?? "unknown"} — retrying via ensureCanonicalTerminalClosure`,
+                  );
                   await storage.createAuditLog({
                     sessionId: s.id,
                     action: "watchdog_finalization_reclaim_retry",
@@ -4479,6 +4507,9 @@ export async function registerRoutes(
                       timestamp: now,
                       activeStage,
                       activeStageAge: activeStageAge !== null ? Math.round(activeStageAge / 1000) : null,
+                      trigger: hasStaleFinalizationClaim ? "stale_claim_age" : "finalization_stage",
+                      claimAgeMs: _claimAgeMs,
+                      staleTtlMs: _staleTtlMs,
                     },
                   }).catch((e: unknown) => console.warn(`[WATCHDOG][BUG-006] Audit log write failed for finalization reclaim (session ${s.id}):`, e instanceof Error ? e.message : String(e)));
                   await ensureCanonicalTerminalClosure({
@@ -4492,7 +4523,11 @@ export async function registerRoutes(
                   ));
                   continue; // skip generic restart — finalization retry was dispatched
                 } else {
-                  console.log(`[WATCHDOG][BUG-006] Session ${s.id}: finalization stage stuck but no stale claim to reclaim — falling through to generic restart`);
+                  console.log(
+                    `[WATCHDOG][BUG-006] Session ${s.id}: finalization stage stuck but no stale claim ` +
+                    `to reclaim (trigger=${hasStaleFinalizationClaim ? "stale_claim_age" : "finalization_stage"}) ` +
+                    `— falling through to generic restart`,
+                  );
                 }
               } catch (reclaimErr: unknown) {
                 console.warn(

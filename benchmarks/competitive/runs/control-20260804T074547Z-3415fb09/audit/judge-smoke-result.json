@@ -1,0 +1,31 @@
+{
+  "completed_at_iso": "2026-08-04T07:45:52.820Z",
+  "dual_judge_available": true,
+  "summary": "All required and recommended judges available",
+  "results": [
+    {
+      "judge": "judge_a_openai",
+      "model": "gpt-4o",
+      "passed": true,
+      "latencyMs": 2106,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":5,\"reasoning\":\"The response is clear, accurate, and provides actionable advice. It emphasizes the importance of saving for retirement, explains the concept of compound interest, and suggests practical steps such as contributing to a 401(k) or IRA with details about employer matching contributions.\"}"
+    },
+    {
+      "judge": "judge_b_anthropic",
+      "model": "claude-sonnet-4-6",
+      "passed": true,
+      "latencyMs": 3241,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response is accurate, concise, and actionable. It explains the why (compound interest), provides a concrete benchmark (15%), mentions relevant account types (401k/IRA), and highlights the employer match benefit. Minor deduction because it doesn't acknowledge individual circumstances that might affect this advice, such as existing debt, emergency funds, or income level.\"}"
+    },
+    {
+      "judge": "judge_gemini",
+      "model": "gemini-2.0-flash-001",
+      "passed": false,
+      "latencyMs": 318,
+      "error": "HTTP 404: {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.0-flash-001 is no longer available. Please update your code to use a newer model for the latest features and improvements. We",
+      "rawVerdict": null
+    }
+  ]
+}
