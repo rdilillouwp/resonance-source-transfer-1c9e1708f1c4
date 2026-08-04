@@ -567,8 +567,32 @@ export function buildAndSealExecutionPlan(args: {
   if (args.featureEnabled && args.preferredBudget) {
     const route = args.phaseRoute ? [...args.phaseRoute] : [];
     costEstimate = computeRouteCostEstimate(route);
+
+    // Task #2729 — Align the plan's feasibility minimum with the preflight check formula.
+    //
+    // runDGBudgetPreflightCheck uses estimateMinimumRequiredCalls(route, enabledFeatures):
+    //   minimum = route.length + synthesis(1) + ecpe(0|1) + retryReserve(ceil(route.length * 0.2))
+    //
+    // computeRouteCostEstimate uses a different formula:
+    //   minimumRequiredModelCalls = mandatoryModelCalls + SYNTHESIS_CALL_RESERVE(2) + PROTECTED_REPAIR_CALL_RESERVE(1)
+    //
+    // When optional phases exist or retryReserve matters, the plan's minimum underestimates
+    // the preflight minimum, so sealedPlanMaxCalls < preflight minimum and the safety-net
+    // bypass in runDGBudgetPreflightCheck fails. Fix: take the max of both formulas before
+    // calling deriveAllocatedBudget so sealedPlanMaxCalls >= preflight minimum always.
+    //
+    // Conservative ECPE assumption (+1) at plan-seal time: evidenceAlignmentEnabled is not
+    // yet known at this point; conservatively assuming it's ON ensures the plan budget covers
+    // both the ECPE-on and ECPE-off cases (the +1 is harmless when ECPE is actually off).
+    const _preflightAlignedMin =
+      route.length + 2 + Math.ceil(route.length * 0.2); // +2 = synthesis(1) + ecpe-conservative(1)
+    const _alignedEstimate: ExecutionCostEstimate =
+      _preflightAlignedMin > costEstimate.minimumRequiredModelCalls
+        ? { ...costEstimate, minimumRequiredModelCalls: _preflightAlignedMin }
+        : costEstimate;
+
     budgetAllocation = deriveAllocatedBudget(
-      costEstimate,
+      _alignedEstimate,
       args.preferredBudget,
       args.preferredBudget.source,
     );

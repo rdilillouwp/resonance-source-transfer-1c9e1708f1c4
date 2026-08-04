@@ -15227,10 +15227,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         // Persist the shadow-only flag so the DG-budget preflight can skip the
         // PAR budget cap when psych phases were never added to the execution plan.
-        // Fire-and-forget — must not block the phase loop or propagate errors.
+        //
+        // Task #2729 — AWAITED (was fire-and-forget). The preflight in
+        // runSessionToCompletionInner reads this flag via getCachedSession; on
+        // production, the DB write was not guaranteed to commit before the preflight
+        // read, causing the psych-shadow bypass to be missed and grief/relationship
+        // PAR sessions to be silently withheld. Awaiting here serializes the write
+        // before runSequentialLoop starts. The catch preserves non-fatal semantics.
         // TRUE  → lockedRouteFamily=PAR is observational only (shadow, no psych phases in plan)
         // FALSE → genuine PAR route, psych phases executed or selected for execution
-        storage.updateSessionAdaptiveIntelligenceField(
+        await storage.updateSessionAdaptiveIntelligenceField(
           session.id,
           "psychLockedRouteShadowOnly",
           !_psychPhasesActuallyExecuted,
