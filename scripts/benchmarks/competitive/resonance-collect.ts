@@ -252,9 +252,21 @@ async function collectCompletedSession(sess: SessionRecord, terminalStatus: stri
     } else if (typeof pr.answer === "string" && pr.answer.trim()) {
       output = pr.answer;
       answerSource = "public_response_fallback";
-    } else if (typeof pubResp?.publicDecisionOutput === "string" && pubResp.publicDecisionOutput.trim()) {
-      output = pubResp.publicDecisionOutput;
-      answerSource = "decision_output_fallback";
+    // Repair 5: publicDecisionOutput fallback removed — that is an internal field
+    // that may contain undelivered synthesis and must not be scored. Sessions without
+    // a clean public answer will have output="" and be classified as non-deliverable.
+    } else {
+      // Diagnostic provenance (never scored).
+      const _internalSynthLen = typeof pubResp?.synthesizedOutput === "string"
+        ? (pubResp.synthesizedOutput as string).length
+        : 0;
+      if (_internalSynthLen > 0) {
+        console.debug(
+          `[resonance-collect] session=${sess.sessionId}: ` +
+          `internalSynthesisPresent=true internalSynthesisLength=${_internalSynthLen} ` +
+          `publicAnswerLength=0 publicInternalMismatch=true`,
+        );
+      }
     }
 
     const hasCleanPublicAnswer = output.trim().length > 0;

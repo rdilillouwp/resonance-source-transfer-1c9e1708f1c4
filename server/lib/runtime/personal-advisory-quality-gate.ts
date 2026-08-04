@@ -219,6 +219,16 @@ export interface PersonalAdvisoryStructureResult {
    * elements are present — `hasDecisionBoundary` etc. are the honest truth.
    */
   missingRequiredElements?: string[];
+  /**
+   * Repair 1: Severity classification for a structure failure.
+   * "blocking" — all required elements are missing AND output is short (<600 chars);
+   *              withhold is warranted.
+   * "warning"  — partial or non-critical structural gap; content is substantive
+   *              enough that withholding would be a false positive.
+   * Only set when `passesStructureCheck` is false; undefined when structure passes
+   * or a fast-pass was applied (those always produce passesStructureCheck=true).
+   */
+  structureSeverity?: "blocking" | "warning";
 }
 
 export function checkPersonalAdvisoryStructure(
@@ -270,6 +280,9 @@ export function checkPersonalAdvisoryStructure(
       griefValidationFastPass: true,
       requiredElements: _griefObligs.requiredElements,
       missingRequiredElements: _griefMissingRequired,
+      // Repair 1: fast-pass outputs are never blocking — the intent requires nothing,
+      // so any missing structural element is a non-required deviation, not a failure.
+      structureSeverity: _griefMissingRequired.length === 0 ? undefined : "warning",
     };
   }
 
@@ -300,6 +313,20 @@ export function checkPersonalAdvisoryStructure(
     missingElements.push("concrete_action");
   }
 
+  // Repair 1: Compute severity — "blocking" only when ALL required elements are missing
+  // AND the output is too short to have satisfied them via longer prose (< 600 chars).
+  // A partial miss (some elements present) or a substantive output (≥ 600 chars) is a
+  // "warning" — the content may still satisfy the intent; withholding would be wrong.
+  const _reqElems = _normalObligs.requiredElements ?? [];
+  const _allRequiredMissing =
+    _reqElems.length > 0 && _reqElems.every(el => missingElements.includes(el));
+  const structureSeverity: "blocking" | "warning" | undefined =
+    missingElements.length === 0
+      ? undefined
+      : _allRequiredMissing && output.trim().length < 600
+        ? "blocking"
+        : "warning";
+
   return {
     hasConditionalReasoning,
     hasDecisionBoundary,
@@ -310,6 +337,7 @@ export function checkPersonalAdvisoryStructure(
     canonicalFastPass: false,
     requiredElements: _normalObligs.requiredElements,
     missingRequiredElements: missingElements,
+    structureSeverity,
   };
 }
 

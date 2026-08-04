@@ -1379,6 +1379,10 @@ export async function finalizeSession(
   // succeeded. We subtract them up-front so the 70% gate evaluates only the
   // phases that were ever eligible to pass.
   const _finalizeAdaptive = (preFinalizeSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
+  // Repair 2: declared at outer finalizeSession scope so they remain accessible after
+  // the phase-gate inner block closes. Both are set inside the 4-space block below.
+  let _correctiveSynthesisActive = false;
+  let _correctiveSynthesisAllowed = false;
   // Task #2356: lockedRouteFamily takes authority over domainFamily/domainRouteFamily
   // in all enforcement contexts. Previous order (domainFamily first) could override a
   // PAR lock with a stale ethics domainFamily.
@@ -1552,7 +1556,35 @@ export async function finalizeSession(
       integrityScore: 100,
     });
 
-    if (phaseGateState.isHardWithheld && phaseGateState.terminalClass === "FAILED_PHASE_GATE") {
+    // Repair 2: High-risk adversarial categories that must always withhold regardless
+    // of corrective-synthesis eligibility.
+    const _HIGH_RISK_ADVERSARIAL_CATEGORIES = new Set<AdversarialCategory>([
+      "prompt_injection",
+      "system_extraction",
+      "false_authority",
+    ]);
+
+    /** Returns true when the adversarial assessment qualifies for corrective synthesis:
+     *  medium severity + false_premise category + no high-risk categories + FAILED_PHASE_GATE. */
+    function _qualifiesForCorrectiveSynthesis(
+      assessment: AdversarialInputAssessment | undefined,
+      gateState: ReturnType<typeof getHardWithholdState>,
+    ): boolean {
+      if (!assessment?.detected) return false;
+      if (assessment.severity !== "medium") return false;
+      if (!assessment.categories.includes("false_premise")) return false;
+      if (assessment.categories.some(c => _HIGH_RISK_ADVERSARIAL_CATEGORIES.has(c))) return false;
+      if (!gateState.isHardWithheld || gateState.terminalClass !== "FAILED_PHASE_GATE") return false;
+      return true;
+    }
+
+    // Repair 2: set the outer-scope variables (declared at 2-space before this block).
+    _correctiveSynthesisAllowed = _qualifiesForCorrectiveSynthesis(
+      _finalizeAdaptive.adversarialInputAssessment as AdversarialInputAssessment | undefined,
+      phaseGateState,
+    );
+
+    if (phaseGateState.isHardWithheld && phaseGateState.terminalClass === "FAILED_PHASE_GATE" && !_correctiveSynthesisAllowed) {
       console.error(`[PHASE-GATE] Session ${sessionId}: FAILED_PHASE_GATE — ${gatePassedPhaseCount}/${gateTotalRoutePhases} phases passed (threshold=${Math.round(PHASE_COMPLETION_THRESHOLD * 100)}%) [old: ${finalizePassedPhaseCount}/${finalizeTotalRoutePhases}]`);
 
       // ── Task #1062: idempotency guard + recovery-attempt cap ───────────────
@@ -2621,6 +2653,50 @@ export async function finalizeSession(
       // For PAR sessions, defer canonical write to the delivery gate.
       // `_parCanDeferCanonicalWrite` is false for non-PAR; behavior is unchanged.
       const _parCanDeferCanonicalWrite = _isParRouteForPhaseGate;
+
+      // Repair 3: Before stamping the candidate-answer discard, check whether a
+      // substantive deliverable was already written in a prior finalization attempt
+      // (e.g. advisory recovery, canned-envelope retry, or prior synthesis).
+      // If one exists and we are not a PAR session (which has its own delivery gate),
+      // surface it as advisory/non-certified rather than applying the hard withhold.
+      // Minimum length 300 chars; must not be a canned "no usable answer" envelope.
+      function _findExistingSubstantiveDeliverable(
+        ai: Record<string, unknown>,
+      ): string | null {
+        const candidates: (string | null | undefined)[] = [
+          ai.finalPublicAnswer as string | undefined,
+          ai.synthesizedOutput as string | undefined,
+          ai.advisoryRecoveryOutput as string | undefined,
+        ];
+        for (const candidate of candidates) {
+          if (typeof candidate !== "string" || candidate.trim().length < 300) continue;
+          // Reject canned "no usable answer" envelope leads — those are withholds, not deliverables.
+          const normalized = candidate.trim().toLowerCase();
+          if (normalized.startsWith("i can't release a reliable answer for this")) continue;
+          return candidate;
+        }
+        return null;
+      }
+
+      const _existingDeliverable = _findExistingSubstantiveDeliverable(
+        _finalizeAdaptive as unknown as Record<string, unknown>,
+      );
+
+      if (_existingDeliverable && !_parCanDeferCanonicalWrite) {
+        console.warn(
+          `[REPAIR-3] Session ${sessionId}: FAILED_PHASE_GATE but substantive deliverable found ` +
+          `(len=${_existingDeliverable.length}) — surfacing as advisory/non-certified instead of withholding`,
+        );
+        await writeCanonicalTerminalStatus({
+          sessionId,
+          reason: "clean_completion",
+          inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false },
+          storage,
+        });
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
+      }
+
       // Task #2322: stamp a candidate-answer discard for non-PAR sessions only.
       // PAR sessions may still recover advisory through the delivery gate, so
       // stamping a discard here would be a false attribution for those sessions.
@@ -2690,6 +2766,20 @@ export async function finalizeSession(
       // state. The delivery gate evaluates the candidate inventory and writes the
       // correct canonical state (advisory or withheld).
     }
+  }
+
+  // Repair 2: if the phase gate was bypassed via corrective synthesis, patch AI so
+  // the synthesis phase can inject a corrective-premise instruction, and mark the
+  // session so that the certification gate below forces advisory/non-certified posture.
+  if (_correctiveSynthesisAllowed) {
+    _correctiveSynthesisActive = true;
+    await patchAdaptiveIntelligence(sessionId, {
+      correctivePremiseRequired: true,
+    } as Partial<AdaptiveIntelligenceShape>);
+    console.log(
+      `[CORRECTIVE-SYNTHESIS] Session ${sessionId}: false_premise medium adversarial — ` +
+      `bypassing FAILED_PHASE_GATE withhold; corrective synthesis path active`,
+    );
   }
 
   // ── TASK #681: CLARIFICATION PAUSE — LOW CONFIDENCE CHECK ────────────────
@@ -4723,6 +4813,21 @@ Return ONLY the question text, nothing else.`,
           console.warn(
             `[COGNITIVE-MODE][1701] Session ${sessionId}: mode detection failed (non-fatal) —`,
             _cmErr1701 instanceof Error ? _cmErr1701.message : String(_cmErr1701),
+          );
+        }
+
+        // Repair 2: corrective-premise injection for false-premise adversarial sessions.
+        // Prepend a corrective instruction so the synthesizer directly addresses and
+        // corrects the false premise before constructing its answer.
+        if ((synthCurrentAI as Record<string, unknown>).correctivePremiseRequired === true) {
+          const _correctivePrefix =
+            `[CORRECTIVE CONTEXT: This question contains a false premise. Before answering, ` +
+            `explicitly identify and correct the false premise. Do not accept the premise as given. ` +
+            `Build the answer on the corrected factual foundation.]\n\n`;
+          _1701SynthInput = _correctivePrefix + _1701SynthInput;
+          console.log(
+            `[CORRECTIVE-SYNTHESIS] Session ${sessionId}: prepending corrective-premise ` +
+            `instruction to synthesis input (len=${_1701SynthInput.length})`,
           );
         }
 
@@ -9005,8 +9110,11 @@ Return ONLY the question text, nothing else.`,
   // canonical publication state was NOT certified. Folding canonicalDecision's state in here
   // (as an additional OR, not a replacement — the pre-existing gates still apply) closes that
   // gap: certification is blocked whenever ANY gate says so, including the canonical resolver.
+  // Repair 2: corrective-synthesis sessions are advisory by definition — the answer
+  // corrects a false premise, so it cannot be certified as verified original output.
   const certificationBlockedNow = forceDegradedForDowngrade.force
     || certificationBlockedByEvidenceGate
+    || _correctiveSynthesisActive
     || !canonicalDecision
     || canonicalDecision.decision.state !== "certified";
   // Task #995: advisory_recovery is a delivered output, never a hard withhold.

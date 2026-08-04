@@ -785,7 +785,9 @@ export function detectRepeatedParagraphBlocks(repaired: string): string | null {
 // ─── Phase B failure descriptor ──────────────────────────────────────────────
 
 interface PhaseBFailure {
-  check: "refusal" | "advisory_structure" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional" | "qg_ethics_too_short" | "qg_ethics_position_abdication" | "qg_grief_stage_enum" | "qg_career_survey_opener" | "qg_relationship_deferred";
+  // Repair 1: "advisory_listicle" (always blocking) and "advisory_structure_warning"
+  // (non-blocking) added to distinguish severity-tiered advisory structure failures.
+  check: "refusal" | "advisory_structure" | "advisory_structure_warning" | "advisory_listicle" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional" | "qg_ethics_too_short" | "qg_ethics_position_abdication" | "qg_grief_stage_enum" | "qg_career_survey_opener" | "qg_relationship_deferred";
   detail: string;
 }
 
@@ -821,7 +823,11 @@ export interface FinalOutputGateParams {
 const BLOCKING_PHASE_B_CHECKS = new Set<PhaseBFailure["check"]>([
   "refusal",
   "substance",
+  // Repair 1: advisory_listicle is always blocking (format contract violation).
+  "advisory_listicle",
   "advisory_structure",
+  // Note: "advisory_structure_warning" is intentionally NOT in this set —
+  // a warning-severity structural gap must never withhold a substantive output.
   "qg_fake_refusal",
   "qg_missing_decision_boundary",
   "qg_missing_conditional",
@@ -964,11 +970,26 @@ async function gateOneOutput(
   if (isPersonalAdvisory) {
     const structureResult = checkPersonalAdvisoryStructure(workingOutput, routeFamily, userInput);
     const listicleResult = detectPersonalAdvisoryListicle(workingOutput, userInput);
-    if (!structureResult.passesStructureCheck || listicleResult.isListicle) {
-      const detail = `missing=[${structureResult.missingElements.join(",")}] listicle=${listicleResult.isListicle}`;
-      console.warn(`${tag}: advisory structure failed — ${detail}`);
-      phaseBFailures.push({ check: "advisory_structure", detail });
-      failedChecks.push("advisory_structure");
+
+    // Repair 1 — B2a: Listicle check (always blocking — independent of structure severity).
+    if (listicleResult.isListicle) {
+      const detail = `forbidden_phrases=[${listicleResult.forbiddenPhrasesFound.join(",")}]`;
+      console.warn(`${tag}: advisory listicle detected — ${detail}`);
+      phaseBFailures.push({ check: "advisory_listicle", detail });
+      failedChecks.push("advisory_listicle");
+    }
+
+    // Repair 1 — B2b: Structure check — severity-tiered.
+    // "blocking" → advisory_structure (stays in BLOCKING set → withhold on unresolved repair).
+    // "warning"  → advisory_structure_warning (NOT in BLOCKING set → fail-open on repair failure).
+    if (!structureResult.passesStructureCheck) {
+      const _sev = structureResult.structureSeverity ?? "blocking";
+      const _check: PhaseBFailure["check"] =
+        _sev === "blocking" ? "advisory_structure" : "advisory_structure_warning";
+      const detail = `missing=[${structureResult.missingElements.join(",")}] severity=${_sev}`;
+      console.warn(`${tag}: advisory structure ${_sev} — ${detail}`);
+      phaseBFailures.push({ check: _check, detail });
+      failedChecks.push(_check);
     }
   }
 
@@ -1568,7 +1589,23 @@ async function gateOneOutput(
         el => !_postRepairObligs.requiredElements.includes(el),
       );
 
-    if ((!postStructure.passesStructureCheck && !allMissingAreNonRequired) || postListicle.isListicle) {
+    // Repair 1: if the only pre-repair failures were advisory_structure_warning (non-blocking)
+    // and post-repair still fails structure but has no listicle, deliver the original rather
+    // than withholding. A warning-severity structural gap must never cause a withhold.
+    const _hadOnlyStructureWarning =
+      phaseBFailures.length > 0 &&
+      phaseBFailures.every(f => f.check === "advisory_structure_warning");
+    const _postRepairStructFails = !postStructure.passesStructureCheck && !allMissingAreNonRequired;
+
+    if (_postRepairStructFails && !postListicle.isListicle && _hadOnlyStructureWarning) {
+      console.warn(
+        `${tag}: advisory_structure_warning only — delivering original (not withholding) despite ` +
+        `post-repair structure failure; post-repair missing=[${postStructure.missingElements.join(",")}]`,
+      );
+      return { output: workingOutput, wasRepaired: false, failedChecks, withholdReason: null };
+    }
+
+    if (_postRepairStructFails || postListicle.isListicle) {
       console.error(
         `${tag}: WITHHOLD — repaired advisory output still fails structure ` +
           `(structurePassed=${postStructure.passesStructureCheck} listicleFree=${!postListicle.isListicle} ` +

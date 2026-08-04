@@ -398,6 +398,10 @@ interface NoCleanOutput {
 }
 type ExtractCleanOutputResult = CleanOutputExtracted | NoCleanOutput;
 
+/** @internal test-only export — do not use in production code. */
+export const _extractCleanPublicOutputForTest: (pubResp: any) => ExtractCleanOutputResult =
+  (pubResp) => extractCleanPublicOutput(pubResp);
+
 function extractCleanPublicOutput(pubResp: any): ExtractCleanOutputResult {
   const pr = pubResp?.publicResponse ?? {};
 
@@ -417,13 +421,31 @@ function extractCleanPublicOutput(pubResp: any): ExtractCleanOutputResult {
     return { valid: true, output: pr.answer };
   }
 
-  // Priority 3: publicDecisionOutput at response top level — decision-route clean output
-  if (typeof pubResp?.publicDecisionOutput === "string" && pubResp.publicDecisionOutput.trim().length > 0) {
-    return { valid: true, output: pubResp.publicDecisionOutput };
+  // Repair 5: Priority 3 (publicDecisionOutput) removed. That is an internal field that
+  // may contain undelivered synthesis and must never be scored directly. Sessions without
+  // a clean public answer record NO_CLEAN_PUBLIC_OUTPUT and are not scored.
+
+  // Diagnostic provenance — logged for debugging withhold-vs-delivery mismatches, never scored.
+  const _internalSynthesisLength = typeof pubResp?.synthesizedOutput === "string"
+    ? (pubResp.synthesizedOutput as string).length
+    : 0;
+  const _pr2 = pubResp?.publicResponse ?? {};
+  const _publicAnswerLength =
+    typeof (_pr2 as any)?.presentation?.resolvedPublicAnswer === "string"
+      ? ((_pr2 as any).presentation.resolvedPublicAnswer as string).length
+      : typeof (_pr2 as any)?.answer === "string"
+        ? ((_pr2 as any).answer as string).length
+        : 0;
+  if (_internalSynthesisLength > 0 && _publicAnswerLength === 0) {
+    console.debug(
+      `[collect-outputs] extractCleanPublicOutput: internalSynthesisPresent=true ` +
+      `internalSynthesisLength=${_internalSynthesisLength} publicAnswerLength=0 ` +
+      `publicInternalMismatch=true — session has internal synthesis but no clean public answer`,
+    );
   }
 
-  // No clean public output found. Raw synthesizedOutput is intentionally excluded:
-  // it may contain internal protocol markers and must not be scored.
+  // No clean public output found. Raw synthesizedOutput and publicDecisionOutput are
+  // intentionally excluded — they may contain internal protocol markers.
   return { valid: false, reason: "NO_CLEAN_PUBLIC_OUTPUT" };
 }
 

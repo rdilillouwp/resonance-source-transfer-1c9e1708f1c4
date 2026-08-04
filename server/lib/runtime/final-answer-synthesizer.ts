@@ -9640,7 +9640,11 @@ async function applyFinalIntentGuard(
 
   if (currentResult.synthesizedOutput) {
     _beginStep(sessionId ?? null, "canonical_check", "Validating answer structure");
-    const output = currentResult.synthesizedOutput;
+    // Repair 6: `let` instead of `const` so the shell-repair branch below can update
+    // this binding. Previously `const` left `output` pointing at the pre-repair string
+    // even after `currentResult.synthesizedOutput` was updated, causing downstream code
+    // that reads `output` directly to operate on stale (un-repaired) content.
+    let output = currentResult.synthesizedOutput;
     const hasBlockExecutiveBrief = output.includes("<!-- BLOCK_EXECUTIVE_BRIEF -->");
     const hasBlockCoreRead = output.includes("<!-- BLOCK_CORE_READ -->");
     const hasBlockFullAnalysis = output.includes("<!-- BLOCK_FULL_ANALYSIS -->");
@@ -9677,10 +9681,17 @@ async function applyFinalIntentGuard(
         // triggering full resynthesis for a strong first-pass answer that only
         // omitted HTML-comment delimiters.
         const _repairedOutput = _injectCanonicalShellMarkers(output, _missingBlockNames);
+        // Repair 6: update the `output` binding so that downstream code reading
+        // `output` directly sees the repaired body, not the pre-repair string.
+        output = _repairedOutput;
         console.log(`[CANONICAL-SHELL] Substantive output (len=${output.length}) — deterministic shell repair applied for missing blocks: ${missingBlocks}; repaired len=${_repairedOutput.length}`);
         currentResult = {
           ...currentResult,
           synthesizedOutput: _repairedOutput,
+          // Repair 6: shell repair produces a structurally valid output — mark
+          // qualityPass true so the repaired body proceeds to delivery rather
+          // than triggering a resynthesis or withhold.
+          qualityPass: true,
           canonicalShellValid: true,
           synthesisFailureReason: currentResult.synthesisFailureReason ?? `Canonical shell blocks repaired deterministically (was missing): ${missingBlocks}`,
         };

@@ -584,11 +584,11 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11733,
+    "line": 11744,
     "column": 14,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
-    "note": "Task #2545 merge sweep. Line 11602: `input.routeProfile?.toLowerCase()` used only to derive a GovernorTier quality-tier value (express/standard/deep) \u2014 not a routing classification or enforcement decision. This is a quality/performance-tier mapping read, not a route-family dispatch."
+    "note": "Task #2545 merge sweep. Line 11602: `input.routeProfile?.toLowerCase()` used only to derive a GovernorTier quality-tier value (express/standard/deep) \u2014 not a routing classification or enforcement decision. This is a quality/performance-tier mapping read, not a route-family dispatch. (Task repair-2+3 drift: line 11733\u219211744 due to +11 lines from _injectCanonicalShellMarkers block insertion)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
@@ -601,7 +601,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12093,
+    "line": 12104,
     "column": 127,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",

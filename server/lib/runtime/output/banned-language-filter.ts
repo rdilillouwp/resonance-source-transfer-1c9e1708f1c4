@@ -283,13 +283,42 @@ function hasNearbyLabel(s: string, idx: number, len: number): boolean {
   return ESTIMATION_LABELS.some(rx => rx.test(window));
 }
 
+// Repair 4: Absolute-certainty patterns — only flagged when they co-occur with
+// a probability verb AND neither match has a nearby estimation label.
+const ABSOLUTE_CERTAINTY_PATTERNS: RegExp[] = [
+  /\bguaranteed\s+to\b/i,
+  /\bdefinitely\s+will\b/i,
+  /\bcertain\s+to\b/i,
+  /\bno\s+chance\s+(?:of\s+)?(?:failure|it\s+failing|this\s+failing)\b/i,
+  /\bimpossible\s+to\s+fail\b/i,
+];
+
 export function containsNakedEstimate(s: string): UnlabeledEstimateHit | null {
   if (!s) return null;
-  for (const rx of [NAKED_PERCENT, NAKED_ODDS, NAKED_PROBABILITY_VERB, NAKED_CURRENCY, NAKED_COUNT]) {
+  // Repair 4: NAKED_PROBABILITY_VERB removed from the solo iteration loop.
+  // "highly likely" / "very likely" are calibrated analytical qualifiers and must NOT
+  // block on their own. They only block when combined with an absolute-certainty assertion
+  // AND no nearby estimation label governs either match.
+  for (const rx of [NAKED_PERCENT, NAKED_ODDS, NAKED_CURRENCY, NAKED_COUNT]) {
     const m = s.match(rx);
     if (m && m.index !== undefined) {
       if (!hasNearbyLabel(s, m.index, m[0].length)) {
         return { field: "", match: m[0] };
+      }
+    }
+  }
+  // Compound check: flag only when BOTH a probability verb AND an absolute-certainty
+  // phrase appear in the string and neither is governed by a nearby estimation label.
+  const probMatch = s.match(NAKED_PROBABILITY_VERB);
+  if (probMatch && probMatch.index !== undefined) {
+    const absoluteMatch = ABSOLUTE_CERTAINTY_PATTERNS
+      .map(rx => s.match(rx))
+      .find((m): m is RegExpMatchArray => m !== null && m.index !== undefined);
+    if (absoluteMatch && absoluteMatch.index !== undefined) {
+      const probHasLabel = hasNearbyLabel(s, probMatch.index, probMatch[0].length);
+      const absHasLabel = hasNearbyLabel(s, absoluteMatch.index, absoluteMatch[0].length);
+      if (!probHasLabel && !absHasLabel) {
+        return { field: "", match: probMatch[0] };
       }
     }
   }

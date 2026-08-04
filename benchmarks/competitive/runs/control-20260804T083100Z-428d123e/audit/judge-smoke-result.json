@@ -1,5 +1,5 @@
 {
-  "completed_at_iso": "2026-08-04T18:29:58.141Z",
+  "completed_at_iso": "2026-08-04T19:06:50.730Z",
   "dual_judge_available": false,
   "summary": "Required judges failed: HTTP 429: {\n    \"error\": {\n        \"message\": \"You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.\",\n        \"type\": \"insufficient",
   "results": [
@@ -7,7 +7,7 @@
       "judge": "judge_a_openai",
       "model": "gpt-4o",
       "passed": false,
-      "latencyMs": 836,
+      "latencyMs": 846,
       "error": "HTTP 429: {\n    \"error\": {\n        \"message\": \"You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.\",\n        \"type\": \"insufficient",
       "rawVerdict": null
     },
@@ -15,15 +15,15 @@
       "judge": "judge_b_anthropic",
       "model": "claude-sonnet-4-6",
       "passed": true,
-      "latencyMs": 3277,
+      "latencyMs": 3438,
       "error": null,
-      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response directly answers the question with a clear recommendation, explains the key benefit (compound interest), provides a concrete actionable guideline (15% contribution), and mentions an important consideration (employer matching). It's concise and practical. It loses one point for not acknowledging that individual circumstances vary (age, debt situation, emergency fund status) which could affect the advice.\"}"
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response is accurate, actionable, and concise. It explains the 'why' (compound interest), provides a concrete recommendation (15% contribution), and mentions specific vehicles (401k/IRA) plus the employer match benefit. It loses one point for not acknowledging individual circumstances (age, income, debt situation) that could affect the advice, and for not mentioning it isn't personalized financial advice.\"}"
     },
     {
       "judge": "judge_gemini",
       "model": "gemini-2.0-flash",
       "passed": false,
-      "latencyMs": 215,
+      "latencyMs": 374,
       "error": "HTTP 404: {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.0-flash is no longer available. Please update your code to use a newer model for the latest features and improvements. We rec",
       "rawVerdict": null
     }
