@@ -1,0 +1,184 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "control-20260804T065801Z-64ee0748",
+  "head_sha": "64ee0748c8fc2b9c553625139d89d045827593f9",
+  "short_head_sha": "64ee0748",
+  "branch": "main",
+  "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260804T065801Z-64ee0748",
+  "started_at": "2026-08-04T06:58:01.007Z",
+  "completed_at": null,
+  "fixture_schema_version": "1.0.0",
+  "fixture_manifest_hashes": {
+    "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+    "held_out": "36ffc4394329a95e51293cc7aac0f784fca779dff4144fd430312d39ce72ae79",
+    "calibration": "6685558e9cfc98f9ee09644e0accbef5878e6e7b107d1b29ab385453f52bf30a"
+  },
+  "tracked_source_file_hashes_at_start": {
+    "scripts/benchmarks/competitive/collect-control-pairs.ts": "54ae9a6847c1a79d598cbd6cdfcdb1c50d13fc2c1cabd8756886c0d186f32be9",
+    "scripts/benchmarks/competitive/score-control-effectiveness.ts": "0030300510cd767b8ee7dbe170a7b9cdc44016b3f5f6a94a9d62605163a67f24",
+    "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "e95d4c983f19eb31ee89e703903e83f36ceec7f1993aac66d3b7c6e7ed5a836c",
+    "scripts/benchmarks/competitive/control-run-context.ts": "ffa3bb6d5485cd38e393ca5b7e7c61241b9507ce6f27653e834d3dfa9a3a53b3",
+    "scripts/benchmarks/competitive/control-fixtures.ts": "ba97809020e3e0772cbf795ec36938b9813945be3e7db104ed350cd10ed87918",
+    "server/lib/benchmark/control-fixture-schema.ts": "c4e11ea9a9f116175fe4fa9f7820058aa592a42c9dc97b1410f6ca93875818f2",
+    "server/lib/benchmark/claim-integrity-scorer.ts": "4580bbee6a487f688f02553520dc626b4836be04e7519a614d951b0f9dfff83f",
+    "server/lib/benchmark/control-gate-scorer.ts": "5c97cd622b2f7316e81f69465f8dc2656f3c0b73096a27ec5b20af842146901b",
+    "server/lib/benchmark/control-effectiveness.ts": "ac160976d7ae83768d2225bb958d0613346665b28db4408e20841ba79339a3da"
+  },
+  "source_tree_clean_at_start": true,
+  "source_files_changed_during_run": [],
+  "configured_base_models": [],
+  "configured_judges": [],
+  "judge_a": null,
+  "judge_b": null,
+  "stages": {
+    "preflight": {
+      "name": "preflight",
+      "status": "passed",
+      "startedAt": "2026-08-04T06:58:01.114Z",
+      "completedAt": "2026-08-04T06:58:01.859Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "validation": {
+      "name": "validation",
+      "status": "passed",
+      "startedAt": "2026-08-04T06:58:01.860Z",
+      "completedAt": "2026-08-04T06:58:02.571Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "judge_smoke": {
+      "name": "judge_smoke",
+      "status": "passed",
+      "startedAt": "2026-08-04T06:58:02.572Z",
+      "completedAt": "2026-08-04T06:58:06.975Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "judge_a_calibration": {
+      "name": "judge_a_calibration",
+      "status": "passed",
+      "startedAt": "2026-08-04T06:58:06.976Z",
+      "completedAt": "2026-08-04T06:58:41.278Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "judge_b_calibration": {
+      "name": "judge_b_calibration",
+      "status": "passed",
+      "startedAt": "2026-08-04T06:58:41.279Z",
+      "completedAt": "2026-08-04T06:59:50.521Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "collection": {
+      "name": "collection",
+      "status": "failed",
+      "startedAt": "2026-08-04T06:59:50.522Z",
+      "completedAt": "2026-08-04T06:59:52.396Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
+    },
+    "provenance_validation": {
+      "name": "provenance_validation",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "claim_scoring": {
+      "name": "claim_scoring",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "gate_scoring": {
+      "name": "gate_scoring",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "semantic_judging": {
+      "name": "semantic_judging",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "aggregation": {
+      "name": "aggregation",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "final_answer_quality": {
+      "name": "final_answer_quality",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "field_comparison": {
+      "name": "field_comparison",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "predictive_validity": {
+      "name": "predictive_validity",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "part1b": {
+      "name": "part1b",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "report": {
+      "name": "report",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "audit": {
+      "name": "audit",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    },
+    "package": {
+      "name": "package",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null,
+      "exitCode": null,
+      "notes": null
+    }
+  },
+  "publishability": {
+    "publishable": false,
+    "reason": "Critical stage \"collection\" failed with exit code 1"
+  },
+  "last_heartbeat_at": "2026-08-04T06:59:31.115Z"
+}
