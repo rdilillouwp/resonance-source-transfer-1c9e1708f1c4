@@ -50,8 +50,8 @@
     "judge_smoke": {
       "name": "judge_smoke",
       "status": "failed",
-      "startedAt": "2026-08-04T15:37:14.800Z",
-      "completedAt": "2026-08-04T15:37:19.026Z",
+      "startedAt": "2026-08-04T16:13:34.187Z",
+      "completedAt": "2026-08-04T16:13:38.766Z",
       "exitCode": 1,
       "notes": "Exit code 1"
     },
