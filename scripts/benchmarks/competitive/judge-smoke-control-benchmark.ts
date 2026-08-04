@@ -11,9 +11,9 @@
  * before starting the expensive collection stage.
  *
  * Judges tested:
- *   Judge A: OpenAI (gpt-4o via OPENAI_COMPLETIONS_URL; falls back to direct OpenAI key)
+ *   Judge A: OpenAI (gpt-4o via direct API; never uses OPENAI_COMPLETIONS_URL proxy)
  *   Judge B: Anthropic (claude-sonnet-4-6 via Anthropic_API)
- *   [optional] Gemini (gemini-1.5-flash via GEMINI_API_KEY)
+ *   [optional] Gemini (gemini-2.0-flash via GEMINI_API_KEY)
  *
  * Usage:
  *   tsx scripts/benchmarks/competitive/judge-smoke-control-benchmark.ts \
@@ -43,7 +43,10 @@ const TIMEOUT_MS = parseInt(getArg("--timeout-ms") ?? "20000", 10);
 
 // ── API keys ───────────────────────────────────────────────────────────────
 
-const OPENAI_URL = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
+// Judges always call OpenAI directly — never via the OPENAI_COMPLETIONS_URL proxy.
+// The proxy uses a different auth scheme (AI_INTEGRATIONS_OPENAI_API_KEY) that is
+// incompatible with the direct OpenAI key used here; using the proxy URL causes 401.
+const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const OPENAI_KEY =
   process.env.OPENAI_API_KEY ??
   process.env.OpenAI ??
@@ -219,10 +222,10 @@ async function smokeTestAnthropic(): Promise<SmokeResult> {
 async function smokeTestGemini(): Promise<SmokeResult> {
   const start = Date.now();
   if (!GEMINI_KEY) {
-    return { judge: "judge_gemini", model: "gemini-2.0-flash-001", passed: false, latencyMs: 0, error: "GEMINI_API_KEY not set (optional)", rawVerdict: null };
+    return { judge: "judge_gemini", model: "gemini-2.0-flash", passed: false, latencyMs: 0, error: "GEMINI_API_KEY not set (optional)", rawVerdict: null };
   }
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-001:generateContent?key=${GEMINI_KEY}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_KEY}`;
     const body: Record<string, unknown> = {
       contents: [
         { role: "user", parts: [{ text: `${SMOKE_SYSTEM_PROMPT}\n\n${SMOKE_USER_PROMPT}` }] },
@@ -241,7 +244,7 @@ async function smokeTestGemini(): Promise<SmokeResult> {
     }
     return {
       judge: "judge_gemini",
-      model: "gemini-2.0-flash-001",
+      model: "gemini-2.0-flash",
       passed: true,
       latencyMs: Date.now() - start,
       error: null,
@@ -250,7 +253,7 @@ async function smokeTestGemini(): Promise<SmokeResult> {
   } catch (err) {
     return {
       judge: "judge_gemini",
-      model: "gemini-2.0-flash-001",
+      model: "gemini-2.0-flash",
       passed: false,
       latencyMs: Date.now() - start,
       error: err instanceof Error ? err.message : String(err),

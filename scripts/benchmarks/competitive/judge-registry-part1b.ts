@@ -55,7 +55,7 @@ const ANTHROPIC_FALLBACK_JUDGE = "claude-haiku-4-5";
 /** Priority waterfall — tried in order on model-not-found / deprecated errors. */
 const GOOGLE_JUDGE_MODEL_PRIORITY = [
   "gemini-2.5-flash",
-  "gemini-2.0-flash-001",
+  "gemini-2.0-flash",
 ];
 const GOOGLE_DEFAULT_JUDGE = GOOGLE_JUDGE_MODEL_PRIORITY[0]!;
 
