@@ -362,6 +362,26 @@ export interface DGBudgetPreflightParams {
   isDecisionSession: boolean;
   enabledFeatures: EnabledFeatures;
   phaseRoute: string[];
+  /**
+   * When true, lockedRouteFamily=personal_advisory_reflection was written by a
+   * read-only psychology shadow-capability assessment that never added psych phases
+   * to the execution plan — the lock is observational, not canonical.
+   * Defense in depth: also set by the caller when the session's DB routeFamily
+   * column disagrees with the AI blob's lockedRouteFamily.
+   *
+   * Effect: the PAR DG budget cap (maxCalls=8) is bypassed; the tier budget is
+   * used instead.  Genuine PAR sessions (psychShadowOnlyLock=false or absent) are
+   * unaffected.
+   */
+  psychShadowOnlyLock?: boolean;
+  /**
+   * maxCalls from the sealed execution plan's budgetAllocation.  When present and
+   * positive, the plan's deriveAllocatedBudget feasibility verification at dispatch
+   * time is treated as authoritative.  The preflight uses the larger of this value
+   * and the tier-cap budget, eliminating false budget-insufficient-for-route exits
+   * on sessions where the plan already raised the budget above the route cap.
+   */
+  sealedPlanMaxCalls?: number | null;
   deps: DGBudgetPreflightDeps;
 }
 
@@ -403,20 +423,68 @@ export async function runDGBudgetPreflightCheck(
 
   const _computeBudget = deps.computeBudget ?? getDGExecutionBudget;
 
+  // ── Shadow-only psych lock bypass ────────────────────────────────────────
+  // When lockedRouteFamily=PAR was set by a read-only shadow assessment (no
+  // psych phases were added to the execution plan), the PAR budget cap must not
+  // apply.  Null out the family for budget computation only; the real value is
+  // preserved for audit attribution throughout the rest of this function.
+  const _isShadowPsychLock =
+    params.psychShadowOnlyLock === true &&
+    lockedRouteFamily === "personal_advisory_reflection";
+  const _budgetLockedFamily = _isShadowPsychLock ? null : lockedRouteFamily;
+
+  // ── Sealed plan budget authority ─────────────────────────────────────────
+  // The sealed execution plan ran deriveAllocatedBudget at dispatch time with
+  // access to the full phase cost registry.  Its budgetAllocation.maxCalls is
+  // the feasibility-verified floor.  When present, use the larger of the sealed
+  // plan value and the tier-cap budget so the preflight never blocks a session
+  // that the plan already approved.
+  const _sealedMaxCalls =
+    typeof params.sealedPlanMaxCalls === "number" && params.sealedPlanMaxCalls > 0
+      ? params.sealedPlanMaxCalls
+      : null;
+
   // Primary budget — without routeProfile secondary signal.
-  const _primaryBudget = _computeBudget(tier, lockedRouteFamily, {
+  const _primaryBudget = _computeBudget(tier, _budgetLockedFamily, {
     sessionId,
     isDecisionSession,
     domainFamily,
   });
+  // Effective cap: prefer the sealed plan allocation when it covers more calls.
+  const _effectivePrimaryMaxCalls =
+    _sealedMaxCalls !== null && _sealedMaxCalls > _primaryBudget.maxCalls
+      ? _sealedMaxCalls
+      : _primaryBudget.maxCalls;
+
   const _estimate = estimateMinimumRequiredCalls(phaseRoute, enabledFeatures);
 
-  if (_primaryBudget.maxCalls >= _estimate.minimum) {
+  if (_effectivePrimaryMaxCalls >= _estimate.minimum) {
+    if (_isShadowPsychLock || _sealedMaxCalls !== null) {
+      // Emit observability event when a bypass drove the pass verdict so that
+      // any future regression is immediately visible in the audit trail.
+      deps.createAuditLog({
+        sessionId,
+        action: "dg_budget_preflight_bypass",
+        details: {
+          verdict: "pass",
+          bypassReason: _isShadowPsychLock
+            ? "psych_shadow_only_lock"
+            : "sealed_plan_authoritative",
+          psychShadowOnlyLock: params.psychShadowOnlyLock ?? false,
+          sealedPlanMaxCalls: _sealedMaxCalls,
+          effectivePrimaryMaxCalls: _effectivePrimaryMaxCalls,
+          primaryBudgetMaxCalls: _primaryBudget.maxCalls,
+          requiredMinimum: _estimate.minimum,
+          lockedRouteFamily,
+          tier,
+        },
+      }).catch(() => { /* diagnostic — must not throw */ });
+    }
     return { verdict: "pass" };
   }
 
-  // Primary budget is insufficient.
-  // Resolve canonical authority with ALL THREE signals for accurate attribution.
+  // Primary budget is insufficient (both _primaryBudget and _effectivePrimaryMaxCalls
+  // checked above). Resolve canonical authority with all three signals for audit.
   const _authority = resolveCanonicalRouteAuthority({
     lockedRouteFamily,
     domainFamily,
@@ -427,7 +495,8 @@ export async function runDGBudgetPreflightCheck(
   const _traceId = `budget-preflight-${sessionId}-${Date.now()}`;
 
   // Reconstruction budget — adds routeProfile as secondary fallback.
-  const _reconstructedBudget = _computeBudget(tier, lockedRouteFamily, {
+  // Uses _budgetLockedFamily so shadow-only psych lock is still excluded here.
+  const _reconstructedBudget = _computeBudget(tier, _budgetLockedFamily, {
     sessionId,
     isDecisionSession,
     domainFamily,
@@ -442,6 +511,9 @@ export async function runDGBudgetPreflightCheck(
     details: {
       requiredMinimum: _estimate.minimum,
       availableBudget: _primaryBudget.maxCalls,
+      effectivePrimaryMaxCalls: _effectivePrimaryMaxCalls,
+      sealedPlanMaxCalls: _sealedMaxCalls,
+      psychShadowOnlyLock: params.psychShadowOnlyLock ?? false,
       effectiveFamily: _effectiveFamily,
       routePhases: phaseRoute,
       enabledFeatures,

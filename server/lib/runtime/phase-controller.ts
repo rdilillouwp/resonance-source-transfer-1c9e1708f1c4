@@ -10597,6 +10597,46 @@ async function runSessionToCompletionInner(
       evidenceAlignmentEnabled: !_preflightAI.shouldSkipEcpe,
     };
 
+    // ── Shadow-only psych lock detection ──────────────────────────────────
+    // Defense 1: explicit AI blob flag written atomically by routes.ts after
+    //            the psych shadow-capability scoring block.
+    // Defense 2: lockedRouteFamily=PAR but the session's DB routeFamily column
+    //            is a different, non-PAR family → the lock came from a shadow
+    //            assessment whose DB write lost the race to a competing update.
+    // When either signal fires, we skip the PAR DG budget cap in the preflight.
+    const _preflightPsychShadowOnly: boolean = (() => {
+      if (_preflightLocked !== "personal_advisory_reflection") return false;
+      // Primary: explicit flag set by the psych shadow block in routes.ts
+      if (typeof _preflightAI.psychLockedRouteShadowOnly === "boolean") {
+        return _preflightAI.psychLockedRouteShadowOnly;
+      }
+      // Defense in depth for sessions created before this fix: use DB routeFamily
+      const _sessionDbRouteFamily =
+        (_sessionAtLoopStart as Record<string, unknown> | null)?.routeFamily;
+      if (
+        typeof _sessionDbRouteFamily === "string" &&
+        _sessionDbRouteFamily.length > 0 &&
+        _sessionDbRouteFamily !== "personal_advisory_reflection"
+      ) {
+        return true; // lockedRouteFamily=PAR doesn't match DB routeFamily → shadow-only
+      }
+      return false;
+    })();
+
+    // ── Sealed plan budget authority ──────────────────────────────────────
+    // The sealed execution plan ran deriveAllocatedBudget at dispatch time.
+    // Its budgetAllocation.maxCalls reflects the raised budget needed to cover
+    // mandatory phases.  Pass it to the preflight so it can serve as an
+    // authoritative floor, preventing false budget-insufficient exits on
+    // sessions where the plan already approved the route cost.
+    const _sealedPlanRaw = (_preflightAI.executionPlan ?? null) as Record<string, unknown> | null;
+    const _sealedPlanAllocRaw = _sealedPlanRaw?.budgetAllocation as Record<string, unknown> | null | undefined;
+    const _preflightSealedMaxCalls: number | null =
+      typeof _sealedPlanAllocRaw?.maxCalls === "number" &&
+      (_sealedPlanAllocRaw.maxCalls as number) > 0
+        ? (_sealedPlanAllocRaw.maxCalls as number)
+        : null;
+
     const _preflightVerdict = await runDGBudgetPreflightCheck({
       sessionId,
       tier: _preflightTier,
@@ -10606,6 +10646,8 @@ async function runSessionToCompletionInner(
       isDecisionSession: _preflightIsDecision,
       enabledFeatures: _preflightFeatures,
       phaseRoute,
+      psychShadowOnlyLock: _preflightPsychShadowOnly,
+      sealedPlanMaxCalls: _preflightSealedMaxCalls,
       deps: {
         createAuditLog: (log) => storage.createAuditLog(log),
         terminateSession: async (details) => {
@@ -10641,6 +10683,27 @@ async function runSessionToCompletionInner(
     });
 
     if (_preflightVerdict.verdict === "withheld") {
+      // Last-resort defense: if persistTerminalOutcome threw inside terminateSession
+      // AND ensureCanonicalTerminalClosure also failed, the session can remain
+      // in_progress indefinitely — the watchdog enters a permanent loop.
+      // Force a direct status write here to prevent that deadlock.
+      // This runs AFTER the terminal closure chain has already been attempted.
+      try {
+        const _stuckCheck = await storage.getSession(sessionId);
+        if (_stuckCheck?.status === "in_progress") {
+          await storage.updateSessionStatus(sessionId, "knowledge_gap", 0);
+          console.warn(
+            `[PREFLIGHT] Session ${sessionId}: last-resort status write applied` +
+            ` — budget preflight withheld but session remained in_progress` +
+            ` after terminateSession + ensureCanonicalTerminalClosure both failed.`,
+          );
+        }
+      } catch (lastResortErr: unknown) {
+        console.error(
+          `[PREFLIGHT] Session ${sessionId}: last-resort status write FAILED:`,
+          lastResortErr instanceof Error ? lastResortErr.message : String(lastResortErr),
+        );
+      }
       return { finalized: true, hardlocked: false, phaseEvents: [] };
     }
   }

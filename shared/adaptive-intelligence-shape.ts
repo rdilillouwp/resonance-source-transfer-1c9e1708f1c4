@@ -242,6 +242,19 @@ export interface AdaptiveIntelligenceShape {
   governorPreflight?: Record<string, unknown> | null;
   dgBudgetPreflightReconstructed?: boolean | null;
   dgBudgetPreflightReconstructedMaxCalls?: number | null;
+  /**
+   * Written atomically by the psych-shadow-relevance block in routes.ts immediately
+   * after the route lock is sealed.  TRUE when lockedRouteFamily was set to
+   * personal_advisory_reflection by a read-only capability-scoring pass that did
+   * NOT result in any psych phases being added to the execution plan — i.e. the
+   * lock is observational, not canonical.
+   *
+   * The DG-budget preflight reads this flag to skip the PAR budget cap when the
+   * lock is shadow-only.  FALSE means the PAR route was genuinely selected.
+   * Absent (undefined) means the session pre-dates this field; callers must apply
+   * defense-in-depth via the session's DB routeFamily column instead.
+   */
+  psychLockedRouteShadowOnly?: boolean | null;
 
   // ─── Execution phase tracking ─────────────────────────────────────────────
   executedPhaseFamilies?: string[] | null;

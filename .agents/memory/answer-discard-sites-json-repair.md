@@ -76,3 +76,13 @@ for entry in sites:
 ```
 
 Also run `npx tsx scripts/audits/route-profile-precedence-scan.ts --write` to regenerate `route-profile-read-sites.json`, then remap `route-profile-reviewed-exceptions.json` line numbers by the same offset. All three files must be consistent for structural-proof-audits to pass.
+
+## Critical: the test uses `lines[]` arrays, NOT `contexts[]`
+
+The unreviewed-sites check (test 3) builds `reviewedKeys = Set<"file:lineNo">` from `entry.lines[]` with a ±3 DRIFT_TOLERANCE window. **It never reads `entry.contexts[]` at all.** Updating contexts (via `answer-discard-sites-update-contexts.ts`) has zero effect on the unreviewed check. When drifted entries still fail after running update-contexts, the fix is always to update the `lines` arrays — not the contexts.
+
+The `update-contexts.ts` script also does NOT detect corrupted contexts reliably: if it runs after an insertion, it reads the WRONG lines from the current file (the old line numbers now point to different code) and silently stores garbage context strings. Ignore corrupted contexts; fix only `lines[]`.
+
+## Computing the true net shift from an edit
+
+The net line shift for an edit is `lines_added - lines_removed` from the tool output (e.g., "+21/-10" = net +11, NOT +21). Never use the raw "lines added" figure — use the arithmetic net. Verify by comparing 2–3 (old_line + shift) values against the exact unreviewed line numbers the test error prints.

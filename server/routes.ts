@@ -15170,6 +15170,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           psychPhasesActuallyExecuted: _psychPhasesActuallyExecuted,
           suppressedByExclusiveLock: _psychShadowRelevant && !_psychIsLockedPrimary && !_psychPhasesActuallyExecuted,
         }).catch(err => console.error(`[PSYCH-SHADOW] Failed to emit psych_shadow_relevance audit event for session ${session.id}:`, err));
+
+        // Persist the shadow-only flag so the DG-budget preflight can skip the
+        // PAR budget cap when psych phases were never added to the execution plan.
+        // Fire-and-forget — must not block the phase loop or propagate errors.
+        // TRUE  → lockedRouteFamily=PAR is observational only (shadow, no psych phases in plan)
+        // FALSE → genuine PAR route, psych phases executed or selected for execution
+        storage.updateSessionAdaptiveIntelligenceField(
+          session.id,
+          "psychLockedRouteShadowOnly",
+          !_psychPhasesActuallyExecuted,
+        ).catch(err => console.error(`[PSYCH-SHADOW] Failed to persist psychLockedRouteShadowOnly for session ${session.id}:`, err));
       } catch (err: unknown) {
         console.warn(`[PSYCH-SHADOW] non-fatal shadow scoring failed for session ${session.id}:`, err instanceof Error ? err.message : String(err));
       }
