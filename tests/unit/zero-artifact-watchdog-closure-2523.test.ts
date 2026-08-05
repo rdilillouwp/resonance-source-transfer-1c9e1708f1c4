@@ -104,9 +104,13 @@ function makeZeroArtifactStorage(opts: {
     updatedAt: opts.sessionCreatedAt,
     synthesizedOutput: null,
     synthesizedOutputStale: false,
+    // finalizationClaimedBy: set when a stale claim is present so the watchdog
+    // can detect it via getSession and attempt reclaim.
+    finalizationClaimedBy: opts.hasStaleFinalizationClaim ? "prior-crashed-writer" : null,
     adaptiveIntelligence: {
       synthesisAttempted: false,
       synthesisStatus: null,
+      // No finalizationLease → legacy reclaim path (no heartbeat guard).
     },
     routeFamily: null,
   };

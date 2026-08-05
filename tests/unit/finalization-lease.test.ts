@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   refreshFinalizationLease,
   resolveFinalizationLeaseTimeoutMs,
+  readFinalizationLeaseSnapshot,
   type FinalizationLeaseState,
 } from "../../server/lib/runtime/terminal-outcome/finalization-lease";
 
@@ -161,5 +162,124 @@ describe("refreshFinalizationLease", () => {
 
     expect(isStale(staleHeartbeatAt)).toBe(true);
     expect(isStale(recentHeartbeatAt)).toBe(false);
+  });
+});
+
+// ── readFinalizationLeaseSnapshot ─────────────────────────────────────────
+
+describe("readFinalizationLeaseSnapshot", () => {
+  it("returns all-null snapshot when adaptiveIntelligence is null", () => {
+    const snap = readFinalizationLeaseSnapshot(null);
+    expect(snap.claimId).toBeNull();
+    expect(snap.heartbeatAt).toBeNull();
+    expect(snap.stage).toBeNull();
+    expect(snap.candidateSha256).toBeNull();
+    expect(snap.generationId).toBeNull();
+  });
+
+  it("returns all-null snapshot when adaptiveIntelligence is undefined", () => {
+    const snap = readFinalizationLeaseSnapshot(undefined);
+    expect(snap.claimId).toBeNull();
+  });
+
+  it("returns all-null snapshot when adaptiveIntelligence is a non-object primitive", () => {
+    expect(readFinalizationLeaseSnapshot("string").claimId).toBeNull();
+    expect(readFinalizationLeaseSnapshot(42).claimId).toBeNull();
+  });
+
+  it("returns all-null snapshot when finalizationLease is missing from the blob", () => {
+    const snap = readFinalizationLeaseSnapshot({ someOtherField: "value" });
+    expect(snap.claimId).toBeNull();
+    expect(snap.heartbeatAt).toBeNull();
+    expect(snap.stage).toBeNull();
+  });
+
+  it("returns all-null snapshot when finalizationLease is not an object", () => {
+    expect(readFinalizationLeaseSnapshot({ finalizationLease: null }).claimId).toBeNull();
+    expect(readFinalizationLeaseSnapshot({ finalizationLease: 42 }).claimId).toBeNull();
+    expect(readFinalizationLeaseSnapshot({ finalizationLease: "bad" }).claimId).toBeNull();
+  });
+
+  it("correctly reads all fields from a well-formed finalizationLease", () => {
+    const now = new Date().toISOString();
+    const ai = {
+      finalizationLease: {
+        claimId: "claim-abc",
+        heartbeatAt: now,
+        stage: "output_contract_gate_complete",
+        candidateSha256: "sha256hex",
+        generationId: 3,
+      },
+    };
+
+    const snap = readFinalizationLeaseSnapshot(ai);
+    expect(snap.claimId).toBe("claim-abc");
+    expect(snap.heartbeatAt).toBe(now);
+    expect(snap.stage).toBe("output_contract_gate_complete");
+    expect(snap.candidateSha256).toBe("sha256hex");
+    expect(snap.generationId).toBe(3);
+  });
+
+  it("treats non-string claimId as null", () => {
+    const snap = readFinalizationLeaseSnapshot({
+      finalizationLease: { claimId: 99, heartbeatAt: "2026-01-01T00:00:00.000Z", stage: "x" },
+    });
+    expect(snap.claimId).toBeNull();
+    // Other fields still parsed.
+    expect(snap.heartbeatAt).toBe("2026-01-01T00:00:00.000Z");
+    expect(snap.stage).toBe("x");
+  });
+
+  it("treats non-finite generationId as null", () => {
+    const snap = readFinalizationLeaseSnapshot({
+      finalizationLease: {
+        claimId: "c",
+        heartbeatAt: "2026-01-01T00:00:00.000Z",
+        stage: "s",
+        generationId: "not-a-number",
+      },
+    });
+    expect(snap.generationId).toBeNull();
+  });
+
+  it("treats NaN generationId as null", () => {
+    const snap = readFinalizationLeaseSnapshot({
+      finalizationLease: {
+        claimId: "c",
+        heartbeatAt: "2026-01-01T00:00:00.000Z",
+        stage: "s",
+        generationId: NaN,
+      },
+    });
+    expect(snap.generationId).toBeNull();
+  });
+
+  it("accepts generationId=0 as a valid (zero) generation", () => {
+    const snap = readFinalizationLeaseSnapshot({
+      finalizationLease: {
+        claimId: "c",
+        heartbeatAt: "2026-01-01T00:00:00.000Z",
+        stage: "s",
+        generationId: 0,
+      },
+    });
+    expect(snap.generationId).toBe(0);
+  });
+
+  it("treats null candidateSha256 correctly (passthrough)", () => {
+    const snap = readFinalizationLeaseSnapshot({
+      finalizationLease: {
+        claimId: "c",
+        heartbeatAt: "2026-01-01T00:00:00.000Z",
+        stage: "s",
+        candidateSha256: null,
+      },
+    });
+    expect(snap.candidateSha256).toBeNull();
+  });
+
+  it("never throws on deeply malformed input", () => {
+    expect(() => readFinalizationLeaseSnapshot({ finalizationLease: [] })).not.toThrow();
+    expect(() => readFinalizationLeaseSnapshot(Object.create(null))).not.toThrow();
   });
 });

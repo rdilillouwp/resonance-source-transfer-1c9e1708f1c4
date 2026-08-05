@@ -389,6 +389,23 @@ export interface DeletionSummary {
   restrictedBy?: string[];
 }
 
+/**
+ * Parameters for the heartbeat-aware atomic finalization-claim reclaim.
+ * Every field is compared atomically in the UPDATE WHERE clause so a
+ * concurrent refreshFinalizationLease call defeats the reclaim.
+ */
+export interface ReclaimFinalizationLeaseParams {
+  sessionId: number;
+  /** The claimId the watchdog will own after a successful reclaim. */
+  watchdogClaimId: string;
+  /** The claimId the watchdog observed in finalization_claimed_by and the lease. */
+  expectedOwnerClaimId: string;
+  /** The heartbeatAt ISO string the watchdog observed in the lease. */
+  expectedLeaseHeartbeatAt: string;
+  /** Only reclaim when the observed heartbeat is older than this timestamp. */
+  staleBefore: Date;
+}
+
 export interface IStorage {
   getProtocols(): Promise<Protocol[]>;
   getProtocol(id: number): Promise<Protocol | undefined>;
@@ -447,6 +464,26 @@ export interface IStorage {
    * Returns true when the claim was cleared, false when it no longer matched.
    */
   clearFinalizationClaim(sessionId: number, claimId: string): Promise<boolean>;
+  /**
+   * BUG-006 watchdog (heartbeat-aware path): Atomically reclaim a finalization
+   * claim ONLY when the stored lease state exactly matches what the watchdog
+   * observed. All predicates are evaluated in a single UPDATE statement so a
+   * concurrent refreshFinalizationLease call between the watchdog read and
+   * this UPDATE will change heartbeatAt and cause zero rows to be updated.
+   *
+   * Predicates (all evaluated atomically in the UPDATE WHERE clause):
+   *   1. session ID matches
+   *   2. session is nonterminal
+   *   3. finalization_claimed_by = expectedOwnerClaimId
+   *   4. adaptive_intelligence -> 'finalizationLease' ->> 'claimId' = expectedOwnerClaimId
+   *   5. adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatAt' = expectedLeaseHeartbeatAt
+   *   6. (adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatAt')::timestamptz < staleBefore
+   *
+   * Returns true when the atomic update transferred ownership. A false return
+   * means the lease was refreshed between the watchdog read and this call;
+   * the original owner remains unchanged.
+   */
+  reclaimStaleFinalizationWithLease(params: ReclaimFinalizationLeaseParams): Promise<boolean>;
   /**
    * BUG-008: Persist the 6 provenance fields as schema-backed columns.
    */
@@ -2497,6 +2534,56 @@ export class DatabaseStorage implements IStorage {
           watchdogClaimerId: claimerId,
           reclaimedAt: new Date().toISOString(),
           staleTimeoutMs: _staleMs,
+        },
+      }).catch((e: unknown) => console.warn(
+        `[BUG-006][WATCHDOG-AUDIT] session=${sessionId}: audit write failed:`,
+        e instanceof Error ? e.message : String(e),
+      ));
+    }
+    return reclaimed;
+  }
+
+  // BUG-006 watchdog (heartbeat-aware path): Atomically reclaim a finalization
+  // claim only when the JSONB lease state exactly matches what the watchdog
+  // observed. A concurrent refreshFinalizationLease call between the watchdog
+  // read and this UPDATE changes heartbeatAt, causing zero rows to be affected.
+  async reclaimStaleFinalizationWithLease(params: ReclaimFinalizationLeaseParams): Promise<boolean> {
+    const {
+      sessionId,
+      watchdogClaimId,
+      expectedOwnerClaimId,
+      expectedLeaseHeartbeatAt,
+      staleBefore,
+    } = params;
+    const result = await db.execute(sql`
+      UPDATE sessions
+      SET finalization_claimed_at = NOW(),
+          finalization_claimed_by = ${watchdogClaimId}
+      WHERE id = ${sessionId}
+        AND status IN ('in_progress', 'running', 'finalizing')
+        AND finalization_claimed_at IS NOT NULL
+        AND finalization_claimed_by = ${expectedOwnerClaimId}
+        AND adaptive_intelligence -> 'finalizationLease' ->> 'claimId' = ${expectedOwnerClaimId}
+        AND adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatAt' = ${expectedLeaseHeartbeatAt}
+        AND (adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatAt')::timestamptz < ${staleBefore.toISOString()}::timestamptz
+      RETURNING id
+    `);
+    const reclaimed = (result.rows?.length ?? 0) > 0;
+    if (reclaimed) {
+      console.warn(
+        `[BUG-006][WATCHDOG-RECLAIM-LEASE] session=${sessionId}: heartbeat-aware atomic reclaim succeeded. ` +
+        `watchdogClaimId=${watchdogClaimId} expectedOwnerClaimId=${expectedOwnerClaimId} ` +
+        `expectedLeaseHeartbeatAt=${expectedLeaseHeartbeatAt}`,
+      );
+      db.insert(auditLogs).values({
+        sessionId,
+        action: "finalization_reclaim_succeeded",
+        details: {
+          watchdogClaimId,
+          expectedOwnerClaimId,
+          expectedLeaseHeartbeatAt,
+          staleBeforeIso: staleBefore.toISOString(),
+          reclaimedAt: new Date().toISOString(),
         },
       }).catch((e: unknown) => console.warn(
         `[BUG-006][WATCHDOG-AUDIT] session=${sessionId}: audit write failed:`,

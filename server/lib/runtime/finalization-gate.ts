@@ -1066,16 +1066,22 @@ export async function persistCanonicalTerminalState(
                   );
                   // Do not set _auditLogRescueIsSubstantive — session stays failed.
                 } else {
-                // ── Repair 9: Provisional DDC — write pre-sharpening body NOW ────────────
+                // ── Repair 2 / Repair 9: Provisional DDC — write pre-sharpening body NOW ─
                 // Write the sanitized rescue body as a durable delivery candidate BEFORE
                 // calling applyFinalLanguageSharpening. This guarantees watchdog recovery
                 // is possible even if sharpening throws AND the downstream integrity gate
                 // also fails (both failures together would leave _auditLogRescueIsSubstantive
-                // false and skip the post-gate DDC write at line ~1955, losing the body).
-                // The provisional DDC uses source="pre_sharpening_fallback" so the audit
-                // trail distinguishes it from the final sharpened write. If sharpening
-                // succeeds the post-gate block overwrites it with the sharpened body and
-                // source="audit_log_rescue" as before.
+                // false and skip the post-gate DDC write, losing the body).
+                //
+                // Repair 2 fix: the candidate is now stored with generationId: _terminalGeneration
+                // (the actual current route-execution generation) instead of null. This allows
+                // the DDC reader to accept it after a process crash when the new finalization
+                // attempt passes the same _terminalGeneration — which it will if the session
+                // generation has not been incremented by a hard-restart reroute.
+                let _provisionalDdcWritten = false;
+                const _preDdcRouteFamily = (ai.lockedRouteFamily as string | null)
+                  ?? (ai.routeProfile as string | null)
+                  ?? null;
                 try {
                   const {
                     buildDurableDeliveryCandidate: _buildDdcPre,
@@ -1085,10 +1091,8 @@ export async function persistCanonicalTerminalState(
                     const _preDdc = _buildDdcPre({
                       body: _rescued,
                       source: "pre_sharpening_fallback",
-                      routeFamily: (ai.lockedRouteFamily as string | null)
-                        ?? (ai.routeProfile as string | null)
-                        ?? null,
-                      generationId: null,
+                      routeFamily: _preDdcRouteFamily,
+                      generationId: _terminalGeneration,
                       outputIntegrityPassed: true,
                       outputContractPassed: null,
                       safetyCompatible: true,
@@ -1101,14 +1105,16 @@ export async function persistCanonicalTerminalState(
                       durableDeliveryCandidatePersistedAt: _preDdc.createdAt,
                       durableDeliveryCandidateSha256: _preDdc.bodySha256,
                     });
+                    _provisionalDdcWritten = true;
                     storage.createAuditLog({
                       sessionId,
-                      action: "durable_delivery_candidate_persisted",
+                      action: "pre_sharpening_candidate_persisted",
                       details: {
                         source: "pre_sharpening_fallback",
                         bodyLength: _preDdc.body.length,
                         bodySha256: _preDdc.bodySha256,
                         routeFamily: _preDdc.routeFamily,
+                        generationId: _terminalGeneration,
                         publicationState: "advisory",
                       },
                     }).catch((e: unknown) =>
@@ -1128,9 +1134,7 @@ export async function persistCanonicalTerminalState(
                 let _sharpenedRescueBody = _rescued;
                 try {
                   const { applyFinalLanguageSharpening } = await import("./final-language-sharpening");
-                  const _rescueLockedFamily = (ai.lockedRouteFamily as string | null)
-                    ?? (ai.routeProfile as string | null)
-                    ?? null;
+                  const _rescueLockedFamily = _preDdcRouteFamily;
                   const _sharpenResult = applyFinalLanguageSharpening({
                     output: _rescued,
                     lockedRouteFamily: _rescueLockedFamily,
@@ -1138,6 +1142,56 @@ export async function persistCanonicalTerminalState(
                   });
                   if (_sharpenResult.output && _sharpenResult.output.trim().length >= 500) {
                     _sharpenedRescueBody = _sharpenResult.output;
+                    // Repair 2C: Replace provisional DDC with the sharpened body so that
+                    // watchdog recovery reads the higher-quality sharpened version.
+                    // Same generationId as the provisional write — same session generation.
+                    if (_provisionalDdcWritten) {
+                      try {
+                        const {
+                          buildDurableDeliveryCandidate: _buildDdcSharp,
+                          isSubstantiveDeliveryBody: _isSubstSharp,
+                        } = await import("./output/durable-delivery-candidate");
+                        if (_isSubstSharp(_sharpenedRescueBody)) {
+                          const _sharpenedDdc = _buildDdcSharp({
+                            body: _sharpenedRescueBody,
+                            source: "audit_log_rescue",
+                            routeFamily: _preDdcRouteFamily,
+                            generationId: _terminalGeneration,
+                            outputIntegrityPassed: true,
+                            outputContractPassed: null,
+                            safetyCompatible: true,
+                            publicationState: "advisory",
+                          });
+                          await (storage.updateSessionAdaptiveIntelligence as unknown as (
+                            id: number, patch: Record<string, unknown>,
+                          ) => Promise<void>)(sessionId, {
+                            durableDeliveryCandidate: _sharpenedDdc,
+                            durableDeliveryCandidatePersistedAt: _sharpenedDdc.createdAt,
+                            durableDeliveryCandidateSha256: _sharpenedDdc.bodySha256,
+                          });
+                          storage.createAuditLog({
+                            sessionId,
+                            action: "pre_sharpening_candidate_replaced",
+                            details: {
+                              source: "audit_log_rescue",
+                              bodyLength: _sharpenedDdc.body.length,
+                              bodySha256: _sharpenedDdc.bodySha256,
+                              generationId: _terminalGeneration,
+                            },
+                          }).catch((e: unknown) =>
+                            console.warn(
+                              `[PRE-SHARPEN-DDC] Session ${sessionId}: replacement audit log write failed:`,
+                              e instanceof Error ? e.message : String(e),
+                            ),
+                          );
+                        }
+                      } catch (_replaceDdcErr: unknown) {
+                        console.warn(
+                          `[PRE-SHARPEN-DDC] Session ${sessionId}: sharpened DDC replacement failed (non-fatal, provisional remains): ` +
+                          (_replaceDdcErr instanceof Error ? _replaceDdcErr.message : String(_replaceDdcErr)),
+                        );
+                      }
+                    }
                   }
                 } catch (_rescueSharpenErr) {
                   // Task #2300 (BUG-012 hardening): a sharpening failure — including an
@@ -1166,6 +1220,24 @@ export async function persistCanonicalTerminalState(
                     console.warn(
                       `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: sharpening failed (non-fatal, using unsharpen body):`,
                       _sharpenErrMsg,
+                    );
+                  }
+                  // Repair 2D: Emit audit event so recovery paths can confirm the
+                  // provisional DDC is the best available body. Do NOT null the
+                  // provisional DDC or overwrite synthesizedOutput with empty/canned text.
+                  if (_provisionalDdcWritten) {
+                    storage.createAuditLog({
+                      sessionId,
+                      action: "pre_sharpening_candidate_reused_after_failure",
+                      details: {
+                        error: _sharpenErrMsg,
+                        generationId: _terminalGeneration,
+                      },
+                    }).catch((e: unknown) =>
+                      console.warn(
+                        `[PRE-SHARPEN-DDC] Session ${sessionId}: reuse audit log write failed:`,
+                        e instanceof Error ? e.message : String(e),
+                      ),
                     );
                   }
                 }

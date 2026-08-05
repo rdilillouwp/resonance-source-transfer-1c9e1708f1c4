@@ -1,31 +1,31 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// STALE FINALIZATION CLAIM RECLAIM — Task #2736
+// STALE FINALIZATION CLAIM RECLAIM — legacy-path unit tests
 //
-// Verifies that reclaimStaleSessionFinalization correctly handles claims left
-// by a dead process (e.g. a server restart), so sessions never become
-// permanently stuck when finalization_claimed_at is set but the holding
-// process no longer exists.
+// These tests exercise reclaimStaleSessionFinalization for the LEGACY PATH —
+// sessions that hold a finalization claim in finalization_claimed_by but have
+// no finalizationLease in their adaptiveIntelligence JSONB blob. These are
+// sessions created before the heartbeat-lease subsystem was added.
 //
-// The stale-claim reclaim path:
-//   1. reclaimStaleFinalization performs an atomic UPDATE … WHERE
-//      finalization_claimed_at IS NOT NULL AND finalization_claimed_at < NOW()
-//      - (staleMs * interval '1 millisecond'). This timestamp-based predicate
-//      works regardless of whether the prior holder is alive — the DB only
-//      cares that the claim is old enough.
-//   2. On success, clearFinalizationClaim immediately releases the claim so
-//      the normal tryClaimFinalization path can proceed.
-//   3. Only one watchdog tick can win the atomic reclaim UPDATE; a concurrent
-//      tick gets reclaimResult=false and skips the clear.
+// The legacy path:
+//   1. getSession → returns a session with finalizationClaimedBy set, and
+//      adaptiveIntelligence with NO finalizationLease sub-object.
+//   2. Because no heartbeat exists, the code falls through to the legacy
+//      claim-age path with a 2× threshold (legacyThresholdMs = staleMs * 2).
+//   3. reclaimStaleFinalization(sessionId, watchdogClaimId, legacyThresholdMs)
+//      performs the atomic DB reclaim.
+//   4. On success, clearFinalizationClaim releases the slot.
+//
+// Heartbeat-aware scenarios (sessions WITH a finalizationLease) are covered
+// in finalization-lease-heartbeat-watchdog.test.ts.
 //
 // Invariants tested:
 //   INV-A  Stale claim (PID-style claimId, old timestamp) → reclaim succeeds,
 //          clearFinalizationClaim called, allowing a new terminal write.
-//   INV-B  Fresh claim (not yet past TTL) → reclaim fails (no-op).
-//   INV-C  After successful reclaim+clear, tryClaimFinalization succeeds —
-//          confirming the slot is available for a new finalization attempt.
+//   INV-B  Fresh claim (reclaimStaleFinalization returns false) → claimed=false,
+//          clear NOT called.
+//   INV-C  After reclaim+clear, tryClaimFinalization can succeed.
 //   INV-D  reclaimStaleSessionFinalization returns claimed=true even when
-//          clearFinalizationClaim returns false (concurrent re-claim race) —
-//          the reclaim itself is the authoritative result; the clear is best-effort.
+//          clearFinalizationClaim returns false (concurrent re-claim race).
 //   INV-E  reclaimStaleSessionFinalization never throws — failures are caught
 //          and logged; the returned claimed value reflects the reclaim outcome.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -36,17 +36,36 @@ import type { IStorage } from "../../server/storage";
 
 // ── Minimal storage stub ──────────────────────────────────────────────────
 //
-// Only the three finalization-claim methods are needed for these unit tests.
-// We do NOT mock the top-level storage module here — these tests drive
-// reclaimStaleSessionFinalization directly with a locally constructed stub.
+// Provides getSession, createAuditLog, reclaimStaleFinalization,
+// clearFinalizationClaim, and tryClaimFinalization.
+//
+// getSession returns a session with:
+//   - status: "in_progress" (nonterminal)
+//   - finalizationClaimedBy: "old-pid-claim" (claimed, will be reclaimed)
+//   - adaptiveIntelligence: {} (NO finalizationLease → triggers legacy path)
+//
+// This is the legacy scenario: the session has a stale claim but was written
+// before the heartbeat-lease subsystem existed.
 
 function makeStorage(opts: {
   reclaimResult: boolean;
   clearResult?: boolean;
   reclaimThrows?: Error;
   clearThrows?: Error;
+  /** Session to return from getSession (omit to use the default legacy session). */
+  session?: Record<string, unknown>;
 }): IStorage {
+  const defaultSession = {
+    id: 0,
+    status: "in_progress",
+    finalizationClaimedBy: "old-pid-claim",
+    adaptiveIntelligence: {},
+  };
   return {
+    getSession: vi.fn(async (_id: number) => {
+      return opts.session ?? { ...defaultSession, id: _id };
+    }),
+    createAuditLog: vi.fn(async () => ({})),
     reclaimStaleFinalization: vi.fn(async () => {
       if (opts.reclaimThrows) throw opts.reclaimThrows;
       return opts.reclaimResult;
@@ -68,7 +87,7 @@ function pidStyleClaimId(sessionId: number): string {
 
 // ── INV-A: stale PID claim → reclaim succeeds, clear called ──────────────
 
-describe("INV-A — stale PID-style claim: reclaim succeeds and clear is called", () => {
+describe("INV-A — stale PID-style claim (legacy path): reclaim succeeds and clear is called", () => {
   it("calls reclaimStaleFinalization with the session id and a watchdog claimId", async () => {
     const storage = makeStorage({ reclaimResult: true });
     const sessionId = 5001;
@@ -118,17 +137,21 @@ describe("INV-A — stale PID-style claim: reclaim succeeds and clear is called"
     expect(gotClaim).toBe(true);
   });
 
-  it("passes the configured staleMs threshold to reclaimStaleFinalization", async () => {
+  it("passes the configured staleMs threshold × 2 to reclaimStaleFinalization (legacy 2× multiplier)", async () => {
+    // Legacy path applies a 2× multiplier to give old sessions extra time
+    // before reclaim. This avoids prematurely reclaiming sessions that are
+    // within the primary staleMs window but have no lease.
     const storage = makeStorage({ reclaimResult: true });
     const sessionId = 5002;
-    const customStaleMs = 10 * 60 * 1000; // 10 min
+    const staleMs = 10 * 60 * 1000; // 10 min
 
-    await reclaimStaleSessionFinalization(sessionId, storage, customStaleMs);
+    await reclaimStaleSessionFinalization(sessionId, storage, staleMs);
 
     const calledStaleMs = (
       storage.reclaimStaleFinalization as ReturnType<typeof vi.fn>
     ).mock.calls[0][2] as number;
-    expect(calledStaleMs).toBe(customStaleMs);
+    // Legacy threshold is staleMs * 2.
+    expect(calledStaleMs).toBe(staleMs * 2);
   });
 });
 
@@ -229,6 +252,20 @@ describe("INV-E — fault tolerance: never throws on storage errors", () => {
     ).resolves.not.toThrow();
     expect(result.claimed).toBe(true);
   });
+
+  it("returns claimed:false and does not throw when getSession returns undefined", async () => {
+    const storage = makeStorage({ reclaimResult: true, session: undefined });
+    // Override getSession to return undefined (session not found).
+    (storage.getSession as ReturnType<typeof vi.fn>).mockResolvedValueOnce(undefined);
+
+    let result: { claimed: boolean } = { claimed: true };
+    await expect(
+      reclaimStaleSessionFinalization(5011, storage).then(r => { result = r; }),
+    ).resolves.not.toThrow();
+    expect(result.claimed).toBe(false);
+    // Should not even attempt reclaimStaleFinalization if session not found.
+    expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
+  });
 });
 
 // ── Cross-restart scenario: PID in claimId from prior server process ───────
@@ -264,7 +301,9 @@ describe("Cross-restart scenario — PID-style claimId from dead process", () =>
     expect(clearArg).not.toBe(deadPidClaimId);
   });
 
-  it("uses a TTL of 5 min by default (env var absent) matching the watchdog module default", async () => {
+  it("uses a 10-min legacy threshold by default (5-min staleMs × 2)", async () => {
+    // Default staleMs is 5 min (300_000 ms). Legacy path applies a 2× multiplier,
+    // so the actual threshold passed to reclaimStaleFinalization is 10 min.
     const original = process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS;
     delete process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS;
 
@@ -275,9 +314,8 @@ describe("Cross-restart scenario — PID-style claimId from dead process", () =>
     const calledStaleMs = (
       storage.reclaimStaleFinalization as ReturnType<typeof vi.fn>
     ).mock.calls[0][2] as number;
-    // Default is 5 min = 300_000 ms — matches the DEFAULT_STALE_MS constant
-    // in finalization-watchdog.ts.
-    expect(calledStaleMs).toBe(5 * 60 * 1000);
+    // Default staleMs = 5 min; legacy multiplier = 2× → 10 min.
+    expect(calledStaleMs).toBe(10 * 60 * 1000);
 
     // Restore
     if (original !== undefined) {
@@ -285,12 +323,9 @@ describe("Cross-restart scenario — PID-style claimId from dead process", () =>
     }
   });
 
-  it("uses an explicitly-passed TTL of 10 min when provided", async () => {
-    // The TTL can be configured by passing staleMs explicitly. This documents
-    // that the production operator can tune the threshold by setting
-    // FINALIZATION_STALE_CLAIM_TIMEOUT_MS and passing it to reclaimStaleSessionFinalization.
-    // Note: DEFAULT_STALE_MS is computed at module load time from the env var, so
-    // callers that want a non-default TTL must pass it explicitly as the third argument.
+  it("uses 2× the explicitly-passed TTL for the legacy path", async () => {
+    // Callers that pass an explicit staleMs still get the 2× legacy multiplier
+    // applied to preserve backward-compatibility with pre-lease sessions.
     const storage = makeStorage({ reclaimResult: false });
 
     await reclaimStaleSessionFinalization(5010, storage, 600_000); // 10 min
@@ -298,6 +333,61 @@ describe("Cross-restart scenario — PID-style claimId from dead process", () =>
     const calledStaleMs = (
       storage.reclaimStaleFinalization as ReturnType<typeof vi.fn>
     ).mock.calls[0][2] as number;
-    expect(calledStaleMs).toBe(600_000);
+    expect(calledStaleMs).toBe(600_000 * 2); // 20 min
+  });
+});
+
+// ── Terminal-session guard: do not reclaim terminal sessions ───────────────
+
+describe("Terminal-session guard — no reclaim when session status is terminal", () => {
+  it("returns claimed=false without calling reclaimStaleFinalization for a 'completed' session", async () => {
+    const storage = makeStorage({
+      reclaimResult: true,
+      session: {
+        id: 5012,
+        status: "completed",
+        finalizationClaimedBy: "old-claim",
+        adaptiveIntelligence: {},
+      },
+    });
+
+    const { claimed } = await reclaimStaleSessionFinalization(5012, storage);
+
+    expect(claimed).toBe(false);
+    expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
+  });
+
+  it("returns claimed=false for a 'failed' session", async () => {
+    const storage = makeStorage({
+      reclaimResult: true,
+      session: {
+        id: 5013,
+        status: "failed",
+        finalizationClaimedBy: "old-claim",
+        adaptiveIntelligence: {},
+      },
+    });
+
+    const { claimed } = await reclaimStaleSessionFinalization(5013, storage);
+
+    expect(claimed).toBe(false);
+    expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
+  });
+
+  it("returns claimed=false when finalizationClaimedBy is null (nothing to reclaim)", async () => {
+    const storage = makeStorage({
+      reclaimResult: true,
+      session: {
+        id: 5014,
+        status: "in_progress",
+        finalizationClaimedBy: null,
+        adaptiveIntelligence: {},
+      },
+    });
+
+    const { claimed } = await reclaimStaleSessionFinalization(5014, storage);
+
+    expect(claimed).toBe(false);
+    expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
   });
 });

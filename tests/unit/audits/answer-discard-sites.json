@@ -95,8 +95,8 @@
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
       749,
-      3452,
-      3468
+      3524,
+      3540
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -110,11 +110,11 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1187,
-      1215,
-      1332,
-      2403,
-      2458
+      1259,
+      1287,
+      1404,
+      2475,
+      2530
     ],
     "authority": "FOQG (fold-out question-gate) rescue-input construction — publicDecisionOutput: null passed into a recovery/rescue candidate object",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -130,8 +130,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4424,
-      4512
+      4496,
+      4584
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror — publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -180,7 +180,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      2401
+      2412
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
@@ -580,7 +580,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1883
+      1955
     ],
     "authority": "resolveTerminalOutcome() input assembly — synthesizedOutput fallback ladder (_synthRecovered || _synthSanitized || fpa || ... || null)",
     "classification": "not-applicable (input-assembly fallback ladder, not a discard)",
@@ -592,7 +592,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3323
+      3395
     ],
     "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -1304,7 +1304,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3326
+      3398
     ],
     "authority": "substance-check type-narrowing read — publicDecisionOutput read with string type guard",
     "classification": "not-applicable (type-narrowing read for substance check, not a discard)",
@@ -1316,7 +1316,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4424
+      4496
     ],
     "authority": "delivery-gate safety-critical transactional wipe — publicDecisionOutput:null in atomicPatch",
     "classification": "not-applicable (mirrors upstream delivery-gate rejection; discard decision belongs to the gate)",
@@ -1328,7 +1328,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4512
+      4584
     ],
     "authority": "ADES-delivery-gate body-selection — publicDecisionOutput:null cleared after gate chose non-primary artifact",
     "classification": "not-applicable (clears publicDecisionOutput after upstream gate selected a different artifact; gate is the discard authority)",
@@ -1376,7 +1376,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      2401
+      2412
     ],
     "authority": "correctedState='failed' reroute mirror — reroutedMirror.finalPublicAnswer=null",
     "classification": "not-applicable (state-correction reroute propagates an already-determined terminal outcome; gate is the authority)",
@@ -1666,7 +1666,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1268
+      1340
     ],
     "justification": "Task #2555 merge sweep. Line 1176: `publicDecisionOutput: null` passed as input argument to validateAndGateOutput (final-output-quality-gate). This is a parameter pass telling the quality gate there is no PDO candidate for this rescue path — it is not an independent discard of a stored answer. The gate itself determines whether to withhold.",
     "classification": "not-applicable",
@@ -1678,7 +1678,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2431
+      2503
     ],
     "justification": "Task #2555 merge sweep. Line 2233: `publicDecisionOutput: null` passed as input argument to validateAndGateOutput (final-output-quality-gate) for the withheld-session FOQG path. Same pattern as line 1176 — input parameter, not an independent discard authority.",
     "classification": "not-applicable",
@@ -1690,7 +1690,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3462
+      3534
     ],
     "justification": "Task #2555 merge sweep. Line 3099: `const pdoValue = typeof ai.publicDecisionOutput === 'string' ? ai.publicDecisionOutput : null`. This reads the field for a substance floor check (hasSubstantiveContent helper) — it is not a write, null assignment, or discard. No answer is being discarded here. (line drifted 3292→3462 due to finalization-gate refactor; re-verified: still a read-only ternary for substance floor check, not a discard write.)",
     "classification": "not-applicable",
@@ -1702,7 +1702,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4595
+      4667
     ],
     "justification": "Task #2555 merge sweep. Line 4197: `publicDecisionOutput: null` inside atomicPatch in the delivery-gate rejection block. This is a safety-critical wipe propagating a rejection already authorized by the delivery gate verdict (deliveryGateRejected: true is set in the same patch). The upstream delivery gate is the discard authority; this line propagates that decision into the stored record. (line drifted 4410→4595; re-verified: same delivery-gate rejection atomicPatch context.)",
     "classification": "not-applicable",
@@ -1714,7 +1714,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4683
+      4755
     ],
     "justification": "Task #2555 merge sweep. Line 4285: `publicDecisionOutput: null` inside updateSessionAdaptiveIntelligence after the truth-integrity gate selected a non-primary body from the artifact hierarchy. The selected content is preserved in synthesizedOutput (line above); the null on PDO is a normalization to prevent the stale PDO from being served in preference to the selected body. The truth-integrity gate is the discard authority. (line drifted 4498→4683; re-verified: same updateSessionAdaptiveIntelligence after non-primary body selection.)",
     "classification": "not-applicable",
@@ -1726,7 +1726,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1361
+      1433
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1738,7 +1738,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2582
+      2654
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1750,7 +1750,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3443
+      3515
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1762,7 +1762,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4561
+      4633
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1774,7 +1774,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4649
+      4721
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1786,7 +1786,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3418
+      3490
     ],
     "authority": "hasSubstantiveBodyAlternatives — type-guard read of publicDecisionOutput",
     "classification": "not-applicable (read-side projection, not a discard)",
@@ -1798,7 +1798,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4572
+      4644
     ],
     "authority": "ADES delivery-gate truth-integrity withhold path — atomic wipe via updateSessionWithholdTransactional",
     "classification": "not-applicable (withhold decision is the authorizing gate, not an independent discard)",
@@ -1810,7 +1810,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4660
+      4732
     ],
     "authority": "ADES delivery-gate body-selection normalization — clears publicDecisionOutput when non-primary artifact wins",
     "classification": "not-applicable (normalization to match selected synthesizedOutput, not an independent discard)",
@@ -1956,7 +1956,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4551
+      4623
     ],
     "authority": "applyFinalizationGate — safety-critical wipe atomicPatch",
     "classification": "not-applicable",
@@ -1968,7 +1968,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4639
+      4711
     ],
     "authority": "applyFinalizationGate — ADES delivery gate post-selection persistence",
     "classification": "not-applicable",
@@ -2360,9 +2360,9 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1273,
-      1390,
-      2516
+      1345,
+      1462,
+      2588
     ],
     "authority": "FOQG (fold-out question-gate) rescue-input construction — publicDecisionOutput: null passed into validateAndGateOutput input object",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -2376,7 +2376,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3520
+      3592
     ],
     "authority": "hasSubstantiveBodyAlternatives — type-guard read of publicDecisionOutput",
     "classification": "not-applicable (type-narrowing read for substance check, not a discard)",
@@ -2388,8 +2388,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4653,
-      4741
+      4725,
+      4813
     ],
     "authority": "ADES delivery-gate truth-integrity wipes — publicDecisionOutput: null set after upstream gate decision",
     "classification": "not-applicable (propagates upstream gate decision; gate is the discard authority)",

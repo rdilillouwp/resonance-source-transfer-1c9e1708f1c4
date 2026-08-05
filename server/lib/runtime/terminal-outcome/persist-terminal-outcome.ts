@@ -2035,6 +2035,12 @@ export async function persistTerminalOutcome(
     repaired: false,
   };
 
+  // Heartbeat stage: output contract gate (pass path) is fully complete.
+  // Uses await so the heartbeat is durably written before we proceed to
+  // canonical publication decision work. A process crash after this point
+  // leaves a fresh heartbeat that prevents premature watchdog reclaim.
+  await _refreshLease("output_contract_gate_complete");
+
   // Task #1436 Fix A — if the gate body was substituted with _substantiveSynthBody
   // (advisory + canned-envelope case), canonicalize the mirror NOW so that
   // finalPublicAnswer, publicResponse.finalAnswer, and terminalOutcome.finalAnswer
@@ -2053,6 +2059,11 @@ export async function persistTerminalOutcome(
       `Fix A: mirror canonicalized to substantive synth body (len=${_effectiveFinalAnswer.length}).`,
     );
   }
+
+  // Heartbeat stage: canonical publication decision work is about to begin.
+  // Written before the invariant check and final atomic write so the watchdog
+  // sees a fresh heartbeat and does not prematurely reclaim.
+  await _refreshLease("canonical_publication_decision_start");
 
   // Task #1334 — publication-state invariant enforcement at persist boundary.
   // Runs AFTER sanitization + assertValidPublicationOutcome + quality gate so

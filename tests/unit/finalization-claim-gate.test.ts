@@ -145,6 +145,15 @@ function makeWatchdogStorage(opts: {
   clearResult?: boolean;
 }): IStorage {
   return {
+    // getSession returns a nonterminal session with a finalization claim
+    // and no finalizationLease → triggers the legacy reclaim path.
+    getSession: vi.fn(async (id: number) => ({
+      id,
+      status: "in_progress",
+      finalizationClaimedBy: "old-pid-claim",
+      adaptiveIntelligence: {},
+    })),
+    createAuditLog: vi.fn(async () => ({})),
     reclaimStaleFinalization: vi.fn(async () => opts.reclaimResult),
     clearFinalizationClaim: vi.fn(async () => opts.clearResult ?? true),
   } as unknown as IStorage;

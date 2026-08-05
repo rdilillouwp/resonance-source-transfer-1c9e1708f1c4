@@ -885,7 +885,7 @@
     "column": 76,
     "name": "routeProfile",
     "bucket": "guarded",
-    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" \u00b7 \" + (sess.routeProfile || \"full\");"
+    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" · \" + (sess.routeProfile || \"full\");"
   },
   {
     "file": "server/routes.ts",
@@ -945,7 +945,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 462,
+    "line": 499,
     "column": 41,
     "name": "routeProfile",
     "bucket": "construction",
@@ -953,7 +953,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 858,
+    "line": 895,
     "column": 24,
     "name": "routeProfile",
     "bucket": "construction",
@@ -961,7 +961,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 2564,
+    "line": 2651,
     "column": 47,
     "name": "routeProfile",
     "bucket": "construction",
@@ -969,7 +969,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 2566,
+    "line": 2653,
     "column": 14,
     "name": "routeProfile",
     "bucket": "construction",
@@ -977,7 +977,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5570,
+    "line": 5657,
     "column": 30,
     "name": "routeProfile",
     "bucket": "construction",
@@ -985,7 +985,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5572,
+    "line": 5659,
     "column": 26,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -993,7 +993,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5572,
+    "line": 5659,
     "column": 40,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -1001,7 +1001,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5579,
+    "line": 5666,
     "column": 21,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -1009,7 +1009,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5739,
+    "line": 5826,
     "column": 9,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1017,7 +1017,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5739,
+    "line": 5826,
     "column": 32,
     "name": "routeProfile",
     "bucket": "display",
@@ -1025,7 +1025,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5767,
+    "line": 5854,
     "column": 27,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2897,23 +2897,15 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 1089,
-    "column": 32,
-    "name": "routeProfile",
-    "bucket": "display",
-    "context": "?? (ai.routeProfile as string | null)"
-  },
-  {
-    "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 1132,
-    "column": 28,
+    "line": 1083,
+    "column": 26,
     "name": "routeProfile",
     "bucket": "unguarded",
     "context": "?? (ai.routeProfile as string | null)"
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4791,
+    "line": 4863,
     "column": 39,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -4333,7 +4325,7 @@
     "column": 94,
     "name": "routeProfile",
     "bucket": "unguarded",
-    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,"
+    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,"
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
