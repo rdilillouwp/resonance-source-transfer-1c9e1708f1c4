@@ -62,6 +62,7 @@ import {
 } from "../terminal-state-transition-audit";
 import { FINAL_STATUS, OUTPUT_STATUS, assertCanonicalPublicationStateTuple } from "@shared/session-state-machine";
 import { FINALIZATION_INSTANCE_ID } from "../execution-context";
+import { refreshFinalizationLease } from "./finalization-lease";
 import { isKnownNonAnswerFinal } from "../../terminal-answer-guards";
 import { containsInternalArtifacts } from "../../output-sanitizer";
 import { selectCanonicalAnswer, DEFAULT_SELECTION_POLICY } from "../single-answer-selector";
@@ -582,9 +583,15 @@ export async function persistTerminalOutcome(
   //   2. Method not implemented on the storage object — TypeError "is not a function"
   //      (occurs in test environments where a partial storage mock is injected).
   //
+  // _leaseClaimId: effective claim ID used for finalization lease heartbeats.
+  // Set to the newly acquired claim ID (acquired path) or to the outer
+  // finalizeSession() claim ID (inherited path) so the heartbeat writer
+  // stamps the correct claim across all six finalization stages.
+  //
   // _persistClaimId: tracks the claim ID we acquired. Set to null when a
   // successful terminal write completes so the error-cleanup catch below does not
   // attempt a spurious clearFinalizationClaim on a successfully-written session.
+  let _leaseClaimId: string | null = null;
   let _persistClaimId: string | null = null;
   try {
     const _claimId = `persistTerminalOutcome:${FINALIZATION_INSTANCE_ID}:${Date.now()}`;
@@ -604,6 +611,9 @@ export async function persistTerminalOutcome(
         _isInheritedClaim =
           typeof _existingClaimer === "string" &&
           _existingClaimer.startsWith(`finalizeSession:${FINALIZATION_INSTANCE_ID}:`);
+        if (_isInheritedClaim && typeof _existingClaimer === "string") {
+          _leaseClaimId = _existingClaimer;
+        }
       } catch {
         // Cannot read session — treat as foreign claim and skip.
       }
@@ -626,6 +636,7 @@ export async function persistTerminalOutcome(
       // Record the acquired claim ID so the error-cleanup catch can release it
       // if any guard throws after this point (e.g. assertValidPublicationOutcome).
       _persistClaimId = _claimId;
+      _leaseClaimId = _claimId;
     }
   } catch (claimErr: unknown) {
     const msg = claimErr instanceof Error ? claimErr.message : String(claimErr);
@@ -650,6 +661,33 @@ export async function persistTerminalOutcome(
       `claim gate skipped (${_isMethodMissing ? "method not implemented" : "migration 0076 not yet applied"}): ${msg}`,
     );
   }
+
+  // ── Finalization lease heartbeat wrapper ─────────────────────────────────
+  // Fire-and-forget helper that refreshes the finalization lease heartbeat at
+  // key stages so the watchdog can distinguish an active long-running write
+  // from a truly stale claim. Non-fatal: the stale-TTL backstop handles the
+  // case where the heartbeat writer itself fails.
+  const _refreshLease = async (stage: string, candidateSha256?: string | null): Promise<void> => {
+    if (!_leaseClaimId) return;
+    try {
+      await refreshFinalizationLease({
+        storage: {
+          patchAdaptiveIntelligence: (sid: number, patch: Record<string, unknown>) =>
+            storage.updateSessionAdaptiveIntelligence(sid, patch),
+        },
+        sessionId: outcome.sessionId,
+        claimId: _leaseClaimId,
+        stage,
+        candidateSha256: candidateSha256 ?? null,
+        generationId: typeof options?.capturedGeneration === "number"
+          ? options.capturedGeneration
+          : null,
+      });
+    } catch {
+      // Non-fatal — stale TTL is the backstop.
+    }
+  };
+  void _refreshLease("claim_acquired");
 
   // ── Claim-release guard ───────────────────────────────────────────────────
   // Wraps all post-claim logic. If any guard throws after the finalization
@@ -1538,6 +1576,7 @@ export async function persistTerminalOutcome(
       failureCause: sanitizedFailureCause ?? null,
     };
 
+    void _refreshLease("output_contract_gate_start");
     const gateResult = validateOutputContract(
       gateBody,
       promptMeta,
@@ -1637,6 +1676,7 @@ export async function persistTerminalOutcome(
                 targetStatus, synthesizedOutputMode, sanitizedFailureCause },
               _repairInvViolations,
             );
+            void _refreshLease("terminal_persist_start");
             await storage.persistTerminalTruthAtomic({
               ..._repairInvResult.payload,
               synthesisRoute: _synthesisRoute,
@@ -1646,6 +1686,7 @@ export async function persistTerminalOutcome(
               advisoryRecoveryTriggered: _advRecov,
               publicationRecoveryTriggered: _pubRecov,
             });
+            void _refreshLease("terminal_persist_complete");
             recordSessionAggregate({
               sessionId: outcome.sessionId,
               terminalState: _repairInvResult.payload.finalStatus as string,
@@ -1663,6 +1704,7 @@ export async function persistTerminalOutcome(
 
         // Fall through to the atomic write with the patched mirror and
         // the repaired finalAnswer (captured in _writeFinalAnswer above).
+        void _refreshLease("terminal_persist_start");
         await storage.persistTerminalTruthAtomic({
           sessionId: outcome.sessionId,
           publicationState: outcome.publicationState,
@@ -1686,6 +1728,7 @@ export async function persistTerminalOutcome(
           advisoryRecoveryTriggered: _advRecov,
           publicationRecoveryTriggered: _pubRecov,
         });
+        void _refreshLease("terminal_persist_complete");
         recordSessionAggregate({
           sessionId: outcome.sessionId,
           terminalState: finalStatus,

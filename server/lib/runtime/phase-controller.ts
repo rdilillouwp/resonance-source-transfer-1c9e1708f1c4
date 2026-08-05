@@ -2539,6 +2539,49 @@ export async function finalizeSession(
         } catch (capExhRecoveryErr) {
           console.warn(`[PHASE-GATE] Session ${sessionId}: cap-exhausted recoverDecisionUnderUncertainty threw (non-fatal, proceeding with canned advisory) — ${capExhRecoveryErr instanceof Error ? capExhRecoveryErr.message : String(capExhRecoveryErr)}`);
         }
+        // ── D-1 defense-in-depth: cap-exhausted advisory DDC persist ────────
+        // Persist the cap-exhausted advisory body to synthesizedOutput and as a
+        // DurableDeliveryCandidate BEFORE the terminal-write block so watchdog
+        // preemption during any subsequent claim-release cannot lose the body.
+        // Gated on capExhaustedRecoveryRendered being non-null (≥300 chars by
+        // construction at L2531) so buildDurableDeliveryCandidate never throws.
+        if (capExhaustedRecoveryRendered) {
+          try {
+            const { buildDurableDeliveryCandidate: _buildDdcCap } = await import("./output/durable-delivery-candidate");
+            const _capDdc = _buildDdcCap({
+              body: capExhaustedRecoveryRendered,
+              source: "advisory_recovery",
+              routeFamily: (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile ?? null,
+              generationId: null,
+              outputIntegrityPassed: true,
+              outputContractPassed: null,
+              safetyCompatible: true,
+              publicationState: "advisory",
+            });
+            await storage.updateSessionSynthesizedOutput(sessionId, capExhaustedRecoveryRendered);
+            await patchAdaptiveIntelligence(sessionId, {
+              durableDeliveryCandidate: _capDdc,
+              durableDeliveryCandidatePersistedAt: _capDdc.createdAt,
+              durableDeliveryCandidateSha256: _capDdc.bodySha256,
+              advisoryRecoveryOutput: capExhaustedRecoveryRendered,
+            });
+            storage.createAuditLog({
+              sessionId,
+              action: "durable_delivery_candidate_persisted",
+              details: {
+                source: "advisory_recovery",
+                bodyLength: _capDdc.body.length,
+                bodySha256: _capDdc.bodySha256,
+                publicationState: "advisory",
+              },
+            }).catch((e: unknown) => console.warn(`[CAP-EXHAUSTED-DDC] Session ${sessionId}: audit log write failed:`, e instanceof Error ? e.message : String(e)));
+          } catch (_capDdcErr: unknown) {
+            console.warn(
+              `[CAP-EXHAUSTED-DDC] Session ${sessionId}: DDC persist failed (non-fatal): ` +
+              (_capDdcErr instanceof Error ? _capDdcErr.message : String(_capDdcErr)),
+            );
+          }
+        }
         const v2OwnsCapAI = legacyTerminalWriteShouldBypass();
         await patchAdaptiveIntelligence(sessionId, {
           outputStatus: "delivered",
@@ -3814,6 +3857,34 @@ Return ONLY the question text, nothing else.`,
           // decides the final publication state.
           await storage.updateSessionSynthesizedOutput(sessionId, _bestTerminalRescue.stripped);
           invalidatePhaseSnapshot(sessionId);
+          // ── D-1 defense-in-depth: verified-phase rescue DDC ──────────────
+          // Body is already written to synthesizedOutput above; persist a DDC
+          // as well so watchdog preemption during synthesis cannot drop it.
+          try {
+            const { buildDurableDeliveryCandidate: _buildDdcRescue } = await import("./output/durable-delivery-candidate");
+            const _rescueDdc = _buildDdcRescue({
+              body: _bestTerminalRescue.stripped,
+              source: "phase_artifact_rescue",
+              // synthCurrentAI is not in scope here (pre-synthesis); routeFamily
+              // is informational for DDC provenance and safe to omit at this site.
+              routeFamily: null,
+              generationId: null,
+              outputIntegrityPassed: true,
+              outputContractPassed: null,
+              safetyCompatible: true,
+              publicationState: "advisory",
+            });
+            await patchAdaptiveIntelligence(sessionId, {
+              durableDeliveryCandidate: _rescueDdc,
+              durableDeliveryCandidatePersistedAt: _rescueDdc.createdAt,
+              durableDeliveryCandidateSha256: _rescueDdc.bodySha256,
+            });
+          } catch (_rescueDdcErr: unknown) {
+            console.warn(
+              `[RESCUE-DDC] Session ${sessionId}: phase_artifact_rescue DDC persist failed (non-fatal): ` +
+              (_rescueDdcErr instanceof Error ? _rescueDdcErr.message : String(_rescueDdcErr)),
+            );
+          }
 
           storage.createAuditLog({
             sessionId,

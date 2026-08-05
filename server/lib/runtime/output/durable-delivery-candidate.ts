@@ -73,6 +73,7 @@ export function buildDurableDeliveryCandidate(input: {
 }
 export function readDurableDeliveryCandidate(
   ai: unknown,
+  currentGenerationId?: number | null,
 ): DurableDeliveryCandidate | null {
   if (!ai || typeof ai !== "object") return null;
   const raw = (
@@ -94,6 +95,16 @@ export function readDurableDeliveryCandidate(
     return null;
   }
   if (hashDeliveryBody(candidate.body) !== candidate.bodySha256) {
+    return null;
+  }
+  // Generation guard: reject stale candidates from an abandoned execution
+  // generation to prevent them being published after a route restart.
+  if (
+    typeof currentGenerationId === "number" &&
+    currentGenerationId !== null &&
+    typeof candidate.generationId === "number" &&
+    candidate.generationId !== currentGenerationId
+  ) {
     return null;
   }
   return candidate as DurableDeliveryCandidate;

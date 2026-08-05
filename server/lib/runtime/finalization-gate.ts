@@ -20,6 +20,7 @@ import {
   resolveTerminalOutcome,
   type TerminalOutcomePublicationState,
 } from "./terminal-outcome";
+import { enforceFinalizationMonotonicity } from "./terminal-outcome/finalization-monotonicity";
 import {
   runCanonicalPublicationForSession,
   type CandidateInventoryEntry,
@@ -1945,15 +1946,174 @@ export async function persistCanonicalTerminalState(
         ?? (ai.lockedRouteFamily as string | null)
         ?? (ai.domainFamily as string | null)
         ?? null;
+
+      // ── Audit-log rescue body: persist before terminal commitment ─────────
+      // When audit-log rescue will promote the session to advisory and the body
+      // is substantive, write it to synthesizedOutput and as a DDC now so that
+      // a retry does not need to rebuild from audit logs and watchdog preemption
+      // cannot lose the body before the terminal write commits.
+      if (_auditLogRescueIsSubstantive && _auditLogRescueBody) {
+        try {
+          const {
+            buildDurableDeliveryCandidate: _buildDdcAlr,
+            isSubstantiveDeliveryBody: _isSubstAlr,
+          } = await import("./output/durable-delivery-candidate");
+          if (_isSubstAlr(_auditLogRescueBody)) {
+            await storage.updateSessionSynthesizedOutput(sessionId, _auditLogRescueBody);
+            const _alrDdc = _buildDdcAlr({
+              body: _auditLogRescueBody,
+              source: "audit_log_rescue",
+              routeFamily: _effectiveRouteFamily,
+              generationId: null,
+              outputIntegrityPassed: true,
+              outputContractPassed: null,
+              safetyCompatible: true,
+              publicationState: "advisory",
+            });
+            // Cast: durableDeliveryCandidate/advisoryRecoveryOutput are JSONB
+            // blob fields not yet in the strict AdaptiveIntelligenceShape type.
+            await (storage.updateSessionAdaptiveIntelligence as unknown as (
+              id: number, patch: Record<string, unknown>,
+            ) => Promise<void>)(sessionId, {
+              durableDeliveryCandidate: _alrDdc,
+              durableDeliveryCandidatePersistedAt: _alrDdc.createdAt,
+              durableDeliveryCandidateSha256: _alrDdc.bodySha256,
+              advisoryRecoveryOutput: _auditLogRescueBody,
+            });
+            storage.createAuditLog({
+              sessionId,
+              action: "durable_delivery_candidate_persisted",
+              details: {
+                source: "audit_log_rescue",
+                bodyLength: _alrDdc.body.length,
+                bodySha256: _alrDdc.bodySha256,
+                routeFamily: _alrDdc.routeFamily,
+                publicationState: "advisory",
+              },
+            }).catch((e: unknown) =>
+              console.warn(
+                `[AUDIT-LOG-RESCUE-DDC] Session ${sessionId}: audit log write failed:`,
+                e instanceof Error ? e.message : String(e),
+              ),
+            );
+          }
+        } catch (_alrPersistErr: unknown) {
+          console.warn(
+            `[AUDIT-LOG-RESCUE-DDC] Session ${sessionId}: DDC persist failed (non-fatal): ` +
+            (_alrPersistErr instanceof Error ? _alrPersistErr.message : String(_alrPersistErr)),
+          );
+        }
+      }
+
+      // ── Finalization body selection + monotonicity enforcement ────────────
+      // Capture the final-body expression as a named variable so it can be
+      // restored when enforceFinalizationMonotonicity overrides a proposed
+      // downgrade with the prior approved delivery.
+      let _selectedFinalBody: string | null =
+        _synthRecovered || _synthSanitized || fpa ||
+        (_stdIsSubstantive ? _stdSanitized : null) ||
+        (_pdoOnlySubstantive ? _pdoSanitized : null) ||
+        _auditLogRescueBody || null;
+
+      // Monotonicity check: if a prior approved delivery exists and the proposed
+      // state is a downgrade (withheld/failed) with no newly discovered defect,
+      // restore the prior body and override v2Pub to the prior publication state.
+      if (v2Pub === "withheld" || v2Pub === "failed") {
+        try {
+          const {
+            readDurableDeliveryCandidate: _readDdcMono,
+            isSubstantiveDeliveryBody: _isSubstMono,
+          } = await import("./output/durable-delivery-candidate");
+
+          let _priorMonoBody: string | null = null;
+          let _priorMonoPubState: "advisory" | "certified" | null = null;
+          let _priorMonoSource: string | null = null;
+
+          // 1. terminalOutcome.finalAnswer (highest-authority prior delivery)
+          const _termOut = ai.terminalOutcome && typeof ai.terminalOutcome === "object"
+            ? (ai.terminalOutcome as Record<string, unknown>) : null;
+          if (_termOut && _isSubstMono(_termOut["finalAnswer"])) {
+            _priorMonoBody = _termOut["finalAnswer"] as string;
+            _priorMonoPubState = _termOut["publicationState"] === "certified" ? "certified" : "advisory";
+            _priorMonoSource = "terminal_outcome";
+          }
+          // 2. Durable delivery candidate
+          if (!_priorMonoBody) {
+            const _ddcForMono = _readDdcMono(ai);
+            if (_ddcForMono) {
+              _priorMonoBody = _ddcForMono.body;
+              _priorMonoPubState = _ddcForMono.publicationState;
+              _priorMonoSource = "durable_delivery_candidate";
+            }
+          }
+          // 3. synthesizedOutput column
+          if (!_priorMonoBody) {
+            const _synthColMono = session?.synthesizedOutput ?? null;
+            if (typeof _synthColMono === "string" && _isSubstMono(_synthColMono)) {
+              _priorMonoBody = _synthColMono;
+              _priorMonoPubState = "advisory";
+              _priorMonoSource = "synthesized_output";
+            }
+          }
+          // 4. advisoryRecoveryOutput (not in strict AI shape type — use Record cast)
+          const _aiAsRecord = ai as Record<string, unknown>;
+          if (!_priorMonoBody && _isSubstMono(_aiAsRecord["advisoryRecoveryOutput"])) {
+            _priorMonoBody = _aiAsRecord["advisoryRecoveryOutput"] as string;
+            _priorMonoPubState = "advisory";
+            _priorMonoSource = "advisory_recovery_output";
+          }
+
+          if (_priorMonoBody && _priorMonoPubState) {
+            const _monoResult = enforceFinalizationMonotonicity({
+              priorBody: _priorMonoBody,
+              priorPublicationState: _priorMonoPubState,
+              proposedBody: _selectedFinalBody,
+              // enforceFinalizationMonotonicity does not accept "failed"; map to withheld
+              proposedPublicationState: v2Pub === "failed" ? "withheld" : v2Pub,
+              newBlockingCause: null,
+            });
+            if (_monoResult.preventedDowngrade) {
+              _selectedFinalBody = _monoResult.body ?? _selectedFinalBody;
+              v2Pub = _monoResult.publicationState;
+              console.info(JSON.stringify({
+                tag: "[MONOTONICITY-ENFORCER]",
+                event: "finalization_downgrade_prevented",
+                sessionId,
+                priorSource: _priorMonoSource,
+                priorPublicationState: _priorMonoPubState,
+                priorBodyLength: _priorMonoBody.length,
+                finalPublicationState: _monoResult.publicationState,
+              }));
+              void storage.createAuditLog({
+                sessionId,
+                action: "finalization_downgrade_prevented",
+                details: {
+                  priorSource: _priorMonoSource,
+                  priorPublicationState: _priorMonoPubState,
+                  priorBodyLength: _priorMonoBody.length,
+                  finalPublicationState: _monoResult.publicationState,
+                },
+              }).catch((e: unknown) =>
+                console.warn(
+                  `[MONOTONICITY-ENFORCER] Audit write failed (${sessionId}):`,
+                  e instanceof Error ? e.message : String(e),
+                ),
+              );
+            }
+          }
+        } catch (_monoErr: unknown) {
+          console.warn(
+            `[MONOTONICITY-ENFORCER] Session ${sessionId}: monotonicity check failed (non-fatal): ` +
+            (_monoErr instanceof Error ? _monoErr.message : String(_monoErr)),
+          );
+        }
+      }
+
       let outcome = resolveTerminalOutcome({
         sessionId,
         userInput,
         standardOutput: std || null,
-        synthesizedOutput:
-          _synthRecovered || _synthSanitized || fpa ||
-          (_stdIsSubstantive ? _stdSanitized : null) ||
-          (_pdoOnlySubstantive ? _pdoSanitized : null) ||
-          _auditLogRescueBody || null,
+        synthesizedOutput: _selectedFinalBody,
         routeFamily: _effectiveRouteFamily,
         protocolOutput:
           typeof _auditLogRescueBody === "string" && _auditLogRescueBody.trim().length > 0
