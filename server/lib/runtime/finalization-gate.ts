@@ -1066,6 +1066,64 @@ export async function persistCanonicalTerminalState(
                   );
                   // Do not set _auditLogRescueIsSubstantive — session stays failed.
                 } else {
+                // ── Repair 9: Provisional DDC — write pre-sharpening body NOW ────────────
+                // Write the sanitized rescue body as a durable delivery candidate BEFORE
+                // calling applyFinalLanguageSharpening. This guarantees watchdog recovery
+                // is possible even if sharpening throws AND the downstream integrity gate
+                // also fails (both failures together would leave _auditLogRescueIsSubstantive
+                // false and skip the post-gate DDC write at line ~1955, losing the body).
+                // The provisional DDC uses source="pre_sharpening_fallback" so the audit
+                // trail distinguishes it from the final sharpened write. If sharpening
+                // succeeds the post-gate block overwrites it with the sharpened body and
+                // source="audit_log_rescue" as before.
+                try {
+                  const {
+                    buildDurableDeliveryCandidate: _buildDdcPre,
+                    isSubstantiveDeliveryBody: _isSubstPre,
+                  } = await import("./output/durable-delivery-candidate");
+                  if (_isSubstPre(_rescued)) {
+                    const _preDdc = _buildDdcPre({
+                      body: _rescued,
+                      source: "pre_sharpening_fallback",
+                      routeFamily: (ai.lockedRouteFamily as string | null)
+                        ?? (ai.routeProfile as string | null)
+                        ?? null,
+                      generationId: null,
+                      outputIntegrityPassed: true,
+                      outputContractPassed: null,
+                      safetyCompatible: true,
+                      publicationState: "advisory",
+                    });
+                    await (storage.updateSessionAdaptiveIntelligence as unknown as (
+                      id: number, patch: Record<string, unknown>,
+                    ) => Promise<void>)(sessionId, {
+                      durableDeliveryCandidate: _preDdc,
+                      durableDeliveryCandidatePersistedAt: _preDdc.createdAt,
+                      durableDeliveryCandidateSha256: _preDdc.bodySha256,
+                    });
+                    storage.createAuditLog({
+                      sessionId,
+                      action: "durable_delivery_candidate_persisted",
+                      details: {
+                        source: "pre_sharpening_fallback",
+                        bodyLength: _preDdc.body.length,
+                        bodySha256: _preDdc.bodySha256,
+                        routeFamily: _preDdc.routeFamily,
+                        publicationState: "advisory",
+                      },
+                    }).catch((e: unknown) =>
+                      console.warn(
+                        `[PRE-SHARPEN-DDC] Session ${sessionId}: audit log write failed:`,
+                        e instanceof Error ? e.message : String(e),
+                      ),
+                    );
+                  }
+                } catch (_preDdcErr: unknown) {
+                  console.warn(
+                    `[PRE-SHARPEN-DDC] Session ${sessionId}: provisional DDC persist failed (non-fatal): ` +
+                    (_preDdcErr instanceof Error ? _preDdcErr.message : String(_preDdcErr)),
+                  );
+                }
                 // ── Step 2: Language sharpening ───────────────────────────────────────────
                 let _sharpenedRescueBody = _rescued;
                 try {

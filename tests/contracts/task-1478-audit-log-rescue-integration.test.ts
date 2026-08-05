@@ -1183,3 +1183,128 @@ describe("Task #3390d7d6 — Monotonicity-after-rescue ordering invariant", () =
     20_000,
   );
 });
+
+// ─── Repair 9 — BUG-012: Provisional DDC written before sharpening ───────────
+//
+// When audit-log rescue decides the rescued body is safe (passed protocol-leak
+// and cop-out gates), it now writes a provisional durable delivery candidate
+// with source="pre_sharpening_fallback" BEFORE calling applyFinalLanguageSharpening.
+//
+// This ensures the watchdog can recover the pre-sharpening body even when
+// BOTH sharpening and the downstream integrity gate fail (the scenario where
+// _auditLogRescueIsSubstantive stays false and the post-gate DDC write at
+// line ~1955 is never reached, leaving nothing for watchdog recovery).
+//
+// The test proves this by:
+//   (a) mocking applyFinalLanguageSharpening to throw
+//   (b) asserting updateSessionAdaptiveIntelligence was called with a DDC
+//       whose source is "pre_sharpening_fallback" — proving the write happened
+//       BEFORE the sharpening call that threw
+//   (c) asserting the session still promotes to advisory (the fallback still
+//       works end-to-end as the BUG-012 tests above confirm)
+describe("Repair 9 — provisional DDC persisted before sharpening (BUG-012 hardening)", () => {
+  it(
+    "sharpening throws → updateSessionAdaptiveIntelligence called with " +
+    "source='pre_sharpening_fallback' DDC before promotion",
+    async () => {
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+      const { applyFinalLanguageSharpening } = await import(
+        "../../server/lib/runtime/final-language-sharpening"
+      );
+
+      vi.mocked(applyFinalLanguageSharpening).mockImplementationOnce(() => {
+        throw new Error("Unregistered route family: provisional_ddc_test_route");
+      });
+
+      const mockSession = baseSession(2300010);
+      const phaseLog = makePhasePassedLog(
+        2300010,
+        "decision-alignment-phase-1",
+        p14PhasePassedBody(),
+      );
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+      const result = await persistCanonicalTerminalState(2300010, "failed", "failed", "failed");
+
+      // (a) The session must still promote to advisory — end-to-end rescue intact.
+      expect(result.publicationState).toBe("advisory");
+
+      // (b) KEY ASSERTION: updateSessionAdaptiveIntelligence must have been called
+      //     at least once with a durableDeliveryCandidate whose source is
+      //     "pre_sharpening_fallback". This call happens BEFORE applyFinalLanguageSharpening
+      //     is invoked, so its presence proves the provisional write fires before the
+      //     sharpening step that threw.
+      const updateAiCalls = vi.mocked(storage.updateSessionAdaptiveIntelligence).mock.calls;
+      const provisionalDdcCall = updateAiCalls.find((args) => {
+        const patch = args[1] as Record<string, unknown>;
+        const ddc = patch.durableDeliveryCandidate as Record<string, unknown> | undefined;
+        return ddc?.source === "pre_sharpening_fallback";
+      });
+      expect(provisionalDdcCall).toBeDefined();
+
+      // (c) The provisional DDC body must carry the substantive pre-sharpening content.
+      if (provisionalDdcCall) {
+        const ddc = (provisionalDdcCall[1] as Record<string, unknown>)
+          .durableDeliveryCandidate as Record<string, unknown>;
+        expect(typeof ddc.body).toBe("string");
+        expect((ddc.body as string).length).toBeGreaterThanOrEqual(500);
+        expect(ddc.outputIntegrityPassed).toBe(true);
+        expect(ddc.safetyCompatible).toBe(true);
+        expect(ddc.publicationState).toBe("advisory");
+      }
+    },
+    20_000,
+  );
+
+  it(
+    "sharpening succeeds → provisional DDC is later overwritten by audit_log_rescue DDC",
+    async () => {
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+
+      // Default mock — sharpening is real (not forced to throw).
+      const mockSession = baseSession(2300011);
+      const phaseLog = makePhasePassedLog(
+        2300011,
+        "decision-alignment-phase-1",
+        p14PhasePassedBody(),
+      );
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+      const result = await persistCanonicalTerminalState(2300011, "failed", "failed", "failed");
+
+      expect(result.publicationState).toBe("advisory");
+
+      const updateAiCalls = vi.mocked(storage.updateSessionAdaptiveIntelligence).mock.calls;
+
+      // Pre-sharpening DDC is written first.
+      const provisionalIdx = updateAiCalls.findIndex((args) => {
+        const patch = args[1] as Record<string, unknown>;
+        const ddc = patch.durableDeliveryCandidate as Record<string, unknown> | undefined;
+        return ddc?.source === "pre_sharpening_fallback";
+      });
+      expect(provisionalIdx).toBeGreaterThanOrEqual(0);
+
+      // The post-gate audit_log_rescue DDC overwrites it (comes AFTER the provisional one).
+      const finalIdx = updateAiCalls.findIndex((args) => {
+        const patch = args[1] as Record<string, unknown>;
+        const ddc = patch.durableDeliveryCandidate as Record<string, unknown> | undefined;
+        return ddc?.source === "audit_log_rescue";
+      });
+      expect(finalIdx).toBeGreaterThanOrEqual(0);
+
+      // Provisional must be written before the final overwrite.
+      expect(provisionalIdx).toBeLessThan(finalIdx);
+    },
+    20_000,
+  );
+});
