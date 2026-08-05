@@ -4308,5 +4308,12 @@ description = "5 defect reports + 3 appendices (key types, test inventory, desig
 id = "ZSo363Lm2GpF-f_YsXFaY"
 uri = "file://.agents/forensic-audit-20260805.md"
 type = "text"
-title = "RESONANCE Full-Runtime Forensic Audit — 2026-08-05"
-description = "Read-only forensic audit of the production pilot run (sessions 2991–2993) covering synthesis suppression, BUG-006 race conditions, PAR quality gate analysis, and 6 defects (D-1 through D-6)."
+title = "Forensic Audit — 2026-08-05 (with Pending Fix Suggestions)"
+description = "Full forensic audit report including Section 13: F1–F7 pending fix suggestions from the DDC wiring session regressions."
+
+[[outputs]]
+id = "mFzFEmmotpzOU5nZztRjH"
+uri = "file://forensic-audit-20260805.md"
+type = "text"
+title = "forensic-audit-20260805.md"
+description = "Full forensic audit — sections 1–12 plus Section 13 (F1–F7 pending fix suggestions)."
