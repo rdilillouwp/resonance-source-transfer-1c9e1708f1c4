@@ -2015,100 +2015,6 @@ export async function persistCanonicalTerminalState(
         (_pdoOnlySubstantive ? _pdoSanitized : null) ||
         _auditLogRescueBody || null;
 
-      // Monotonicity check: if a prior approved delivery exists and the proposed
-      // state is a downgrade (withheld/failed) with no newly discovered defect,
-      // restore the prior body and override v2Pub to the prior publication state.
-      if (v2Pub === "withheld" || v2Pub === "failed") {
-        try {
-          const {
-            readDurableDeliveryCandidate: _readDdcMono,
-            isSubstantiveDeliveryBody: _isSubstMono,
-          } = await import("./output/durable-delivery-candidate");
-
-          let _priorMonoBody: string | null = null;
-          let _priorMonoPubState: "advisory" | "certified" | null = null;
-          let _priorMonoSource: string | null = null;
-
-          // 1. terminalOutcome.finalAnswer (highest-authority prior delivery)
-          const _termOut = ai.terminalOutcome && typeof ai.terminalOutcome === "object"
-            ? (ai.terminalOutcome as Record<string, unknown>) : null;
-          if (_termOut && _isSubstMono(_termOut["finalAnswer"])) {
-            _priorMonoBody = _termOut["finalAnswer"] as string;
-            _priorMonoPubState = _termOut["publicationState"] === "certified" ? "certified" : "advisory";
-            _priorMonoSource = "terminal_outcome";
-          }
-          // 2. Durable delivery candidate
-          if (!_priorMonoBody) {
-            const _ddcForMono = _readDdcMono(ai);
-            if (_ddcForMono) {
-              _priorMonoBody = _ddcForMono.body;
-              _priorMonoPubState = _ddcForMono.publicationState;
-              _priorMonoSource = "durable_delivery_candidate";
-            }
-          }
-          // 3. synthesizedOutput column
-          if (!_priorMonoBody) {
-            const _synthColMono = session?.synthesizedOutput ?? null;
-            if (typeof _synthColMono === "string" && _isSubstMono(_synthColMono)) {
-              _priorMonoBody = _synthColMono;
-              _priorMonoPubState = "advisory";
-              _priorMonoSource = "synthesized_output";
-            }
-          }
-          // 4. advisoryRecoveryOutput (not in strict AI shape type — use Record cast)
-          const _aiAsRecord = ai as Record<string, unknown>;
-          if (!_priorMonoBody && _isSubstMono(_aiAsRecord["advisoryRecoveryOutput"])) {
-            _priorMonoBody = _aiAsRecord["advisoryRecoveryOutput"] as string;
-            _priorMonoPubState = "advisory";
-            _priorMonoSource = "advisory_recovery_output";
-          }
-
-          if (_priorMonoBody && _priorMonoPubState) {
-            const _monoResult = enforceFinalizationMonotonicity({
-              priorBody: _priorMonoBody,
-              priorPublicationState: _priorMonoPubState,
-              proposedBody: _selectedFinalBody,
-              // enforceFinalizationMonotonicity does not accept "failed"; map to withheld
-              proposedPublicationState: v2Pub === "failed" ? "withheld" : v2Pub,
-              newBlockingCause: null,
-            });
-            if (_monoResult.preventedDowngrade) {
-              _selectedFinalBody = _monoResult.body ?? _selectedFinalBody;
-              v2Pub = _monoResult.publicationState;
-              console.info(JSON.stringify({
-                tag: "[MONOTONICITY-ENFORCER]",
-                event: "finalization_downgrade_prevented",
-                sessionId,
-                priorSource: _priorMonoSource,
-                priorPublicationState: _priorMonoPubState,
-                priorBodyLength: _priorMonoBody.length,
-                finalPublicationState: _monoResult.publicationState,
-              }));
-              void storage.createAuditLog({
-                sessionId,
-                action: "finalization_downgrade_prevented",
-                details: {
-                  priorSource: _priorMonoSource,
-                  priorPublicationState: _priorMonoPubState,
-                  priorBodyLength: _priorMonoBody.length,
-                  finalPublicationState: _monoResult.publicationState,
-                },
-              }).catch((e: unknown) =>
-                console.warn(
-                  `[MONOTONICITY-ENFORCER] Audit write failed (${sessionId}):`,
-                  e instanceof Error ? e.message : String(e),
-                ),
-              );
-            }
-          }
-        } catch (_monoErr: unknown) {
-          console.warn(
-            `[MONOTONICITY-ENFORCER] Session ${sessionId}: monotonicity check failed (non-fatal): ` +
-            (_monoErr instanceof Error ? _monoErr.message : String(_monoErr)),
-          );
-        }
-      }
-
       let outcome = resolveTerminalOutcome({
         sessionId,
         userInput,
@@ -2565,12 +2471,127 @@ export async function persistCanonicalTerminalState(
           }
         }
       }
+      // Capture v2Pub before monotonicity so RESCUE_PATH_PROMOTED can check the
+      // pre-monotonicity state — monotonicity may change v2Pub to "advisory" when
+      // a prior approved delivery is preserved, which would mask the withheld→advisory
+      // promotion that RESCUE_PATH_PROMOTED is meant to record.
+      const _v2PubPreMono = v2Pub;
+      // Finalization monotonicity enforcement — placed AFTER rescue observational
+      // events so that rescue_why_logic_breach, rescue_quality_gate_breach, and
+      // RESCUE_PATH_PROMOTED can fire while v2Pub is still "withheld". The prior
+      // block checked v2Pub==="withheld" before rescue ran, preventing those events.
+      // Only concrete candidate-level blockers justify destroying a prior approved advisory.
+      if (v2Pub === "withheld" || v2Pub === "failed") {
+        try {
+          const {
+            readDurableDeliveryCandidate: _readDdcMono,
+            isSubstantiveDeliveryBody: _isSubstMono,
+          } = await import("./output/durable-delivery-candidate");
+
+          let _priorMonoBody: string | null = null;
+          let _priorMonoPubState: "advisory" | "certified" | null = null;
+          let _priorMonoSource: string | null = null;
+
+          // 1. terminalOutcome.finalAnswer (highest-authority prior delivery)
+          const _termOut = ai.terminalOutcome && typeof ai.terminalOutcome === "object"
+            ? (ai.terminalOutcome as Record<string, unknown>) : null;
+          if (_termOut && _isSubstMono(_termOut["finalAnswer"])) {
+            _priorMonoBody = _termOut["finalAnswer"] as string;
+            _priorMonoPubState = _termOut["publicationState"] === "certified" ? "certified" : "advisory";
+            _priorMonoSource = "terminal_outcome";
+          }
+          // 2. Durable delivery candidate
+          if (!_priorMonoBody) {
+            const _ddcForMono = _readDdcMono(ai);
+            if (_ddcForMono) {
+              _priorMonoBody = _ddcForMono.body;
+              _priorMonoPubState = _ddcForMono.publicationState;
+              _priorMonoSource = "durable_delivery_candidate";
+            }
+          }
+          // 3. synthesizedOutput column
+          if (!_priorMonoBody) {
+            const _synthColMono = session?.synthesizedOutput ?? null;
+            if (typeof _synthColMono === "string" && _isSubstMono(_synthColMono)) {
+              _priorMonoBody = _synthColMono;
+              _priorMonoPubState = "advisory";
+              _priorMonoSource = "synthesized_output";
+            }
+          }
+          // 4. advisoryRecoveryOutput (not in strict AI shape type — use Record cast)
+          const _aiAsRecord = ai as Record<string, unknown>;
+          if (!_priorMonoBody && _isSubstMono(_aiAsRecord["advisoryRecoveryOutput"])) {
+            _priorMonoBody = _aiAsRecord["advisoryRecoveryOutput"] as string;
+            _priorMonoPubState = "advisory";
+            _priorMonoSource = "advisory_recovery_output";
+          }
+
+          if (_priorMonoBody && _priorMonoPubState) {
+            // Only concrete candidate-level blockers justify destroying a prior approved advisory.
+            // Do NOT use: ecpePipelineError, certification failure, low confidence, missing phase
+            // output, watchdog reclaim, claim loss, timeout, retry, terminalizationGuardEnforced.
+            const _aiRec = ai as Record<string, unknown>;
+            const newBlockingCause =
+              _aiRec.hardSafetyBlock === true
+                ? "safety_violation"
+                : _breachCollapseNonPromotable === true
+                  ? "candidate_corruption"
+                  : null;
+            const _monoResult = enforceFinalizationMonotonicity({
+              priorBody: _priorMonoBody,
+              priorPublicationState: _priorMonoPubState,
+              proposedBody: _selectedFinalBody,
+              // enforceFinalizationMonotonicity does not accept "failed"; map to withheld
+              proposedPublicationState: v2Pub === "failed" ? "withheld" : v2Pub,
+              newBlockingCause,
+            });
+            if (_monoResult.preventedDowngrade) {
+              _selectedFinalBody = _monoResult.body ?? _selectedFinalBody;
+              v2Pub = _monoResult.publicationState;
+              console.info(JSON.stringify({
+                tag: "[MONOTONICITY-ENFORCER]",
+                event: "finalization_downgrade_prevented",
+                sessionId,
+                priorSource: _priorMonoSource,
+                priorPublicationState: _priorMonoPubState,
+                priorBodyLength: _priorMonoBody.length,
+                finalPublicationState: _monoResult.publicationState,
+              }));
+              void storage.createAuditLog({
+                sessionId,
+                action: "finalization_downgrade_prevented",
+                details: {
+                  priorSource: _priorMonoSource,
+                  priorPublicationState: _priorMonoPubState,
+                  priorBodyLength: _priorMonoBody.length,
+                  proposedPublicationState: "withheld",
+                  finalPublicationState: v2Pub,
+                  newBlockingCause,
+                },
+              }).catch((e: unknown) =>
+                console.warn(
+                  `[MONOTONICITY-ENFORCER] Audit write failed (${sessionId}):`,
+                  e instanceof Error ? e.message : String(e),
+                ),
+              );
+            }
+          }
+        } catch (_monoErr: unknown) {
+          console.warn(
+            `[MONOTONICITY-ENFORCER] Session ${sessionId}: monotonicity check failed (non-fatal): ` +
+            (_monoErr instanceof Error ? _monoErr.message : String(_monoErr)),
+          );
+        }
+      }
       const v2PubEffective: TerminalOutcomePublicationState =
         v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable
           ? "advisory"
           : v2Pub;
       // Task #1334 — emit RESCUE_PATH_PROMOTED for withheld → advisory promotion.
-      if (v2Pub === "withheld" && v2PubEffective === "advisory") {
+      // Use _v2PubPreMono (captured before the monotonicity block) — monotonicity
+      // may have already advanced v2Pub to "advisory", masking the withheld→advisory
+      // promotion that this event is meant to record.
+      if (_v2PubPreMono === "withheld" && v2PubEffective === "advisory") {
         emitRescuePathPromoted(storage, {
           rescueType: "withheld-advisory",
           fromState: "withheld",

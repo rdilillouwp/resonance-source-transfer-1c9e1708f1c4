@@ -296,6 +296,8 @@ export interface PilotGateResult {
   pass: boolean;
   /** Human-readable reason for failure (undefined when pass=true). */
   reason?: string;
+  /** Structured blocker code for the primary failure reason (undefined when pass=true). */
+  blockedBy?: string;
   /** Per-fixture issues detected during evaluation (empty when pass=true). */
   issues: string[];
   /** The runs that were evaluated. */
@@ -375,6 +377,7 @@ export function evaluatePilotGate(
     return {
       pass: false,
       reason: `Pilot readiness gate failed for fixture "${_invalidRun.fixture_id}": ${_reason}`,
+      blockedBy: "controlled_run_not_delivery_valid",
       issues: [`${_invalidRun.fixture_id}: ${_reason}`],
       runs,
     };

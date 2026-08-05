@@ -585,7 +585,7 @@ time. Start with the smallest version of the decision that gives you real feedba
 describe("Task #1436 Fix A — gate correctly distinguishes canned envelope from substantive content", () => {
   const promptMeta = { userInput: "How can I improve my thinking and decision-making?" };
 
-  it("canned envelope lead triggers A2 refusal assertion for advisory state", () => {
+  it("canonical canned envelope is classified as no delivery candidate", () => {
     const result = validateOutputContract(
       CANNED_ENVELOPE_LEAD + " The analysis was inconclusive.",
       promptMeta,
@@ -593,7 +593,7 @@ describe("Task #1436 Fix A — gate correctly distinguishes canned envelope from
       "advisory",
     );
     expect(result.pass).toBe(false);
-    expect(result.failedAssertions).toContain("A2_ANSWERABLE_PROMPT_REFUSAL");
+    expect(result.failedAssertions).toEqual(["NO_DELIVERY_CANDIDATE"]);
   });
 
   it("substantive synth body passes gate for advisory state (no A2 refusal hit)", () => {

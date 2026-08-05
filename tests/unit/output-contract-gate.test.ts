@@ -625,12 +625,13 @@ describe("Assertion 5 — Publication-state consistency", () => {
     expect(result.failedAssertions).toContain("A5_PUBLICATION_STATE_EMPTY_BODY");
   });
 
-  it("FAIL: advisory with canned no-answer envelope body → A5_PUBLICATION_STATE_CANNED_NO_ANSWER", () => {
+  it("FAIL: advisory with canned no-answer envelope body → NO_DELIVERY_CANDIDATE (sentinel supersedes structural checks)", () => {
     const body =
       "I can't release a reliable answer for this. the run did not produce a usable answer body";
     const result = validateOutputContract(body, NULL_PROMPT, null, "advisory");
     expect(result.pass).toBe(false);
-    expect(result.failedAssertions).toContain("A5_PUBLICATION_STATE_CANNED_NO_ANSWER");
+    expect(result.failedAssertions).toEqual(["NO_DELIVERY_CANDIDATE"]);
+    expect(result.a3Diagnostics).toBeUndefined();
   });
 
   // ── A5c/A5d: withheld metadata checks ────────────────────────────────────

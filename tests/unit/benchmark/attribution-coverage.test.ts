@@ -329,15 +329,16 @@ describe("Pilot gate failure stops full collection (abort conditions)", () => {
     expect(result.reason).toMatch(/rate.?limit/i);
   });
 
-  it("withheld (all 3 pilot withheld) → pilot PASSES — withheld is valid product outcome", () => {
+  it("all-withheld controlled wave fails readiness", () => {
     const runs: PilotWaveRun[] = [
       makePilotRun({ fixture_id: "a", controlled_valid: false, controlled_publication_state: "withheld" }),
       makePilotRun({ fixture_id: "b", controlled_valid: false, controlled_publication_state: "withheld" }),
       makePilotRun({ fixture_id: "c", controlled_valid: false, controlled_publication_state: "withheld" }),
     ];
     const result = evaluatePilotGate(runs);
-    // Withheld is valid — pilot gate must NOT abort on withheld sessions
-    expect(result.pass).toBe(true);
+    expect(result.pass).toBe(false);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    expect(result.reason).toMatch(/withheld/i);
   });
 
   it("projection alone (extreme projected time) → pilot PASSES — projection never aborts", () => {

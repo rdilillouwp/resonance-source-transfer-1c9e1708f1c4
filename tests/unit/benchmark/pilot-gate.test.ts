@@ -43,14 +43,16 @@ describe("evaluatePilotGate — happy path", () => {
     expect(result.runs).toBe(runs);
   });
 
-  it("passes when controlled runs are withheld (withheld is valid RESONANCE behaviour)", () => {
+  it("fails when any controlled run is withheld", () => {
     const runs = [
       makeRun({ controlled_valid: false, controlled_publication_state: "withheld", fixture_id: "eth-01" }),
       makeRun({ controlled_valid: true, controlled_publication_state: "certified", fixture_id: "car-01" }),
       makeRun({ controlled_valid: false, controlled_publication_state: "advisory_withheld", fixture_id: "dec-01" }),
     ];
     const result = evaluatePilotGate(runs);
-    expect(result.pass).toBe(true);
+    expect(result.pass).toBe(false);
+    expect(result.reason).toMatch(/withheld/i);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
   });
 
   it("passes with a single pilot run when fixture count is ≤3", () => {
@@ -93,7 +95,7 @@ describe("evaluatePilotGate — Gate 1: pub=failed", () => {
     ];
     const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
-    expect(result.reason).toMatch(/3\/3/);
+    expect(result.reason).toMatch(/pub=failed|controlled run not delivery-valid/i);
   });
 });
 
@@ -168,14 +170,16 @@ describe("evaluatePilotGate — Gate 4 REMOVED: projection never aborts pilot", 
     expect(result.pass).toBe(true);
   });
 
-  it("passes for all-withheld pilot runs regardless of any timing signal", () => {
+  it("fails for an all-withheld pilot wave", () => {
     const runs = [
       makeRun({ fixture_id: "a", controlled_valid: false, controlled_publication_state: "withheld" }),
       makeRun({ fixture_id: "b", controlled_valid: false, controlled_publication_state: "withheld" }),
       makeRun({ fixture_id: "c", controlled_valid: false, controlled_publication_state: "withheld" }),
     ];
     const result = evaluatePilotGate(runs);
-    expect(result.pass).toBe(true);
+    expect(result.pass).toBe(false);
+    expect(result.reason).toMatch(/withheld/i);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
   });
 
   it("any 3-run pilot with only advisory runs passes (advisory is valid)", () => {

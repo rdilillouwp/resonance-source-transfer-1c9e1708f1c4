@@ -41,7 +41,8 @@ describe("evaluatePilotGate — Gate 0: null/empty publication_state (D1 fix)", 
     ];
     const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
-    expect(result.reason).toMatch(/no terminal outcome/i);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    expect(result.reason).toMatch(/null|pub=null|controlled run/i);
     expect(result.issues.some(i => i.includes("fp-grief-01"))).toBe(true);
   });
 
@@ -56,7 +57,8 @@ describe("evaluatePilotGate — Gate 0: null/empty publication_state (D1 fix)", 
     ];
     const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
-    expect(result.reason).toMatch(/no terminal outcome/i);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    expect(result.reason).toMatch(/controlled run|delivery-valid/i);
   });
 
   it("fails when collector_state is timeout", () => {
@@ -71,8 +73,9 @@ describe("evaluatePilotGate — Gate 0: null/empty publication_state (D1 fix)", 
     ];
     const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
-    expect(result.reason).toMatch(/no terminal outcome/i);
-    expect(result.issues.some(i => i.includes("collector_state=timeout"))).toBe(true);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    expect(result.reason).toMatch(/controlled run|timeout/i);
+    expect(result.issues.some(i => i.includes("timeout"))).toBe(true);
   });
 
   it("fails when collector_state is error", () => {
@@ -86,34 +89,40 @@ describe("evaluatePilotGate — Gate 0: null/empty publication_state (D1 fix)", 
     ];
     const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
-    expect(result.reason).toMatch(/no terminal outcome/i);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    expect(result.reason).toMatch(/controlled run|error/i);
   });
 
-  it("passes when null pub_state run is valid=true (impossible in practice but gate is conservative)", () => {
-    // Gate 0 only fires when BOTH controlled_valid=false AND pub_state is null/empty.
-    // A valid=true run with null pub_state is an unusual state but should not block.
+  it("fails when null pub_state run is valid=true (valid=true does not override null publication state)", () => {
+    // The strict gate catches any run where pub_state is null, regardless of controlled_valid.
+    // A null publication state means the session produced no terminal outcome.
     const runs = [
       makeRun({ fixture_id: "a", controlled_valid: true, controlled_publication_state: null }),
       makeRun({ fixture_id: "b" }),
       makeRun({ fixture_id: "c" }),
     ];
     const result = evaluatePilotGate(runs);
-    expect(result.pass).toBe(true);
+    expect(result.pass).toBe(false);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    expect(result.reason).toMatch(/null|pub=null|not delivery-valid/i);
   });
 
-  it("passes when withheld run is invalid (withheld is still a valid terminal state)", () => {
-    // Regression guard: withheld sessions must NOT be caught by Gate 0.
+  it("fails when withheld run is invalid (withheld is not a delivery-grade outcome)", () => {
+    // Withheld is caught by the strict readiness gate: it is not a delivery-valid product outcome.
     const runs = [
       makeRun({ fixture_id: "a", controlled_valid: false, controlled_publication_state: "withheld" }),
       makeRun({ fixture_id: "b" }),
       makeRun({ fixture_id: "c" }),
     ];
     const result = evaluatePilotGate(runs);
-    expect(result.pass).toBe(true);
+    expect(result.pass).toBe(false);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    expect(result.reason).toMatch(/withheld/i);
   });
 
-  it("Gate 0 fires before Gate 1 when both would trigger", () => {
-    // A null pub_state run AND a pub=failed run: Gate 0 should be reported.
+  it("strict readiness gate fires before Gate 0 and Gate 1 when multiple conditions apply", () => {
+    // The strict _invalidRun gate checks all failure modes: null pub, failed, withheld, etc.
+    // It fires for the first failing fixture and returns a fixture-specific message.
     const runs = [
       makeRun({
         fixture_id: "a",
@@ -128,11 +137,11 @@ describe("evaluatePilotGate — Gate 0: null/empty publication_state (D1 fix)", 
     ];
     const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
-    // Gate 0 message: "no terminal outcome"
-    expect(result.reason).toMatch(/no terminal outcome/i);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    expect(result.reason).toMatch(/null|pub=null|controlled run/i);
   });
 
-  it("all 3 runs with null pub state fails with count in reason", () => {
+  it("all 3 runs with null pub state fails with fixture-specific reason", () => {
     const runs = [
       makeRun({ fixture_id: "a", controlled_valid: false, controlled_publication_state: null }),
       makeRun({ fixture_id: "b", controlled_valid: false, controlled_publication_state: null }),
@@ -140,7 +149,9 @@ describe("evaluatePilotGate — Gate 0: null/empty publication_state (D1 fix)", 
     ];
     const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
-    expect(result.reason).toMatch(/3\/3/);
+    expect(result.blockedBy).toBe("controlled_run_not_delivery_valid");
+    // Strict gate returns a fixture-specific message for the first failing run
+    expect(result.reason).toMatch(/fixture "a"/i);
   });
 
   it("passes when collector_state is ok (explicit ok)", () => {

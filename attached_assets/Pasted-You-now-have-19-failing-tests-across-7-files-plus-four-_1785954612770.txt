@@ -1,0 +1,678 @@
+You now have 19 failing tests across 7 files, plus four runtime gaps that are not fully covered by those failures.
+
+The repair below closes all of them without weakening the new runtime contracts.
+
+Exact failing tests
+
+File	Failures	Correct classification
+task-1478-audit-log-rescue-integration.test.ts	4	New runtime ordering regression
+v1-v2-writer-parity.test.ts	1	Stale storage mock
+pilot-gate.test.ts	3	Stale tests after intentional strict-gate change
+pilot-gate-null-pubstate.test.ts	8	Stale tests and stale reason assertions
+attribution-coverage.test.ts	1	Stale test after intentional strict-gate change
+output-contract-gate.test.ts	1	Stale assertion after sentinel classification
+qa-1280-fixes.test.ts	1	Stale assertion after sentinel classification
+
+Total: 19 failures.
+
+There are also four remaining runtime gaps:
+
+1. Finalization heartbeat is written but not used by the reclaim predicate.
+2. Monotonicity receives newBlockingCause: null unconditionally.
+3. Pre-sharpening delivery bodies can still be ephemeral.
+4. DDC generation checks are usually bypassed because candidates are stored with generationId: null.
+
+⸻
+
+FULL REPAIR FOR REPLIT TO APPLY
+
+Repair 1 — Move monotonicity after rescue observations
+
+File
+
+server/lib/runtime/finalization-gate.ts
+
+Current defect
+
+enforceFinalizationMonotonicity() runs before the withheld-to-advisory rescue observation block. It changes v2Pub to advisory too early, preventing these required events from firing:
+
+* rescue_why_logic_breach
+* rescue_quality_gate_breach
+* RESCUE_PATH_PROMOTED
+
+Required order
+
+The finalization flow must be:
+
+Resolve preliminary body and publication state
+→ Run withheld-to-advisory rescue logic
+→ Run WHY and quality observations
+→ Emit rescue audit events
+→ Produce final proposed body/state
+→ Enforce monotonicity
+→ Compute effective publication state
+→ Resolve terminal outcome
+→ Persist canonical result
+
+Exact change
+
+Remove the current monotonicity block near the earlier v2Pub === "withheld" || v2Pub === "failed" section.
+
+Insert it after the complete rescue observational block and before v2PubEffective is computed.
+
+The relocated block must use the final proposed body resulting from rescue, not the preliminary body.
+
+const priorDeliverable = resolvePriorDeliverableState(
+  session as unknown as Record<string, unknown>,
+  ai as Record<string, unknown>,
+);
+const newBlockingCause =
+  resolvedAdversarialFailure?.isHardSafetyBlock === true
+    ? "safety_violation"
+    : _breachCollapseNonPromotable === true
+      ? "candidate_corruption"
+      : explicitEvidenceRevoked === true
+        ? "evidence_revoked"
+        : canonicalAuthorityConflict === true
+          ? "canonical_authority_conflict"
+          : null;
+const monotonicResult = enforceFinalizationMonotonicity({
+  priorBody: priorDeliverable.body,
+  priorPublicationState: priorDeliverable.publicationState,
+  proposedBody: selectedFinalBody,
+  proposedPublicationState: v2Pub,
+  newBlockingCause,
+});
+if (monotonicResult.preventedDowngrade) {
+  selectedFinalBody =
+    monotonicResult.body ?? selectedFinalBody;
+  v2Pub = monotonicResult.publicationState;
+  publicationReasonCode =
+    "PRIOR_APPROVED_CANDIDATE_PRESERVED";
+  await storage.createAuditLog({
+    sessionId,
+    action: "finalization_downgrade_prevented",
+    details: {
+      priorSource: priorDeliverable.source,
+      priorPublicationState:
+        priorDeliverable.publicationState,
+      priorBodyLength:
+        priorDeliverable.body?.length ?? 0,
+      proposedPublicationState: "withheld",
+      finalPublicationState: v2Pub,
+      newBlockingCause,
+    },
+  });
+}
+
+Use the actual in-scope variable names.
+
+Blocking-cause boundary
+
+Do not use these as blocking causes:
+
+* ecpePipelineError
+* certification failure
+* low confidence
+* missing phase output
+* watchdog reclaim
+* claim loss
+* timeout
+* retry
+* terminalizationGuardEnforced by itself
+
+Those may prevent certification, but they do not justify destroying a previously approved advisory.
+
+Only map a cause when there is a concrete new candidate-level blocker.
+
+Required result
+
+The four Task #1478 failures must pass without changing their expected audit events.
+
+⸻
+
+Repair 2 — Make lease heartbeat control watchdog reclaim
+
+The current heartbeat is telemetry only. The watchdog still decides staleness using finalization_claimed_at.
+
+That does not fix session 2993.
+
+2A. Complete missing heartbeat stages
+
+File
+
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+
+Add the two missing stages:
+
+Immediately after output-contract evaluation and repair finishes:
+
+await _refreshLease(
+  "output_contract_gate_complete",
+  selectedCandidateSha256 ?? null,
+);
+
+Immediately before canonical publication decision/evidence construction:
+
+await _refreshLease(
+  "canonical_publication_decision_start",
+  selectedCandidateSha256 ?? null,
+);
+
+Existing stages remain:
+
+* claim_acquired
+* output_contract_gate_start
+* terminal_persist_start
+* terminal_persist_complete
+
+Refresh around any LLM-backed repair or sharpening call expected to take longer than one minute.
+
+2B. Reclaim must evaluate the lease heartbeat
+
+Files
+
+* server/lib/runtime/finalization-watchdog.ts
+* server/routes.ts
+* server/storage.ts
+
+Create a shared evaluation function:
+
+export interface FinalizationLeaseSnapshot {
+  claimId: string | null;
+  heartbeatAt: string | null;
+  stage: string | null;
+  candidateSha256: string | null;
+}
+export function readFinalizationLeaseSnapshot(
+  ai: unknown,
+): FinalizationLeaseSnapshot {
+  if (!ai || typeof ai !== "object") {
+    return {
+      claimId: null,
+      heartbeatAt: null,
+      stage: null,
+      candidateSha256: null,
+    };
+  }
+  const lease = (
+    ai as Record<string, unknown>
+  ).finalizationLease;
+  if (!lease || typeof lease !== "object") {
+    return {
+      claimId: null,
+      heartbeatAt: null,
+      stage: null,
+      candidateSha256: null,
+    };
+  }
+  const record = lease as Record<string, unknown>;
+  return {
+    claimId:
+      typeof record.claimId === "string"
+        ? record.claimId
+        : null,
+    heartbeatAt:
+      typeof record.heartbeatAt === "string"
+        ? record.heartbeatAt
+        : null,
+    stage:
+      typeof record.stage === "string"
+        ? record.stage
+        : null,
+    candidateSha256:
+      typeof record.candidateSha256 === "string"
+        ? record.candidateSha256
+        : null,
+  };
+}
+
+Before calling storage reclaim:
+
+const lease =
+  readFinalizationLeaseSnapshot(
+    session.adaptiveIntelligence,
+  );
+const leaseHeartbeatMs =
+  lease.heartbeatAt
+    ? Date.parse(lease.heartbeatAt)
+    : Number.NaN;
+const leaseHeartbeatAgeMs =
+  Number.isFinite(leaseHeartbeatMs)
+    ? Date.now() - leaseHeartbeatMs
+    : null;
+const sessionHeartbeatAgeMs =
+  session.lastHeartbeatAt
+    ? Date.now() -
+      new Date(session.lastHeartbeatAt).getTime()
+    : null;
+const leaseIsStale =
+  leaseHeartbeatAgeMs !== null &&
+  leaseHeartbeatAgeMs >
+    resolveFinalizationLeaseTimeoutMs();
+const executionIsStale =
+  sessionHeartbeatAgeMs === null ||
+  sessionHeartbeatAgeMs >
+    resolveFinalizationLeaseTimeoutMs();
+const mayReclaim =
+  leaseIsStale &&
+  executionIsStale &&
+  session.loopActive !== true &&
+  ai.terminalStateLocked !== true;
+
+Do not reclaim when a lease heartbeat is recent, regardless of how old finalization_claimed_at is.
+
+Atomic compare-and-reclaim
+
+Modify the storage reclaim API to accept the snapshot the watchdog observed:
+
+reclaimStaleFinalization(params: {
+  sessionId: number;
+  watchdogClaimId: string;
+  expectedOwnerClaimId: string;
+  expectedLeaseHeartbeatAt: string;
+  staleBefore: Date;
+}): Promise<boolean>
+
+Its database update must only succeed when all are still true:
+
+session ID matches
+finalization_claimed_by equals expectedOwnerClaimId
+finalization lease claimId equals expectedOwnerClaimId
+finalization lease heartbeatAt equals expectedLeaseHeartbeatAt
+heartbeatAt is older than staleBefore
+session is non-terminal
+
+The SQL/ORM predicate must inspect the JSONB lease values in the same atomic update.
+
+If the owner refreshed the heartbeat after the watchdog read it, the update affects zero rows.
+
+Do not “reclaim and then clear” an active owner’s claim based only on claim age.
+
+⸻
+
+Repair 3 — Fix the writer-parity test mock
+
+File
+
+tests/unit/v1-v2-writer-parity.test.ts
+
+Add the missing mocked storage method:
+
+updateSessionAdaptiveIntelligence:
+  vi.fn(async () => {}),
+
+Audit every test that mocks the same storage module and invokes persistTerminalOutcome.
+
+At minimum inspect:
+
+* output-contract-sentinel.test.ts
+* terminal-outcome tests
+* CPA tests
+* finalization-gate tests
+
+Every shared storage mock must implement the currently required storage interface.
+
+Do not change runtime behavior to accommodate an incomplete test mock.
+
+⸻
+
+Pilot-gate test closure
+
+The strict gate is correct. Withheld controlled sessions must fail readiness.
+
+Do not weaken evaluatePilotGate().
+
+Repair 4 — Update pilot-gate.test.ts
+
+Changes
+
+Test currently named:
+
+passes when controlled runs are withheld
+
+Rename to:
+
+fails when any controlled run is withheld
+
+Assert:
+
+expect(result.pass).toBe(false);
+expect(result.reason).toMatch(/withheld/i);
+expect(result.blockedBy).toBe(
+  "controlled_run_not_delivery_valid",
+);
+
+Test currently named:
+
+passes for all-withheld pilot runs regardless of timing
+
+Rename to:
+
+fails for an all-withheld pilot wave
+
+Assert the same strict failure.
+
+For all-failed test, replace the old count expectation:
+
+expect(result.reason).toMatch(/3\/3/);
+
+with:
+
+expect(result.reason).toMatch(
+  /pub=failed|controlled run not delivery-valid/i,
+);
+
+The strict gate intentionally reports the first failing fixture rather than waiting to count all failures.
+
+⸻
+
+Repair 5 — Update pilot-gate-null-pubstate.test.ts
+
+The final contract is:
+
+null publication state always fails
+empty publication state always fails
+withheld always fails
+failed always fails
+valid=true does not override null publication state
+
+Update every pass expectation that contradicts those rules.
+
+For reason assertions, prefer stable structured output:
+
+expect(result.blockedBy).toBe(
+  "controlled_run_not_delivery_valid",
+);
+
+Where checking text:
+
+expect(result.reason).toMatch(
+  /null|publication|not delivery-valid/i,
+);
+
+Do not restore the old “no terminal outcome” wording merely to satisfy tests. The structured blockedBy value should be the primary assertion.
+
+Specific test updates:
+
+* invalid + null publication state → fail
+* valid + null publication state → fail
+* invalid + withheld → fail
+* valid + withheld → fail
+* empty publication state → fail
+* timeout/error collector states → fail
+* only a resolved, non-canned, delivery-valid advisory/certified run passes
+
+⸻
+
+Repair 6 — Update attribution-coverage.test.ts
+
+Rename:
+
+withheld (all 3 pilot withheld) → pilot PASSES
+
+to:
+
+all-withheld controlled wave fails readiness
+
+Assert:
+
+expect(result.pass).toBe(false);
+expect(result.blockedBy).toBe(
+  "controlled_run_not_delivery_valid",
+);
+expect(result.reason).toMatch(/withheld/i);
+
+Attribution validity does not make a withheld product result acceptable.
+
+⸻
+
+Sentinel-contract test closure
+
+The new sentinel classification is correct:
+
+NO_DELIVERY_CANDIDATE
+
+It should supersede A2/A3/A4/A5 structural or refusal classifications for a canonical canned envelope.
+
+Repair 7 — Update output-contract-gate.test.ts
+
+Replace:
+
+expect(result.failedAssertions).toContain(
+  "A5_PUBLICATION_STATE_CANNED_NO_ANSWER",
+);
+
+with:
+
+expect(result.failedAssertions).toEqual([
+  "NO_DELIVERY_CANDIDATE",
+]);
+
+Also assert:
+
+expect(result.repairApplicable).toBe(false);
+expect(result.a3Diagnostics).toBeNull();
+
+Use the actual field names in the result contract.
+
+⸻
+
+Repair 8 — Update qa-1280-fixes.test.ts
+
+Choose the new single-source sentinel policy.
+
+Do not move A2 ahead of the sentinel early return. That would recreate duplicate and misleading classifications.
+
+Replace:
+
+expect(result.failedAssertions).toContain(
+  "A2_ANSWERABLE_PROMPT_REFUSAL",
+);
+
+with:
+
+expect(result.failedAssertions).toEqual([
+  "NO_DELIVERY_CANDIDATE",
+]);
+
+Rename the test to:
+
+canonical canned envelope is classified as no delivery candidate
+
+A canned sentinel is not a genuine model refusal and should not be reported as one.
+
+⸻
+
+Additional runtime closure
+
+These are not part of the current 19 test failures, but leaving them open means the architecture is still incomplete.
+
+Repair 9 — Persist pre-sharpening fallback before sharpening
+
+Where the runtime produces a valid pre-sharpening body that may be used if sharpening throws, immediately persist it as a DDC before invoking sharpening.
+
+if (
+  isSubstantiveDeliveryBody(
+    preSharpeningBody,
+  )
+) {
+  const candidate =
+    buildDurableDeliveryCandidate({
+      body: preSharpeningBody,
+      source:
+        "pre_sharpening_fallback",
+      routeFamily,
+      generationId:
+        executionGeneration,
+      outputIntegrityPassed: true,
+      outputContractPassed: null,
+      safetyCompatible: true,
+      publicationState: "advisory",
+    });
+  await updateSessionSynthesizedOutput(
+    sessionId,
+    preSharpeningBody,
+  );
+  await patchAdaptiveIntelligence(
+    sessionId,
+    {
+      durableDeliveryCandidate:
+        candidate,
+      durableDeliveryCandidateSha256:
+        candidate.bodySha256,
+      durableDeliveryCandidatePersistedAt:
+        candidate.createdAt,
+    },
+  );
+}
+
+After sharpening succeeds and passes integrity, replace the candidate with the sharpened body.
+
+If sharpening throws, the persisted pre-sharpening candidate remains recoverable.
+
+⸻
+
+Repair 10 — Make generation IDs real
+
+The DDC generation guard exists but most candidates are written with generationId: null.
+
+Resolve the active generation once:
+
+const currentGenerationId =
+  typeof session.executionGeneration === "number"
+    ? session.executionGeneration
+    : typeof session.routeGeneration === "number"
+      ? session.routeGeneration
+      : null;
+
+Use the project’s actual canonical generation field.
+
+Every DDC builder invocation must receive that generation.
+
+Every DDC read during finalization and watchdog recovery must receive the current generation.
+
+Do not accept a candidate with:
+
+candidate generation ≠ current session generation
+
+When the current generation is known.
+
+Add audit event:
+
+durable_delivery_candidate_rejected_stale_generation
+
+with expected and actual generation IDs.
+
+⸻
+
+Required new regression tests
+
+Monotonicity ordering
+
+Use the Task #1478 flow and assert all of these in the same test:
+
+* WHY breach event emitted
+* quality breach event emitted
+* rescue promotion emitted
+* final publication advisory
+* monotonicity does not suppress observational events
+
+Lease reclaim
+
+Test active finalization:
+
+* claim older than TTL
+* lease heartbeat recent
+* session heartbeat recent
+* watchdog does not reclaim
+
+Test race:
+
+* watchdog reads heartbeat A
+* owner refreshes to heartbeat B
+* atomic reclaim with expected A fails
+
+Test stale owner:
+
+* old claim
+* old lease heartbeat
+* stale session heartbeat
+* no loop owner
+* reclaim succeeds
+* DDC recovered
+* advisory published
+
+Blocking cause
+
+Tests:
+
+* prior advisory + retry with no new blocker → preserve advisory
+* prior advisory + hard safety violation → withhold allowed
+* prior advisory + certification failure only → preserve advisory
+* prior advisory + ECPE error only → preserve advisory
+* prior advisory + candidate corruption → withhold allowed
+
+Pre-sharpening persistence
+
+* valid body generated
+* persisted before sharpening
+* sharpening throws
+* retry reads DDC
+* exact pre-sharpening body delivered
+
+Generation safety
+
+* generation 4 candidate + generation 5 session → candidate rejected
+* generation 5 candidate + generation 5 session → candidate accepted
+* unknown session generation → preserve existing compatibility behavior
+
+⸻
+
+Final validation command matrix
+
+Replit must run all configured suites, not hand-selected subsets.
+
+Required outcomes:
+
+Full unit suite:
+0 failing files
+0 failing tests
+Full contracts suite:
+0 failing files
+0 failing tests
+Focused runtime:
+Task #1478 all pass
+monotonicity all pass
+lease all pass
+DDC wiring all pass
+PAR minimal-context tests pass
+sentinel tests pass
+strict pilot tests pass
+writer parity passes
+Static/architectural:
+structural-proof audits pass
+no V1 reads
+no noncanonical terminal writers
+all DDC source paths wired
+monotonicity has a production call
+lease refresh has production calls
+watchdog reclaim reads heartbeat
+Build:
+TypeScript clean
+startup clean
+schema health clean
+no migrations unless heartbeat storage requires one
+working tree clean
+
+Publish verdict rule
+
+The system is publish-ready only when the result is:
+
+Unit: 0 failures
+Contracts: 0 failures
+Structural audits: 0 failures
+TypeScript: 0 errors
+Startup: clean
+
+No remaining failure should be labeled “pre-existing” and ignored. Every current failure in the report now has a concrete repair above.
