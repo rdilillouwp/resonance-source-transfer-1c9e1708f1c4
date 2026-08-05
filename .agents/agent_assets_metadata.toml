@@ -4303,3 +4303,10 @@ uri = "file://evidence-package-pilot-20260804.zip"
 type = "unspecified"
 title = "Evidence Package — pilot-20260804"
 description = "5 defect reports + 3 appendices (key types, test inventory, design constraints). 9 markdown files, 21 KB zipped."
+
+[[outputs]]
+id = "ZSo363Lm2GpF-f_YsXFaY"
+uri = "file://.agents/forensic-audit-20260805.md"
+type = "text"
+title = "RESONANCE Full-Runtime Forensic Audit — 2026-08-05"
+description = "Read-only forensic audit of the production pilot run (sessions 2991–2993) covering synthesis suppression, BUG-006 race conditions, PAR quality gate analysis, and 6 defects (D-1 through D-6)."
