@@ -63,12 +63,15 @@ describe("Task #1371 — ethics route adaptation regression", () => {
   describe("applyRouteAdaptation — ethics phase tail preservation", () => {
     const noOpAdaptation: RouteAdaptation = { added: [], removed: [] };
 
-    it("strips ethics phases from the tail (root cause confirmation)", () => {
-      // This test documents the KNOWN behavior: applyRouteAdaptation uses
-      // ALL_PHASE_IDS as the canonical ordering source, so ethics_phase_*
-      // entries that are not in ALL_PHASE_IDS are lost from the tail.
-      // The IIFE guard (routes.ts) prevents this function from being
-      // called for ethics routes entirely — that guard is what fixes P3/P4.
+    it("preserves ethics phases in the tail (D2 fix: body phases kept, not stripped)", () => {
+      // D2 fix changed the behavior: applyRouteAdaptation no longer uses
+      // ALL_PHASE_IDS as a canonical filter.  ethics_phase_* entries are not
+      // in CLOSING_SEQUENCE, so they land in bodyTail and are preserved.
+      //
+      // This is safe in production: the IIFE guard in routes.ts (line 989,
+      // `governorAdaptOptions: (!_seqShouldSkipAdapt && !_seqIsEthicsRoute)`)
+      // prevents the governor — and therefore applyRouteAdaptation — from
+      // being called for ethics routes entirely.  That guard is what fixes P3/P4.
       const ethicsRoute = [
         "ethics_phase_1",
         "ethics_phase_2",
@@ -78,9 +81,15 @@ describe("Task #1371 — ethics route adaptation regression", () => {
       ];
       const completed = new Set(["ethics_phase_1"]);
       const result = applyRouteAdaptation(ethicsRoute, noOpAdaptation, completed);
-      // ethics_phase_2..5 are NOT in ALL_PHASE_IDS → stripped from orderedTail
+      // ethics_phase_2..5 are in bodyTail (not CLOSING_SEQUENCE) → all preserved
       const ethicsInResult = result.filter(id => id.startsWith("ethics_phase_"));
-      expect(ethicsInResult).toEqual(["ethics_phase_1"]); // only the executed prefix survives
+      expect(ethicsInResult).toEqual([
+        "ethics_phase_1",
+        "ethics_phase_2",
+        "ethics_phase_3",
+        "ethics_phase_4",
+        "ethics_phase_5",
+      ]);
     });
 
     it("preserves standard phase tail correctly (no regression)", () => {

@@ -1119,16 +1119,41 @@ export function applyRouteAdaptation(currentRoute: string[], adaptation: RouteAd
   const prefixSet = new Set(executedPrefix);
   const toInsert = adaptation.added.filter(id => !tailSet.has(id) && !prefixSet.has(id));
 
-  // Preserve the existing unexecuted tail order exactly.
-  // New phases are appended AFTER the filtered tail — never re-sorted into the middle.
+  // ── Route-frontier preservation (D2 fix) ────────────────────────────────────
   //
-  // The previous canonical-sort approach (ALL_PHASE_IDS.filter(id => newTailSet.has(id)))
-  // caused the route-frontier collapse bug: inserting phase_9b (canonical position ≈9)
-  // into a route that already had phase_17 (canonical position 17) scheduled would
-  // sort phase_9b before phase_17, displacing phase_17 from index 5 to index 8.
-  // The executor's in-memory groups array (built once from the initial route) still
-  // had groups[5]=["phase_17"], so advanceSession ran phase_9b at index 5 while
-  // reporting phase_17 passed. Synthesis phases 17/23/24 were never executed,
-  // integrityBreached=true was returned, and the session stayed in_progress ownerless.
-  return [...executedPrefix, ...filteredTail, ...toInsert];
+  // Preserve the body-phase order of the existing unexecuted tail.  New phases
+  // are inserted BEFORE the closing-sequence segment (CLOSING_SEQUENCE phases:
+  // phase_19..phase_24) rather than re-sorted by ALL_PHASE_IDS canonical order.
+  //
+  // Why the old approach was wrong:
+  //   The previous canonical-sort approach (ALL_PHASE_IDS.filter(id => newTailSet.has(id)))
+  //   caused the route-frontier collapse bug: inserting phase_9b (canonical position ≈9)
+  //   into a route that already had phase_17 (canonical position 17) scheduled would
+  //   sort phase_9b before phase_17, displacing phase_17 from index 5 to index 8.
+  //   The executor's in-memory groups array (built once from the initial route) still
+  //   had groups[5]=["phase_17"], so advanceSession ran phase_9b at index 5 while
+  //   reporting phase_17 passed. Synthesis phases 17/23/24 were never executed,
+  //   integrityBreached=true was returned, and the session stayed in_progress ownerless.
+  //
+  // Why we split at CLOSING_SEQUENCE rather than purely appending at the end:
+  //   On the express route [phase_1, phase_24], when escalation injects analysis
+  //   phases (UNIVERSAL_PHASES + STANDARD_CLOSING), a pure append would place
+  //   phase_24 (synthesis) at index 1 with all analysis phases after it — synthesis
+  //   would run before analysis.  By inserting new phases between the body segment
+  //   and the closing segment we ensure:
+  //     1. Existing body phases (e.g. phase_17) keep their slot — D2 bug does not recur.
+  //     2. Closing phases (phase_19..24) remain at the tail — synthesis always runs last.
+  //
+  // Closing phases are also re-sorted to CLOSING_SEQUENCE canonical order so that
+  // recovery paths (which temporarily remove a closing phase from completedPhaseIds
+  // and re-apply adaptation) always emit the correct phase_23 → phase_24 sequencing,
+  // regardless of whatever order those phases happened to appear in the live route.
+  const _closingSet = new Set(CLOSING_SEQUENCE);
+  const _closingSeqOrder = new Map(CLOSING_SEQUENCE.map((id, i) => [id, i]));
+  const bodyTail    = filteredTail.filter(id => !_closingSet.has(id));
+  const closingTail = filteredTail
+    .filter(id => _closingSet.has(id))
+    .sort((a, b) => (_closingSeqOrder.get(a) ?? 99) - (_closingSeqOrder.get(b) ?? 99));
+
+  return [...executedPrefix, ...bodyTail, ...toInsert, ...closingTail];
 }
