@@ -273,6 +273,21 @@ export interface PilotWaveRun {
    * "ok" or absent means normal completion.
    */
   collector_state?: "ok" | "timeout" | "error";
+  /**
+   * Byte length of the delivered answer body.
+   * 0 or absent when no delivery body was produced (withheld / failed / sentinel).
+   */
+  output_length?: number | null;
+  /**
+   * True when the delivered body is the canned withhold sentinel.
+   * Set by the collector when the answer starts with the canonical canned lead.
+   */
+  is_canned_withhold?: boolean | null;
+  /**
+   * True when the session reached a terminal state before collection ended.
+   * False or absent when the session was still in_progress at collection timeout.
+   */
+  terminal_resolved?: boolean | null;
 }
 
 /** Result returned by evaluatePilotGate. */
@@ -309,6 +324,61 @@ export function evaluatePilotGate(
   runs: PilotWaveRun[],
 ): PilotGateResult {
   const issues: string[] = [];
+
+  // ── Strict product-readiness gate ──────────────────────────────────────────
+  //
+  // ALL pilot controlled runs must produce a valid, non-withheld deliverable.
+  // "withheld" is not an acceptable product outcome in a readiness pilot — it
+  // indicates the runtime failed to construct a delivery-grade answer, which is
+  // exactly the failure class this pilot is designed to detect. Only the four
+  // existing infrastructure gates (null pub, pub=failed, attribution broken, raw
+  // 429 storm) run AFTER this gate.
+  //
+  // This gate fires when ANY run shows:
+  //   • controlled_valid !== true
+  //   • publication_state null, empty, "withheld", or "failed"
+  //   • collector timed out or errored
+  //   • output body is empty or zero-length
+  //   • output body is the canned withhold sentinel
+  //   • session never reached a terminal state before collection ended
+  const _invalidRun = runs.find(run => {
+    const pub = run.controlled_publication_state ?? null;
+    const collector = run.collector_state ?? null;
+    return (
+      run.controlled_valid !== true ||
+      pub === null ||
+      pub === "" ||
+      pub === "withheld" ||
+      pub.startsWith("withheld") ||
+      pub === "failed" ||
+      pub.startsWith("failed") ||
+      collector === "timeout" ||
+      collector === "error" ||
+      (typeof run.output_length === "number" && run.output_length === 0) ||
+      run.is_canned_withhold === true ||
+      run.terminal_resolved === false
+    );
+  });
+  if (_invalidRun) {
+    const _pub = _invalidRun.controlled_publication_state ?? "null";
+    const _collector = _invalidRun.collector_state ?? "ok";
+    const _reason =
+      _invalidRun.is_canned_withhold === true
+        ? "delivered body is canned withhold sentinel"
+        : _invalidRun.terminal_resolved === false
+        ? "session did not reach terminal state before collection ended"
+        : (_pub === "withheld" || (_pub !== null && _pub.startsWith("withheld")))
+        ? "controlled run was withheld — runtime failed to produce a delivery-grade answer"
+        : _invalidRun.controlled_valid !== true
+        ? `controlled run invalid (pub=${_pub}, collector=${_collector})`
+        : `controlled run not delivery-valid (pub=${_pub})`;
+    return {
+      pass: false,
+      reason: `Pilot readiness gate failed for fixture "${_invalidRun.fixture_id}": ${_reason}`,
+      issues: [`${_invalidRun.fixture_id}: ${_reason}`],
+      runs,
+    };
+  }
 
   let nullPubStateCount = 0;
   let pubFailedCount = 0;

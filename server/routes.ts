@@ -4484,11 +4484,11 @@ export async function registerRoutes(
             const _finClaimedAt = s.finalizationClaimedAt
               ? new Date(s.finalizationClaimedAt).getTime()
               : null;
-            const _staleTtlMs = (() => {
-              const raw = process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS;
-              if (raw) { const n = parseInt(raw, 10); if (Number.isFinite(n) && n > 0) return n; }
-              return 5 * 60 * 1000; // 5 min default — matches finalization-watchdog.ts
-            })();
+            // Use the shared resolver so routes.ts and finalization-watchdog.ts always
+            // agree on the stale-claim threshold from the same env-var + default logic.
+            const { resolveFinalizationLeaseTimeoutMs: _resolveLeaseTimeout } =
+              await import("./lib/runtime/terminal-outcome/finalization-lease");
+            const _staleTtlMs = _resolveLeaseTimeout();
             const _claimAgeMs = _finClaimedAt !== null ? now - _finClaimedAt : null;
             const hasStaleFinalizationClaim =
               _claimAgeMs !== null && _claimAgeMs > _staleTtlMs;

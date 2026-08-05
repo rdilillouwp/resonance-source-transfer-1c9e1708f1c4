@@ -1,18 +1,11 @@
 import type { IStorage } from "../../../storage";
+import { resolveFinalizationLeaseTimeoutMs } from "./finalization-lease";
 
-// BUG-006: default stale-claim threshold reads from the same env var as the
-// storage-layer reclaimStaleFinalization, so the operator can tune a single
-// value and have it propagate to both the initial reclaim guard and the
-// watchdog entrypoint. Fall back to 5 min if the env var is absent or
-// invalid — 5 min is safely below the 8-min watchdog silence threshold.
-const DEFAULT_STALE_MS = (() => {
-  const raw = process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS;
-  if (raw) {
-    const n = parseInt(raw, 10);
-    if (Number.isFinite(n) && n > 0) return n;
-  }
-  return 5 * 60 * 1000;
-})();
+// BUG-006: default stale-claim threshold is derived from resolveFinalizationLeaseTimeoutMs
+// (finalization-lease.ts), which reads FINALIZATION_STALE_CLAIM_TIMEOUT_MS and falls back
+// to 5 min. Using a single shared resolver ensures routes.ts and the watchdog are always
+// in sync without requiring a runtime env-var re-parse here.
+const DEFAULT_STALE_MS = resolveFinalizationLeaseTimeoutMs();
 
 /**
  * BUG-006: Watchdog entry-point for reclaiming stale finalization claims.

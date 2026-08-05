@@ -2200,6 +2200,33 @@ export async function finalizeSession(
           console.error(`[TASK995] Session ${sessionId}: phase-gate advisory synthesizedOutput write failed —`,
             synthOutErr instanceof Error ? synthOutErr.message : String(synthOutErr));
         }
+        // ── Durable delivery candidate persist (D-1 fix) ──────────────────
+        //
+        // Persist the advisory body as a durableDeliveryCandidate in the AI JSONB
+        // blob BEFORE the terminal columns are written. If the watchdog pre-empts
+        // this session between this write and the final persistTerminalTruthAtomic,
+        // the re-finalization path in finalization-gate.ts recovers the body from
+        // durableDeliveryCandidate instead of falling through to the canned sentinel.
+        if (_advisoryToStore2389.length >= 300) {
+          try {
+            const { buildDurableDeliveryCandidate: _buildDdc } = await import("./output/durable-delivery-candidate");
+            const _ddc = _buildDdc({
+              body: _advisoryToStore2389,
+              source: "advisory_recovery",
+              routeFamily: "qualitative-advisory",
+              outputIntegrityPassed: true,
+              outputContractPassed: null,
+              safetyCompatible: true,
+              publicationState: "advisory",
+            });
+            await patchAdaptiveIntelligence(sessionId, { durableDeliveryCandidate: _ddc });
+          } catch (_ddcErr: unknown) {
+            console.warn(
+              `[TASK995][DDC] Session ${sessionId}: durable delivery candidate persist failed (non-fatal) — ` +
+              (_ddcErr instanceof Error ? _ddcErr.message : String(_ddcErr)),
+            );
+          }
+        }
         await logSessionEvent(sessionId, "advisory_recovery_at_phase_gate", {
           passedPhaseCount: finalizePassedPhaseCount,
           totalRoutePhases: finalizeTotalRoutePhases,
@@ -3915,7 +3942,31 @@ Return ONLY the question text, nothing else.`,
       }
     }
 
-    const synthPhaseOutputs = _synthEligible.map(e => ({ phaseId: e.phaseId, output: e.output }));
+    // Change 8: classify timed-out phase outputs and include "partial" ones (50-299 chars)
+    // in the synthesis context with a reliability marker so synthesis can draw on fragmented
+    // content rather than running with zero phase context.
+    let synthPhaseOutputs = _synthEligible.map(e => ({ phaseId: e.phaseId, output: e.output }));
+    {
+      const _classifyTimedOutPhaseOutput = (out: unknown): "usable" | "partial" | "unusable" => {
+        const len = (typeof out === "string" ? out.trim() : "").length;
+        if (len >= 300) return "usable";
+        if (len >= 50) return "partial";
+        return "unusable";
+      };
+      const _partialTimedOut = _synthTimedOutOutputs
+        .filter(e => _classifyTimedOutPhaseOutput(e.output) === "partial")
+        .map(e => ({
+          phaseId: e.phaseId,
+          output: `[PARTIAL — phase timed out before completion; content may be incomplete]\n${e.output as string}`,
+        }));
+      if (_partialTimedOut.length > 0) {
+        console.info(
+          `[SYNTHESIS] Session ${sessionId}: Including ${_partialTimedOut.length} partial timed-out ` +
+          `phase output(s) in synthesis context: [${_partialTimedOut.map(p => p.phaseId).join(", ")}]`,
+        );
+        synthPhaseOutputs = [...synthPhaseOutputs, ..._partialTimedOut];
+      }
+    }
     const synthStandard = synthSession?.standardOutput || "";
     // baseline_truth_mismatch: emitted when synthesis begins without a valid raw baseline.
     // standardOutput is the contract anchor — if it is absent here, the synthesis pipeline
@@ -4363,7 +4414,102 @@ Return ONLY the question text, nothing else.`,
     // so it remains accessible after the try/catch block closes (emergency-contract guard).
     // This line resets it in case of re-entry, then the condition below sets it to true.
     _synthSkippedMinimalContext = false;
+
+    // ── PAR prompt-grounded advisory mode ─────────────────────────────────
+    // Before suppressing synthesis for minimal-context sessions, check whether
+    // this is a PAR session with a substantive user prompt. If so, generate a
+    // deterministic advisory body from the prompt text rather than withholding —
+    // the user asked a genuine personal-advisory question and deserves a
+    // best-effort response even when the phase pipeline timed out entirely.
+    let _parGroundedAdvisoryGenerated = false;
     if (!leanSynthesisUsed && synthPhaseOutputs.length < _synthMinPhaseOutputs) {
+      const _pgLockedFamily =
+        (synthCurrentAI.lockedRouteFamily as string | null | undefined) ??
+        (synthCurrentAI.routeFamily as string | null | undefined) ?? null;
+      const _pgUserInputStr = (userInput || "").trim();
+      if (
+        _pgLockedFamily === "personal_advisory_reflection" &&
+        _pgUserInputStr.length >= 40 &&
+        synthCurrentAI.hardSafetyBlock !== true
+      ) {
+        try {
+          const _pgObligations = deriveResponseObligations({
+            routeFamily: "personal_advisory_reflection",
+            userInput: _pgUserInputStr,
+          });
+          const _pgAdvisoryBody = buildNonDecisionPersonalAdvisoryBody(
+            _pgUserInputStr,
+            null,
+            undefined,
+            _pgObligations,
+          );
+          const _pgAdvisoryTrimmed = _pgAdvisoryBody.trim();
+          if (_pgAdvisoryTrimmed.length >= 300) {
+            _parGroundedAdvisoryGenerated = true;
+            try {
+              await storage.updateSessionSynthesizedOutput(sessionId, _pgAdvisoryTrimmed);
+            } catch (_pgSynthErr: unknown) {
+              console.warn(
+                `[PAR-GROUNDED] Session ${sessionId}: synthesizedOutput write failed (non-fatal): ` +
+                (_pgSynthErr instanceof Error ? _pgSynthErr.message : String(_pgSynthErr)),
+              );
+            }
+            // Persist as durable delivery candidate so re-finalization recovers this body.
+            try {
+              const { buildDurableDeliveryCandidate: _buildDdcPg } =
+                await import("./output/durable-delivery-candidate");
+              const _pgDdc = _buildDdcPg({
+                body: _pgAdvisoryTrimmed,
+                source: "answerability_fallback",
+                routeFamily: "personal_advisory_reflection",
+                outputIntegrityPassed: true,
+                outputContractPassed: null,
+                safetyCompatible: true,
+                publicationState: "advisory",
+              });
+              await patchAdaptiveIntelligence(sessionId, { durableDeliveryCandidate: _pgDdc });
+            } catch (_pgDdcErr: unknown) {
+              console.warn(
+                `[PAR-GROUNDED][DDC] Session ${sessionId}: durable candidate persist failed (non-fatal): ` +
+                (_pgDdcErr instanceof Error ? _pgDdcErr.message : String(_pgDdcErr)),
+              );
+            }
+            await patchAdaptiveIntelligence(sessionId, {
+              synthesisStatus: "skipped_with_reason",
+              synthesisSkippedReason: "par_prompt_grounded_advisory_generated",
+              synthesisMs: 0,
+              routeFamily: "personal_advisory_reflection",
+            }).catch((e: unknown) => console.warn(
+              `[PAR-GROUNDED] Session ${sessionId}: AI patch failed (non-fatal): ` +
+              (e instanceof Error ? e.message : String(e)),
+            ));
+            await storage.createAuditLog({
+              sessionId,
+              action: "par_prompt_grounded_advisory_generated",
+              details: {
+                bodyLength: _pgAdvisoryTrimmed.length,
+                userInputLength: _pgUserInputStr.length,
+                timedOutPhaseCount: _synthTimedOutOutputs.length,
+                phaseOutputCount: synthPhaseOutputs.length,
+                severity: "info",
+              },
+            }).catch(() => { /* non-fatal */ });
+            console.log(
+              `[PAR-GROUNDED] Session ${sessionId}: generated prompt-grounded PAR advisory ` +
+              `(${_pgAdvisoryTrimmed.length} chars) — skipping synthesis-skip path.`,
+            );
+          }
+        } catch (_pgErr: unknown) {
+          console.warn(
+            `[PAR-GROUNDED] Session ${sessionId}: grounded advisory generation failed ` +
+            `(non-fatal) — falling through to synthesis-skip: ` +
+            (_pgErr instanceof Error ? _pgErr.message : String(_pgErr)),
+          );
+        }
+      }
+    }
+
+    if (!leanSynthesisUsed && !_parGroundedAdvisoryGenerated && synthPhaseOutputs.length < _synthMinPhaseOutputs) {
       _synthSkippedMinimalContext = true;
       const _skipReason = _synthTimedOutOutputs.length > 0
         ? `all_phases_timed_out (${_synthTimedOutOutputs.length} excluded, ${synthPhaseOutputs.length} remaining < threshold ${_synthMinPhaseOutputs})`
@@ -6171,10 +6317,13 @@ Return ONLY the question text, nothing else.`,
     // from the synthesisMs enforcement check. "skipped_with_reason" is the ONLY
     // exemption the guard accepts; "not_reached" is no longer exempt and would
     // cause the guard to fail-close this session unnecessarily.
+    // synthesisMs: 0 is required alongside skipped_with_reason so the terminalization
+    // guard exempts this session — all other suppression sites set this pair.
     // synthesisSkippedReason carries the original error so it is auditable.
     await patchAdaptiveIntelligence(sessionId, {
       synthesisStatus: "skipped_with_reason",
       synthesisSkippedReason: `synthesis_threw_before_completion: ${synthErrMsg.slice(0, 200)}`,
+      synthesisMs: 0,
     }).catch((e: unknown) => console.error(
       `[SYNTHESIS][SKIP-STAMP-FAILED] Session ${sessionId}: synthesisStatus skipped_with_reason stamp failed — ` +
       `terminalization guard will not see the skip exemption and will fail-close this session:`,

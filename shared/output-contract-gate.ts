@@ -272,6 +272,25 @@ export function validateOutputContract(
   const failedAssertions: string[] = [];
   const bodyStr = typeof body === "string" ? body : "";
 
+  // ── Sentinel check: canned withhold envelope ────────────────────────────
+  //
+  // The canned "no usable answer" envelope is never a delivery candidate — it is
+  // a sentinel written when no substantive body was available. Running A3/A4
+  // structural checks against it produces misleading diagnostics (e.g. flagging
+  // A3_PERSONAL_ADVISORY_QUALITY_FLOOR because the 201-char sentinel lacks
+  // "concrete action") that obscure the real root cause (synthesis suppression
+  // or advisory body loss). Return NO_DELIVERY_CANDIDATE immediately so callers
+  // can distinguish "body was a sentinel" from "body failed structural checks".
+  {
+    const _trimmedLower = bodyStr.trim().toLowerCase();
+    const _isCannedSentinel = CANNED_NO_ANSWER_LEADS.some(lead =>
+      _trimmedLower.startsWith(lead.toLowerCase()),
+    );
+    if (_isCannedSentinel) {
+      return { pass: false, failedAssertions: ["NO_DELIVERY_CANDIDATE"] };
+    }
+  }
+
   // ── Assertion 1: No internal markup ────────────────────────────────────
   //
   // FAIL if the output body contains any internal markup token listed in
@@ -516,6 +535,13 @@ export function attemptOutputContractRepair(
   promptMeta: PromptMeta,
   routeFamily: string | null | undefined,
 ): string {
+  // NO_DELIVERY_CANDIDATE sentinel bodies cannot be repaired — the sentinel
+  // itself is correct; the failure is upstream (synthesis suppression or body
+  // loss). Return immediately so no repair logic runs against the sentinel text.
+  if (failedAssertions.includes("NO_DELIVERY_CANDIDATE")) {
+    return typeof body === "string" ? body : "";
+  }
+
   let repaired = typeof body === "string" ? body : "";
 
   // A1 repair: strip all internal markup tokens

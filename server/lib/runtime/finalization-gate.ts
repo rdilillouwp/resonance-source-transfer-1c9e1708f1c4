@@ -894,6 +894,33 @@ export async function persistCanonicalTerminalState(
         }
       }
 
+      // ── Durable delivery candidate recovery ──────────────────────────────
+      //
+      // When the first finalization attempt produced a substantive advisory body
+      // and persisted it as a durableDeliveryCandidate in the AI JSONB blob, but
+      // was pre-empted by the watchdog before persistTerminalTruthAtomic wrote the
+      // final columns (session-2993 class failure, D-1), recover that body here
+      // before evaluating the content channels. This makes re-finalization
+      // (triggered by the watchdog → ensureCanonicalTerminalClosure) produce the
+      // same advisory result as the original attempt rather than falling through to
+      // the canned withhold sentinel.
+      if (!_synthSanitized && !fpa) {
+        const { readDurableDeliveryCandidate: _readDdc } = await import("./output/durable-delivery-candidate");
+        const _durableCandidate = _readDdc(ai as unknown as Record<string, unknown>);
+        if (_durableCandidate) {
+          console.info(JSON.stringify({
+            tag: "[DURABLE-CANDIDATE-RECOVERY]",
+            event: "durable_candidate_recovered",
+            sessionId,
+            source: _durableCandidate.source,
+            bodyLength: _durableCandidate.body.length,
+            publicationState: _durableCandidate.publicationState,
+            createdAt: _durableCandidate.createdAt,
+          }));
+          _synthSanitized = _durableCandidate.body;
+        }
+      }
+
       const _synthIsSubstantive = (_synthSanitized?.length ?? 0) >= 300 && !fpa;
       const _stdIsSubstantive = _stdSanitized.length >= 300 && !_synthIsSubstantive && !fpa;
       const _pdoOnlySubstantive = _pdoIsSubstantive && !_synthIsSubstantive && !_stdIsSubstantive && !fpa;

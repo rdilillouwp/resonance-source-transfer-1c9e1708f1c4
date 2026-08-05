@@ -1,0 +1,1103 @@
+You’re right. What I gave you was still a design package. Below is the implementation package—the actual code-level repair Replit should apply.
+
+Because the connector compresses long technical handoffs, paste this directly into Replit.
+
+⸻
+
+IMPLEMENTATION — Durable Candidate + Safe Re-Finalization + PAR Synthesis Recovery + Strict Pilot Gate
+
+Apply this to the full production runtime. Do not special-case fixture IDs, session IDs, invite codes, pilot flags, or benchmark mode.
+
+1. Add a durable delivery-candidate contract
+
+Create:
+
+server/lib/runtime/output/durable-delivery-candidate.ts
+
+import { createHash } from "node:crypto";
+export type DurableDeliveryCandidateSource =
+  | "synthesis"
+  | "advisory_recovery"
+  | "answerability_fallback"
+  | "phase_artifact_rescue"
+  | "audit_log_rescue"
+  | "pre_sharpening_fallback";
+export interface DurableDeliveryCandidate {
+  body: string;
+  bodySha256: string;
+  source: DurableDeliveryCandidateSource;
+  routeFamily: string | null;
+  generationId: number | null;
+  createdAt: string;
+  outputIntegrityPassed: boolean;
+  outputContractPassed: boolean | null;
+  safetyCompatible: boolean;
+  publicationState: "advisory" | "certified";
+}
+const CANNED_WITHHOLD_PREFIX =
+  "i can't release a reliable answer for this";
+export function isCannedWithholdEnvelope(
+  body: unknown,
+): body is string {
+  return (
+    typeof body === "string" &&
+    body.trim().toLowerCase().startsWith(CANNED_WITHHOLD_PREFIX)
+  );
+}
+export function isSubstantiveDeliveryBody(
+  body: unknown,
+  minimumChars = 300,
+): body is string {
+  if (typeof body !== "string") return false;
+  const trimmed = body.trim();
+  return (
+    trimmed.length >= minimumChars &&
+    !isCannedWithholdEnvelope(trimmed)
+  );
+}
+export function hashDeliveryBody(body: string): string {
+  return createHash("sha256").update(body, "utf8").digest("hex");
+}
+export function buildDurableDeliveryCandidate(input: {
+  body: string;
+  source: DurableDeliveryCandidateSource;
+  routeFamily?: string | null;
+  generationId?: number | null;
+  outputIntegrityPassed: boolean;
+  outputContractPassed?: boolean | null;
+  safetyCompatible: boolean;
+  publicationState: "advisory" | "certified";
+}): DurableDeliveryCandidate {
+  const body = input.body.trim();
+  if (!isSubstantiveDeliveryBody(body)) {
+    throw new Error(
+      "Cannot persist non-substantive or canned delivery candidate",
+    );
+  }
+  return {
+    body,
+    bodySha256: hashDeliveryBody(body),
+    source: input.source,
+    routeFamily: input.routeFamily ?? null,
+    generationId: input.generationId ?? null,
+    createdAt: new Date().toISOString(),
+    outputIntegrityPassed: input.outputIntegrityPassed,
+    outputContractPassed: input.outputContractPassed ?? null,
+    safetyCompatible: input.safetyCompatible,
+    publicationState: input.publicationState,
+  };
+}
+export function readDurableDeliveryCandidate(
+  ai: unknown,
+): DurableDeliveryCandidate | null {
+  if (!ai || typeof ai !== "object") return null;
+  const raw = (
+    ai as Record<string, unknown>
+  ).durableDeliveryCandidate;
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Partial<DurableDeliveryCandidate>;
+  if (
+    !isSubstantiveDeliveryBody(candidate.body) ||
+    typeof candidate.bodySha256 !== "string" ||
+    typeof candidate.source !== "string" ||
+    candidate.outputIntegrityPassed !== true ||
+    candidate.safetyCompatible !== true ||
+    (
+      candidate.publicationState !== "advisory" &&
+      candidate.publicationState !== "certified"
+    )
+  ) {
+    return null;
+  }
+  if (hashDeliveryBody(candidate.body) !== candidate.bodySha256) {
+    return null;
+  }
+  return candidate as DurableDeliveryCandidate;
+}
+
+⸻
+
+2. Persist the candidate before terminal finalization
+
+In every runtime path that creates a delivery-grade body, persist the candidate before calling persistTerminalOutcome, applyFinalizationGate, or any canonical terminal writer.
+
+Primary file:
+
+server/lib/runtime/phase-controller.ts
+
+Import:
+
+import {
+  buildDurableDeliveryCandidate,
+  isSubstantiveDeliveryBody,
+} from "./output/durable-delivery-candidate";
+
+Add one local helper near the existing synthesis/finalization helpers:
+
+async function persistDeliveryCandidateBeforeFinalization(params: {
+  sessionId: number;
+  body: string;
+  source:
+    | "synthesis"
+    | "advisory_recovery"
+    | "answerability_fallback"
+    | "phase_artifact_rescue"
+    | "audit_log_rescue"
+    | "pre_sharpening_fallback";
+  routeFamily: string | null;
+  generationId: number | null;
+  publicationState: "advisory" | "certified";
+  outputContractPassed?: boolean | null;
+}): Promise<boolean> {
+  if (!isSubstantiveDeliveryBody(params.body)) {
+    return false;
+  }
+  const candidate = buildDurableDeliveryCandidate({
+    body: params.body,
+    source: params.source,
+    routeFamily: params.routeFamily,
+    generationId: params.generationId,
+    outputIntegrityPassed: true,
+    outputContractPassed:
+      params.outputContractPassed ?? null,
+    safetyCompatible: true,
+    publicationState: params.publicationState,
+  });
+  await patchAdaptiveIntelligence(params.sessionId, {
+    durableDeliveryCandidate: candidate,
+    durableDeliveryCandidatePersistedAt:
+      candidate.createdAt,
+    durableDeliveryCandidateSha256:
+      candidate.bodySha256,
+  });
+  await storage.createAuditLog({
+    sessionId: params.sessionId,
+    action: "durable_delivery_candidate_persisted",
+    details: {
+      source: candidate.source,
+      bodyLength: candidate.body.length,
+      bodySha256: candidate.bodySha256,
+      routeFamily: candidate.routeFamily,
+      generationId: candidate.generationId,
+      publicationState: candidate.publicationState,
+    },
+  });
+  return true;
+}
+
+Call this immediately after output integrity passes in all of these paths:
+
+* main synthesis;
+* advisory recovery;
+* answerability fallback advisory;
+* verified-phase rescue;
+* audit-log rescue;
+* cap-exhausted rescue;
+* pre-sharpening fallback;
+* any route that logs OUTPUT-INTEGRITY ... passed.
+
+Example:
+
+if (
+  integrityResult.pass &&
+  isSubstantiveDeliveryBody(advisoryBody)
+) {
+  await persistDeliveryCandidateBeforeFinalization({
+    sessionId,
+    body: advisoryBody,
+    source: "advisory_recovery",
+    routeFamily,
+    generationId:
+      session.executionGeneration ?? null,
+    publicationState: "advisory",
+    outputContractPassed: null,
+  });
+}
+
+Do not wait until persistTerminalTruthAtomic. The candidate must already be durable before finalization ownership can be lost.
+
+⸻
+
+3. Make candidate recovery the first re-finalization source
+
+Update:
+
+server/lib/runtime/finalization-gate.ts
+
+Import:
+
+import {
+  isCannedWithholdEnvelope,
+  isSubstantiveDeliveryBody,
+  readDurableDeliveryCandidate,
+} from "./output/durable-delivery-candidate";
+
+Where the gate currently resolves prior synthesis/output, replace the source ladder with:
+
+function resolvePreviouslyApprovedBody(
+  session: Record<string, unknown>,
+  ai: Record<string, unknown>,
+): {
+  body: string;
+  source:
+    | "terminal_outcome"
+    | "durable_delivery_candidate"
+    | "synthesized_output"
+    | "advisory_recovery_output"
+    | null;
+  publicationState: "advisory" | "certified" | null;
+  bodySha256: string | null;
+} {
+  const terminalOutcome =
+    ai.terminalOutcome &&
+    typeof ai.terminalOutcome === "object"
+      ? ai.terminalOutcome as Record<string, unknown>
+      : null;
+  const canonicalBody =
+    terminalOutcome?.finalAnswer;
+  if (
+    isSubstantiveDeliveryBody(canonicalBody) &&
+    !isCannedWithholdEnvelope(canonicalBody)
+  ) {
+    return {
+      body: canonicalBody,
+      source: "terminal_outcome",
+      publicationState:
+        terminalOutcome?.publicationState === "certified"
+          ? "certified"
+          : "advisory",
+      bodySha256: null,
+    };
+  }
+  const durable = readDurableDeliveryCandidate(ai);
+  if (durable) {
+    return {
+      body: durable.body,
+      source: "durable_delivery_candidate",
+      publicationState: durable.publicationState,
+      bodySha256: durable.bodySha256,
+    };
+  }
+  const synthesized =
+    session.synthesizedOutput ??
+    ai.synthesizedOutput;
+  if (isSubstantiveDeliveryBody(synthesized)) {
+    return {
+      body: synthesized,
+      source: "synthesized_output",
+      publicationState: "advisory",
+      bodySha256: null,
+    };
+  }
+  const advisoryRecovery =
+    ai.advisoryRecoveryOutput;
+  if (isSubstantiveDeliveryBody(advisoryRecovery)) {
+    return {
+      body: advisoryRecovery,
+      source: "advisory_recovery_output",
+      publicationState: "advisory",
+      bodySha256: null,
+    };
+  }
+  return {
+    body: "",
+    source: null,
+    publicationState: null,
+    bodySha256: null,
+  };
+}
+
+At finalization entry:
+
+const priorApproved =
+  resolvePreviouslyApprovedBody(
+    preFinalizeSession as unknown as Record<string, unknown>,
+    preWriteAi as Record<string, unknown>,
+  );
+if (priorApproved.source) {
+  await storage.createAuditLog({
+    sessionId,
+    action: "prior_approved_candidate_recovered",
+    details: {
+      source: priorApproved.source,
+      bodyLength: priorApproved.body.length,
+      publicationState:
+        priorApproved.publicationState,
+      bodySha256: priorApproved.bodySha256,
+    },
+  });
+}
+
+Before generating or selecting a canned envelope:
+
+if (
+  priorApproved.source &&
+  isSubstantiveDeliveryBody(priorApproved.body)
+) {
+  selectedBody = priorApproved.body;
+  publicationState =
+    priorApproved.publicationState ?? "advisory";
+  selectedSource = priorApproved.source;
+}
+
+A retry may not ignore this candidate merely because synthesizedOutput is null.
+
+⸻
+
+4. Enforce finalization monotonicity
+
+Add:
+
+server/lib/runtime/terminal-outcome/finalization-monotonicity.ts
+
+import {
+  isSubstantiveDeliveryBody,
+} from "../output/durable-delivery-candidate";
+export interface MonotonicityInput {
+  priorBody: string | null;
+  priorPublicationState:
+    | "advisory"
+    | "certified"
+    | "withheld"
+    | null;
+  proposedBody: string | null;
+  proposedPublicationState:
+    | "advisory"
+    | "certified"
+    | "withheld";
+  newBlockingCause:
+    | "safety_violation"
+    | "candidate_corruption"
+    | "evidence_revoked"
+    | "canonical_authority_conflict"
+    | null;
+}
+export function enforceFinalizationMonotonicity(
+  input: MonotonicityInput,
+): {
+  body: string | null;
+  publicationState:
+    | "advisory"
+    | "certified"
+    | "withheld";
+  preventedDowngrade: boolean;
+} {
+  const priorDeliverable =
+    isSubstantiveDeliveryBody(input.priorBody) &&
+    (
+      input.priorPublicationState === "advisory" ||
+      input.priorPublicationState === "certified"
+    );
+  const proposedDowngrade =
+    priorDeliverable &&
+    input.proposedPublicationState === "withheld";
+  if (
+    proposedDowngrade &&
+    input.newBlockingCause === null
+  ) {
+    return {
+      body: input.priorBody,
+      publicationState:
+        input.priorPublicationState!,
+      preventedDowngrade: true,
+    };
+  }
+  return {
+    body: input.proposedBody,
+    publicationState:
+      input.proposedPublicationState,
+    preventedDowngrade: false,
+  };
+}
+
+Use this immediately before canonical publication persistence.
+
+const monotonicResult =
+  enforceFinalizationMonotonicity({
+    priorBody: priorApproved.body || null,
+    priorPublicationState:
+      priorApproved.publicationState,
+    proposedBody: decision.selectedBody ?? null,
+    proposedPublicationState:
+      decision.publicationState,
+    newBlockingCause:
+      decision.safetyBlocked
+        ? "safety_violation"
+        : decision.candidateCorrupt
+          ? "candidate_corruption"
+          : null,
+  });
+if (monotonicResult.preventedDowngrade) {
+  decision = {
+    ...decision,
+    publicationState:
+      monotonicResult.publicationState,
+    selectedBody:
+      monotonicResult.body!,
+    reasonCode:
+      "PRIOR_APPROVED_CANDIDATE_PRESERVED",
+  };
+  await storage.createAuditLog({
+    sessionId,
+    action:
+      "finalization_downgrade_prevented",
+    details: {
+      priorSource: priorApproved.source,
+      priorBodyLength:
+        priorApproved.body.length,
+      proposedPublicationState: "withheld",
+    },
+  });
+}
+
+Do not permit:
+
+advisory → withheld
+
+because of claim loss, timeout, retry, or missing recomputation state.
+
+⸻
+
+5. Add renewable finalization-claim heartbeats
+
+Use existing JSONB if avoiding schema changes.
+
+Create:
+
+server/lib/runtime/terminal-outcome/finalization-lease.ts
+
+export interface FinalizationLeaseState {
+  claimId: string;
+  heartbeatAt: string;
+  stage: string;
+  candidateSha256: string | null;
+  generationId: number | null;
+}
+export async function refreshFinalizationLease(params: {
+  storage: {
+    patchAdaptiveIntelligence(
+      sessionId: number,
+      patch: Record<string, unknown>,
+    ): Promise<unknown>;
+  };
+  sessionId: number;
+  claimId: string;
+  stage: string;
+  candidateSha256?: string | null;
+  generationId?: number | null;
+}): Promise<void> {
+  const lease: FinalizationLeaseState = {
+    claimId: params.claimId,
+    heartbeatAt: new Date().toISOString(),
+    stage: params.stage,
+    candidateSha256:
+      params.candidateSha256 ?? null,
+    generationId:
+      params.generationId ?? null,
+  };
+  await params.storage.patchAdaptiveIntelligence(
+    params.sessionId,
+    {
+      finalizationLease: lease,
+    },
+  );
+}
+
+Refresh after claim acquisition and at every long stage:
+
+await refreshFinalizationLease({
+  storage,
+  sessionId,
+  claimId,
+  stage: "claim_acquired",
+});
+
+Then:
+
+await refreshFinalizationLease({
+  storage,
+  sessionId,
+  claimId,
+  stage: "output_contract_gate",
+  candidateSha256:
+    durableCandidate?.bodySha256 ?? null,
+});
+
+Then before persistence:
+
+await refreshFinalizationLease({
+  storage,
+  sessionId,
+  claimId,
+  stage: "terminal_persist_start",
+  candidateSha256:
+    durableCandidate?.bodySha256 ?? null,
+});
+
+And after:
+
+await refreshFinalizationLease({
+  storage,
+  sessionId,
+  claimId,
+  stage: "terminal_persist_complete",
+  candidateSha256:
+    durableCandidate?.bodySha256 ?? null,
+});
+
+⸻
+
+6. Fix watchdog reclaim criteria
+
+Update both watchdog locations:
+
+* server/routes.ts
+* server/lib/runtime/finalization-watchdog.ts
+
+Create one timeout resolver:
+
+export function resolveFinalizationLeaseTimeoutMs(): number {
+  const parsed = Number.parseInt(
+    process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS ??
+      "300000",
+    10,
+  );
+  return Number.isFinite(parsed) && parsed > 0
+    ? parsed
+    : 300_000;
+}
+
+Replace claim-age-only logic.
+
+function parseIsoMs(
+  value: unknown,
+): number | null {
+  if (typeof value !== "string") return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed)
+    ? parsed
+    : null;
+}
+
+Watchdog predicate:
+
+const ai =
+  session.adaptiveIntelligence &&
+  typeof session.adaptiveIntelligence === "object"
+    ? session.adaptiveIntelligence as Record<string, unknown>
+    : {};
+const lease =
+  ai.finalizationLease &&
+  typeof ai.finalizationLease === "object"
+    ? ai.finalizationLease as Record<string, unknown>
+    : null;
+const heartbeatMs =
+  parseIsoMs(lease?.heartbeatAt);
+const heartbeatAgeMs =
+  heartbeatMs === null
+    ? null
+    : Date.now() - heartbeatMs;
+const leaseTimeoutMs =
+  resolveFinalizationLeaseTimeoutMs();
+const executionHeartbeatAgeMs =
+  session.lastHeartbeatAt
+    ? Date.now() -
+      new Date(session.lastHeartbeatAt).getTime()
+    : null;
+const durableCandidate =
+  readDurableDeliveryCandidate(ai);
+const leaseIsStale =
+  heartbeatAgeMs !== null &&
+  heartbeatAgeMs > leaseTimeoutMs;
+const executionIsStale =
+  executionHeartbeatAgeMs === null ||
+  executionHeartbeatAgeMs >
+    leaseTimeoutMs;
+const noTerminalLock =
+  ai.terminalStateLocked !== true;
+const noRecentCandidateProgress =
+  !durableCandidate ||
+  (
+    Date.now() -
+      Date.parse(durableCandidate.createdAt)
+  ) > leaseTimeoutMs;
+const mayReclaim =
+  leaseIsStale &&
+  executionIsStale &&
+  noTerminalLock &&
+  noRecentCandidateProgress &&
+  session.loopActive !== true;
+
+Only reclaim when mayReclaim === true.
+
+Do not use finalizationClaimedAt age as the deciding signal.
+
+Before reclaim:
+
+await storage.createAuditLog({
+  sessionId: session.id,
+  action:
+    "finalization_lease_reclaim_evaluated",
+  details: {
+    mayReclaim,
+    heartbeatAgeMs,
+    executionHeartbeatAgeMs,
+    leaseTimeoutMs,
+    noTerminalLock,
+    noRecentCandidateProgress,
+    loopActive: session.loopActive,
+    candidateSha256:
+      durableCandidate?.bodySha256 ?? null,
+  },
+});
+
+When reclaiming, recovery must use the durable candidate.
+
+⸻
+
+7. Make PAR minimal-context synthesis prompt-grounded
+
+In:
+
+server/lib/runtime/phase-controller.ts
+
+Replace the unconditional minimal-context skip:
+
+if (
+  !leanSynthesisUsed &&
+  synthPhaseOutputs.length <
+    synthesisMinPhaseOutputs
+) {
+  // skip
+}
+
+with:
+
+const isPromptGroundedAdvisory =
+  routeFamily ===
+    "personal_advisory_reflection" &&
+  typeof userInput === "string" &&
+  userInput.trim().length >= 40 &&
+  !hardSafetyBlocked &&
+  !requiresExternalEvidence;
+if (
+  !leanSynthesisUsed &&
+  synthPhaseOutputs.length <
+    synthesisMinPhaseOutputs
+) {
+  if (isPromptGroundedAdvisory) {
+    promptGroundedAdvisoryMode = true;
+    await storage.createAuditLog({
+      sessionId,
+      action:
+        "prompt_grounded_advisory_synthesis_selected",
+      details: {
+        routeFamily,
+        userInputLength:
+          userInput.trim().length,
+        usablePhaseOutputCount:
+          synthPhaseOutputs.length,
+        minimumRequired:
+          synthesisMinPhaseOutputs,
+        reason:
+          "PAR prompt supplies sufficient primary context",
+      },
+    });
+  } else {
+    await markSynthesisSkipped({
+      sessionId,
+      reason:
+        synthPhaseOutputs.length === 0
+          ? "no_phase_outputs"
+          : "insufficient_phase_outputs",
+      source:
+        "minimal_context_threshold",
+      recoverable: false,
+      candidatePresent: false,
+    });
+    synthesisSkipped = true;
+  }
+}
+
+When promptGroundedAdvisoryMode is true, call synthesis with:
+
+const synthesisInput = {
+  ...existingSynthesisInput,
+  mode: "prompt_grounded_advisory",
+  userInput,
+  phaseOutputs: synthPhaseOutputs,
+  instructions: [
+    "Use the user's own description as the primary factual context.",
+    "Do not invent external research, statistics, diagnoses, or legal claims.",
+    "Correct unsupported factual premises when necessary.",
+    "Provide emotionally appropriate, substantive advisory guidance.",
+    "Use an advisory confidence posture when evidence is limited.",
+  ].join("\n"),
+};
+
+If this synthesis call fails, invoke deterministic PAR recovery before withholding:
+
+if (
+  promptGroundedAdvisoryMode &&
+  !isSubstantiveDeliveryBody(synthesisBody)
+) {
+  const recoveryBody =
+    await buildNonDecisionPersonalAdvisoryBody({
+      userInput,
+      routeFamily,
+      availablePhaseOutputs:
+        synthPhaseOutputs,
+      reason:
+        "prompt_grounded_synthesis_failed",
+    });
+  if (isSubstantiveDeliveryBody(recoveryBody)) {
+    synthesisBody = recoveryBody;
+    synthesisSource =
+      "advisory_recovery";
+  }
+}
+
+Do not globally lower phase-output requirements for factual routes.
+
+⸻
+
+8. Preserve substantive partial phase output after timeout
+
+Replace binary filtering.
+
+Add:
+
+function classifyTimedOutPhaseOutput(
+  value: unknown,
+): "unusable" | "partial" | "usable" {
+  if (typeof value !== "string") {
+    return "unusable";
+  }
+  const trimmed = value.trim();
+  if (trimmed.length < 150) {
+    return "unusable";
+  }
+  const lower = trimmed.toLowerCase();
+  const placeholderOnly =
+    lower.startsWith("phase timed out") ||
+    lower.startsWith("request timed out") ||
+    lower.startsWith("no output generated") ||
+    lower.startsWith("provider timeout");
+  if (placeholderOnly) {
+    return "unusable";
+  }
+  return lower.includes("timed out")
+    ? "partial"
+    : "usable";
+}
+
+Build synthesis outputs using:
+
+const synthPhaseOutputs =
+  rawPhaseOutputs.filter(output => {
+    const classification =
+      classifyTimedOutPhaseOutput(
+        output.body,
+      );
+    return (
+      classification === "usable" ||
+      classification === "partial"
+    );
+  });
+
+Mark partial outputs in prompt context:
+
+{
+  ...output,
+  reliability:
+    classification === "partial"
+      ? "partial_timeout_output"
+      : "complete",
+}
+
+⸻
+
+9. Unify synthesis-skip metadata
+
+Create one helper in phase-controller.ts or a dedicated module:
+
+async function markSynthesisSkipped(params: {
+  sessionId: number;
+  reason: string;
+  source: string;
+  recoverable: boolean;
+  candidatePresent: boolean;
+}): Promise<void> {
+  await patchAdaptiveIntelligence(
+    params.sessionId,
+    {
+      synthesisStatus:
+        "skipped_with_reason",
+      synthesisSkippedReason:
+        params.reason,
+      synthesisMs: 0,
+      synthesisSkippedAt:
+        new Date().toISOString(),
+      synthesisSkipSource:
+        params.source,
+      synthesisRecoverable:
+        params.recoverable,
+      synthesisCandidatePresent:
+        params.candidatePresent,
+    },
+  );
+  await storage.createAuditLog({
+    sessionId: params.sessionId,
+    action: "synthesis_skipped",
+    details: {
+      reason: params.reason,
+      source: params.source,
+      recoverable:
+        params.recoverable,
+      candidatePresent:
+        params.candidatePresent,
+    },
+  });
+}
+
+Replace all eight direct synthesisStatus: "skipped_with_reason" patches with this helper, including the synthesis-throw catch.
+
+The synthesis-throw path must now set synthesisMs: 0.
+
+⸻
+
+10. Stop applying A3/A4 to the canned sentinel
+
+In:
+
+shared/output-contract-gate.ts
+
+At the start of validation:
+
+const trimmedBody = bodyStr.trim();
+if (isCannedWithholdEnvelope(trimmedBody)) {
+  return {
+    pass: false,
+    failedAssertions: [
+      "NO_DELIVERY_CANDIDATE",
+    ],
+    repairedAssertions: [],
+    diagnostics: {
+      bodyClass: "withhold_sentinel",
+      bodyLength: trimmedBody.length,
+    },
+    a3Diagnostics: null,
+    repairApplicable: false,
+  };
+}
+
+Use the project’s actual result interface fields, but preserve these semantics:
+
+* no A3;
+* no A4;
+* no listicle repair;
+* no structural diagnostics;
+* reason is NO_DELIVERY_CANDIDATE;
+* repair is not applicable.
+
+In attemptOutputContractRepair:
+
+if (
+  failedAssertions.includes(
+    "NO_DELIVERY_CANDIDATE",
+  )
+) {
+  return body;
+}
+
+⸻
+
+11. Make pilot gate strict 3/3
+
+Update:
+
+scripts/benchmarks/competitive/benchmark-guards.ts
+
+Extend controlled run shape:
+
+interface PilotControlledRun {
+  valid?: boolean | null;
+  publication_state?: string | null;
+  collector_state?: string | null;
+  output_length?: number | null;
+  is_canned_withhold?: boolean | null;
+  terminal_resolved?: boolean | null;
+  pair_mode?: string | null;
+}
+
+At the top of evaluatePilotGate:
+
+const invalidControlledRun =
+  runs.find(run => {
+    const ctrl = run.ctrl;
+    if (!ctrl) return true;
+    const pub =
+      ctrl.publication_state ?? null;
+    const collector =
+      ctrl.collector_state ?? null;
+    return (
+      ctrl.valid !== true ||
+      pub === null ||
+      pub === "" ||
+      pub === "withheld" ||
+      pub === "failed" ||
+      collector ===
+        "timed_out_pending" ||
+      collector === "timeout" ||
+      collector === "error" ||
+      (ctrl.output_length ?? 0) === 0 ||
+      ctrl.is_canned_withhold === true ||
+      ctrl.terminal_resolved !== true
+    );
+  });
+if (invalidControlledRun) {
+  return {
+    passed: false,
+    blockedBy:
+      "controlled_run_not_delivery_valid",
+    reason:
+      `Fixture ${invalidControlledRun.fixtureId}` +
+      " did not produce a valid controlled deliverable",
+  };
+}
+
+Do not permit withheld runs as valid product outcomes in a readiness pilot.
+
+Keep the existing:
+
+* publisher failure gate;
+* attribution gate;
+* raw 429 storm gate.
+
+But they run only after the strict product-readiness gate.
+
+⸻
+
+12. Required tests
+
+Add:
+
+tests/unit/durable-delivery-candidate.test.ts
+
+Test:
+
+* candidate persists;
+* hash verifies;
+* canned body rejected;
+* body under 300 chars rejected;
+* corrupted hash rejected.
+
+tests/integration/finalization-candidate-recovery.test.ts
+
+Test sequence:
+
+1. produce 1,603-char advisory;
+2. pass integrity;
+3. persist candidate;
+4. simulate original finalizer losing claim;
+5. invoke closure recovery;
+6. assert same body is delivered;
+7. assert no canned envelope;
+8. assert publication state advisory.
+
+tests/integration/finalization-lease-watchdog.test.ts
+
+Test active lease:
+
+* claim older than five minutes;
+* heartbeat refreshed recently;
+* watchdog runs;
+* claim not reclaimed.
+
+Test true stale lease:
+
+* old claim;
+* old heartbeat;
+* no active loop;
+* no terminal lock;
+* candidate persisted;
+* watchdog reclaims;
+* recovery publishes persisted candidate.
+
+tests/integration/par-minimal-context-recovery.test.ts
+
+Exact grief class:
+
+* substantive grief prompt;
+* seven completed phases;
+* remaining phases timed out;
+* zero fully usable phase outputs;
+* no external evidence required;
+* no safety block.
+
+Assert:
+
+* prompt-grounded synthesis runs;
+* synthesis not skipped solely for zero phase outputs;
+* advisory output delivered;
+* no canned envelope.
+
+tests/unit/synthesis-skip-contract.test.ts
+
+Static or behavioral assertion:
+
+* all suppression paths use markSynthesisSkipped;
+* every skip writes synthesisMs: 0;
+* synthesis throw path included.
+
+tests/unit/output-contract-sentinel.test.ts
+
+Assert:
+
+* canned body returns NO_DELIVERY_CANDIDATE;
+* A3 absent;
+* A4 absent;
+* repair not applicable.
+
+Pilot gate tests
+
+Assert:
+
+* 3 advisory → pass;
+* 2 advisory + 1 withheld → fail;
+* 1 advisory + 2 withheld → fail;
+* null pub state → fail;
+* timeout → fail;
+* canned body → fail;
+* unresolved terminal → fail;
+* invalid attribution → fail.
+
+⸻
+
+13. Completion criteria
+
+Do not publish until all are true:
+
+Session-2992 class:
+- substantive grief prompt produces advisory
+- zero usable phase outputs does not automatically suppress PAR synthesis
+Session-2993 class:
+- approved advisory survives claim loss
+- watchdog recovery delivers identical candidate
+- no advisory-to-withheld downgrade
+Runtime:
+- every delivery-grade candidate is durable before finalization
+- active finalization leases cannot be reclaimed by age alone
+- all synthesis skips use one helper
+- canned sentinel never receives A3/A4 evaluation
+Benchmark:
+- pilot requires 3/3 valid controlled outputs
+Validation:
+- focused tests pass
+- full suite has zero failures
+- TypeScript passes
+- structural audits pass
+- startup clean
+- no benchmark-specific runtime logic
+
+That is the actual repair. It eliminates the architectural class of failure instead of patching sessions 2992 and 2993 individually.
