@@ -137,4 +137,118 @@ describe("readDurableDeliveryCandidate", () => {
     expect(recovered!.source).toBe("advisory_recovery");
     expect(recovered!.routeFamily).toBe("personal_advisory_reflection");
   });
+
+  describe("stale-generation guard", () => {
+    it("accepts candidate when generationIds match", () => {
+      const cand = buildDurableDeliveryCandidate({
+        body: SUBSTANTIVE_BODY,
+        source: "advisory_recovery",
+        generationId: 3,
+        outputIntegrityPassed: true,
+        safetyCompatible: true,
+        publicationState: "advisory",
+      });
+      const ai = { durableDeliveryCandidate: cand };
+      expect(readDurableDeliveryCandidate(ai, 3)).not.toBeNull();
+    });
+
+    it("rejects candidate when generationId differs (gen-1 candidate read in gen-2)", () => {
+      // Regression: DDC written in generation 1 must be rejected in generation 2
+      const gen1Candidate = buildDurableDeliveryCandidate({
+        body: SUBSTANTIVE_BODY,
+        source: "advisory_recovery",
+        generationId: 1,
+        outputIntegrityPassed: true,
+        safetyCompatible: true,
+        publicationState: "advisory",
+      });
+      const ai = { durableDeliveryCandidate: gen1Candidate };
+      expect(readDurableDeliveryCandidate(ai, 2)).toBeNull();
+    });
+
+    it("rejects candidate when generationId is null but currentGenerationId is set", () => {
+      // Regression: candidates written without a generationId (null) must be rejected
+      // when the reader has a valid currentGenerationId — null is indistinguishable
+      // from a stale candidate that predates generation tracking.
+      const nullGenCandidate = buildDurableDeliveryCandidate({
+        body: SUBSTANTIVE_BODY,
+        source: "advisory_recovery",
+        generationId: null,
+        outputIntegrityPassed: true,
+        safetyCompatible: true,
+        publicationState: "advisory",
+      });
+      const ai = { durableDeliveryCandidate: nullGenCandidate };
+      expect(readDurableDeliveryCandidate(ai, 1)).toBeNull();
+    });
+
+    it("invokes onStaleRejected callback with correct details when rejecting stale candidate", () => {
+      const gen1Candidate = buildDurableDeliveryCandidate({
+        body: SUBSTANTIVE_BODY,
+        source: "synthesis",
+        generationId: 1,
+        outputIntegrityPassed: true,
+        safetyCompatible: true,
+        publicationState: "advisory",
+      });
+      const ai = { durableDeliveryCandidate: gen1Candidate };
+      const rejectedDetails: Array<{ candidateGenerationId: number | null; currentGenerationId: number }> = [];
+      const result = readDurableDeliveryCandidate(ai, 2, (details) => rejectedDetails.push(details));
+      expect(result).toBeNull();
+      expect(rejectedDetails).toHaveLength(1);
+      expect(rejectedDetails[0].candidateGenerationId).toBe(1);
+      expect(rejectedDetails[0].currentGenerationId).toBe(2);
+    });
+
+    it("invokes onStaleRejected with null candidateGenerationId when candidate has no generation", () => {
+      const nullGenCandidate = buildDurableDeliveryCandidate({
+        body: SUBSTANTIVE_BODY,
+        source: "synthesis",
+        generationId: null,
+        outputIntegrityPassed: true,
+        safetyCompatible: true,
+        publicationState: "advisory",
+      });
+      const ai = { durableDeliveryCandidate: nullGenCandidate };
+      const rejectedDetails: Array<{ candidateGenerationId: number | null; currentGenerationId: number }> = [];
+      readDurableDeliveryCandidate(ai, 5, (details) => rejectedDetails.push(details));
+      expect(rejectedDetails).toHaveLength(1);
+      expect(rejectedDetails[0].candidateGenerationId).toBeNull();
+      expect(rejectedDetails[0].currentGenerationId).toBe(5);
+    });
+
+    it("does NOT invoke onStaleRejected when no currentGenerationId is supplied", () => {
+      // When currentGenerationId is undefined/null, guard is inactive — no rejection.
+      const nullGenCandidate = buildDurableDeliveryCandidate({
+        body: SUBSTANTIVE_BODY,
+        source: "synthesis",
+        generationId: null,
+        outputIntegrityPassed: true,
+        safetyCompatible: true,
+        publicationState: "advisory",
+      });
+      const ai = { durableDeliveryCandidate: nullGenCandidate };
+      const rejectedDetails: Array<unknown> = [];
+      const result = readDurableDeliveryCandidate(ai, undefined, (d) => rejectedDetails.push(d));
+      expect(result).not.toBeNull();
+      expect(rejectedDetails).toHaveLength(0);
+    });
+
+    it("does NOT invoke onStaleRejected when currentGenerationId is null", () => {
+      // null currentGenerationId: guard inactive, candidate passes.
+      const cand = buildDurableDeliveryCandidate({
+        body: SUBSTANTIVE_BODY,
+        source: "synthesis",
+        generationId: 7,
+        outputIntegrityPassed: true,
+        safetyCompatible: true,
+        publicationState: "advisory",
+      });
+      const ai = { durableDeliveryCandidate: cand };
+      const rejectedDetails: Array<unknown> = [];
+      const result = readDurableDeliveryCandidate(ai, null, (d) => rejectedDetails.push(d));
+      expect(result).not.toBeNull();
+      expect(rejectedDetails).toHaveLength(0);
+    });
+  });
 });

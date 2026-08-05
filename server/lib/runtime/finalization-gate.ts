@@ -283,6 +283,12 @@ export async function persistCanonicalTerminalState(
   // The V2 dispatch re-reads synthesisMs from a fresh session snapshot and
   // corrects the override if synthesisMs appeared after the guard read.
   let _synthMsGuardOverrode = false;
+  // Resolve the current route execution generation from the session row.
+  // Declared before the guard try-block so DDC read/write sites outside
+  // the block can use it. Assigned inside the try-block once _guardSession
+  // is loaded. DDC writes carry this generation ID; DDC reads use it to
+  // reject candidates from a prior (abandoned) execution generation.
+  let _terminalGeneration: number | null = null;
 
   try {
     const _guardSession = await storage.getSession(sessionId).catch((err: unknown) => {
@@ -299,6 +305,10 @@ export async function persistCanonicalTerminalState(
     const _guardAi = (_guardSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const _guardSynthMs = _guardAi.synthesisMs ?? _guardAi.synthesisDurationMs ?? null;
       const _guardRouteFamily = ((_guardAi.routeFamily ?? _guardAi.lockedRouteFamily ?? _guardSession.routeFamily) as string | null) ?? null;
+      _terminalGeneration =
+        typeof (_guardSession as unknown as Record<string, unknown>).routeExecutionGeneration === "number"
+          ? (_guardSession as unknown as Record<string, unknown>).routeExecutionGeneration as number
+          : null;
 
       // Non-decision advisory cert guard: personal_advisory_reflection and all other
       // non-decision advisory sessions MUST NOT certify (Task #2192 broadens from PAR-only).
@@ -907,7 +917,24 @@ export async function persistCanonicalTerminalState(
       // the canned withhold sentinel.
       if (!_synthSanitized && !fpa) {
         const { readDurableDeliveryCandidate: _readDdc } = await import("./output/durable-delivery-candidate");
-        const _durableCandidate = _readDdc(ai as unknown as Record<string, unknown>);
+        const _durableCandidate = _readDdc(
+          ai as unknown as Record<string, unknown>,
+          _terminalGeneration,
+          ({ candidateGenerationId, currentGenerationId }) => {
+            console.warn(JSON.stringify({
+              tag: "[DURABLE-CANDIDATE-RECOVERY]",
+              event: "durable_delivery_candidate_rejected_stale_generation",
+              sessionId,
+              candidateGenerationId,
+              currentGenerationId,
+            }));
+            storage.createAuditLog({
+              sessionId,
+              action: "durable_delivery_candidate_rejected_stale_generation",
+              details: { candidateGenerationId, currentGenerationId, site: "persistCanonicalTerminalState_recovery" },
+            }).catch((e: unknown) => console.warn(`[DDC-STALE-REJECT] session=${sessionId}: audit log write failed:`, e instanceof Error ? e.message : String(e)));
+          },
+        );
         if (_durableCandidate) {
           console.info(JSON.stringify({
             tag: "[DURABLE-CANDIDATE-RECOVERY]",
@@ -1964,7 +1991,7 @@ export async function persistCanonicalTerminalState(
               body: _auditLogRescueBody,
               source: "audit_log_rescue",
               routeFamily: _effectiveRouteFamily,
-              generationId: null,
+              generationId: _terminalGeneration,
               outputIntegrityPassed: true,
               outputContractPassed: null,
               safetyCompatible: true,
@@ -2502,7 +2529,24 @@ export async function persistCanonicalTerminalState(
           }
           // 2. Durable delivery candidate
           if (!_priorMonoBody) {
-            const _ddcForMono = _readDdcMono(ai);
+            const _ddcForMono = _readDdcMono(
+              ai,
+              _terminalGeneration,
+              ({ candidateGenerationId, currentGenerationId }) => {
+                console.warn(JSON.stringify({
+                  tag: "[FINALIZATION-MONOTONICITY]",
+                  event: "durable_delivery_candidate_rejected_stale_generation",
+                  sessionId,
+                  candidateGenerationId,
+                  currentGenerationId,
+                }));
+                storage.createAuditLog({
+                  sessionId,
+                  action: "durable_delivery_candidate_rejected_stale_generation",
+                  details: { candidateGenerationId, currentGenerationId, site: "persistCanonicalTerminalState_monotonicity" },
+                }).catch((e: unknown) => console.warn(`[DDC-STALE-REJECT] session=${sessionId}: audit log write failed:`, e instanceof Error ? e.message : String(e)));
+              },
+            );
             if (_ddcForMono) {
               _priorMonoBody = _ddcForMono.body;
               _priorMonoPubState = _ddcForMono.publicationState;

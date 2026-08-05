@@ -74,6 +74,10 @@ export function buildDurableDeliveryCandidate(input: {
 export function readDurableDeliveryCandidate(
   ai: unknown,
   currentGenerationId?: number | null,
+  onStaleRejected?: (details: {
+    candidateGenerationId: number | null;
+    currentGenerationId: number;
+  }) => void,
 ): DurableDeliveryCandidate | null {
   if (!ai || typeof ai !== "object") return null;
   const raw = (
@@ -99,13 +103,20 @@ export function readDurableDeliveryCandidate(
   }
   // Generation guard: reject stale candidates from an abandoned execution
   // generation to prevent them being published after a route restart.
-  if (
-    typeof currentGenerationId === "number" &&
-    currentGenerationId !== null &&
-    typeof candidate.generationId === "number" &&
-    candidate.generationId !== currentGenerationId
-  ) {
-    return null;
+  //
+  // When currentGenerationId is a valid number, reject any candidate whose
+  // generationId does not match — including candidates with generationId=null
+  // (written before generation tracking was wired). A null candidate generationId
+  // means the write site did not thread the generation through, which is
+  // indistinguishable from a stale candidate from a prior run; treat it as stale.
+  if (typeof currentGenerationId === "number") {
+    if (candidate.generationId !== currentGenerationId) {
+      onStaleRejected?.({
+        candidateGenerationId: candidate.generationId ?? null,
+        currentGenerationId,
+      });
+      return null;
+    }
   }
   return candidate as DurableDeliveryCandidate;
 }
