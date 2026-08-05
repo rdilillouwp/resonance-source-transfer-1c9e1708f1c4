@@ -1,0 +1,175 @@
+Use this exactly. It is designed to prevent resume behavior, stale artifacts, and ambiguous reporting.
+
+⸻
+
+START — Production Pilot Validation (Post-2986 Repair)
+
+Objective
+
+Execute a completely fresh three-fixture production pilot against the currently published production build to validate the route-frontier repair before any official benchmark begins.
+
+This is a validation run only. Do not automatically continue into Official Benchmark Part 1.
+
+Preconditions (must all pass before launch)
+
+1. Confirm the deployed production commit equals current HEAD.
+2. Confirm benchmark-pilot uses:
+    * BENCH-OC1
+    * BENCH-OC2
+    * BENCH-OC3
+3. Confirm no previous benchmark-pilot process is running.
+4. Confirm no existing production sessions are still active for:
+    * fp-biz-01
+    * fp-rel-01
+    * fp-grief-01
+5. Confirm no stale fixture JSON files exist in the new output directory.
+6. Create a brand-new timestamped output directory.
+7. Do not resume any previous pilot.
+8. Disable reuse of cached fixture results.
+
+Abort immediately if any precondition fails.
+
+⸻
+
+Execute
+
+Run the standard production three-fixture pilot only.
+
+Exactly one repetition.
+
+No official benchmark.
+
+No dev collection.
+
+No retries using previous session IDs.
+
+Every fixture must create a brand-new production session.
+
+⸻
+
+Required reporting
+
+For every fixture report:
+
+* fixture
+* session ID
+* provider
+* model
+* publication state
+* terminal status
+* public output length
+* first 150 characters
+* 201-character canned withhold? (yes/no)
+* wall time
+* phase_passed count
+* pair mode
+* collector state
+* canonical publication decision ID
+* canonical terminal write result
+* final persisted publication state
+* final persisted terminal state
+
+If any fixture fails, include:
+
+* exact failing audit event
+* exact code path
+* exact branch
+* exact file
+* exact function
+* exact line
+* exact reason
+
+Do not summarize.
+
+Show the actual evidence.
+
+⸻
+
+Additional validation
+
+Explicitly verify these architectural repairs.
+
+D1
+
+Pilot gate correctly rejects:
+
+* null publication state
+* collector timeout
+* empty invalid output
+
+D2
+
+Confirm:
+
+* no route-frontier mutation
+* no phase identity mismatch
+* phase_17
+* phase_23
+* phase_24
+
+all execute normally.
+
+Verify no:
+
+* integrityBreached
+* ownerless in_progress
+* execution_ownerless_in_progress_prevented
+* phase_identity_mismatch
+
+events occur.
+
+D3
+
+Confirm every terminal write is preceded by:
+
+canonical_publication_decision_persisted
+
+No advisory_fallthrough should be required during healthy execution.
+
+D4
+
+If any timeout occurs, verify:
+
+* real phase index
+* real completed phases
+
+are recorded.
+
+D5
+
+Confirm no rescue body falls below the quality floor.
+
+⸻
+
+Acceptance criteria
+
+Pilot passes only if ALL are true:
+
+* 3/3 fixtures valid
+* 3/3 publication states non-null
+* 3/3 terminal states resolved
+* 3/3 public answers non-empty
+* no collector timeout
+* no phase identity mismatch
+* no execution-frontier violation
+* no ownerless session
+* no CPA ordering failure
+* valid attribution for all three
+* no 201-character canned withhold
+* no unresolved benchmark infrastructure warnings
+
+If every condition passes:
+
+Return:
+
+PILOT PASSED — READY FOR OFFICIAL BENCHMARK PART 1
+
+Do not automatically start Part 1.
+
+If any condition fails:
+
+Return:
+
+PILOT FAILED
+
+Include the complete forensic evidence required to produce the next code-level fix. Do not propose speculative solutions. Only report evidence and the exact failing execution path.
