@@ -1,0 +1,435 @@
+We now have enough evidence to define the complete repair. There are three runtime fixes and one stale-test correction. The 11 rescue failures are a real regression from the latest change; the other runtime violations are also real. Cluster B is the only case where the tests—not the runtime—are wrong.
+
+Final repair package
+
+Repair A — Fix concrete-action detection without weakening A3
+
+Root defect
+
+The new default_par contract correctly requires one hard element:
+
+hardRequiredElements: ["concrete_action"]
+
+The defect is that CONCRETE_ACTION_RX recognizes only a narrow set of recommendation phrases. It fails substantive directive language already used throughout the runtime:
+
+* “Prioritize defining…”
+* “Proceed with…”
+* “Pause and clarify…”
+* “Establish one concrete…”
+* “Identify the specific…”
+
+That converts legitimate rescue bodies from advisory to withheld.
+
+File
+
+shared/output-contract-gate.ts
+
+Required change
+
+Do not remove the concrete-action requirement. Do not exempt rescue outputs. Extend the detector to recognize genuinely directive constructions.
+
+The safest implementation is to split the detector into two parts rather than continuously enlarging one opaque expression.
+
+const EXPLICIT_RECOMMENDATION_RX =
+  /\b(?:recommend(?:ation|ed|ing)?|suggest(?:ion|ed|ing)?|advise?(?:d|s)?|I\s+would\s+(?:encourage|suggest|recommend|advise)|you\s+should|you\s+might\s+(?:want\s+to|consider|benefit|try)|worth\s+(?:trying|having|considering)|try\s+to|next\s+step|first\s+step|start\s+(?:by|with|today|now)|begin\s+(?:by|with)|the\s+most\s+useful\s+(?:path|approach|step)|useful\s+(?:first\s+)?(?:step|approach|path)|concrete\s+(?:next\s+step|step|action))\b/i;
+
+Add a second detector for directive action language:
+
+const DIRECTIVE_ACTION_RX =
+  /(?:^|[.!?:]\s+|\n\s*(?:[-*•]|\d+[.)])?\s*)(
+    prioritize\b |
+    proceed\s+with\b |
+    pause\s+and\b |
+    focus\s+on\b |
+    commit\s+to\b |
+    establish\b |
+    identify\b |
+    define\b |
+    clarify\b |
+    document\b |
+    schedule\b |
+    contact\b |
+    ask\b |
+    compare\b |
+    verify\b |
+    create\b |
+    write\b |
+    request\b |
+    review\b
+  )/ix;
+
+TypeScript does not support free-spacing regex syntax. Implement it as a compact expression:
+
+const DIRECTIVE_ACTION_RX =
+  /(?:^|[.!?:]\s+|\n\s*(?:[-*•]|\d+[.)])?\s*)(?:prioritize\b|proceed\s+with\b|pause\s+and\b|focus\s+on\b|commit\s+to\b|establish\b|identify\b|define\b|clarify\b|document\b|schedule\b|contact\b|ask\b|compare\b|verify\b|create\b|write\b|request\b|review\b)/im;
+
+Then:
+
+const hasConcreteAction =
+  EXPLICIT_RECOMMENDATION_RX.test(bodyStr) ||
+  DIRECTIVE_ACTION_RX.test(bodyStr);
+
+Use hasConcreteAction in _elementPresence.
+
+Why this shape
+
+Anchoring the directive verbs to:
+
+* the beginning of the answer;
+* the beginning of a sentence;
+* punctuation followed by a new directive;
+* or the start of a list item
+
+avoids matching descriptive third-person prose such as:
+
+“The study established a correlation.”
+
+But it correctly recognizes:
+
+“Establish one accountability check-in.”
+
+Important boundary
+
+Keep existing generic-listicle detection independent:
+
+if (hasGenericListicle || missingHardElements.length > 0) {
+  failedAssertions.push("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+}
+
+A generic listicle does not become valid merely because one bullet begins with “prioritize.”
+
+Do not add the proposed test mock
+
+Do not mock validateOutputContract in the rescue integration suite.
+
+Those tests are valuable precisely because they caught a real shared-runtime regression. Mocking the actual output-contract gate would hide future integration defects.
+
+The existing mock of validateAndGateOutput can remain because it isolates the LLM-based gate. The rule-based OCG must continue running live in this integration suite.
+
+Required tests
+
+Add to tests/unit/output-contract-gate.test.ts:
+
+1. Passes: Prioritize defining the boundary you need.
+2. Passes: Proceed with a visible first milestone.
+3. Passes: Pause and clarify before committing.
+4. Passes: Establish one accountability check-in.
+5. Passes: Identify the specific condition that would change your decision.
+6. Fails: The study established a relationship between the variables.
+7. Fails: The report identifies several issues.
+8. Fails: Let us pause and reflect. when it contains no actual next action.
+9. Generic listicle remains blocked even when it contains one directive verb.
+10. Original vacuous advisory remains blocked.
+
+Then rerun all 11 audit-log rescue tests. They must return advisory, not withheld.
+
+⸻
+
+Repair B — Correct the two stale source-precedence tests
+
+Root finding
+
+Standalone phrases such as:
+
+“highly likely”
+
+are intentionally allowed after Repair 4. They are calibrated qualifiers, not absolute certainty.
+
+The runtime blocks them only when combined with an unsupported absolute-certainty assertion.
+
+Therefore these two failures are stale expectations, not runtime defects.
+
+File
+
+tests/unit/source-precedence.test.ts
+
+Replace the first expectation
+
+Current intent:
+
+expect(r.ok).toBe(false);
+expect(r.reason).toBe("unrepaired_naked_estimate");
+
+Correct expectation:
+
+expect(r.ok).toBe(true);
+expect(r.reason).toBeNull();
+
+Rename the test so it describes the current contract:
+
+it("permits a standalone calibrated probability phrase", ...)
+
+Replace the source-selection expectation
+
+Current:
+
+expect(sel.source).toBe("standard_output");
+
+Correct:
+
+expect(sel.source).toBe("synthesized_output");
+expect(sel.diagnostics.synth.reason).toBeNull();
+
+Rename accordingly.
+
+Add the real blocking regression test
+
+it("rejects a probability qualifier combined with unsupported absolute certainty", () => {
+  const body = [
+    "The outcome is highly likely under the stated assumptions.",
+    "It is guaranteed to succeed regardless of changing conditions.",
+    "Additional analytical context ".repeat(20),
+  ].join(" ");
+  const result = isSubstantiveSafeBody(body, validatorOpts);
+  expect(result.ok).toBe(false);
+  expect(result.reason).toBe("unrepaired_naked_estimate");
+});
+
+Do not change
+
+* containsNakedEstimate
+* repairNakedEstimates
+* NAKED_PROBABILITY_VERB
+* production caller signatures
+
+The existing policy is intentional and coherent.
+
+⸻
+
+Repair C — Remove the direct terminal-status writer
+
+Root defect
+
+This last-resort write:
+
+await storage.updateSessionStatus(
+  sessionId,
+  "knowledge_gap",
+  0,
+);
+
+updates only status. It can leave publication_state null and bypass the canonical V2 terminal contract.
+
+The intent—preventing a permanent stuck session—is valid. The writer is not.
+
+File
+
+server/lib/runtime/phase-controller.ts
+
+Replace the entire direct-write block
+
+Do not retain a status-only fallback.
+
+Use the existing canonical closure system:
+
+if (_preflightVerdict.verdict === "withheld") {
+  const {
+    ensureCanonicalTerminalClosure: ensureLastResortClosure,
+  } = await import("./terminal-closure");
+  const closureResult = await ensureLastResortClosure({
+    sessionId,
+    reason: "fast_fail_gate",
+    source: "preflight_last_resort",
+  });
+  await storage.createAuditLog({
+    sessionId,
+    action: "preflight_last_resort_canonical_closure",
+    details: {
+      succeeded: closureResult.succeeded,
+      terminalStatus: closureResult.terminalStatus ?? null,
+      publicationState: closureResult.publicationState ?? null,
+      fallbackUsed: closureResult.fallbackUsed ?? null,
+    },
+  });
+  return {
+    finalized: true,
+    hardlocked: false,
+    phaseEvents: [],
+  };
+}
+
+Use the actual EnsureCanonicalTerminalClosureInput and result field names from current HEAD. Do not invent fields that the current type does not expose. The semantic requirements are:
+
+* invoke ensureCanonicalTerminalClosure;
+* use reason fast_fail_gate;
+* write through canonical terminal persistence;
+* never call updateSessionStatus directly;
+* log the result;
+* return without continuing phase execution.
+
+Failure semantics
+
+ensureCanonicalTerminalClosure already:
+
+1. attempts writeCanonicalTerminalStatus;
+2. falls back to a failure-envelope persistTerminalOutcome;
+3. contains anti-recursion protection;
+4. catches its own errors.
+
+Do not add another raw writer if both canonical attempts fail. That would recreate the same authority violation.
+
+If even canonical closure cannot persist because the database is unavailable, log an infrastructure failure and allow the watchdog to retry canonical closure later. Do not create a partially terminal session.
+
+Required tests
+
+Add a focused preflight closure suite:
+
+1. persistTerminalOutcome succeeds → canonical withheld/failed tuple persisted.
+2. persistTerminalOutcome fails, first closure succeeds → publication state non-null.
+3. Primary closure path fails, failure-envelope fallback succeeds.
+4. Both persistence mechanisms fail → no direct updateSessionStatus call occurs.
+5. Static writer guard finds zero violations.
+6. Final session cannot have terminal status with null publication state through this path.
+
+⸻
+
+Repair D — Remove the V1 answer-field read
+
+Root defect
+
+phase-controller.ts reads:
+
+ai.finalPublicAnswer
+
+inside decision logic.
+
+That is a V1 mirror field and violates the V2 terminal-outcome ownership boundary.
+
+Both failing guard tests identify the same line.
+
+File
+
+server/lib/runtime/phase-controller.ts
+
+Exact replacement
+
+Change:
+
+const candidates: (string | null | undefined)[] = [
+  ai.finalPublicAnswer as string | undefined,
+  ai.synthesizedOutput as string | undefined,
+  ai.advisoryRecoveryOutput as string | undefined,
+];
+
+to:
+
+const terminalOutcome =
+  ai.terminalOutcome &&
+  typeof ai.terminalOutcome === "object"
+    ? ai.terminalOutcome as Record<string, unknown>
+    : undefined;
+const candidates: (string | null | undefined)[] = [
+  terminalOutcome?.finalAnswer as string | undefined,
+  ai.synthesizedOutput as string | undefined,
+  ai.advisoryRecoveryOutput as string | undefined,
+];
+
+Keep the rest of _findExistingSubstantiveDeliverable unchanged unless the current types permit a stronger typed access.
+
+Why this is correct
+
+The helper is looking for an answer preserved by an earlier canonical finalization attempt. The canonical source is:
+
+terminalOutcome.finalAnswer
+
+not the raw V1 mirror.
+
+For a legacy session with no V2 envelope, this candidate is absent. The helper can still consider:
+
+* synthesized output;
+* advisory recovery output.
+
+Do not add an allowlist exception. The guard is correct.
+
+Required tests
+
+1. Both authority guard suites pass.
+2. A V2 terminalOutcome.finalAnswer is recognized as an existing deliverable.
+3. A canned withhold in terminalOutcome.finalAnswer is rejected.
+4. A substantive synthesis remains eligible.
+5. A substantive advisory-recovery body remains eligible.
+6. A legacy finalPublicAnswer value alone is ignored.
+7. No new imports of getCanonicalFinalAnswer are added to phase-controller.ts.
+
+⸻
+
+Cross-cutting verification
+
+Run in this order.
+
+Focused repair tests
+
+* tests/contracts/task-1478-audit-log-rescue-integration.test.ts
+* tests/unit/output-contract-gate.test.ts
+* tests/unit/source-precedence.test.ts
+* tests/unit/terminal-status-writer-guard.test.ts
+* tests/unit/v1-direct-read-static-guard.test.ts
+* tests/unit/v2-authority-reader-sweep.test.ts
+* new preflight last-resort closure tests
+
+Required result:
+
+0 failures
+
+Default-PAR regression protection
+
+Rerun:
+
+* response-obligations.test.ts
+* response-obligations-cross-gate.test.ts
+* personal-advisory-quality-gate.test.ts
+* par-gate.test.ts
+
+Verify:
+
+* default_par still hard-requires only concrete_action;
+* recommended structure remains non-blocking;
+* explicit binary/comparative prompts still require all three structural elements;
+* fp-rel-01-shaped output remains deliverable.
+
+Publication and finalization safety
+
+Rerun:
+
+* CPA suites
+* finalization race suites
+* terminal closure suites
+* watchdog suites
+* publication matrix
+* output integrity
+* audit-log rescue contracts
+
+Type and startup gates
+
+* TypeScript must pass.
+* Working tree must be clean.
+* No migrations should be added.
+* Startup must remain clean.
+* No new direct terminal writes.
+* No new V1 authority reads.
+* No benchmark or fixture-specific runtime logic.
+
+Acceptance criteria
+
+The repair is complete only when:
+
+* all 11 rescue tests pass;
+* both corrected source-precedence tests pass;
+* the new compound-certainty test passes;
+* all three architectural guards pass;
+* no direct status-only terminal write remains;
+* no ai.finalPublicAnswer read remains in phase-controller.ts;
+* all default-PAR tests remain green;
+* broad regression suite has zero failures;
+* TypeScript passes;
+* runtime changes contain no benchmark-specific branching.
+
+Final diagnosis
+
+The 16 failures reduce to:
+
+* 1 runtime regression affecting 11 tests;
+* 2 stale assertions reflecting an intentionally superseded policy;
+* 2 genuine architectural runtime defects, one of which is reported by two separate guards.
+
+This is the complete repair. The correct outcome is a repository with zero failing tests, not a report that merely labels them pre-existing.

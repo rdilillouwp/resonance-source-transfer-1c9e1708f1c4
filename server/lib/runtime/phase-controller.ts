@@ -2669,8 +2669,18 @@ export async function finalizeSession(
       function _findExistingSubstantiveDeliverable(
         ai: Record<string, unknown>,
       ): string | null {
+        // Read the V2 terminal outcome envelope for the canonical final answer.
+        // Do NOT read ai.finalPublicAnswer (V1 mirror field) — decision-logic files
+        // must operate on V2 terminalOutcome only. For legacy sessions with no V2
+        // envelope, terminalOutcome is undefined and this candidate is absent; the
+        // helper falls through to synthesizedOutput and advisoryRecoveryOutput.
+        const terminalOutcome =
+          ai.terminalOutcome &&
+          typeof ai.terminalOutcome === "object"
+            ? ai.terminalOutcome as Record<string, unknown>
+            : undefined;
         const candidates: (string | null | undefined)[] = [
-          ai.finalPublicAnswer as string | undefined,
+          terminalOutcome?.finalAnswer as string | undefined,
           ai.synthesizedOutput as string | undefined,
           ai.advisoryRecoveryOutput as string | undefined,
         ];
@@ -10827,26 +10837,30 @@ async function runSessionToCompletionInner(
 
     if (_preflightVerdict.verdict === "withheld") {
       // Last-resort defense: if persistTerminalOutcome threw inside terminateSession
-      // AND ensureCanonicalTerminalClosure also failed, the session can remain
-      // in_progress indefinitely — the watchdog enters a permanent loop.
-      // Force a direct status write here to prevent that deadlock.
-      // This runs AFTER the terminal closure chain has already been attempted.
-      try {
-        const _stuckCheck = await storage.getSession(sessionId);
-        if (_stuckCheck?.status === "in_progress") {
-          await storage.updateSessionStatus(sessionId, "knowledge_gap", 0);
-          console.warn(
-            `[PREFLIGHT] Session ${sessionId}: last-resort status write applied` +
-            ` — budget preflight withheld but session remained in_progress` +
-            ` after terminateSession + ensureCanonicalTerminalClosure both failed.`,
-          );
-        }
-      } catch (lastResortErr: unknown) {
-        console.error(
-          `[PREFLIGHT] Session ${sessionId}: last-resort status write FAILED:`,
-          lastResortErr instanceof Error ? lastResortErr.message : String(lastResortErr),
-        );
-      }
+      // AND the governor's ensureCanonicalTerminalClosure attempt also failed, the
+      // session can remain in_progress indefinitely — the watchdog enters a permanent loop.
+      // Route through the canonical closure system to ensure publication_state is set.
+      // Never call updateSessionStatus directly — that path leaves publication_state null
+      // and violates the V2 terminal writer contract.
+      const {
+        ensureCanonicalTerminalClosure: ensureLastResortClosure,
+      } = await import("./terminal-closure");
+      const closureResult = await ensureLastResortClosure({
+        sessionId,
+        reason: "fast_fail_gate",
+        source: "preflight_last_resort",
+      });
+      await storage.createAuditLog({
+        sessionId,
+        action: "preflight_last_resort_canonical_closure",
+        details: {
+          persisted: closureResult.persisted,
+          skipped: closureResult.skipped,
+          publicationState: closureResult.publicationState ?? null,
+          skipReason: closureResult.skipReason ?? null,
+          attempted: closureResult.attempted,
+        },
+      });
       return { finalized: true, hardlocked: false, phaseEvents: [] };
     }
   }

@@ -356,6 +356,165 @@ describe("Assertion 3 — Personal advisory quality floor", () => {
   });
 });
 
+// ─── Assertion 3 — Directive-action concrete_action detection ─────────────
+//
+// DIRECTIVE_ACTION_RX is anchored to sentence/line/list-item boundaries so that
+// imperative directives match while descriptive third-person prose does not.
+// The 10 tests below verify: (a) five PASS cases, (b) three FAIL cases for
+// third-person/non-directive prose, and (c) two structural edge cases.
+
+describe("Assertion 3 — Directive-action concrete_action detection", () => {
+  const PAR_PROMPT: PromptMeta = {
+    userInput: "I keep starting projects and abandoning them halfway through.",
+    safetyBlocked: false,
+  };
+
+  // Enough surrounding prose to satisfy A4 length and A5 body-present checks
+  // without accidentally satisfying EXPLICIT_RECOMMENDATION_RX.
+  const prose = " ".repeat(5) + "This is a deeply personal pattern worth understanding carefully. ".repeat(8);
+
+  function parBody(directive: string): string {
+    return directive + "\n\n" + prose;
+  }
+
+  it("PASS: 'Prioritize defining the boundary you need.' — sentence-initial imperative", () => {
+    const result = validateOutputContract(
+      parBody("Prioritize defining the boundary you need."),
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).not.toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toEqual([]);
+  });
+
+  it("PASS: 'Proceed with a visible first milestone.' — sentence-initial imperative", () => {
+    const result = validateOutputContract(
+      parBody("Proceed with a visible first milestone."),
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).not.toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toEqual([]);
+  });
+
+  it("PASS: 'Pause and clarify before committing.' — sentence-initial imperative", () => {
+    const result = validateOutputContract(
+      parBody("Pause and clarify before committing."),
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).not.toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toEqual([]);
+  });
+
+  it("PASS: 'Establish one accountability check-in.' — sentence-initial imperative", () => {
+    const result = validateOutputContract(
+      parBody("Establish one accountability check-in."),
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).not.toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toEqual([]);
+  });
+
+  it("PASS: 'Identify the specific condition that would change your decision.' — sentence-initial imperative", () => {
+    const result = validateOutputContract(
+      parBody("Identify the specific condition that would change your decision."),
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).not.toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toEqual([]);
+  });
+
+  it("FAIL: 'The study established a relationship between the variables.' — third-person descriptive prose does not match", () => {
+    // DIRECTIVE_ACTION_RX requires the verb to appear after a sentence boundary
+    // or at the start of the body — not mid-sentence after a subject.
+    const body = "The study established a relationship between the variables. " + prose;
+    const result = validateOutputContract(
+      body,
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toContain("concrete_action");
+  });
+
+  it("FAIL: 'The report identifies several issues.' — third-person descriptive prose does not match", () => {
+    const body = "The report identifies several issues with the current approach. " + prose;
+    const result = validateOutputContract(
+      body,
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toContain("concrete_action");
+  });
+
+  it("FAIL: 'Let us pause and reflect.' — verb is mid-sentence, not sentence-initial, so DIRECTIVE_ACTION_RX does not match", () => {
+    // DIRECTIVE_ACTION_RX requires the directive verb to appear at: start of string,
+    // after a sentence-ending punctuation mark, after a newline, or at the start of a
+    // list item. In "Let us pause and reflect." the verb "pause" is mid-sentence (after
+    // the subject "Let us"), so the boundary condition does not trigger and the body
+    // correctly fails A3. Compare: "Pause and reflect on this." (sentence-initial) DOES
+    // match.
+    const shortBody = "Let us pause and reflect. " + " really ".repeat(20);
+    const result = validateOutputContract(
+      shortBody,
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    // "pause" is NOT sentence-initial here → DIRECTIVE_ACTION_RX does NOT match →
+    // concrete_action is missing → A3 fires.
+    expect(result.a3Diagnostics?.missingHardElements).toContain("concrete_action");
+    expect(result.failedAssertions).toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+  });
+
+  it("FAIL: generic listicle remains blocked even when one bullet begins with a directive verb", () => {
+    // Listicle detection is independent of concrete_action detection.
+    // A body that has a generic listicle item fails A3 regardless of whether
+    // a directive verb is present in another bullet.
+    const listicleWithDirective =
+      "Following through on meaningful projects requires commitment.\n\n" +
+      "1. Clarify Your Why\n" +
+      "2. Prioritize defining your goal\n" +
+      "3. Stay Consistent\n" +
+      "4. Fight Perfectionism";
+    const result = validateOutputContract(
+      listicleWithDirective,
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.hasGenericListicle).toBe(true);
+  });
+
+  it("FAIL: original vacuous advisory ('Only you can decide') remains blocked", () => {
+    const body =
+      "This is a deeply personal situation. Only you can know what is right for your " +
+      "circumstances. Take time to reflect on what truly matters to you and trust your " +
+      "own judgment. Everyone's path is different and there is no universally correct " +
+      "answer to a question like this.";
+    const result = validateOutputContract(
+      body,
+      PAR_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
+    expect(result.failedAssertions).toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toContain("concrete_action");
+  });
+});
+
 // ─── Assertion 4: Minimum substance ───────────────────────────────────────
 
 describe("Assertion 4 — Minimum substance", () => {

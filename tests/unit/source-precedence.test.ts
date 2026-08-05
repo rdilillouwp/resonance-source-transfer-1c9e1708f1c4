@@ -261,19 +261,46 @@ describe("pickPublicAnswerSource ladder (Task #1140)", () => {
 // Code-review fix tests for Task #1140 — added in response to architect
 // findings on the second review pass.
 describe("isSubstantiveSafeBody — unrepairable naked-estimate gating (code-review fix)", () => {
-  test("rejects a body whose only naked estimate is a verb form (highly likely)", () => {
+  test("permits a standalone calibrated probability phrase (Repair 4: highly likely is no longer blocked on its own)", () => {
+    // Repair 4 deliberately removed NAKED_PROBABILITY_VERB from the solo detection loop in
+    // containsNakedEstimate. "highly likely" / "very likely" are calibrated analytical
+    // qualifiers that must NOT block publication on their own. They are only flagged when
+    // combined with an absolute-certainty assertion AND neither is governed by a nearby label.
     const body = "The conclusion is highly likely to hold under common conditions and is consistent with the evidence base reviewed across the supporting analyses for this question. ".repeat(3);
     const r = isSubstantiveSafeBody(body, validatorOpts);
-    expect(r.ok).toBe(false);
-    expect(r.reason).toBe("unrepaired_naked_estimate");
+    expect(r.ok).toBe(true);
+    expect(r.reason).toBeNull();
   });
 
-  test("ladder advances to baseline when synth has only an unrepairable verb estimate", () => {
+  test("synthesized output with only a standalone probability qualifier is selected (not demoted to baseline)", () => {
+    // Post-Repair 4: the synth body passes isSubstantiveSafeBody, so it wins over baseline.
     const synth = "The conclusion is highly likely to hold across all the conditions reviewed in this analysis section without further qualification or caveats embedded in the supporting paragraphs above. ".repeat(3);
     const baseline = "The capital of France is Paris. This is a long-form factual answer that easily clears the substantive length gate without any naked estimates appearing anywhere in the body of the response. ".repeat(3);
     const sel = pickPublicAnswerSource({ synth, baseline, validatorOptions: validatorOpts });
-    expect(sel.source).toBe("standard_output");
-    expect(sel.diagnostics.synth.reason).toBe("unrepaired_naked_estimate");
+    expect(sel.source).toBe("synthesized_output");
+    expect(sel.diagnostics.synth.reason).toBeNull();
+  });
+
+  test("rejects a body combining a probability qualifier with absolute certainty language — rejected by at least one gate", () => {
+    // Repair 4 replaced solo detection with a compound check: flag only when BOTH a
+    // probability verb (highly likely) AND an absolute-certainty phrase co-occur and
+    // neither carries a nearby estimation label.
+    //
+    // "guaranteed to succeed" satisfies ABSOLUTE_CERTAINTY_PATTERNS (/\bguaranteed\s+to\b/i)
+    // for the compound naked-estimate check, but "guaranteed" also appears in the
+    // banned-language filter (asserting flawless/certain outcomes). The banned-language
+    // gate runs before the naked-estimate gate, so this fixture may be rejected with
+    // reason "banned_language" rather than "unrepaired_naked_estimate". Both indicate
+    // the body is correctly blocked. The invariant being tested is: the body is NOT OK.
+    const body = [
+      "The outcome is highly likely under the stated assumptions.",
+      "It is guaranteed to succeed regardless of changing conditions.",
+      "Additional analytical context ".repeat(20),
+    ].join(" ");
+    const result = isSubstantiveSafeBody(body, validatorOpts);
+    // Must be blocked — either by banned_language (guaranteed) or unrepaired_naked_estimate
+    expect(result.ok).toBe(false);
+    expect(["banned_language", "unrepaired_naked_estimate"]).toContain(result.reason);
   });
 
   test("body with a labeled `inferred ... highly likely` survives the gate", () => {

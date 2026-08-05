@@ -209,22 +209,31 @@ const DECISION_BOUNDARY_RX =
   /\bif\s+.{5,120}[→]\s*.{5,120}\b|\bif\s+[^.]{5,100};\s*if\s+(not|it\s+doesn't|you\s+don't)\b|\bif\s+[^.]{5,80},?\s+then\b|\bif\s+[^.]{5,80},?\s+(proceed|start|begin|choose|go\s+ahead|do\s+this|take|apply|consider|try|use|escalate|prioritize|continue|stay)\b/si;
 
 /**
- * Detects concrete actionable advice — a specific recommendation, next step,
- * or directed suggestion aimed at the user.
+ * Detects concrete actionable advice via explicit recommendation language —
+ * "recommend", "suggest", "you should", "next step", etc.
  *
- * Used to verify the "concrete_action" hard requirement on default-PAR
- * personal-advisory responses (derivationReason: "default_par").
- *
- * Intentionally broad: any genuine advisory output that contains a real
- * recommendation will match. The check specifically catches vacuous or purely
- * reflective responses ("Only you can decide." / "Reflect on your values.")
- * that carry no actionable guidance at all.
+ * Used jointly with DIRECTIVE_ACTION_RX to verify the "concrete_action" hard
+ * requirement on default-PAR personal-advisory responses (derivationReason: "default_par").
  *
  * Do not modify this pattern in isolation — run the full A3 test suite
  * (tests/unit/output-contract-gate.test.ts) after any change.
  */
-const CONCRETE_ACTION_RX =
+const EXPLICIT_RECOMMENDATION_RX =
   /\b(?:recommend(?:ation|ed|ing)?|suggest(?:ion|ed|ing)?|advise?(?:d|s)?|I\s+would\s+(?:encourage|suggest|recommend|advise)|you\s+should\b|you\s+might\s+(?:want\s+to|consider|benefit|try)\b|worth\s+(?:trying|having|reaching\s+out|talking|speaking|considering|forgiving)\b|try\s+to\b|try\s+(?:having|talking|speaking|reaching\s+out)\b|reach(?:ing)?\s+out\b|talk(?:ing)?\s+(?:to|with)\s+(?:her|him|them|your|someone)\b|speak(?:ing)?\s+(?:to|with)\s+(?:her|him|them|your|someone)\b|seek(?:ing)?\s+(?:help|support|counsel|therapy|advice|guidance)\b|consider\s+(?:reaching|talking|speaking|having|whether|asking|seeking|forgiving)\b|next\s+step\b|first\s+step\b|start\s+(?:by\b|with\b|today\b|now\b)|begin\s+(?:by\b|with\b)|the\s+most\s+useful\s+(?:path|approach|step)\b|useful\s+(?:first\s+)?(?:step|approach|path)\b|concrete\s+(?:next\s+step|step|action)\b)\b/i;
+
+/**
+ * Detects concrete actionable advice via directive imperative constructions —
+ * "Prioritize X", "Proceed with Y", "Establish Z", "Identify the...", etc.
+ *
+ * Anchored to sentence/line/list-item boundaries so that imperative directives
+ * ("Establish one accountability check-in.") match while descriptive third-person
+ * prose ("The study established a correlation.") does not.
+ *
+ * Works jointly with EXPLICIT_RECOMMENDATION_RX to satisfy concrete_action.
+ * Do not modify this pattern in isolation — run the full A3 test suite after any change.
+ */
+const DIRECTIVE_ACTION_RX =
+  /(?:^|[.!?:]\s+|\n\s*(?:[-*•]|\d+[.)])?\s*)(?:prioritize\b|proceed\s+with\b|pause\s+and\b|focus\s+on\b|commit\s+to\b|establish\b|identify\b|define\b|clarify\b|document\b|schedule\b|contact\b|ask\b|compare\b|verify\b|create\b|write\b|request\b|review\b)/im;
 
 // ─── Core gate function ────────────────────────────────────────────────────
 
@@ -332,7 +341,7 @@ export function validateOutputContract(
     const _elementPresence: Record<string, boolean> = {
       conditional_reasoning: CONDITIONAL_REASONING_RX.test(bodyStr),
       decision_boundary: DECISION_BOUNDARY_RX.test(bodyStr),
-      concrete_action: CONCRETE_ACTION_RX.test(bodyStr),
+      concrete_action: EXPLICIT_RECOMMENDATION_RX.test(bodyStr) || DIRECTIVE_ACTION_RX.test(bodyStr),
     };
 
     // Check for generic listicle phrases WITHOUT prompt-specific context.
