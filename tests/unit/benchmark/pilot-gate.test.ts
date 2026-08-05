@@ -43,6 +43,23 @@ describe("evaluatePilotGate — happy path", () => {
     expect(result.runs).toBe(runs);
   });
 
+  // TODO (F3 — UPDATE_STALE_TEST): The `_invalidRun` strict product-readiness gate
+  // added in benchmark-guards.ts now rejects any run where controlled_valid !== true
+  // OR pub is "withheld" / "withheld*" / "failed" / "failed*" / null / "".
+  // The two tests below now fail because the strict gate fires before Gates 0–3:
+  //
+  //   • "passes when controlled runs are withheld" — the withheld run (eth-01) now
+  //     triggers _invalidRun with reason "controlled run was withheld — runtime failed
+  //     to produce a delivery-grade answer". Expected: pass→false, reason to match
+  //     /withheld/i. Remove the expect(result.pass).toBe(true) and assert failure instead.
+  //
+  //   • "passes for all-withheld pilot runs" (Gate 4 REMOVED section, ~L171) — same:
+  //     three withheld runs all hit _invalidRun. Expected: pass→false.
+  //
+  //   • "fails when all 3 controlled runs produced pub=failed" — expects reason to match
+  //     /3\/3/, but _invalidRun fires on the FIRST invalid run and returns a
+  //     fixture-specific message, not a count. Update regex to match the actual message
+  //     format: /Pilot readiness gate failed for fixture ".*": .*pub=failed.*/i or similar.
   it("passes when controlled runs are withheld (withheld is valid RESONANCE behaviour)", () => {
     const runs = [
       makeRun({ controlled_valid: false, controlled_publication_state: "withheld", fixture_id: "eth-01" }),
@@ -93,6 +110,11 @@ describe("evaluatePilotGate — Gate 1: pub=failed", () => {
     ];
     const result = evaluatePilotGate(runs);
     expect(result.pass).toBe(false);
+    // TODO (F3 — UPDATE_STALE_TEST): _invalidRun fires on the first invalid run and
+    // returns a fixture-specific message like
+    // `Pilot readiness gate failed for fixture "car-01": controlled run not delivery-valid (pub=failed)`
+    // rather than a count. The /3\/3/ regex no longer matches. Update to a regex that
+    // matches the actual _invalidRun message format, e.g. /pub=failed/i.
     expect(result.reason).toMatch(/3\/3/);
   });
 });
@@ -175,6 +197,8 @@ describe("evaluatePilotGate — Gate 4 REMOVED: projection never aborts pilot", 
       makeRun({ fixture_id: "c", controlled_valid: false, controlled_publication_state: "withheld" }),
     ];
     const result = evaluatePilotGate(runs);
+    // TODO (F3 — UPDATE_STALE_TEST): _invalidRun now catches withheld sessions.
+    // This test should assert pass→false and reason matching /withheld/i.
     expect(result.pass).toBe(true);
   });
 

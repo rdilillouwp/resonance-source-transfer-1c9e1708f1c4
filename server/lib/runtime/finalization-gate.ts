@@ -2018,6 +2018,20 @@ export async function persistCanonicalTerminalState(
       // Monotonicity check: if a prior approved delivery exists and the proposed
       // state is a downgrade (withheld/failed) with no newly discovered defect,
       // restore the prior body and override v2Pub to the prior publication state.
+      //
+      // TODO (F1 — FIX_RUNTIME): This block must be moved to AFTER the rescue
+      // quality-gate observational block (~L2488–2567). When it fires here, it sets
+      // v2Pub = "advisory" before the rescue observational block's guard is evaluated
+      // (if v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable),
+      // causing that guard to short-circuit to false and suppressing the
+      // rescue_why_logic_breach and rescue_quality_gate_breach audit events, as
+      // well as the RESCUE_PATH_PROMOTED(withheld-advisory) event at L2573.
+      // Correct insertion point: between the closing } of the observational block
+      // (~L2567) and the `const v2PubEffective` computation (~L2568), so that all
+      // observational events are emitted with v2Pub still "withheld", then the mono
+      // enforcer may override v2Pub before v2PubEffective is computed.
+      // Also add newBlockingCause signal mapping from in-scope variables instead of
+      // the hardcoded null (see .agents/memory/ddc-wiring-session.md for signal inventory).
       if (v2Pub === "withheld" || v2Pub === "failed") {
         try {
           const {

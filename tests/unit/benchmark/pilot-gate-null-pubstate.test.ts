@@ -101,6 +101,24 @@ describe("evaluatePilotGate — Gate 0: null/empty publication_state (D1 fix)", 
     expect(result.pass).toBe(true);
   });
 
+  // TODO (F4 — UPDATE_STALE_TEST): The _invalidRun strict product-readiness gate now
+  // catches withheld runs (pub === "withheld") BEFORE Gate 0 is reached. All 8 tests
+  // below that rely on Gate 0 semantics now fail because _invalidRun fires first with
+  // a fixture-specific "controlled run was withheld" or "controlled run invalid" message,
+  // not the "no terminal outcome" message Gate 0 produces.
+  //
+  // Affected expectations per test:
+  //   • "passes when withheld run is invalid" — was pass=true (withheld != null/empty);
+  //     now fails because _invalidRun catches pub="withheld". Fix: assert pass=false,
+  //     reason matching /withheld/i.
+  //   • "passes when null pub_state run is valid=true" — Gate 0 only fires when
+  //     controlled_valid=false AND pub is null/empty. valid=true bypasses Gate 0, but
+  //     _invalidRun also fires when pub===null regardless of valid. Fix: verify whether
+  //     _invalidRun should be gated on controlled_valid=false too; update expectation.
+  //   • The 4 "fails when ... no terminal outcome" + "Gate 0 fires before Gate 1" tests
+  //     — reason now matches the _invalidRun fixture-specific format rather than Gate 0's
+  //     count-based format. Update reason assertions from /no terminal outcome/i to the
+  //     _invalidRun message pattern (e.g. /controlled run.*null|no terminal outcome/i).
   it("passes when withheld run is invalid (withheld is still a valid terminal state)", () => {
     // Regression guard: withheld sessions must NOT be caught by Gate 0.
     const runs = [
