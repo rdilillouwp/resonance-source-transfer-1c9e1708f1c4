@@ -11,16 +11,24 @@ displaced `phase_17` from executor group index 5 to 8. The in-memory `groups` ar
 (built once from the initial route) then ran the wrong phase, synthesis phases
 17/23/24 never executed, and the session stayed `in_progress` with no owner for 24 min.
 
-## Fix inventory (all merged)
+## Fix inventory (all merged across two commits)
 
 | Defect | File | What changed |
 |--------|------|--------------|
-| D2 root | `route-detection.ts:1111-1127` | `applyRouteAdaptation` now appends `toInsert` after `filteredTail`; NEVER re-sorts by canonical order |
+| D2 root | `route-detection.ts:1111` | `applyRouteAdaptation` closing-segment semantic: splits tail into bodyTail (non-CLOSING_SEQUENCE) + closingTail (CLOSING_SEQUENCE, re-sorted canonically); `toInsert` inserted between them. Fixes route-frontier collapse WITHOUT breaking express-route escalation. |
 | D2 cache | `phase-controller.ts` (3 sites) | `clearSessionCache(sessionId)` after every `updateSessionPhaseRoute` — expo, convergence, governor |
-| D2 safety-net | `phase-controller.ts:~11595` | `integrityBreached` path now calls `applyFinalizationGate(allowModelRecovery:false)` then falls back to `markSessionFailedWithRetry`; returns `finalized:true` |
-| D4 | `routes.ts:924-932` | Timeout telemetry: replaced hardcoded `phaseIndex:0, completedPhases:[]` with live `_preSession.currentPhaseIndex` + `phaseRoute.slice(0,idx)`; same live index passed to `markSessionFailedWithRetry` |
+| D2 safety-net | `phase-controller.ts:~11635` | `integrityBreached` path calls `applyFinalizationGate(allowModelRecovery:false)` then falls back to `markSessionFailedWithRetry`; returns `finalized:true`; emits `integrity_breach_forced_terminalization` audit event |
+| D4 | `routes.ts:924-936` | Timeout telemetry: replaced hardcoded `phaseIndex:0, completedPhases:[]` with live `_preSession.currentPhaseIndex` + `phaseRoute.slice(0,idx)`; same live index passed to `markSessionFailedWithRetry` |
 | D1 | `benchmark-guards.ts` | `evaluatePilotGate` Gate 0 added: fails when `controlled_publication_state===null` or `collector_state==="timeout"\|"error"` while `controlled_valid===false` |
 | D1 | `collect-control-pairs.ts` | `collector_state` populated from `ctrl.collection_error` pattern-match (`timeout\|timed.?out\|exceeded.*runtime\|WATCHDOG`) |
+
+## Critical D2 invariant: closing-segment semantic
+- `bodyTail = filteredTail.filter(id => !CLOSING_SEQUENCE_SET.has(id))` — preserves original order
+- `closingTail = filteredTail.filter(...CLOSING_SEQUENCE...).sort(by CLOSING_SEQUENCE canonical order)` — re-sorted to ensure phase_23→phase_24 always correct
+- Result: `[executedPrefix, bodyTail, toInsert, closingTail]`
+- D2 invariant: `phase_17` (body) stays at its original executor group index; `phase_9b` (new) inserts before closing, not before `phase_17`
+- Express-route invariant: on `[phase_1, phase_24]`, injected analysis phases land before `phase_24` (not after it)
+- Recovery invariant: closingTail sorted canonically, so `phase_23→phase_24` correct even if route had them out of order
 
 ## Defects left as known structural issues (not causing stuck sessions)
 
