@@ -484,3 +484,132 @@ The following behaviors were verified and are working as designed:
 ---
 
 *Report generated: 2026-08-05. Audit duration: full session. All findings are read-only observations. No code, tests, workflows, data, or configuration were modified.*
+
+---
+
+## 13. Pending Fix Suggestions (post-audit — DDC wiring session regressions)
+
+The following failures were discovered after the DDC wiring session (`enforceFinalizationMonotonicity`, `refreshFinalizationLease`, Changes 1–7). None have been implemented yet. Each entry identifies the root cause, the exact fix, and the affected file(s).
+
+---
+
+### F1 — Move `enforceFinalizationMonotonicity` to after rescue observational block [BLOCKER — FIX_RUNTIME]
+
+**Failing test:** `tests/contracts/task-1478-audit-log-rescue-integration.test.ts` (4 failures)
+
+**Root cause:** The `enforceFinalizationMonotonicity` block at `finalization-gate.ts:2067` fires inside the `if (v2Pub === "withheld" || v2Pub === "failed")` guard. In the withheld→advisory test fixtures, `session.synthesizedOutput` is a 1,364-char advisory body. The mono enforcer finds it and sets `v2Pub = "advisory"` before the rescue quality-gate observational block at ~L2488 is reached. That block is guarded by `if (v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable)` — with `v2Pub` already `"advisory"`, the guard short-circuits to `false`, suppressing all three of:
+- `rescue_why_logic_breach` audit event
+- `rescue_quality_gate_breach` audit event
+- `RESCUE_PATH_PROMOTED(withheld-advisory)` event (guard at L2573: `v2Pub === "withheld" && v2PubEffective === "advisory"`)
+
+**Failing assertions:**
+```
+expect(whyLogicBreachEvents.length).toBeGreaterThanOrEqual(1)  // got 0
+expect(rescueEvent).toBeDefined()                               // got undefined
+expect(qualityGateBreachEvents.length).toBeGreaterThanOrEqual(1) // got 0 (×2)
+```
+
+**Fix:** Move the entire mono enforcer `try/catch` block (current lines ~2021–2110 in `finalization-gate.ts`) to between the closing `}` of the rescue observational block (~L2567) and the `const v2PubEffective` computation (~L2568). At the new position:
+1. Rescue observational block runs with `v2Pub === "withheld"` → all audit events emitted.
+2. `v2PubEffective` is then computed with `v2Pub` potentially already changed by the mono enforcer — both paths converge correctly on `"advisory"`.
+
+**Secondary suggestion:** Wire `newBlockingCause` from in-scope signals rather than the hardcoded `null`. Available signals at the call site: `terminalizationGuardEnforced`, `resolvedAdversarialFailure`, `ecpePipelineError`, `certificationForbiddenReasons`, `_breachCollapseNonPromotable`.
+
+---
+
+### F2 — Add `updateSessionAdaptiveIntelligence` to storage mock in writer-parity test [BLOCKER — UPDATE_STALE_TEST]
+
+**Failing test:** `tests/unit/v1-v2-writer-parity.test.ts` (1 failure)
+
+**Root cause:** Change 2 added a fire-and-forget call at `persist-terminal-outcome.ts:1793`:
+```ts
+storage.updateSessionAdaptiveIntelligence(outcome.sessionId, { synthesisAttempted: true, synthesisStatus: "completed" }).catch(...)
+```
+The `vi.mock("../../server/storage")` in this test file does not include `updateSessionAdaptiveIntelligence`. Calling `.catch()` on the result of `undefined()` throws a synchronous `TypeError` that propagates through `runFixture` and fails the test.
+
+**Fix:** Add to the `storage` mock object in `tests/unit/v1-v2-writer-parity.test.ts`:
+```ts
+updateSessionAdaptiveIntelligence: vi.fn(async () => {}),
+```
+Also audit `tests/unit/output-contract-sentinel.test.ts` and any other unit test that mocks `server/storage` and exercises `persist-terminal-outcome.ts` for the same missing method.
+
+---
+
+### F3 — Update `pilot-gate.test.ts` for strict `_invalidRun` gate semantics [UPDATE_STALE_TEST]
+
+**Failing test:** `tests/unit/benchmark/pilot-gate.test.ts` (3 failures)
+
+**Root cause:** A strict `_invalidRun` block was added at the top of `evaluatePilotGate` in `benchmark-guards.ts`. It fires when `controlled_valid !== true` OR `pub` is `null / "" / "withheld" / "withheld*" / "failed" / "failed*"`, returning immediately before Gates 0–3. The comment in the code reads: *"withheld is not an acceptable product outcome in a readiness pilot."*
+
+**Specific failures:**
+
+1. `"passes when controlled runs are withheld"` — `eth-01` (withheld) now triggers `_invalidRun`. The `expect(result.pass).toBe(true)` fails. Fix: change assertion to `expect(result.pass).toBe(false)` and add `expect(result.reason).toMatch(/withheld/i)`.
+
+2. `"passes for all-withheld pilot runs regardless of any timing signal"` (in Gate 4 REMOVED section) — all three withheld runs trigger `_invalidRun`. Fix: same as above.
+
+3. `"fails when all 3 controlled runs produced pub=failed"` — expects `result.reason` to match `/3\/3/`. But `_invalidRun` fires on the **first** invalid run and returns a fixture-specific message (e.g. `Pilot readiness gate failed for fixture "car-01": controlled run not delivery-valid (pub=failed)`), not a count. Fix: update the regex to `/pub=failed/i` or `/Pilot readiness gate failed/i`.
+
+---
+
+### F4 — Update `pilot-gate-null-pubstate.test.ts` for `_invalidRun` gate semantics [UPDATE_STALE_TEST]
+
+**Failing test:** `tests/unit/benchmark/pilot-gate-null-pubstate.test.ts` (8 failures)
+
+**Root cause:** Same `_invalidRun` block fires before Gate 0, returning a fixture-specific message (`Pilot readiness gate failed for fixture "X": ...`) rather than Gate 0's count-based `"no terminal outcome"` reason string.
+
+**Specific failures:**
+
+- Tests expecting `result.reason` to match `/no terminal outcome/i` — `_invalidRun` fires first with a different format. Fix: update reason regex to match the `_invalidRun` message, e.g. `/controlled run.*null|no terminal outcome/i`, or restructure so Gate 0 fires before `_invalidRun` for null pub-state runs.
+
+- `"passes when withheld run is invalid"` — previously `pass=true` because withheld ≠ null/empty and Gate 0 doesn't fire on withheld. Now `_invalidRun` catches `pub="withheld"`. Fix: change to `expect(result.pass).toBe(false)` and `expect(result.reason).toMatch(/withheld/i)`.
+
+- `"passes when null pub_state run is valid=true"` — `_invalidRun` checks `pub === null` regardless of `controlled_valid`. Fix: verify whether `_invalidRun` should require `controlled_valid !== true` as a pre-condition for the null-pub case; update expectation accordingly.
+
+---
+
+### F5 — Update `attribution-coverage.test.ts` for `_invalidRun` gate semantics [UPDATE_STALE_TEST]
+
+**Failing test:** `tests/unit/benchmark/attribution-coverage.test.ts` (1 failure)
+
+**Root cause:** Same as F3/F4. The test `"withheld (all 3 pilot withheld) → pilot PASSES"` expects `pass=true` with the comment *"withheld is valid product outcome"*. The `_invalidRun` gate now rejects withheld.
+
+**Fix:** Change the expectation to `expect(result.pass).toBe(false)`, update the comment to reflect the new contract, and add `expect(result.reason).toMatch(/withheld/i)`.
+
+---
+
+### F6 — Update `output-contract-gate.test.ts` canned-envelope assertion [UPDATE_STALE_TEST]
+
+**Failing test:** `tests/unit/output-contract-gate.test.ts` (1 failure)
+
+**Root cause:** `validateOutputContract` now early-exits when it detects the canned sentinel body via `CANNED_NO_ANSWER_LEADS`, returning `{ pass: false, failedAssertions: ["NO_DELIVERY_CANDIDATE"] }` before the A5 check at ~L462 runs.
+
+**Failing assertion:**
+```ts
+expect(result.failedAssertions).toContain("A5_PUBLICATION_STATE_CANNED_NO_ANSWER")
+// actual: ["NO_DELIVERY_CANDIDATE"]
+```
+
+**Fix:** Change the assertion to:
+```ts
+expect(result.failedAssertions).toContain("NO_DELIVERY_CANDIDATE");
+```
+
+---
+
+### F7 — Update `qa-1280-fixes.test.ts` canned-envelope A2 assertion [UPDATE_STALE_TEST]
+
+**Failing test:** `tests/unit/qa-1280-fixes.test.ts` (1 failure — `Task #1436 Fix A` describe block)
+
+**Root cause:** Same early-exit as F6. The test `"canned envelope lead triggers A2 refusal assertion for advisory state"` expects `"A2_ANSWERABLE_PROMPT_REFUSAL"` but the function now returns `"NO_DELIVERY_CANDIDATE"` before the A2 check runs.
+
+**Failing assertion:**
+```ts
+expect(result.failedAssertions).toContain("A2_ANSWERABLE_PROMPT_REFUSAL")
+// actual: ["NO_DELIVERY_CANDIDATE"]
+```
+
+**Fix (option A — match new behaviour):** Change to:
+```ts
+expect(result.failedAssertions).toContain("NO_DELIVERY_CANDIDATE");
+```
+**Fix (option B — preserve A2 contract):** Move the A2 canned-envelope check in `validateOutputContract` to run before the `NO_DELIVERY_CANDIDATE` early-exit so both assertions are correct.

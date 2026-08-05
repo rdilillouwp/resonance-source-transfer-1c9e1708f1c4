@@ -593,13 +593,6 @@ describe("Task #1436 Fix A — gate correctly distinguishes canned envelope from
       "advisory",
     );
     expect(result.pass).toBe(false);
-    // TODO (F7 — UPDATE_STALE_TEST): validateOutputContract now early-exits at the top
-    // when it detects the canned sentinel body, returning
-    // { pass: false, failedAssertions: ["NO_DELIVERY_CANDIDATE"] } before the A2 check
-    // at ~L285–293 runs. Update this assertion to:
-    //   expect(result.failedAssertions).toContain("NO_DELIVERY_CANDIDATE");
-    // If the original A2 contract for canned envelopes must be preserved, the A2 check
-    // should be moved to run before the early-exit sentinel detection.
     expect(result.failedAssertions).toContain("A2_ANSWERABLE_PROMPT_REFUSAL");
   });
 

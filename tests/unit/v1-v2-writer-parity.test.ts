@@ -60,13 +60,6 @@ vi.mock("../../server/storage", () => ({
     clearFinalizationClaim: vi.fn(async () => {}),
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
     createAuditLog: vi.fn(async () => {}),
-    // TODO (F2 — UPDATE_STALE_TEST): Change 2 added a fire-and-forget call to
-    // storage.updateSessionAdaptiveIntelligence at persist-terminal-outcome.ts:1793.
-    // This mock is missing that method; the synchronous TypeError thrown when
-    // `undefined()` is called propagates through runFixture and fails this test.
-    // Fix: add `updateSessionAdaptiveIntelligence: vi.fn(async () => {})` here.
-    // Also audit tests/unit/output-contract-sentinel.test.ts and any other unit
-    // test that mocks server/storage and exercises persist-terminal-outcome.ts.
   },
 }));
 

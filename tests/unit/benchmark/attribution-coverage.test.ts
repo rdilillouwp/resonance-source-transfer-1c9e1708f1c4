@@ -336,11 +336,6 @@ describe("Pilot gate failure stops full collection (abort conditions)", () => {
       makePilotRun({ fixture_id: "c", controlled_valid: false, controlled_publication_state: "withheld" }),
     ];
     const result = evaluatePilotGate(runs);
-    // TODO (F5 — UPDATE_STALE_TEST): The _invalidRun strict product-readiness gate in
-    // benchmark-guards.ts now rejects withheld sessions ("withheld is not an acceptable
-    // product outcome in a readiness pilot"). This expectation should be updated to
-    // assert pass=false and reason matching /withheld/i, removing the comment claiming
-    // withheld is a valid pilot outcome.
     // Withheld is valid — pilot gate must NOT abort on withheld sessions
     expect(result.pass).toBe(true);
   });

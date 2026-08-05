@@ -630,11 +630,6 @@ describe("Assertion 5 — Publication-state consistency", () => {
       "I can't release a reliable answer for this. the run did not produce a usable answer body";
     const result = validateOutputContract(body, NULL_PROMPT, null, "advisory");
     expect(result.pass).toBe(false);
-    // TODO (F6 — UPDATE_STALE_TEST): validateOutputContract now early-exits at the top
-    // of the function when it detects the canned sentinel body via CANNED_NO_ANSWER_LEADS,
-    // returning { pass: false, failedAssertions: ["NO_DELIVERY_CANDIDATE"] } before the
-    // A5 check at ~L462 can run. Update this assertion to:
-    //   expect(result.failedAssertions).toContain("NO_DELIVERY_CANDIDATE");
     expect(result.failedAssertions).toContain("A5_PUBLICATION_STATE_CANNED_NO_ANSWER");
   });
 
