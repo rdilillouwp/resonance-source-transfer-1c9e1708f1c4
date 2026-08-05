@@ -266,6 +266,13 @@ export interface PilotWaveRun {
    * rate-limit error patterns.
    */
   had_429_in_raw: boolean;
+  /**
+   * D1 fix: collector state at end of collection.
+   * "timeout" indicates the session timed out without producing any output.
+   * "error" indicates a non-timeout collection error.
+   * "ok" or absent means normal completion.
+   */
+  collector_state?: "ok" | "timeout" | "error";
 }
 
 /** Result returned by evaluatePilotGate. */
@@ -284,6 +291,7 @@ export interface PilotGateResult {
  * Evaluate the 3-fixture pilot wave before the main benchmark batch.
  *
  * PASS conditions (all must hold):
+ *   - No controlled run produced a null/empty publication_state (session timeout or crash).
  *   - No controlled run produced publication_state === "failed".
  *   - Not ALL runs show pair_mode === "invalid_model_attribution".
  *   - Fewer than 2 raw arms hit 429 (i.e., local provider key is usable).
@@ -302,6 +310,7 @@ export function evaluatePilotGate(
 ): PilotGateResult {
   const issues: string[] = [];
 
+  let nullPubStateCount = 0;
   let pubFailedCount = 0;
   let invalidAttrCount = 0;
   let rawRateLimitedCount = 0;
@@ -309,12 +318,28 @@ export function evaluatePilotGate(
   for (const run of runs) {
     const pub = run.controlled_publication_state ?? "";
 
+    // D1 fix — Gate 0: null or empty publication_state when the run is not valid means
+    // the session produced no terminal outcome (timeout, watchdog termination, or crash).
+    // collector_state==="timeout"|"error" is an explicit signal from the collector.
+    const isCollectorFailure =
+      run.collector_state === "timeout" || run.collector_state === "error";
+    const isNullPubState = run.controlled_publication_state === null || pub === "";
+    if (!run.controlled_valid && (isNullPubState || isCollectorFailure)) {
+      nullPubStateCount++;
+      const reason = isCollectorFailure
+        ? `collector_state=${run.collector_state}`
+        : `pub=null/empty`;
+      issues.push(
+        `${run.fixture_id}: controlled run produced no terminal outcome (${reason}) — session timed out or crashed`,
+      );
+    }
+
     if (pub === "failed" || pub.startsWith("failed")) {
       pubFailedCount++;
       issues.push(`${run.fixture_id}: controlled run pub=failed — provider or session failure`);
     }
 
-    if (!run.controlled_valid && !pub.includes("withheld") && pub !== "failed" && pub !== "") {
+    if (!run.controlled_valid && !pub.includes("withheld") && pub !== "failed" && pub !== "" && run.controlled_publication_state !== null && !isCollectorFailure) {
       issues.push(`${run.fixture_id}: controlled run invalid with unexpected pub="${pub}"`);
     }
 
@@ -326,6 +351,18 @@ export function evaluatePilotGate(
       rawRateLimitedCount++;
       issues.push(`${run.fixture_id}: raw arm hit 429 — local provider key rate-limited`);
     }
+  }
+
+  // Gate #0 — Any run produced no terminal outcome (null pub state or collector timeout/error).
+  // This catches the session-2986 class of failure: a timed-out session with publication_state=null
+  // that slipped through the previous 3 gates because null is neither "failed" nor "withheld".
+  if (nullPubStateCount > 0) {
+    return {
+      pass: false,
+      reason: `${nullPubStateCount}/${runs.length} pilot controlled run(s) produced no terminal outcome (publication_state=null or collector timeout/error) — session stall or executor crash`,
+      issues,
+      runs,
+    };
   }
 
   // Gate #1 — Any pub=failed → provider is degraded, abort.

@@ -11352,6 +11352,9 @@ async function runSessionToCompletionInner(
         if (_expoGroupResult.routeExtended) {
           _expoDynamicRoute = _expoGroupResult.newRoute;
           await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
+          // D2 cache fix: invalidate the per-phase snapshot so the next getCachedSession
+          // call reads the newly written route rather than the pre-adaptation snapshot.
+          clearSessionCache(sessionId);
           // Push singleton groups for each new phase so the for...of iteration
           // picks them up. Array iterator visits newly pushed items (V8 behaviour
           // confirmed; ECMAScript Array Iterator reads array.length per step).
@@ -11391,6 +11394,8 @@ async function runSessionToCompletionInner(
           if (_expoConvResult.additionalPhaseIds.length > 0) {
             _expoDynamicRoute = _expoConvResult.newRoute;
             await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
+            // D2 cache fix: invalidate after convergence-gate route extension.
+            clearSessionCache(sessionId);
             for (const pid of _expoConvResult.additionalPhaseIds) {
               // Dedup: same guard as onGroupComplete injection — never double-queue.
               if (!groups.some((g: string[]) => g.includes(pid)) && !_expoCompletedPhaseIds.has(pid)) {
@@ -11521,6 +11526,9 @@ async function runSessionToCompletionInner(
                 }).catch((_te: unknown) => console.warn(`[EXECUTOR] mid-run escalation trace failed sid=${sessionId}:`, _te));
               }
               await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
+              // D2 cache fix: invalidate after governor mid-run route adaptation so subsequent
+              // getCachedSession reads see the updated phaseRoute rather than the pre-adapt snapshot.
+              clearSessionCache(sessionId);
               await storage.createAuditLog({
                 sessionId,
                 action: "route_adaptation",
@@ -11593,8 +11601,34 @@ async function runSessionToCompletionInner(
   const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, externalSignal: signal });
 
   if (finResult.integrityBreached) {
+    // D2 safety-net: integrity breach means unsettled phases remain (route reordering or other gap).
+    // Rather than returning in_progress with no owner, force a canonical terminal state so the
+    // session is resolved rather than stuck. The primary D2 fix (applyRouteAdaptation append-only)
+    // prevents this from happening in normal execution; this is defense-in-depth.
+    console.error(
+      `[RUN-TO-COMPLETION] Session ${sessionId}: integrity breach detected — ` +
+      `forcing canonical terminalization to prevent ownerless in_progress`,
+    );
+    void storage.createAuditLog({
+      sessionId,
+      action: "integrity_breach_forced_terminalization",
+      details: { source: "runSessionToCompletionInner", completedPhases: Array.from(_expoCompletedPhaseIds) },
+    }).catch(() => {});
+    try {
+      const { applyFinalizationGate } = await import("./finalization-gate");
+      await applyFinalizationGate(sessionId, { allowModelRecovery: false });
+    } catch (_intBrFgErr: unknown) {
+      console.error(
+        `[RUN-TO-COMPLETION] Session ${sessionId}: forced finalization gate failed after integrity breach — ` +
+        `falling back to markSessionFailedWithRetry:`,
+        _intBrFgErr instanceof Error ? _intBrFgErr.message : String(_intBrFgErr),
+      );
+      await storage.markSessionFailedWithRetry(
+        sessionId, 0, "INTEGRITY_BREACH_RECOVERY_FAILED",
+      ).catch(() => {});
+    }
     return {
-      finalized: false,
+      finalized: true,
       hardlocked: false,
       integrityBreached: true,
       phaseEvents,

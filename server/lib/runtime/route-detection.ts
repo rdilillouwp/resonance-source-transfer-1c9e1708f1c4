@@ -1119,9 +1119,16 @@ export function applyRouteAdaptation(currentRoute: string[], adaptation: RouteAd
   const prefixSet = new Set(executedPrefix);
   const toInsert = adaptation.added.filter(id => !tailSet.has(id) && !prefixSet.has(id));
 
-  const canonicalOrder = ALL_PHASE_IDS;
-  const newTailSet = new Set([...filteredTail, ...toInsert]);
-  const orderedTail = canonicalOrder.filter(id => newTailSet.has(id));
-
-  return [...executedPrefix, ...orderedTail];
+  // Preserve the existing unexecuted tail order exactly.
+  // New phases are appended AFTER the filtered tail — never re-sorted into the middle.
+  //
+  // The previous canonical-sort approach (ALL_PHASE_IDS.filter(id => newTailSet.has(id)))
+  // caused the route-frontier collapse bug: inserting phase_9b (canonical position ≈9)
+  // into a route that already had phase_17 (canonical position 17) scheduled would
+  // sort phase_9b before phase_17, displacing phase_17 from index 5 to index 8.
+  // The executor's in-memory groups array (built once from the initial route) still
+  // had groups[5]=["phase_17"], so advanceSession ran phase_9b at index 5 while
+  // reporting phase_17 passed. Synthesis phases 17/23/24 were never executed,
+  // integrityBreached=true was returned, and the session stayed in_progress ownerless.
+  return [...executedPrefix, ...filteredTail, ...toInsert];
 }

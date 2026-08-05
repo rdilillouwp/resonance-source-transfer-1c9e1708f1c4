@@ -924,8 +924,12 @@ async function runSequentialLoop(
         if (_preSessElapsed >= SESSION_MAX_RUNTIME_MS) {
           const _preMaxMin = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
           console.error(`[SEQ] Session ${sessionId} exceeded maximum runtime of ${_preMaxMin} minutes before executor start — terminating`);
-          await storage.createAuditLog({ sessionId, action: "session_runtime_timeout", details: { elapsedMs: _preSessElapsed, maxRuntimeMs: SESSION_MAX_RUNTIME_MS, maxMinutes: _preMaxMin, routeProfile, phaseIndex: 0, completedPhases: [] } });
-          await storage.markSessionFailedWithRetry(sessionId, 0, `Session exceeded maximum runtime of ${_preMaxMin} minutes`);
+          // D4 fix: use actual currentPhaseIndex and completed phases from the live session
+          // instead of the previous hardcoded phaseIndex:0, completedPhases:[].
+          const _timeoutPhaseIdx = _preSession.currentPhaseIndex ?? 0;
+          const _timeoutCompletedPhases = (_preSession.phaseRoute ?? []).slice(0, _timeoutPhaseIdx);
+          await storage.createAuditLog({ sessionId, action: "session_runtime_timeout", details: { elapsedMs: _preSessElapsed, maxRuntimeMs: SESSION_MAX_RUNTIME_MS, maxMinutes: _preMaxMin, routeProfile, phaseIndex: _timeoutPhaseIdx, completedPhases: _timeoutCompletedPhases } });
+          await storage.markSessionFailedWithRetry(sessionId, _timeoutPhaseIdx, `Session exceeded maximum runtime of ${_preMaxMin} minutes`);
           storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: `Session exceeded maximum runtime of ${_preMaxMin} minutes`, source: "runSequentialLoop.pre_executor_max_runtime", priorStatus: _preSession.status ?? "in_progress" } }).catch(() => {});
           await storage.restoreSessionCredits(sessionId);
           return;

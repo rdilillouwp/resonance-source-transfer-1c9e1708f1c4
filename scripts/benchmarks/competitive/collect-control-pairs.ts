@@ -1580,21 +1580,34 @@ async function main(): Promise<void> {
           typeof r.collection_error === "string" &&
           (/429|too many requests/i.test(r.collection_error) || /rate.?limit/i.test(r.collection_error)),
         ) ?? false;
+        // D1 fix: populate collector_state from controlled run's collection_error.
+        // Timeout patterns: "timeout", "timed out", "exceeded maximum runtime", "WATCHDOG".
+        // This is the canonical signal that a session stalled rather than completing.
+        const _ctrlError = ctrl?.collection_error ?? "";
+        const _ctrlIsTimeout =
+          typeof _ctrlError === "string" && _ctrlError.length > 0 &&
+          (/timeout|timed.?out|exceeded.*runtime|WATCHDOG/i.test(_ctrlError));
+        const _ctrlIsError =
+          typeof _ctrlError === "string" && _ctrlError.length > 0 && !_ctrlIsTimeout;
+        const _collectorState: "ok" | "timeout" | "error" =
+          _ctrlIsTimeout ? "timeout" : _ctrlIsError ? "error" : "ok";
         pilotWaveRuns.push({
           fixture_id: fixture.id,
           controlled_valid: ctrl?.valid ?? false,
           controlled_publication_state: ctrl?.publication_state ?? null,
           pair_mode: data.pair_mode ?? "invalid_model_attribution",
           had_429_in_raw: rawHad429,
+          collector_state: _collectorState,
         });
       } catch (_readErr) {
-        // Output missing — treat as full failure
+        // Output missing — treat as full failure; collector never completed.
         pilotWaveRuns.push({
           fixture_id: fixture.id,
           controlled_valid: false,
           controlled_publication_state: "failed",
           pair_mode: "invalid_model_attribution",
           had_429_in_raw: false,
+          collector_state: "error",
         });
       }
     }
