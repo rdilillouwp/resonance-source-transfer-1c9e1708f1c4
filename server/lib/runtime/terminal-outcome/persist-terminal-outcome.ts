@@ -1754,6 +1754,51 @@ export async function persistTerminalOutcome(
           `[SYNTHESIS-STAMP][OCG] session=${outcome.sessionId}: ` +
           `durable synthesis stamp write failed: ${e instanceof Error ? e.message : String(e)}`,
         ));
+        // ── Defense in depth: protocol-output recovery candidate ─────────────
+        // Check whether protocolOutput (the persisted raw synthesis body passed
+        // to this finalizer) is an alternative recovery source distinct from
+        // the gate-rejected body. This addresses the edge case where the gate
+        // evaluated a transformed/resolved version of the synthesis while the
+        // raw body itself was not yet evaluated and could serve as an
+        // advisory_recovery candidate.
+        //
+        // Guards:
+        //   (a) protocolOutput must be substantive (≥ 300 chars)
+        //   (b) must not start with the canned withhold lead
+        //   (c) must be a distinct body from ocgRejectedBody
+        //
+        // This is defense in depth — non-critical; the primary fix is A3 gate
+        // softening (hardRequiredElements vs. recommendedElements separation).
+        const _dipRawBody =
+          typeof protocolOutput === "string" && protocolOutput.trim().length >= 300
+            ? protocolOutput.trim()
+            : null;
+        const _dipCandidate =
+          _dipRawBody &&
+          !_dipRawBody.toLowerCase().startsWith("i can't release") &&
+          _dipRawBody !== ocgRejectedBody
+            ? {
+                artifactId: `advisory-recovery-dip-${outcome.sessionId}-${Date.now()}`,
+                source: "advisory_recovery" as const,
+                body: _dipRawBody,
+                bodyLength: _dipRawBody.length,
+                semanticClass: "advisory" as const,
+                deliveryEligible: true,
+                exclusionReason: null,
+                isSafetyCompatible: true,
+                provenance: {
+                  subsystem: "output_contract_gate_defense_in_depth",
+                  description: "persisted_protocol_output_recovery_candidate",
+                },
+              }
+            : null;
+        if (_dipCandidate) {
+          console.info(
+            `[OCG-DIP] session=${outcome.sessionId}: ` +
+            `defense-in-depth protocol-output recovery candidate found ` +
+            `(len=${_dipRawBody!.length}); will be evaluated alongside ocg-rejected body`,
+          );
+        }
         const baseEvidence = buildTerminalDecisionEvidenceFromSession({
           id: outcome.sessionId,
           synthesizedOutput: null,
@@ -1767,7 +1812,9 @@ export async function persistTerminalOutcome(
             "",
         }, {
           artifactGraph: options?.artifactGraph ?? null,
-          extraCandidates: [ocgRejectedCandidate],
+          extraCandidates: _dipCandidate
+            ? [ocgRejectedCandidate, _dipCandidate]
+            : [ocgRejectedCandidate],
           userInput: String(
             (outcome as unknown as Record<string, unknown>).originalUserInput ??
             (outcome as unknown as Record<string, unknown>).userInput ??

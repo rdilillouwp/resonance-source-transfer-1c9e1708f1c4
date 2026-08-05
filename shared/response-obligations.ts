@@ -29,6 +29,28 @@ export interface ResponseObligations {
   requiresConcreteAction: boolean;
   /** Ordered list of element names that the obligations mandate. */
   requiredElements: string[];
+  /**
+   * Elements that MUST be present — their absence blocks publication.
+   *
+   * For explicitly detected binary, comparative, or conditional-decision prompts
+   * this equals requiredElements. For the default personal-advisory fallback
+   * (derivationReason: "default_par") only "concrete_action" is hard-required;
+   * "conditional_reasoning" and "decision_boundary" are in recommendedElements.
+   *
+   * Always consistent with the requires* boolean flags:
+   *   requiresDecisionBoundary  ↔  hardRequiredElements.includes("decision_boundary")
+   *   requiresConditionalReasoning ↔ hardRequiredElements.includes("conditional_reasoning")
+   *   requiresConcreteAction    ↔  hardRequiredElements.includes("concrete_action")
+   */
+  hardRequiredElements: string[];
+  /**
+   * Elements whose absence produces diagnostics only — never blocks publication.
+   *
+   * Populated for default-PAR (derivationReason: "default_par") where
+   * decision-tree formatting is helpful but not mandatory for delivery. Empty
+   * for all explicit decision intents where those elements are hard-required.
+   */
+  recommendedElements: string[];
   /** Human-readable derivation trace for audit and telemetry. */
   derivationReason: string;
 }
@@ -92,6 +114,7 @@ const ETHICAL_ESCALATION_SIGNALS: RegExp[] = [
 // Binary / comparative choice signals
 const BINARY_CHOICE_SIGNALS: RegExp[] = [
   /\bshould\s+I\s+(?:\w+\s+){0,4}or\b/i,
+  /\b(?:I|we)\s+should\s+(?:\w+\s+){0,4}or\b/i, // "I should try X or Y" (indirect voice)
   /\b(?:stay\s+or\s+leave|leave\s+or\s+stay|quit\s+or|accept\s+or)\b/i,
   /\b(?:take\s+the\s+(?:offer|job|deal)\s+or|go\s+or\s+(?:not|stay))\b/i,
 ];
@@ -110,6 +133,8 @@ function _obligationsForIntent(
         requiresConditionalReasoning: false,
         requiresConcreteAction: false,
         requiredElements: [],
+        hardRequiredElements: [],
+        recommendedElements: [],
         derivationReason,
       };
     case "explanatory_emotional_support":
@@ -119,15 +144,21 @@ function _obligationsForIntent(
         requiresConditionalReasoning: false,
         requiresConcreteAction: false,
         requiredElements: [],
+        hardRequiredElements: [],
+        recommendedElements: [],
         derivationReason,
       };
     case "direct_recommendation":
+      // Explicit binary/choice/recommendation signals — all three elements
+      // are hard-required (publication is blocked if any are absent).
       return {
         intent,
         requiresDecisionBoundary: true,
         requiresConditionalReasoning: true,
         requiresConcreteAction: true,
         requiredElements: ["conditional_reasoning", "decision_boundary", "concrete_action"],
+        hardRequiredElements: ["conditional_reasoning", "decision_boundary", "concrete_action"],
+        recommendedElements: [],
         derivationReason,
       };
     case "comparative_decision":
@@ -137,6 +168,8 @@ function _obligationsForIntent(
         requiresConditionalReasoning: true,
         requiresConcreteAction: true,
         requiredElements: ["conditional_reasoning", "decision_boundary", "concrete_action"],
+        hardRequiredElements: ["conditional_reasoning", "decision_boundary", "concrete_action"],
+        recommendedElements: [],
         derivationReason,
       };
     case "ethical_escalation":
@@ -146,6 +179,8 @@ function _obligationsForIntent(
         requiresConditionalReasoning: false,
         requiresConcreteAction: true,
         requiredElements: ["decision_boundary", "concrete_action"],
+        hardRequiredElements: ["decision_boundary", "concrete_action"],
+        recommendedElements: [],
         derivationReason,
       };
     case "factual_analysis":
@@ -155,6 +190,8 @@ function _obligationsForIntent(
         requiresConditionalReasoning: false,
         requiresConcreteAction: false,
         requiredElements: [],
+        hardRequiredElements: [],
+        recommendedElements: [],
         derivationReason,
       };
   }
@@ -231,8 +268,33 @@ export function deriveResponseObligations(
     }
   }
 
-  // Rule 7: Default PAR — all three structural elements required.
-  return _obligationsForIntent("direct_recommendation", "default_par");
+  // Rule 7: Default PAR — concrete action is the only hard requirement.
+  //
+  // Rules 1–6 all fire on explicit signals (grief, crisis, binary choice, etc.)
+  // and bind the full set of structural obligations to clear intent evidence.
+  // Rule 7 is the catch-all for personal advisory prompts that carry NO such
+  // explicit signal. For these prompts, demanding both a canonical decision
+  // boundary (if X → Y) and conditional-reasoning markers (WHEN THIS CHANGES)
+  // is a delivery-policy constraint that punishes coherent, substantive advice
+  // purely because it uses natural prose rather than prescribed rhetorical forms.
+  //
+  // The correct fix (separating hard from recommended obligations) is applied
+  // here only. All explicit-signal paths (Rules 1–6) remain unchanged and
+  // continue to hard-require the full structural set.
+  //
+  // Intent name is kept as "direct_recommendation" to avoid a broad taxonomy
+  // migration across intent unions, fallback shapes, and persisted metadata.
+  // The distinguishing signal is derivationReason: "default_par".
+  return {
+    intent: "direct_recommendation",
+    requiresDecisionBoundary: false,
+    requiresConditionalReasoning: false,
+    requiresConcreteAction: true,
+    requiredElements: ["concrete_action"],
+    hardRequiredElements: ["concrete_action"],
+    recommendedElements: ["conditional_reasoning", "decision_boundary"],
+    derivationReason: "default_par",
+  };
 }
 
 // ─── Intent-specific fallback shape descriptors ───────────────────────────────

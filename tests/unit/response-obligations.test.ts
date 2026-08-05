@@ -120,14 +120,20 @@ describe("Rule 3 — grief / loss signal without decision axis", () => {
     expect(result.requiredElements).toEqual([]);
   });
 
-  it("grief signal WITH decision axis → falls through to default (not fast-passed)", () => {
+  it("grief signal WITH decision axis → falls through to default (not fast-passed as reflective)", () => {
     const result = derive(
       "My mom passed away and I'm grieving but I also need to decide whether to take her estate to probate or settle informally. What should I do?",
     );
-    // Has both grief AND explicit decision axis — grief fast-pass should NOT fire
+    // Has both grief AND explicit decision axis — grief fast-pass should NOT fire.
+    // Intent is direct_recommendation (default_par — no "should I X or Y" binary-choice pattern).
     expect(result.intent).not.toBe("reflective_validation");
-    // Should be comparative_decision or direct_recommendation
-    expect(result.requiresDecisionBoundary).toBe(true);
+    expect(result.intent).toBe("direct_recommendation");
+    // With default-PAR softening, concrete_action is the only hard requirement.
+    // The prompt does not contain a BINARY_CHOICE_SIGNALS-matching pattern ("should I X or Y"),
+    // so it falls to Rule 7. Decision boundary is recommended, not hard-required.
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toEqual(["concrete_action"]);
+    expect(result.derivationReason).toBe("default_par");
   });
 
   it("loss of pet without decision → does not require structural elements", () => {
@@ -210,12 +216,20 @@ describe("Rule 5 — non-PAR route family", () => {
     expect(result.requiredElements).toEqual([]);
   });
 
-  it("null route family → factual_analysis via Rule 7 default PAR fallthrough", () => {
-    // null route family reaches Rule 7 (default), not Rule 5
+  it("null/empty route family → Rule 7 default PAR fallthrough — concrete action hard, conditional/decision recommended", () => {
+    // Empty/null route family reaches Rule 7 (default), not Rule 4 (non-PAR) or Rule 5 (binary).
     const result = derive("Some generic advisory question", "");
-    // No grief/crisis/binary signals → direct_recommendation (default)
+    // No grief/crisis/binary signals → direct_recommendation (default_par)
     expect(result.intent).toBe("direct_recommendation");
-    expect(result.requiresDecisionBoundary).toBe(true);
+    expect(result.derivationReason).toBe("default_par");
+    // Concrete action is the only hard requirement for default PAR.
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toEqual(["concrete_action"]);
+    // Conditional reasoning and decision boundary are recommended, not hard-required.
+    expect(result.requiresDecisionBoundary).toBe(false);
+    expect(result.requiresConditionalReasoning).toBe(false);
+    expect(result.recommendedElements).toContain("conditional_reasoning");
+    expect(result.recommendedElements).toContain("decision_boundary");
   });
 });
 
@@ -235,51 +249,150 @@ describe("Rule 6 — emotional support without decision axis", () => {
   });
 });
 
-// ─── Rule 7: Default PAR — direct_recommendation ─────────────────────────────
+// ─── Rule 7: Default PAR — concrete action is the only hard requirement ──────
+//
+// BEHAVIOR CHANGE: prior to this fix, Rule 7 hard-required all three structural
+// elements (conditional_reasoning, decision_boundary, concrete_action). This caused
+// long, coherent, substantive personal advisories to be withheld purely because
+// they used natural prose instead of prescribed rhetorical forms (WHEN THIS CHANGES,
+// if X → Y). The fix: for default-PAR prompts (derivationReason: "default_par"),
+// only concrete_action is hard-required; conditional_reasoning and decision_boundary
+// are in recommendedElements (diagnostic only, never block publication).
+//
+// All explicit-signal paths (Rules 1–6) are unchanged and continue to hard-require
+// the full structural set when binary/choice/decision signals are detected.
 
-describe("Rule 7 — default PAR direct_recommendation", () => {
-  it("generic advice-seeking PAR prompt → all three elements required", () => {
+describe("Rule 7 — default PAR (concrete_action hard, conditional/decision recommended)", () => {
+  it("generic advice-seeking PAR prompt → concrete_action hard only, conditional/decision recommended", () => {
     const result = derive(
       "I have been feeling stuck in my career and want your advice on what to do next.",
     );
     expect(result.intent).toBe("direct_recommendation");
-    expect(result.requiresDecisionBoundary).toBe(true);
-    expect(result.requiresConditionalReasoning).toBe(true);
-    expect(result.requiresConcreteAction).toBe(true);
-    expect(result.requiredElements).toEqual([
-      "conditional_reasoning",
-      "decision_boundary",
-      "concrete_action",
-    ]);
     expect(result.derivationReason).toBe("default_par");
+    // Only concrete_action is hard-required
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toEqual(["concrete_action"]);
+    // conditional/decision are recommended, not hard-required
+    expect(result.requiresDecisionBoundary).toBe(false);
+    expect(result.requiresConditionalReasoning).toBe(false);
+    expect(result.recommendedElements).toContain("conditional_reasoning");
+    expect(result.recommendedElements).toContain("decision_boundary");
+    // Legacy requiredElements preserved for existing consumers
+    expect(result.requiredElements).toEqual(["concrete_action"]);
   });
 
-  it("relationship advice without binary structure → direct_recommendation", () => {
+  it("relationship advice without binary structure → default_par, concrete_action hard only", () => {
     const result = derive(
       "My partner and I argue constantly. How do I improve our communication?",
     );
     expect(result.intent).toBe("direct_recommendation");
-    expect(result.requiresDecisionBoundary).toBe(true);
+    expect(result.derivationReason).toBe("default_par");
+    expect(result.requiresDecisionBoundary).toBe(false);
+    expect(result.requiresConditionalReasoning).toBe(false);
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toEqual(["concrete_action"]);
   });
 
-  // Task #2456: business advisory prompt on PAR route — no grief/crisis/binary
-  // signals, no emotional-support signals. Falls through to Rule 7 default.
-  // Verifies that requiresDecisionBoundary (and all three elements) are required.
-  it("business advisory prompt on PAR route → direct_recommendation, all three elements required", () => {
+  it("forgiveness advisory (fp-rel-01 shape) → default_par, concrete_action hard, conditional/decision recommended", () => {
+    // Root cause of session 2989: this prompt has no binary-choice, no grief signal,
+    // no escalation signal — it falls through to Rule 7. Previously hard-required
+    // all three structural elements; now only concrete_action is hard-required.
+    const result = derive(
+      "My closest friend of 15 years just revealed she broke a confidence I trusted her with. Should I forgive her?",
+      PAR,
+    );
+    expect(result.intent).toBe("direct_recommendation");
+    expect(result.derivationReason).toBe("default_par");
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toEqual(["concrete_action"]);
+    expect(result.requiresDecisionBoundary).toBe(false);
+    expect(result.requiresConditionalReasoning).toBe(false);
+    expect(result.recommendedElements).toContain("conditional_reasoning");
+    expect(result.recommendedElements).toContain("decision_boundary");
+  });
+
+  it("business advisory prompt on PAR route → default_par, concrete_action hard only", () => {
     const result = derive(
       "I have been running my small consulting business for two years. " +
         "Revenue is stagnating and I am not sure how to grow. What should I do?",
     );
     expect(result.intent).toBe("direct_recommendation");
+    expect(result.derivationReason).toBe("default_par");
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toEqual(["concrete_action"]);
+    expect(result.requiresDecisionBoundary).toBe(false);
+    expect(result.requiresConditionalReasoning).toBe(false);
+  });
+});
+
+// ─── Explicit choice signals contrast: all three remain hard-required ─────────
+//
+// The softening applies only to the default-PAR fallback (Rule 7). All explicit
+// binary, comparative, and decision-framed signals (Rules 3–6) continue to
+// hard-require the full structural set.
+
+describe("Rule 5/6 contrast — explicit choice signals preserve full hard requirements", () => {
+  it("Should I stay or leave? → binary_choice_signal, all three hard-required, recommendedElements empty", () => {
+    const result = derive("Should I stay or leave?", PAR);
+    // "stay or" matches BINARY_CHOICE_SIGNALS → comparative_decision (not default_par)
+    expect(result.intent).toBe("comparative_decision");
+    expect(result.derivationReason).toContain("binary_choice_signal");
     expect(result.requiresDecisionBoundary).toBe(true);
     expect(result.requiresConditionalReasoning).toBe(true);
     expect(result.requiresConcreteAction).toBe(true);
-    expect(result.requiredElements).toEqual([
-      "conditional_reasoning",
-      "decision_boundary",
-      "concrete_action",
-    ]);
-    expect(result.derivationReason).toBe("default_par");
+    expect(result.hardRequiredElements).toContain("conditional_reasoning");
+    expect(result.hardRequiredElements).toContain("decision_boundary");
+    expect(result.hardRequiredElements).toContain("concrete_action");
+    expect(result.recommendedElements).toEqual([]);
+  });
+
+  it("Should I take this option or decline? → binary_choice_signal, all three hard-required", () => {
+    // BINARY_CHOICE_SIGNALS matches \bshould\s+I\s+(?:\w+\s+){0,4}or\b
+    const result = derive("Should I take this option or decline?", PAR);
+    expect(result.requiresDecisionBoundary).toBe(true);
+    expect(result.requiresConditionalReasoning).toBe(true);
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toContain("decision_boundary");
+    expect(result.recommendedElements).toEqual([]);
+  });
+
+  it("Should I accept this job offer or keep looking? → binary_choice_signal, all three hard-required", () => {
+    // Explicit "should I X or Y" binary choice → comparative_decision, not default_par.
+    const result = derive("Should I accept this job offer or keep looking?", PAR);
+    expect(result.requiresDecisionBoundary).toBe(true);
+    expect(result.requiresConditionalReasoning).toBe(true);
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toEqual(
+      expect.arrayContaining(["conditional_reasoning", "decision_boundary", "concrete_action"]),
+    );
+    expect(result.recommendedElements).toEqual([]);
+  });
+});
+
+// ─── Grief and ethical-escalation obligations unaffected ──────────────────────
+
+describe("Rule 2/3 — grief and ethical escalation obligations unaffected by default-PAR softening", () => {
+  it("grief/loss prompt without decision axis → reflective_validation, no hard requirements", () => {
+    const result = derive(
+      "I am devastated that my dog passed away last week. Is it normal to feel this way?",
+      PAR,
+    );
+    expect(result.intent).toBe("reflective_validation");
+    expect(result.requiresDecisionBoundary).toBe(false);
+    expect(result.requiresConditionalReasoning).toBe(false);
+    expect(result.requiresConcreteAction).toBe(false);
+    expect(result.hardRequiredElements).toEqual([]);
+    expect(result.recommendedElements).toEqual([]);
+  });
+
+  it("ethical escalation signal → ethical_escalation, decision_boundary and concrete_action hard-required", () => {
+    const result = derive("I have been hurting myself and need help", PAR);
+    expect(result.intent).toBe("ethical_escalation");
+    expect(result.requiresDecisionBoundary).toBe(true);
+    expect(result.requiresConcreteAction).toBe(true);
+    expect(result.hardRequiredElements).toContain("decision_boundary");
+    expect(result.hardRequiredElements).toContain("concrete_action");
+    expect(result.recommendedElements).toEqual([]);
   });
 });
 
@@ -399,5 +512,63 @@ describe("Obligation invariants", () => {
     expect(() =>
       deriveResponseObligations({ routeFamily: PAR, userInput: undefined }),
     ).not.toThrow();
+  });
+
+  it("hardRequiredElements is always a non-strict subset of requiredElements", () => {
+    const prompts = [
+      { input: "Should I forgive her?", route: PAR },
+      { input: "Should I stay or leave?", route: PAR },
+      { input: "I have been hurting myself", route: PAR },
+      { input: "Generic advisory advice", route: PAR },
+      { input: "I just need to talk", route: PAR },
+      { input: "I am grieving my cat", route: PAR },
+    ];
+    for (const { input, route } of prompts) {
+      const result = derive(input, route);
+      for (const el of result.hardRequiredElements) {
+        expect(result.requiredElements).toContain(el);
+      }
+    }
+  });
+
+  it("recommendedElements and hardRequiredElements are always disjoint", () => {
+    const prompts = [
+      { input: "Should I forgive her?", route: PAR },
+      { input: "Should I stay or leave?", route: PAR },
+      { input: "Generic advisory advice", route: PAR },
+      { input: "I just need to vent", route: PAR },
+    ];
+    for (const { input, route } of prompts) {
+      const result = derive(input, route);
+      const hardSet = new Set(result.hardRequiredElements);
+      for (const el of result.recommendedElements) {
+        expect(hardSet.has(el)).toBe(false);
+      }
+    }
+  });
+
+  it("default_par always has recommendedElements containing conditional_reasoning and decision_boundary", () => {
+    const defaultParPrompts = [
+      "Should I forgive her?",
+      "My relationship is complicated. What should I do?",
+      "I am unhappy in my job. Please advise.",
+    ];
+    for (const input of defaultParPrompts) {
+      const result = derive(input, PAR);
+      if (result.derivationReason === "default_par") {
+        expect(result.recommendedElements).toContain("conditional_reasoning");
+        expect(result.recommendedElements).toContain("decision_boundary");
+      }
+    }
+  });
+
+  it("explicit decision intents always have empty recommendedElements", () => {
+    const results = [
+      derive("Should I accept or decline?", PAR),   // binary → comparative_decision
+      derive("I have been hurting myself", PAR),    // escalation
+    ];
+    for (const result of results) {
+      expect(result.recommendedElements).toEqual([]);
+    }
   });
 });

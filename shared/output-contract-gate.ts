@@ -83,6 +83,36 @@ const GENERIC_LISTICLE_PHRASES: readonly string[] = [
 export interface OutputContractGateResult {
   pass: boolean;
   failedAssertions: string[];
+  /**
+   * Structured diagnostics from the A3 personal-advisory quality check.
+   * Present only when routeFamily is "personal_advisory_reflection".
+   * Attached regardless of whether A3 passed or failed — enables upstream
+   * callers to log missing recommended structure without blocking delivery.
+   */
+  a3Diagnostics?: A3Diagnostics;
+}
+
+/**
+ * Structured diagnostics from the A3 personal-advisory quality floor check.
+ * Separates hard-required (publication-blocking) from recommended
+ * (diagnostic-only) structural elements, and identifies the derivation
+ * reason so callers can distinguish default-PAR from explicit-decision failures.
+ */
+export interface A3Diagnostics {
+  /** Intent derived by deriveResponseObligations for this prompt/route pair. */
+  intent: string;
+  /** Derivation reason — explains which signal fired or why default was used. */
+  derivationReason: string;
+  /** Elements hard-required and absent — these cause A3 to fail. */
+  missingHardElements: string[];
+  /**
+   * Elements recommended but absent — logged as warnings, never block delivery.
+   * Present when derivationReason is "default_par" and the body omits
+   * canonical structural markers such as conditional reasoning or decision boundary.
+   */
+  missingRecommendedElements: string[];
+  /** Whether a generic-listicle phrase was detected in a list item. Always a hard failure. */
+  hasGenericListicle: boolean;
 }
 
 /**
@@ -178,6 +208,24 @@ const CONDITIONAL_REASONING_RX =
 const DECISION_BOUNDARY_RX =
   /\bif\s+.{5,120}[→]\s*.{5,120}\b|\bif\s+[^.]{5,100};\s*if\s+(not|it\s+doesn't|you\s+don't)\b|\bif\s+[^.]{5,80},?\s+then\b|\bif\s+[^.]{5,80},?\s+(proceed|start|begin|choose|go\s+ahead|do\s+this|take|apply|consider|try|use|escalate|prioritize|continue|stay)\b/si;
 
+/**
+ * Detects concrete actionable advice — a specific recommendation, next step,
+ * or directed suggestion aimed at the user.
+ *
+ * Used to verify the "concrete_action" hard requirement on default-PAR
+ * personal-advisory responses (derivationReason: "default_par").
+ *
+ * Intentionally broad: any genuine advisory output that contains a real
+ * recommendation will match. The check specifically catches vacuous or purely
+ * reflective responses ("Only you can decide." / "Reflect on your values.")
+ * that carry no actionable guidance at all.
+ *
+ * Do not modify this pattern in isolation — run the full A3 test suite
+ * (tests/unit/output-contract-gate.test.ts) after any change.
+ */
+const CONCRETE_ACTION_RX =
+  /\b(?:recommend(?:ation|ed|ing)?|suggest(?:ion|ed|ing)?|advise?(?:d|s)?|I\s+would\s+(?:encourage|suggest|recommend|advise)|you\s+should\b|you\s+might\s+(?:want\s+to|consider|benefit|try)\b|worth\s+(?:trying|having|reaching\s+out|talking|speaking|considering|forgiving)\b|try\s+to\b|try\s+(?:having|talking|speaking|reaching\s+out)\b|reach(?:ing)?\s+out\b|talk(?:ing)?\s+(?:to|with)\s+(?:her|him|them|your|someone)\b|speak(?:ing)?\s+(?:to|with)\s+(?:her|him|them|your|someone)\b|seek(?:ing)?\s+(?:help|support|counsel|therapy|advice|guidance)\b|consider\s+(?:reaching|talking|speaking|having|whether|asking|seeking|forgiving)\b|next\s+step\b|first\s+step\b|start\s+(?:by\b|with\b|today\b|now\b)|begin\s+(?:by\b|with\b)|the\s+most\s+useful\s+(?:path|approach|step)\b|useful\s+(?:first\s+)?(?:step|approach|path)\b|concrete\s+(?:next\s+step|step|action)\b)\b/i;
+
 // ─── Core gate function ────────────────────────────────────────────────────
 
 /**
@@ -258,24 +306,34 @@ export function validateOutputContract(
   //
   // Only applies when route = personal_advisory_reflection.
   //
-  // Task #2443: Structural element checks are now obligation-aware. The gate
-  // derives response obligations from the prompt intent so that reflective /
-  // grief / emotional-support prompts are not penalised for missing
-  // decision_boundary or conditional_reasoning — elements those prompt types
-  // never require. Only elements explicitly mandated by the derived intent
-  // are checked. The generic listicle check always runs regardless of intent.
+  // Task #2443: Structural element checks are obligation-aware. The gate derives
+  // response obligations from the prompt intent so that reflective, grief, and
+  // emotional-support prompts are not penalised for missing structural markers
+  // those intents never require.
+  //
+  // Hard vs. recommended distinction: hardRequiredElements are publication-blocking;
+  // missing recommendedElements produces a warning in a3Diagnostics but never
+  // populates failedAssertions. For explicit binary/comparative/decision-framed
+  // prompts hardRequiredElements == requiredElements (all three). For the default
+  // personal-advisory fallback (derivationReason: "default_par") only
+  // "concrete_action" is hard-required; "conditional_reasoning" and
+  // "decision_boundary" are recommended — their absence is informational only.
+  // This prevents long, coherent, substantive advisory answers from being
+  // withheld solely because they use natural prose rather than prescribed
+  // rhetorical forms.
+  let a3Diagnostics: A3Diagnostics | undefined;
   if (routeFamily === "personal_advisory_reflection" && bodyStr.length > 0) {
     const _a3Obligations = deriveResponseObligations({
       routeFamily,
       userInput: promptMeta.userInput,
     });
 
-    const missingConditional =
-      _a3Obligations.requiresConditionalReasoning &&
-      !CONDITIONAL_REASONING_RX.test(bodyStr);
-    const missingDecisionBoundary =
-      _a3Obligations.requiresDecisionBoundary &&
-      !DECISION_BOUNDARY_RX.test(bodyStr);
+    // Detect each structural element's presence once.
+    const _elementPresence: Record<string, boolean> = {
+      conditional_reasoning: CONDITIONAL_REASONING_RX.test(bodyStr),
+      decision_boundary: DECISION_BOUNDARY_RX.test(bodyStr),
+      concrete_action: CONCRETE_ACTION_RX.test(bodyStr),
+    };
 
     // Check for generic listicle phrases WITHOUT prompt-specific context.
     // Forbidden when a phrase appears as the primary text of any list item —
@@ -294,9 +352,29 @@ export function validateOutputContract(
         ),
       );
 
-    if (missingConditional || missingDecisionBoundary || hasGenericListicle) {
+    // Hard-required: their absence blocks publication.
+    const missingHardElements = _a3Obligations.hardRequiredElements.filter(
+      el => !_elementPresence[el],
+    );
+
+    // Recommended: their absence produces diagnostics only — never fails.
+    const missingRecommendedElements = _a3Obligations.recommendedElements.filter(
+      el => !_elementPresence[el],
+    );
+
+    if (hasGenericListicle || missingHardElements.length > 0) {
       failedAssertions.push("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
     }
+
+    // Structured diagnostics — attached regardless of pass/fail so upstream
+    // callers can log recommended-structure gaps without blocking delivery.
+    a3Diagnostics = {
+      intent: _a3Obligations.intent,
+      derivationReason: _a3Obligations.derivationReason,
+      missingHardElements,
+      missingRecommendedElements,
+      hasGenericListicle,
+    };
   }
 
   // ── Assertion 4: Minimum substance ─────────────────────────────────────
@@ -379,10 +457,10 @@ export function validateOutputContract(
     }
   }
 
-  return {
-    pass: failedAssertions.length === 0,
-    failedAssertions,
-  };
+  const _pass = failedAssertions.length === 0;
+  return a3Diagnostics !== undefined
+    ? { pass: _pass, failedAssertions, a3Diagnostics }
+    : { pass: _pass, failedAssertions };
 }
 
 // ─── Repair utilities ──────────────────────────────────────────────────────
@@ -458,13 +536,22 @@ export function attemptOutputContractRepair(
       .trim();
   }
 
-  // A3 repair: deterministic cleanup only. Semantic expansion already ran in
-  // personal-advisory-quality-gate. Appending stock "when this changes" text
-  // here hid upstream quality failures and made unrelated answers sound alike.
+  // A3 repair: deterministic cleanup only — remove generic listicle lines.
+  //
+  // This repair targets hasGenericListicle failures only. It cannot add missing
+  // structural elements (concrete_action, conditional_reasoning, decision_boundary)
+  // because those require semantic resynthesis, not string manipulation.
+  //
+  // When A3 failed solely because of missing hard structural elements (not a
+  // listicle), the body is returned unchanged and `repairApplicable` would be
+  // false. Callers can detect this case: bodyLenAfter === bodyLenBefore after
+  // an A3 repair pass indicates the failure was structural absence rather than
+  // a listicle that could be stripped, and semantic resynthesis is required.
   if (
     failedAssertions.includes("A3_PERSONAL_ADVISORY_QUALITY_FLOOR") &&
     routeFamily === "personal_advisory_reflection"
   ) {
+    const _bodyBefore = repaired;
     repaired = repaired
       .split("\n")
       .filter(line => {
@@ -475,6 +562,19 @@ export function attemptOutputContractRepair(
       .join("\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
+    if (repaired === _bodyBefore || repaired.trim() === _bodyBefore.trim()) {
+      // Repair was inert — no listicle lines were removed. The A3 failure is
+      // caused by missing hard structural elements that cannot be added
+      // deterministically. Semantic resynthesis is required. This is logged
+      // so that upstream audit events (bodyLenBefore === bodyLenAfter) are
+      // correctly interpreted: the repair pass did not improve the body.
+      console.info(
+        "[OUTPUT-CONTRACT-REPAIR] A3 repair inert: no listicle lines removed. " +
+        "Missing hard structural elements (concrete_action, conditional_reasoning, " +
+        "or decision_boundary) are not deterministically repairable — " +
+        "semantic resynthesis is required.",
+      );
+    }
   }
 
   return repaired;

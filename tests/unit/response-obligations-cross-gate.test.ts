@@ -166,12 +166,15 @@ describe("checkPersonalAdvisoryStructure — relationship decision (direct_recom
     expect(result.missingElements.length).toBeGreaterThan(0);
   });
 
-  it("relationship decision prompt derives direct_recommendation intent", () => {
+  it("relationship decision prompt derives comparative_decision intent (binary-choice signal)", () => {
+    // RELATIONSHIP_DECISION_PROMPT: "...I should try to fix things or walk away..."
+    // matches BINARY_CHOICE_SIGNALS via the `\b(?:I|we)\s+should\s+(?:\w+\s+){0,4}or\b` pattern.
+    // Rule 5 returns comparative_decision with all three elements hard-required.
     const obligs = deriveResponseObligations({
       routeFamily: PAR,
       userInput: RELATIONSHIP_DECISION_PROMPT,
     });
-    expect(obligs.intent).toBe("direct_recommendation");
+    expect(obligs.intent).toBe("comparative_decision");
     expect(obligs.requiresDecisionBoundary).toBe(true);
     expect(obligs.requiresConditionalReasoning).toBe(true);
     expect(obligs.requiresConcreteAction).toBe(true);

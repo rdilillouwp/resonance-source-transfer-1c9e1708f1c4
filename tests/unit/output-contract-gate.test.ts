@@ -254,7 +254,18 @@ describe("Assertion 3 — Personal advisory quality floor", () => {
     expect(result.failedAssertions).toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
   });
 
-  it("FAIL: personal advisory body lacks conditional reasoning and decision boundary", () => {
+  it("A3 does not fire (updated behavior): default-PAR body with concrete action passes A3 without canonical conditional/decision markers", () => {
+    // BEHAVIOR CHANGE: A3_PERSONAL_ADVISORY_QUALITY_FLOOR no longer fires for this body.
+    // Previously it failed A3 because CONDITIONAL_REASONING_RX and DECISION_BOUNDARY_RX
+    // were hard-required for all PAR prompts.
+    // With default-PAR softening, only concrete_action is hard-required. This body has
+    // "You should take action" which satisfies CONCRETE_ACTION_RX. Missing
+    // conditional/decision markers appear in a3Diagnostics.missingRecommendedElements,
+    // not in failedAssertions.
+    //
+    // Note: result.pass may still be false if A4_SUBJECT_MISMATCH fires (this body
+    // does not mention "art", the subject of ANSWERABLE_PROMPT). This test is scoped
+    // to A3 behavior only.
     const body =
       "This is a common challenge. You should take action. Consider your priorities. " +
       "Think about what matters most and make a plan accordingly. Good luck with your journey.";
@@ -264,8 +275,32 @@ describe("Assertion 3 — Personal advisory quality floor", () => {
       "personal_advisory_reflection",
       "certified",
     );
+    expect(result.failedAssertions).not.toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    // Diagnostics confirm default_par derivation and capture recommended gaps
+    expect(result.a3Diagnostics).toBeDefined();
+    expect(result.a3Diagnostics?.derivationReason).toBe("default_par");
+    expect(result.a3Diagnostics?.missingHardElements).toEqual([]);
+    expect(result.a3Diagnostics?.missingRecommendedElements.length).toBeGreaterThan(0);
+  });
+
+  it("FAIL: default-PAR personal advisory body with no concrete action at all — missing hard concrete_action", () => {
+    // A body that discusses the situation but gives no actionable recommendation.
+    // Even under default-PAR softening, concrete_action remains a hard requirement.
+    const body =
+      "This is a deeply personal situation. Only you can know what is right for " +
+      "your specific circumstances. Take time to reflect on what truly matters to " +
+      "you and trust your own judgment. Everyone's path is different and there is " +
+      "no universally correct answer to a question like this.";
+    const result = validateOutputContract(
+      body,
+      ANSWERABLE_PROMPT,
+      "personal_advisory_reflection",
+      "advisory",
+    );
     expect(result.pass).toBe(false);
     expect(result.failedAssertions).toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
+    expect(result.a3Diagnostics?.missingHardElements).toContain("concrete_action");
+    expect(result.a3Diagnostics?.derivationReason).toBe("default_par");
   });
 
   it("FAIL: generic phrases as bulleted list items (- prefix) triggers A3", () => {

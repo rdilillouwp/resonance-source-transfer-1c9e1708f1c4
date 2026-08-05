@@ -129,13 +129,21 @@ describe("checkPersonalAdvisoryStructure", () => {
     expect(r.passesStructureCheck).toBe(true);
   });
 
-  it("flags P14 listicle as missing conditional reasoning and decision boundary", () => {
+  it("flags P14 listicle as missing required elements", () => {
+    // Called without a userInput prompt → falls to default_par obligations.
+    // Under default-PAR softening only concrete_action is hard-required;
+    // conditional_reasoning and decision_boundary are recommended (not required).
+    // The P14 listicle has none of the three, but only concrete_action is
+    // required so that is the sole entry in missingElements.
     const r = checkPersonalAdvisoryStructure(P14_LISTICLE_BODY);
     expect(r.hasConditionalReasoning).toBe(false);
     expect(r.hasDecisionBoundary).toBe(false);
     expect(r.passesStructureCheck).toBe(false);
-    expect(r.missingElements).toContain("conditional_reasoning");
-    expect(r.missingElements).toContain("decision_boundary");
+    // Only concrete_action is hard-required for default_par; conditional/decision
+    // elements are detected-but-not-required, so they are not in missingElements.
+    expect(r.missingElements).toContain("concrete_action");
+    expect(r.missingElements).not.toContain("conditional_reasoning");
+    expect(r.missingElements).not.toContain("decision_boundary");
   });
 
   it("detects WHEN THIS CHANGES header", () => {
@@ -596,10 +604,15 @@ describe("fail-closed contract — no listicle is ever returned unchanged", () =
 
 describe("P14 regression — listicle body flagged and expansion produces compliant output", () => {
   it("P14 listicle body fails structural check", () => {
+    // Called without a userInput prompt → default_par obligations (concrete_action
+    // is the only hard-required element). The listicle lacks concrete action, so
+    // the check fails. Conditional/decision elements are recommended but not
+    // hard-required for default_par, so they do not appear in missingElements.
     const r = checkPersonalAdvisoryStructure(P14_LISTICLE_BODY);
     expect(r.passesStructureCheck).toBe(false);
-    expect(r.missingElements).toContain("conditional_reasoning");
-    expect(r.missingElements).toContain("decision_boundary");
+    expect(r.missingElements).toContain("concrete_action");
+    expect(r.missingElements).not.toContain("conditional_reasoning");
+    expect(r.missingElements).not.toContain("decision_boundary");
   });
 
   it("P14 listicle body is detected as a listicle", () => {
