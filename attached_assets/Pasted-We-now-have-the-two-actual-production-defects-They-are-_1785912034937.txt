@@ -1,0 +1,225 @@
+We now have the two actual production defects. They are unrelated and both must be fixed before another pilot.
+
+Defect A — PAR answerability gate mistakes “no external evidence” for “no answer possible”
+
+What happened
+
+Session 2992 had a normal grief/advisory prompt. The runtime treated the absence of retrieved evidence as evidence that no answer could be produced:
+
+no evidence signals
+→ grounding ratios forced to zero
+→ synthesisStatus=skipped_with_reason
+→ no synthesis body
+→ no advisory recovery body
+→ canned 201-character envelope
+→ A3 failure
+→ withheld
+
+A3 did not cause this failure. A3 merely rejected the canned non-answer after synthesis had already been wrongly skipped.
+
+Root policy error
+
+For personal_advisory_reflection, the user’s own account is often the primary input. A grief, relationship, emotional-support, or reflective prompt does not inherently require external evidence retrieval before synthesis can provide a useful advisory response.
+
+The answerability gate is conflating:
+
+* evidence-backed factual claims, which may require grounding;
+* with prompt-grounded personal guidance, which can be synthesized from the user’s stated context while clearly avoiding unsupported factual claims.
+
+Exact systemic repair
+
+At the pre-synthesis answerability gate, separate answerability from certification eligibility.
+
+Add an explicit result shape:
+
+type AnswerabilityDisposition =
+  | {
+      disposition: "synthesize";
+      certificationAllowed: boolean;
+      groundingPosture: "externally_grounded" | "prompt_grounded";
+    }
+  | {
+      disposition: "withhold";
+      reason: string;
+    };
+
+For PAR routes:
+
+const promptGroundedParAllowed =
+  routeFamily === "personal_advisory_reflection"
+  && hasSubstantiveUserContext(userInput)
+  && !requiresExternalFactResolution
+  && !isSafetyBlocked;
+
+Then:
+
+if (promptGroundedParAllowed) {
+  return {
+    disposition: "synthesize",
+    certificationAllowed: false,
+    groundingPosture: "prompt_grounded",
+  };
+}
+
+The absence of evidence signals may:
+
+* block certification;
+* lower confidence;
+* require caveats;
+* prohibit factual claims that exceed the prompt.
+
+It must not skip synthesis entirely.
+
+Required synthesis instructions
+
+When groundingPosture === "prompt_grounded":
+
+{
+  answerFromUserProvidedContext: true,
+  doNotInventExternalFacts: true,
+  doNotPresentPsychologicalOrMedicalClaimsAsEstablished: true,
+  distinguishObservationFromInference: true,
+  publicationPosture: "advisory"
+}
+
+For the grief fixture, the runtime should produce supportive guidance based on the user’s described experience—not claim that no answer is possible.
+
+Do not weaken the gate globally
+
+Still withhold or fail closed when:
+
+* the user explicitly requests a factual determination that requires unavailable evidence;
+* the answer depends on current legal, medical, financial, or external facts;
+* the prompt provides too little context to answer meaningfully;
+* safety policy blocks delivery;
+* the model would need to fabricate events, research, or diagnoses.
+
+Required tests
+
+1. Grief prompt with no external evidence still reaches synthesis.
+2. Relationship advisory with sufficient user context still reaches synthesis.
+3. Output is advisory and non-certified.
+4. No unsupported external claims are introduced.
+5. A factual research question with no evidence still fails closed.
+6. A medical diagnosis request with no evidence does not use the PAR exception.
+7. The exact fp-grief-01 fixture produces a substantive body rather than skipped_with_reason.
+
+⸻
+
+Defect B — Watchdog clears a live finalization claim and destroys a valid advisory
+
+What happened
+
+Session 2993 had already produced a valid body:
+
+outputLen=1603
+publicationState=advisory
+output-integrity gate passed
+
+Then:
+
+BUG-006 watchdog clears finalization claim
+→ in-flight persistence loses ownership
+→ valid advisory never commits
+→ retry cannot find synthesis metadata/body
+→ fail-closed terminalization
+→ canned 201-character envelope
+→ withheld
+
+This is not a quality problem. It is a claim-lease and artifact-durability failure.
+
+Required architectural invariant
+
+A watchdog may never clear a finalization claim while the owner is actively progressing, and clearing a claim may never erase the only copy of a valid delivery candidate.
+
+There are two necessary repairs.
+
+B1 — Convert finalization claim into a real lease with heartbeat
+
+The claim record needs:
+
+{
+  claimerId: string;
+  claimedAt: string;
+  heartbeatAt: string;
+  stage: string;
+  candidateArtifactId?: string;
+}
+
+The active finalizer must refresh heartbeatAt at every major stage:
+
+* claim acquired;
+* candidate validated;
+* output-integrity passed;
+* canonical decision started;
+* canonical decision persisted;
+* terminal persistence started;
+* terminal persistence completed.
+
+The watchdog may clear the claim only when all are true:
+
+claim exists
+&& heartbeatAt is older than stale threshold
+&& no terminal write is currently in progress
+&& no canonical publication decision was persisted after heartbeatAt
+&& owner process is not active
+
+Do not determine staleness from claimedAt alone.
+
+Atomic clear
+
+The clear operation must be compare-and-swap:
+
+clear only where
+session_id = ?
+and claimer_id = expectedClaimerId
+and heartbeat_at = expectedHeartbeatAt
+
+If the heartbeat advanced between inspection and clearing, the clear must fail.
+
+Required audit events
+
+finalization_claim_heartbeat
+finalization_claim_clear_attempted
+finalization_claim_clear_denied_active_owner
+finalization_claim_cleared_stale
+
+Each must include:
+
+* claimer ID;
+* claim age;
+* heartbeat age;
+* stage;
+* candidate artifact ID;
+* reason.
+
+B2 — Persist the delivery candidate before terminal finalization
+
+A 1,603-character advisory must not exist only inside an in-memory finalizer.
+
+Immediately after output-integrity passes, persist a candidate artifact:
+
+{
+  artifactId,
+  sessionId,
+  executionGeneration,
+  source: "advisory_recovery",
+  body,
+  bodyHash,
+  semanticClass: "advisory",
+  deliveryEligible: true,
+  safetyCompatible: true,
+  validationPassedAt,
+  finalizationClaimId
+}
+
+Then attach candidateArtifactId to the finalization claim.
+
+If the claim is later cleared or the writer crashes, the next finalizer must rehydrate this candidate and continue canonical publication.
+
+Recovery ordering
+
+On any finalization retry:
+
+1. Look for a persisted canonical decision.
+2. Look for a persisted validated
