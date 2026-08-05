@@ -1675,7 +1675,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2426
+      2431
     ],
     "justification": "Task #2555 merge sweep. Line 2233: `publicDecisionOutput: null` passed as input argument to validateAndGateOutput (final-output-quality-gate) for the withheld-session FOQG path. Same pattern as line 1176 \u2014 input parameter, not an independent discard authority.",
     "classification": "not-applicable",
@@ -1783,7 +1783,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3396
+      3418
     ],
     "authority": "hasSubstantiveBodyAlternatives \u2014 type-guard read of publicDecisionOutput",
     "classification": "not-applicable (read-side projection, not a discard)",
@@ -1953,7 +1953,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4530
+      4551
     ],
     "authority": "applyFinalizationGate \u2014 safety-critical wipe atomicPatch",
     "classification": "not-applicable",
@@ -1965,7 +1965,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4618
+      4639
     ],
     "authority": "applyFinalizationGate \u2014 ADES delivery gate post-selection persistence",
     "classification": "not-applicable",

@@ -921,3 +921,265 @@ describe("Task #1976 — withheld→advisory rescue path WHY-logic and quality-g
     expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
   }, 20_000);
 });
+
+// ─── Task #3390d7d6 — Monotonicity-after-rescue ordering regression ────────────
+//
+// Locks in the ordering invariant: enforceFinalizationMonotonicity must run AFTER
+// the rescue observational-events block. The block checks `v2Pub === "withheld"`
+// as its entry guard; if monotonicity ran first and found a prior advisory body
+// it would advance v2Pub to "advisory", silently preventing rescue_why_logic_breach,
+// rescue_quality_gate_breach, and RESCUE_PATH_PROMOTED from ever firing.
+//
+// The _v2PubPreMono capture (line 2478 of finalization-gate.ts) is equally critical:
+// RESCUE_PATH_PROMOTED uses `_v2PubPreMono === "withheld"` so it fires even when
+// monotonicity has already advanced v2Pub to "advisory" before the emission check.
+//
+// Session setup for all four tests:
+//   • withheldBaseSession with synthesizedOutput = substantive content
+//   • synthesizedOutput is the prior advisory body monotonicity reads from
+//     source 3 ("synthesized_output") — enough for priorMonoPubState="advisory"
+//   • No audit logs — prevents the audit-log rescue path from promoting v2Pub
+//     to "advisory" before the WHY-logic block, keeping v2Pub="withheld" at entry
+//   • extra.reason="clean_completion" — prevents forcedTerminalWithhold so the
+//     resolver evaluates content and _resolverReturnedPublishable can be true
+//
+// Regression proof for each test:
+//   [A] If monotonicity ran first: v2Pub would be "advisory" when the rescue
+//       observations block runs; `v2Pub === "withheld"` guard would be false;
+//       rescue_why_logic_breach would never fire → test fails.
+//   [B] If _v2PubPreMono was captured AFTER monotonicity: `_v2PubPreMono` would
+//       be "advisory"; the `_v2PubPreMono === "withheld"` check would be false;
+//       RESCUE_PATH_PROMOTED would never fire → test fails.
+//   [C] finalization_downgrade_prevented must carry newBlockingCause in its
+//       details so downstream tooling can audit why monotonicity acted.
+//   [D] hardSafetyBlock=true must compute newBlockingCause="safety_violation",
+//       which prevents monotonicity from rescuing the prior advisory body →
+//       finalization_downgrade_prevented is NOT emitted.
+
+describe("Task #3390d7d6 — Monotonicity-after-rescue ordering invariant", () => {
+  // Shared extra arg: "clean_completion" prevents forcedTerminalWithhold so the
+  // resolver evaluates content rather than short-circuiting to a canned withhold.
+  const cleanCompletionExtra = {
+    via: "writeCanonicalTerminalStatus",
+    reason: "clean_completion",
+    inputs: {
+      hasDeliverable: false,
+      hardWithheld: true,
+      certificationBlocked: false,
+      infrastructureFailed: false,
+    },
+  };
+
+  it(
+    "[A] rescue_why_logic_breach fires even when a prior advisory body exists " +
+    "(proves rescue observations run BEFORE monotonicity)",
+    async () => {
+      // Proof: if monotonicity ran first, synthesizedOutput would be found as a
+      // prior advisory body and v2Pub would be advanced to "advisory" before the
+      // rescue block. The `v2Pub === "withheld" && _resolverReturnedPublishable`
+      // guard would then be false, and rescue_why_logic_breach would never fire.
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+      const { checkUnverifiedAssertions } = await import(
+        "../../server/lib/runtime/synthesis-correction-layer"
+      );
+
+      vi.mocked(checkUnverifiedAssertions).mockReturnValue({
+        valid: false,
+        reason: "unverified assertion: \"will certainly succeed\" stated as certainty",
+        pattern: "will certainly",
+      });
+
+      // withheldBaseSession includes synthesizedOutput = substantive content,
+      // which is the prior advisory body that monotonicity would find at source 3.
+      const mockSession = withheldBaseSession(3390001);
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      // Empty audit logs: prevents audit-log rescue from promoting v2Pub to
+      // "advisory" before the WHY-logic block (would mask the ordering proof).
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+      const result = await persistCanonicalTerminalState(
+        3390001,
+        "hardlocked",
+        "hardlocked",
+        "withheld",
+        cleanCompletionExtra,
+      );
+
+      // The session is still promoted to advisory (via monotonicity or resolver) —
+      // the WHY-logic breach is observational-only and must not block promotion.
+      expect(result.publicationState).toBe("advisory");
+
+      // KEY REGRESSION ASSERTION: rescue_why_logic_breach must fire while v2Pub
+      // is still "withheld" — proving rescue observations ran before monotonicity.
+      const whyBreachEvents = auditLogCaptures.filter(
+        (ev) => ev.action === "rescue_why_logic_breach",
+      );
+      expect(whyBreachEvents.length).toBeGreaterThanOrEqual(1);
+
+      const breach = whyBreachEvents[0];
+      expect((breach.details as Record<string, unknown>).rescuePath).toBe("withheld_to_advisory");
+      expect((breach.details as Record<string, unknown>).whyCheckPattern).toBe("will certainly");
+      expect((breach.details as Record<string, unknown>).observationalOnly).toBe(true);
+    },
+    20_000,
+  );
+
+  it(
+    "[B] RESCUE_PATH_PROMOTED(withheld-advisory) fires even when monotonicity " +
+    "subsequently preserves the advisory — _v2PubPreMono is captured before mono",
+    async () => {
+      // Proof: if RESCUE_PATH_PROMOTED used `v2Pub === "withheld"` instead of
+      // `_v2PubPreMono === "withheld"`, monotonicity advancing v2Pub to "advisory"
+      // would cause the check to evaluate "advisory" === "withheld" → false, and
+      // RESCUE_PATH_PROMOTED would never fire.
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+      const { checkUnverifiedAssertions } = await import(
+        "../../server/lib/runtime/synthesis-correction-layer"
+      );
+
+      vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+
+      const mockSession = withheldBaseSession(3390002);
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+      const result = await persistCanonicalTerminalState(
+        3390002,
+        "hardlocked",
+        "hardlocked",
+        "withheld",
+        cleanCompletionExtra,
+      );
+
+      expect(result.publicationState).toBe("advisory");
+
+      // KEY REGRESSION ASSERTION: RESCUE_PATH_PROMOTED(withheld-advisory) must fire.
+      // This proves _v2PubPreMono was captured before monotonicity ran — even though
+      // monotonicity has already set v2Pub to "advisory", the pre-mono snapshot
+      // correctly records the original "withheld" state for the emission check.
+      const rescueEvent = withheldRescueEventIn(auditLogCaptures);
+      expect(rescueEvent).toBeDefined();
+      expect((rescueEvent!.details as Record<string, unknown>).rescueType).toBe("withheld-advisory");
+      expect((rescueEvent!.details as Record<string, unknown>).fromState).toBe("withheld");
+      expect((rescueEvent!.details as Record<string, unknown>).toState).toBe("advisory");
+
+      // Monotonicity also ran and found synthesizedOutput as prior advisory body.
+      // finalization_downgrade_prevented confirms monotonicity changed v2Pub to
+      // "advisory" before the RESCUE_PATH_PROMOTED check — the sequence that
+      // _v2PubPreMono was designed to handle.
+      const monoEvents = auditLogCaptures.filter(
+        (ev) => ev.action === "finalization_downgrade_prevented",
+      );
+      expect(monoEvents.length).toBeGreaterThanOrEqual(1);
+    },
+    20_000,
+  );
+
+  it(
+    "[C] When monotonicity prevents a downgrade, finalization_downgrade_prevented " +
+    "is emitted with the correct newBlockingCause (null when no hard blocker)",
+    async () => {
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+      const { checkUnverifiedAssertions } = await import(
+        "../../server/lib/runtime/synthesis-correction-layer"
+      );
+
+      vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+
+      // No hardSafetyBlock, no _breachCollapseNonPromotable → newBlockingCause=null
+      // → enforceFinalizationMonotonicity returns preventedDowngrade=true.
+      const mockSession = withheldBaseSession(3390003);
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+      const result = await persistCanonicalTerminalState(
+        3390003,
+        "hardlocked",
+        "hardlocked",
+        "withheld",
+        cleanCompletionExtra,
+      );
+
+      expect(result.publicationState).toBe("advisory");
+
+      // KEY ASSERTION: finalization_downgrade_prevented must be emitted when
+      // monotonicity finds a prior advisory body (synthesizedOutput) and no hard
+      // blocking cause is present.
+      const monoEvents = auditLogCaptures.filter(
+        (ev) => ev.action === "finalization_downgrade_prevented",
+      );
+      expect(monoEvents.length).toBeGreaterThanOrEqual(1);
+
+      const monoEvent = monoEvents[0];
+      const details = monoEvent.details as Record<string, unknown>;
+      // newBlockingCause must be null — no safety violation, no candidate corruption.
+      expect(details.newBlockingCause).toBeNull();
+      // priorSource must be "synthesized_output" — confirms monotonicity found the
+      // prior advisory body from the synthesizedOutput column (source 3).
+      expect(details.priorSource).toBe("synthesized_output");
+      expect(details.priorPublicationState).toBe("advisory");
+      expect(details.finalPublicationState).toBe("advisory");
+    },
+    20_000,
+  );
+
+  it(
+    "[D] hardSafetyBlock=true: monotonicity computes newBlockingCause='safety_violation' " +
+    "and does NOT prevent the downgrade — finalization_downgrade_prevented is NOT emitted",
+    async () => {
+      // When hardSafetyBlock=true, newBlockingCause is set to "safety_violation" before
+      // enforceFinalizationMonotonicity is called. The function returns preventedDowngrade=false
+      // (non-null blocking cause overrides the protection), so the prior advisory body is
+      // not rescued by monotonicity and finalization_downgrade_prevented is not emitted.
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+      const { checkUnverifiedAssertions } = await import(
+        "../../server/lib/runtime/synthesis-correction-layer"
+      );
+
+      vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+
+      // Same as withheldBaseSession but with hardSafetyBlock=true in AI.
+      // This causes newBlockingCause="safety_violation" in the monotonicity block.
+      const mockSession = withheldBaseSession(3390004, {
+        // @ts-expect-error hardSafetyBlock is a runtime AI field not in the strict type
+        hardSafetyBlock: true,
+      });
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+      await persistCanonicalTerminalState(
+        3390004,
+        "hardlocked",
+        "hardlocked",
+        "withheld",
+        cleanCompletionExtra,
+      );
+
+      // KEY REGRESSION ASSERTION: with hardSafetyBlock=true, monotonicity must NOT
+      // prevent the downgrade — finalization_downgrade_prevented must NOT be emitted.
+      // A safety-triggered blocking cause allows destroying the prior advisory body
+      // (safety violations take precedence over delivery continuity).
+      const monoEvents = auditLogCaptures.filter(
+        (ev) => ev.action === "finalization_downgrade_prevented",
+      );
+      expect(monoEvents).toHaveLength(0);
+    },
+    20_000,
+  );
+});
