@@ -677,6 +677,86 @@ export async function persistCanonicalTerminalState(
       // userInput is a runtime-added field on session rows (not on the
       // formal Drizzle schema); cast through the row to access it.
       const userInput = ((session as Record<string, unknown>).userInput as string | undefined) || "";
+
+      // ── CPA-V1 advisory/certified terminal write redirect ───────────────────
+      // Under CANONICAL_PUBLICATION_AUTHORITY_V1, storage.persistTerminalTruthAtomic
+      // requires a canonicalPublicationDecisionId.  persistTerminalOutcome (the path
+      // below) does not supply one, so the CPA-V1 guard blocks advisory and certified
+      // writes.  When the resolved publication state is advisory or certified, delegate
+      // to runCanonicalPublicationForSession — the same canonical write authority used
+      // by the applyFinalizationGate CPA-V1 block (lines 5474-5556 of this file).
+      //
+      // The in-memory synthesized body (already flushed to the session row before this
+      // call by the advisory recovery path) is passed as an extra candidate so the
+      // arbiter sees it even when the artifact graph is absent or stale.  Bodies under
+      // 300 chars are excluded so the canned "no usable answer" envelope (≈201 chars)
+      // is never injected as a candidate.
+      //
+      // On success: return the canonical result without calling persistTerminalOutcome.
+      // On failure: throw so the outer catch (line ~3001) propagates to the caller;
+      //   the existing Part 4B advisory-recovery outer-catch handles the fallback.
+      if (featureFlags.canonicalPublicationAuthorityV1 &&
+          (_v2PubBase === "advisory" || _v2PubBase === "certified")) {
+        const _pctSynthTrimmed = synth.trim();
+        const _pctExtraCandidates: CandidateInventoryEntry[] =
+          _pctSynthTrimmed.length >= 300
+            ? [{
+                artifactId: "session:synthesizedOutput:persistCanonicalTerminalState_cpa_v1_extra",
+                source: "synthesized_output",
+                body: _pctSynthTrimmed,
+                bodyLength: _pctSynthTrimmed.length,
+                semanticClass: "substantive",
+                deliveryEligible: true,
+                exclusionReason: null,
+                isSafetyCompatible: true,
+                provenance: { site: "persistCanonicalTerminalState_cpa_v1_extra" },
+              }]
+            : [];
+        const _pctUserInput =
+          ((session as unknown as Record<string, unknown>).originalInput as string | undefined) ??
+          (ai.userInput as string | undefined) ??
+          userInput;
+        const { decision: _pctDecision, persisted: _pctPersisted } = await runCanonicalPublicationForSession(
+          storage,
+          sessionId,
+          { userInput: _pctUserInput, extraCandidates: _pctExtraCandidates },
+        );
+        const _pctInternalState: InternalTerminalState =
+          _pctDecision.publicationState === "certified" ? "VALID_DECISION"
+          : _pctDecision.publicationState === "advisory" ? "DEGRADED_DECISION"
+          : "HARDLOCK";
+        // Stamp extra caller fields (e.g. advisoryRecoveryFlaggedForGate, via, reason).
+        if (extra && Object.keys(extra).length > 0) {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, { ...extra }).catch((e: unknown) =>
+            console.warn(
+              `[CPA-V1][persistCanonicalTerminalState] session=${sessionId}: extra stamp failed (non-fatal):`,
+              e instanceof Error ? e.message : String(e),
+            ),
+          );
+        }
+        await storage.createAuditLog({
+          sessionId,
+          action: "canonical_terminal_lock_acquired",
+          details: {
+            producingGate: "persistCanonicalTerminalState_cpa_v1",
+            outcome: _pctDecision.publicationState,
+            terminalState: _pctInternalState,
+            canonicalPublicationDecisionId:
+              (_pctPersisted as { canonicalPublicationDecisionId?: string }).canonicalPublicationDecisionId ?? null,
+          },
+        }).catch((e: unknown) => console.warn(
+          `[CPA-V1][persistCanonicalTerminalState] session=${sessionId}: audit write failed (non-fatal):`,
+          e instanceof Error ? e.message : String(e),
+        ));
+        console.log(
+          `[CPA-V1][persistCanonicalTerminalState] session=${sessionId}: ` +
+          `canonical arbiter succeeded — publicationState=${_pctDecision.publicationState} ` +
+          `terminalState=${_pctInternalState} (bypassed persistTerminalOutcome to supply canonicalPublicationDecisionId)`,
+        );
+        return { terminalState: _pctInternalState, publicationState: _pctDecision.publicationState };
+      }
+      // ── END CPA-V1 advisory/certified terminal write redirect ───────────────
+
       const fpa = _readV2FinalAnswer(ai as unknown as Record<string, unknown>);
       // Task #1359 — read synthesisStatus for downstream gate bypass decisions.
       // Passed to checkOutputIntegrityGate so the gate can bypass the 750-char

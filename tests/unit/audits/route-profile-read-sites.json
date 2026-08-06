@@ -2889,7 +2889,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 876,
+    "line": 956,
     "column": 19,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2897,7 +2897,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 1083,
+    "line": 1163,
     "column": 26,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2905,7 +2905,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4863,
+    "line": 4943,
     "column": 39,
     "name": "routeProfile",
     "bucket": "unguarded",
