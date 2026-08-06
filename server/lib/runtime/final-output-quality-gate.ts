@@ -327,25 +327,33 @@ function _isSubstantiveBody(text: string): boolean {
 }
 
 /**
- * Detects repetitive fragment loops: the same 22+ character substring
- * (case-normalised) appearing ≥ 3 times within any 600-character window.
+ * Detects repetitive fragment loops: the same 28+ character substring
+ * (case-normalised) appearing ≥ 4 times within any 600-character window.
  * Returns true when a loop is detected.
  *
+ * Thresholds (FRAG_LEN=28, MIN_COUNT=4) are intentionally conservative to
+ * avoid false-positives on legitimate structured advisory output. PAR / cross-
+ * phase advisory synthesis naturally reuses 22–26-char phrase starters
+ * ("before making this decision", "you should consider", section header
+ * markers, etc.) across multiple phase contributions within a 600-char window.
+ * A true LLM loop artifact repeats exact verbatim fragments ≥ 4 times; that
+ * pattern requires 28+ chars to distinguish it reliably from structural prose.
+ *
  * Complexity: O(output.length / STEP * WINDOW / FRAG_STEP * WINDOW / FRAG_LEN)
- * For a 4 000-char body with default constants that is ~250 iterations — fast.
+ * For a 4 000-char body with default constants that is ~220 iterations — fast.
  */
 function _detectRepetitiveLoop(output: string): boolean {
   const lower = output.toLowerCase();
   const WINDOW = 600;
   const STEP = 200;
-  const FRAG_LEN = 22;
+  const FRAG_LEN = 28;
   const FRAG_STEP = 8;
-  const MIN_COUNT = 3;
+  const MIN_COUNT = 4;
   for (let w = 0; w + WINDOW <= lower.length; w += STEP) {
     const win = lower.slice(w, w + WINDOW);
     for (let pos = 0; pos + FRAG_LEN <= win.length; pos += FRAG_STEP) {
       const frag = win.slice(pos, pos + FRAG_LEN).trim();
-      if (frag.length < 15) continue; // skip whitespace-heavy fragments
+      if (frag.length < 20) continue; // skip whitespace-heavy fragments
       let count = 0;
       let idx = 0;
       while ((idx = win.indexOf(frag, idx)) !== -1) {
@@ -362,19 +370,22 @@ function _detectRepetitiveLoop(output: string): boolean {
  * Returns the approximate character offset of the first detected repetition loop
  * so gateOneOutput can find the last clean paragraph boundary before it.
  * Falls back to 60% of output length when no specific start is located.
+ *
+ * Constants must match _detectRepetitiveLoop exactly so the location reported
+ * here is consistent with the detection decision made there.
  */
 function _findRepetitionStart(output: string): number {
   const lower = output.toLowerCase();
   const WINDOW = 600;
   const STEP = 200;
-  const FRAG_LEN = 22;
+  const FRAG_LEN = 28;
   const FRAG_STEP = 8;
-  const MIN_COUNT = 3;
+  const MIN_COUNT = 4;
   for (let w = 0; w + WINDOW <= lower.length; w += STEP) {
     const win = lower.slice(w, w + WINDOW);
     for (let pos = 0; pos + FRAG_LEN <= win.length; pos += FRAG_STEP) {
       const frag = win.slice(pos, pos + FRAG_LEN).trim();
-      if (frag.length < 15) continue;
+      if (frag.length < 20) continue;
       let count = 0;
       let idx = 0;
       let firstIdx = -1;
