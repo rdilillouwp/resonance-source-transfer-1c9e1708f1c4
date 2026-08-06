@@ -245,6 +245,14 @@ export interface TerminalOutcome {
    *  all correction passes with valid=false. When true, persistTerminalOutcome
    *  caps the outcome at advisory — certified is not permitted. */
   whyLogicContradicted?: boolean;
+
+  /** Task #2760/#2761 — CPA ordering fix.
+   *  Canonical publication decision ID (cpd-*) created by
+   *  ensureCanonicalPublicationDecision before terminal persistence.
+   *  Threaded to persistTerminalTruthAtomic so the CPA-V1 storage guard
+   *  does not fire on normal positive terminal writes.
+   *  Null/absent for legacy, resumed, and non-positive sessions. */
+  canonicalPublicationDecisionId?: string | null;
 }
 
 // ─── Deterministic mappings (publicationState is the source of truth) ────

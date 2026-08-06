@@ -23,6 +23,7 @@ import {
 import { enforceFinalizationMonotonicity } from "./terminal-outcome/finalization-monotonicity";
 import {
   runCanonicalPublicationForSession,
+  ensureCanonicalPublicationDecision,
   type CandidateInventoryEntry,
 } from "./terminal-outcome/canonical-publication-decision";
 import {
@@ -698,29 +699,26 @@ export async function persistCanonicalTerminalState(
       if (featureFlags.canonicalPublicationAuthorityV1 &&
           (_v2PubBase === "advisory" || _v2PubBase === "certified")) {
         const _pctSynthTrimmed = synth.trim();
-        const _pctExtraCandidates: CandidateInventoryEntry[] =
-          _pctSynthTrimmed.length >= 300
-            ? [{
-                artifactId: "session:synthesizedOutput:persistCanonicalTerminalState_cpa_v1_extra",
-                source: "synthesized_output",
-                body: _pctSynthTrimmed,
-                bodyLength: _pctSynthTrimmed.length,
-                semanticClass: "substantive",
-                deliveryEligible: true,
-                exclusionReason: null,
-                isSafetyCompatible: true,
-                provenance: { site: "persistCanonicalTerminalState_cpa_v1_extra" },
-              }]
-            : [];
-        const _pctUserInput =
-          ((session as unknown as Record<string, unknown>).originalInput as string | undefined) ??
-          (ai.userInput as string | undefined) ??
-          userInput;
-        const { decision: _pctDecision, persisted: _pctPersisted } = await runCanonicalPublicationForSession(
-          storage,
+        // Task #2760/#2761 — Use ensureCanonicalPublicationDecision (idempotent)
+        // instead of runCanonicalPublicationForSession directly. This resolves
+        // the CPA race condition: if computeFinalizationGate's concurrent CPA
+        // path already locked the terminal state, ensureCanonicalPublicationDecision
+        // returns the existing decision without attempting a duplicate write that
+        // would otherwise hit the CPA-V1 storage guard and throw.
+        const _pctEnsureResult = await ensureCanonicalPublicationDecision(storage, {
           sessionId,
-          { userInput: _pctUserInput, extraCandidates: _pctExtraCandidates },
-        );
+          routeFamily: (ai.lockedRouteFamily as string | null) ?? (session as Record<string, unknown>).routeFamily as string | null ?? null,
+          routeProfile: (ai.routeProfile as string | null) ?? null,
+          proposedPublicationState: _v2PubBase as "certified" | "advisory",
+          proposedFinalStatus: finalStatus,
+          proposedOutputStatus: outputStatus,
+          selectedBody: _pctSynthTrimmed.length >= 300 ? _pctSynthTrimmed : null,
+          selectedArtifactId: null,
+          reasonCode: "CPA_V1_PCT_REDIRECT",
+          generationId: _terminalGeneration,
+        });
+        const _pctDecision = { publicationState: _pctEnsureResult.publicationState };
+        const _pctPersisted = { canonicalPublicationDecisionId: _pctEnsureResult.canonicalPublicationDecisionId };
         const _pctInternalState: InternalTerminalState =
           _pctDecision.publicationState === "certified" ? "VALID_DECISION"
           : _pctDecision.publicationState === "advisory" ? "DEGRADED_DECISION"
@@ -2969,13 +2967,69 @@ export async function persistCanonicalTerminalState(
         }
       }
 
+      // ── Task #2760/#2761 — CPA ordering: ensure decision ID before terminal write ──
+      // Before calling persistTerminalOutcome for advisory/certified sessions,
+      // guarantee a canonical publication decision exists and thread its ID into
+      // the aligned outcome. This prevents the [CPA-V1][storage] guard from firing
+      // when persistTerminalTruthAtomic is called without a decision ID.
+      //
+      // ensureCanonicalPublicationDecision is idempotent: if a decision was already
+      // created by the CPA-V1 redirect above or by computeFinalizationGate, it
+      // returns the existing one without attempting a duplicate write.
+      let _cpaOrderedAligned: typeof aligned & { canonicalPublicationDecisionId?: string | null } = aligned;
+      if (v2PubEffective === "advisory" || v2PubEffective === "certified") {
+        try {
+          const _cpaOrderedLockedRF = (ai.lockedRouteFamily as string | null) ?? null;
+          const _cpaOrderedSessRF = ((session as Record<string, unknown>).routeFamily as string | null) ?? null;
+          const _cpaOrderResult = await ensureCanonicalPublicationDecision(storage, {
+            sessionId,
+            routeFamily: _cpaOrderedLockedRF ?? _cpaOrderedSessRF,
+            routeProfile: (ai.routeProfile as string | null) ?? null,
+            proposedPublicationState: v2PubEffective,
+            proposedFinalStatus: _effectiveFinalStatus,
+            proposedOutputStatus: _effectiveOutputStatus,
+            selectedBody: aligned.finalAnswer ?? null,
+            selectedArtifactId: null,
+            reasonCode: resolvedReasonCodeEffective,
+            generationId: _terminalGeneration,
+          });
+          _cpaOrderedAligned = {
+            ...aligned,
+            canonicalPublicationDecisionId: _cpaOrderResult.canonicalPublicationDecisionId,
+          };
+          console.log(
+            `[CPA-V1][persistCanonicalTerminalState] session=${sessionId}: ` +
+            `canonical_publication_primary_path_ordered — ` +
+            `decisionId=${_cpaOrderResult.canonicalPublicationDecisionId} pub=${_cpaOrderResult.publicationState}`,
+          );
+        } catch (_cpaOrderErr: unknown) {
+          console.error(
+            `[CPA-V1][persistCanonicalTerminalState] session=${sessionId}: ` +
+            `ensureCanonicalPublicationDecision failed — ` +
+            `${_cpaOrderErr instanceof Error ? _cpaOrderErr.message : String(_cpaOrderErr)}`,
+          );
+          // Do NOT suppress — rethrow so the outer catch emits canonical_primary_path_failed
+          // telemetry and the advisory fallthrough recovery handles the session.
+          throw _cpaOrderErr;
+        }
+        // Part 2B — positive current-generation invariant: refuse positive terminal
+        // dispatch without a canonical decision ID for current-generation sessions.
+        const _cpob2IsCurrentGen = typeof _terminalGeneration === "number";
+        if (_cpob2IsCurrentGen && !_cpaOrderedAligned.canonicalPublicationDecisionId) {
+          throw new Error(
+            `[CPA-V1][finalization-gate] Refusing positive terminal dispatch without ` +
+            `canonicalPublicationDecisionId for session ${sessionId} (generation=${_terminalGeneration})`,
+          );
+        }
+      }
+
       // Task #1334 — capture the actual persisted publication state.
       // persistTerminalOutcome may apply an invariant reroute at the
       // persistence boundary (e.g. certified → advisory when withheldCauses
       // are non-empty, or advisory → failed when body is < 300 chars). The
       // returned publicationState reflects the ACTUAL bytes written to the DB,
       // which must be used for all downstream state references.
-      const _persistResult = await persistTerminalOutcome(storage, aligned, {
+      const _persistResult = await persistTerminalOutcome(storage, _cpaOrderedAligned, {
         // Task #2384 — thread the session artifact graph into the canonical terminal
         // outcome write.  The synthesis stamp (phase-controller _synthStampPayload)
         // writes the graph to adaptiveIntelligence before applyFinalizationGate runs,
@@ -3082,6 +3136,23 @@ export async function persistCanonicalTerminalState(
       // V2 fail-loud: caller (watchdog/rescue) retries with proper envelope.
       console.error(
         `[V2-TERMINAL] Session ${sessionId}: persistTerminalOutcome failed during dispatch — ${(e as Error).message}`,
+      );
+      // Task #2760/#2761 Part 2C — emit canonical_primary_path_failed for observability.
+      // After repair this rate should be ≈ 0. The advisory recovery path in the outer
+      // caller is the intended emergency fallback when this event fires.
+      storage.createAuditLog({
+        sessionId,
+        action: "canonical_primary_path_failed",
+        details: {
+          stage: "ensure_canonical_publication_decision_or_terminal_persist",
+          error: (e instanceof Error ? e.message : String(e)).slice(0, 500),
+          recovery: "advisory_fallthrough_outer_catch",
+        },
+      }).catch((_auditErr: unknown) =>
+        console.warn(
+          `[CPA-V1] canonical_primary_path_failed audit write failed (non-fatal):`,
+          _auditErr instanceof Error ? _auditErr.message : String(_auditErr),
+        ),
       );
       throw new Error(
         `[V2-TERMINAL] persistCanonicalTerminalState dispatch failed for session ${sessionId}: ${(e as Error).message}`,

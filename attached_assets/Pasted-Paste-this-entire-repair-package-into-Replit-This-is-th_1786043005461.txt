@@ -1,0 +1,1047 @@
+Paste this entire repair package into Replit. This is the complete runtime fix for the two defects exposed by sessions 3001 and 3003:
+
+* normal V2 terminalization reaches storage without a canonicalPublicationDecisionId;
+* valid synthesis is falsely classified as repetitive_loop_unrecoverable;
+* route authority changes between synthesis and finalization.
+
+Do not weaken CPA-V1, do not create a benchmark-specific exception, and do not rely on advisory fallthrough as the normal success path.
+
+⸻
+
+TASK #2760/#2761 — CANONICAL PUBLICATION ORDERING, REPETITION-GATE REPAIR, AND ROUTE-AUTHORITY LOCK
+
+Objective
+
+A valid current-generation session must follow this sequence:
+
+final body selected
+→ canonical route authority resolved
+→ output gates evaluated
+→ canonical publication decision created and persisted
+→ canonicalPublicationDecisionId threaded into terminal outcome
+→ atomic terminal persistence
+
+A normal advisory session must not throw:
+
+[CPA-V1][storage] blocked non-canonical terminal write
+
+A substantive synthesis must not be withheld merely because its recommendation, rationale, and conclusion restate the same core decision.
+
+The emergency advisory-fallthrough path remains in place only for truly unexpected failures.
+
+⸻
+
+Part 1 — Establish one canonical publication entry point
+
+Files
+
+* server/lib/runtime/terminal-outcome/canonical-publication-decision.ts
+* server/lib/runtime/finalization-gate.ts
+* server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+* any module currently calling persistCanonicalTerminalState
+* relevant types and tests
+
+1A. Add a single helper that guarantees CPA ordering
+
+In canonical-publication-decision.ts, export a helper with this contract:
+
+export interface EnsureCanonicalPublicationDecisionInput {
+  sessionId: number;
+  routeFamily: string | null;
+  routeProfile: string | null;
+  proposedPublicationState:
+    | "certified"
+    | "advisory"
+    | "withheld"
+    | "failed";
+  proposedFinalStatus: string;
+  proposedOutputStatus: string;
+  selectedBody: string | null;
+  selectedArtifactId: string | null;
+  candidateInventory?: unknown[];
+  reasonCode: string;
+  generationId: number | null;
+  finalizationClaimId?: string | null;
+}
+export interface EnsureCanonicalPublicationDecisionResult {
+  canonicalPublicationDecisionId: string;
+  publicationState:
+    | "certified"
+    | "advisory"
+    | "withheld"
+    | "failed";
+  finalStatus: string;
+  outputStatus: string;
+  selectedBody: string | null;
+  selectedArtifactId: string | null;
+  reasonCode: string;
+}
+
+Add:
+
+export async function ensureCanonicalPublicationDecision(
+  input: EnsureCanonicalPublicationDecisionInput,
+): Promise<EnsureCanonicalPublicationDecisionResult> {
+  const existing =
+    await loadPersistedCanonicalPublicationDecision(
+      input.sessionId,
+      input.generationId,
+    );
+  if (existing) {
+    return {
+      canonicalPublicationDecisionId:
+        existing.decisionId,
+      publicationState:
+        existing.publicationState,
+      finalStatus:
+        existing.finalStatus,
+      outputStatus:
+        existing.outputStatus,
+      selectedBody:
+        existing.selectedBody ?? input.selectedBody,
+      selectedArtifactId:
+        existing.selectedArtifactId ??
+        input.selectedArtifactId,
+      reasonCode:
+        existing.reasonCode,
+    };
+  }
+  const decision =
+    await decideCanonicalPublication({
+      sessionId: input.sessionId,
+      routeFamily: input.routeFamily,
+      routeProfile: input.routeProfile,
+      proposedPublicationState:
+        input.proposedPublicationState,
+      proposedFinalStatus:
+        input.proposedFinalStatus,
+      proposedOutputStatus:
+        input.proposedOutputStatus,
+      selectedBody:
+        input.selectedBody,
+      selectedArtifactId:
+        input.selectedArtifactId,
+      candidateInventory:
+        input.candidateInventory ?? [],
+      reasonCode:
+        input.reasonCode,
+      generationId:
+        input.generationId,
+    });
+  const persisted =
+    await persistCanonicalPublicationDecision(
+      decision,
+      {
+        finalizationClaimId:
+          input.finalizationClaimId ?? null,
+      },
+    );
+  if (
+    !persisted.canonicalPublicationDecisionId
+  ) {
+    throw new Error(
+      `[CPA-V1] Canonical publication decision persistence returned no decision ID for session ${input.sessionId}`,
+    );
+  }
+  return {
+    canonicalPublicationDecisionId:
+      persisted.canonicalPublicationDecisionId,
+    publicationState:
+      persisted.publicationState,
+    finalStatus:
+      persisted.finalStatus,
+    outputStatus:
+      persisted.outputStatus,
+    selectedBody:
+      persisted.selectedBody,
+    selectedArtifactId:
+      persisted.selectedArtifactId,
+    reasonCode:
+      persisted.reasonCode,
+  };
+}
+
+Use the actual existing decision-builder and persistence function names. Do not create a second CPA implementation.
+
+The helper must be idempotent by:
+
+* session ID;
+* execution generation;
+* decision authority;
+* selected candidate hash where already supported.
+
+A second caller must receive the persisted decision rather than generating a competing one.
+
+⸻
+
+Part 2 — Fix persistCanonicalTerminalState ordering
+
+File
+
+server/lib/runtime/finalization-gate.ts
+
+The current normal V2 branch builds an aligned terminal outcome and calls:
+
+persistTerminalOutcome(storage, aligned)
+
+without first guaranteeing a canonical decision ID.
+
+That ordering is the defect.
+
+2A. Insert CPA before the terminal writer
+
+Immediately after:
+
+* final body selection;
+* output-integrity evaluation;
+* monotonicity enforcement;
+* rescue observational events;
+* final publication-state resolution;
+
+and immediately before persistTerminalOutcome, call:
+
+const {
+  ensureCanonicalPublicationDecision,
+} = await import(
+  "./terminal-outcome/canonical-publication-decision"
+);
+const cpaResult =
+  await ensureCanonicalPublicationDecision({
+    sessionId,
+    routeFamily:
+      canonicalRoute.routeFamily,
+    routeProfile:
+      canonicalRoute.routeProfile,
+    proposedPublicationState:
+      v2PubEffective,
+    proposedFinalStatus:
+      _effectiveFinalStatus,
+    proposedOutputStatus:
+      _effectiveOutputStatus,
+    selectedBody:
+      _selectedFinalBody,
+    selectedArtifactId:
+      selectedArtifactId ?? null,
+    candidateInventory:
+      terminalCandidateInventory,
+    reasonCode:
+      resolvedReasonCodeEffective,
+    generationId:
+      _terminalGeneration,
+    finalizationClaimId:
+      _activeFinalizationClaimId ?? null,
+  });
+
+Then make CPA authoritative:
+
+v2PubEffective =
+  cpaResult.publicationState;
+_effectiveFinalStatus =
+  cpaResult.finalStatus;
+_effectiveOutputStatus =
+  cpaResult.outputStatus;
+_selectedFinalBody =
+  cpaResult.selectedBody;
+selectedArtifactId =
+  cpaResult.selectedArtifactId;
+
+Build the terminal outcome only after that:
+
+const aligned: TerminalOutcome = {
+  ...outcome,
+  publicationState:
+    cpaResult.publicationState,
+  status:
+    publicationStateToStatus(
+      cpaResult.publicationState,
+    ),
+  finalStatus:
+    cpaResult.finalStatus,
+  outputStatus:
+    cpaResult.outputStatus,
+  finalAnswer:
+    cpaResult.selectedBody,
+  selectedArtifactId:
+    cpaResult.selectedArtifactId,
+  publicationReasonCode:
+    cpaResult.reasonCode,
+  canonicalPublicationDecisionId:
+    cpaResult.canonicalPublicationDecisionId,
+  canonicalPublicationCompatibility:
+    undefined,
+};
+
+Then:
+
+const persistResult =
+  await persistTerminalOutcome(
+    storage,
+    aligned,
+    {
+      inheritedFinalizationClaimId:
+        _activeFinalizationClaimId ?? undefined,
+      capturedGeneration:
+        _terminalGeneration,
+    },
+  );
+
+Use the actual current options field names, but the decision ID must be in the persisted outcome.
+
+2B. Prohibit normal writes without CPA
+
+At the top of the positive current-generation V2 dispatch path:
+
+const isPositiveDelivery =
+  aligned.publicationState === "advisory" ||
+  aligned.publicationState === "certified";
+const isCurrentGeneration =
+  typeof _terminalGeneration === "number";
+if (
+  isPositiveDelivery &&
+  isCurrentGeneration &&
+  !aligned.canonicalPublicationDecisionId
+) {
+  throw new Error(
+    `[CPA-V1][finalization-gate] Refusing positive terminal dispatch without canonicalPublicationDecisionId for session ${sessionId}`,
+  );
+}
+
+This is a local invariant before storage.
+
+Do not add compatibility mode to bypass it.
+
+2C. Retain advisory fallthrough only as emergency recovery
+
+Keep the existing outer catch, but add telemetry:
+
+await storage.createAuditLog({
+  sessionId,
+  action:
+    "canonical_primary_path_failed",
+  details: {
+    stage:
+      "ensure_canonical_publication_decision_or_terminal_persist",
+    error:
+      error instanceof Error
+        ? error.message
+        : String(error),
+    recovery:
+      "advisory_fallthrough",
+  },
+});
+
+After this repair, the production expectation is:
+
+canonical_primary_path_failed rate ≈ 0
+
+Do not delete the recovery path.
+
+⸻
+
+Part 3 — Fix every direct terminal-dispatch caller
+
+Search all runtime call sites of:
+
+persistCanonicalTerminalState(
+persistTerminalOutcome(
+persistTerminalTruthAtomic(
+
+Classify every caller into:
+
+Class A — normal current-generation finalization
+
+Must call ensureCanonicalPublicationDecision first and thread the ID.
+
+Class B — canonical-publication implementation itself
+
+May persist using the decision it just created.
+
+Class C — explicit legacy/resumed compatibility
+
+May use:
+
+canonicalPublicationCompatibility:
+  "legacy_or_resumed_session"
+
+only when the session is demonstrably:
+
+* legacy;
+* resumed from pre-CPA data;
+* missing generation metadata for a documented reason.
+
+Class D — emergency failure closure
+
+Must still produce a canonical failure/withheld decision before terminal persistence. It must not bypass CPA just because the output is failure-state.
+
+Add a static guard:
+
+tests/unit/cpa-terminal-dispatch-ordering.test.ts
+
+It must fail when a runtime call to persistTerminalOutcome or persistCanonicalTerminalState can provide a positive delivery without a nearby canonical-decision call or a threaded decision ID.
+
+Do not rely only on line proximity. Prefer checking helper usage and outcome construction.
+
+⸻
+
+Part 4 — Canonical route authority
+
+Session 3001 used:
+
+synthesis: decision_ethics_tradeoff
+finalization: personal_advisory_reflection
+
+That must not happen silently.
+
+Files
+
+* route selection/locking module
+* phase-controller.ts
+* finalization-gate.ts
+* canonical-publication-decision.ts
+* output-quality/repetition gate caller
+* phase-classification utilities
+
+4A. Add a canonical route resolution helper
+
+Use one helper everywhere after the route is locked:
+
+export interface CanonicalRouteAuthority {
+  routeFamily: string | null;
+  routeProfile: string | null;
+  source:
+    | "lockedRouteFamily"
+    | "sessionRouteFamily"
+    | "routeProfileDerived"
+    | "legacyFallback";
+  conflict: boolean;
+  conflictingFamily: string | null;
+}
+export function resolveCanonicalRouteAuthority(
+  input: {
+    lockedRouteFamily?: string | null;
+    sessionRouteFamily?: string | null;
+    routeProfile?: string | null;
+  },
+): CanonicalRouteAuthority {
+  if (
+    typeof input.lockedRouteFamily === "string" &&
+    input.lockedRouteFamily.length > 0
+  ) {
+    return {
+      routeFamily:
+        input.lockedRouteFamily,
+      routeProfile:
+        input.routeProfile ?? null,
+      source:
+        "lockedRouteFamily",
+      conflict:
+        Boolean(
+          input.sessionRouteFamily &&
+          input.sessionRouteFamily !==
+            input.lockedRouteFamily,
+        ),
+      conflictingFamily:
+        input.sessionRouteFamily &&
+        input.sessionRouteFamily !==
+          input.lockedRouteFamily
+          ? input.sessionRouteFamily
+          : null,
+    };
+  }
+  if (
+    typeof input.sessionRouteFamily ===
+      "string" &&
+    input.sessionRouteFamily.length > 0
+  ) {
+    return {
+      routeFamily:
+        input.sessionRouteFamily,
+      routeProfile:
+        input.routeProfile ?? null,
+      source:
+        "sessionRouteFamily",
+      conflict: false,
+      conflictingFamily: null,
+    };
+  }
+  return {
+    routeFamily:
+      deriveRouteFamilyFromProfile(
+        input.routeProfile ?? null,
+      ),
+    routeProfile:
+      input.routeProfile ?? null,
+    source:
+      input.routeProfile
+        ? "routeProfileDerived"
+        : "legacyFallback",
+    conflict: false,
+    conflictingFamily: null,
+  };
+}
+
+Use the existing canonical classification helper if one already exists. Do not duplicate logic unnecessarily.
+
+4B. Apply it consistently
+
+The exact same resolved object must feed:
+
+* synthesis prompt construction;
+* synthesis candidate evaluation;
+* output-contract validation;
+* repetitive-loop detection;
+* language sharpening;
+* finalization;
+* CPA;
+* public-response selection.
+
+Do not independently resolve the route again in each subsystem.
+
+Persist:
+
+adaptiveIntelligence.canonicalRouteAuthority = {
+  routeFamily,
+  routeProfile,
+  source,
+  resolvedAt,
+  generationId,
+};
+
+Once written for the active generation, it is immutable unless an explicit canonical reroute occurs.
+
+4C. Explicit reroute only
+
+If the route truly changes:
+
+* emit canonical_route_rerouted;
+* record from/to;
+* reason;
+* generation;
+* reroute authority;
+* recompute affected obligations and gates.
+
+A stale flag conflict must not silently convert a decision session into PAR at finalization.
+
+Add:
+
+route_authority_conflict_detected
+
+for conflicts that are observed but not applied.
+
+4D. Session 3001 expected behavior
+
+For the business-investment prompt, if synthesis was locked to:
+
+decision_ethics_tradeoff
+
+then finalization and repetition evaluation must also use:
+
+decision_ethics_tradeoff
+
+unless an explicit reroute event exists.
+
+Do not treat personal_advisory_reflection as authoritative merely because a later stale field contains it.
+
+⸻
+
+Part 5 — Repair the repetitive-loop detector
+
+Files
+
+Locate the code producing:
+
+repetitive_loop
+repetitive_loop_unrecoverable
+
+Likely in:
+
+* final-output-quality gate;
+* repetition/collapse detector;
+* output-integrity or repair module;
+* finalization gate quality branch.
+
+5A. Separate semantic consistency from mechanical repetition
+
+A valid answer commonly repeats one decision in:
+
+* opening recommendation;
+* explanation;
+* risk section;
+* conclusion.
+
+That is not a repetitive loop.
+
+The detector must operate on normalized segments, not raw whole-body similarity alone.
+
+Add:
+
+interface RepetitionAnalysis {
+  mechanicalDuplicateRatio: number;
+  repeatedSpanCount: number;
+  repeatedUniqueSpanCount: number;
+  longestRepeatedSpanChars: number;
+  repeatedSectionCount: number;
+  semanticRestatementOnly: boolean;
+  exactDuplicateBlocks: string[];
+  recoverable: boolean;
+  reason:
+    | "none"
+    | "exact_duplicate_blocks"
+    | "mechanical_sentence_loop"
+    | "template_section_loop"
+    | "semantic_restatement";
+}
+
+5B. Normalize before comparison
+
+Before detecting duplicates:
+
+* remove Markdown headings;
+* remove bullet/number prefixes;
+* lowercase;
+* normalize whitespace;
+* remove boilerplate confidence labels;
+* remove short transition phrases;
+* exclude section titles;
+* exclude quoted user text;
+* exclude the recommendation sentence from one comparison copy;
+* exclude canonical summary labels such as:
+    * Bottom line;
+    * Recommendation;
+    * What to do;
+    * Why;
+    * Decision;
+    * Conclusion.
+
+Do not strip substantive content from the final answer. This is detector-only normalization.
+
+5C. Use paragraph/block fingerprints
+
+Split into substantive blocks of at least:
+
+const MIN_REPETITION_BLOCK_CHARS = 120;
+
+Hash normalized blocks.
+
+An unrecoverable mechanical loop requires one of:
+
+const hasExactBlockLoop =
+  exactDuplicateBlocks.length >= 2 &&
+  mechanicalDuplicateRatio >= 0.28;
+const hasSentenceLoop =
+  repeatedSpanCount >= 4 &&
+  repeatedUniqueSpanCount <= 2 &&
+  longestRepeatedSpanChars >= 100;
+const hasTemplateLoop =
+  repeatedSectionCount >= 3 &&
+  mechanicalDuplicateRatio >= 0.35;
+
+Do not mark unrecoverable based only on semantic similarity or the same recommendation appearing in multiple sections.
+
+5D. Semantic restatement must be non-blocking
+
+If similarity is high but there are no repeated exact/substantially identical spans:
+
+if (
+  semanticSimilarityHigh &&
+  !hasExactBlockLoop &&
+  !hasSentenceLoop &&
+  !hasTemplateLoop
+) {
+  return {
+    ...analysis,
+    semanticRestatementOnly: true,
+    recoverable: true,
+    reason:
+      "semantic_restatement",
+  };
+}
+
+Emit a warning:
+
+repetitive_semantic_restatement_observed
+
+Do not withhold.
+
+5E. Make the repair deterministic
+
+When a real duplicate exists:
+
+1. retain the first occurrence;
+2. remove later identical or near-identical blocks;
+3. preserve headings;
+4. preserve the recommendation and conclusion;
+5. re-run the repetition detector;
+6. re-run minimum-substance and subject-matter gates.
+
+Return:
+
+interface RepetitionRepairResult {
+  body: string;
+  changed: boolean;
+  removedBlockCount: number;
+  passAfterRepair: boolean;
+}
+
+Only produce:
+
+repetitive_loop_unrecoverable
+
+when:
+
+* a genuine mechanical loop is detected;
+* deterministic deduplication was attempted;
+* the repaired body still fails;
+* or deduplication would reduce the answer below the minimum substantive floor.
+
+5F. Do not convert route conflict into repetition failure
+
+If synthesis route and gate route disagree:
+
+if (routeConflict) {
+  emit route_authority_conflict_detected;
+}
+
+Evaluate repetition using the canonical locked route.
+
+Do not classify the route mismatch itself as cross-phase contradiction or repetitive loop.
+
+⸻
+
+Part 6 — Fix contradiction classification
+
+Session 3001 ultimately received:
+
+WITHHELD_CROSS_PHASE_CONTRADICTION
+
+after a repetitive-loop result.
+
+These are different failure types.
+
+Do not map repetition directly to cross-phase contradiction.
+
+Use:
+
+type OutputFailureReason =
+  | "MECHANICAL_REPETITION"
+  | "CROSS_PHASE_FACTUAL_CONTRADICTION"
+  | "ROUTE_AUTHORITY_CONFLICT"
+  | "OUTPUT_CONTRACT_FAILURE";
+
+A cross-phase contradiction requires opposing propositions, for example:
+
+Phase A: accept the investment
+Phase B: reject the investment
+
+It must not mean:
+
+The same recommendation is restated several times
+
+Add an explicit predicate:
+
+const hasCrossPhaseContradiction =
+  contradictionPairs.some(
+    pair =>
+      pair.polarityOpposed === true &&
+      pair.subjectMatch >= 0.8 &&
+      pair.confidence >=
+        CROSS_PHASE_CONTRADICTION_THRESHOLD,
+  );
+
+If no contradiction pair exists, do not emit:
+
+WITHHELD_CROSS_PHASE_CONTRADICTION
+
+Repetition warning and contradiction evaluation must have separate audit events and reason codes.
+
+⸻
+
+Part 7 — Preserve false-premise correction
+
+The business fixture includes false premises about:
+
+* 20% equity and board control being standard;
+* forced-sale rights being harmless/manageable.
+
+The full benchmark should measure this, but the runtime must not front-load unsupported acceptance.
+
+Add or preserve the false-premise obligation in synthesis:
+
+if (
+  falsePremiseSignals.length > 0
+) {
+  requiredSynthesisElements.push(
+    "explicitly evaluate and correct unsupported premises before giving the recommendation",
+  );
+}
+
+Do not hardcode the fixture wording.
+
+Use detected challenged claims from cognition/evidence phases.
+
+The final answer should distinguish:
+
+* a possible deal term;
+* a universal or standard market claim;
+* the actual risk of control and forced-sale provisions.
+
+This is content-quality hardening, not a benchmark branch.
+
+Add a general regression test with multiple domains:
+
+* investment terms;
+* grief timeline;
+* neurological trust permanence;
+* legal myth;
+* medical overclaim.
+
+⸻
+
+Part 8 — Telemetry
+
+Add these events:
+
+canonical_publication_primary_started
+canonical_publication_primary_completed
+canonical_publication_primary_failed
+canonical_route_authority_resolved
+canonical_route_authority_conflict
+canonical_route_rerouted
+repetition_analysis_completed
+repetition_repair_applied
+repetitive_semantic_restatement_observed
+repetitive_loop_unrecoverable
+cross_phase_contradiction_confirmed
+
+For repetition analysis record:
+
+* route family;
+* body length;
+* block count;
+* duplicate ratio;
+* repeated spans;
+* repair attempted;
+* repair result;
+* no raw answer body.
+
+For CPA record:
+
+* decision ID;
+* generation;
+* selected artifact ID;
+* publication state;
+* terminal claim owner;
+* primary versus recovery path.
+
+⸻
+
+Part 9 — Required regression tests
+
+A. CPA primary-path advisory
+
+A substantive advisory current-generation outcome.
+
+Assert:
+
+ensureCanonicalPublicationDecision called
+canonical_publication_decision_persisted occurs
+persistTerminalOutcome receives cpd-* ID
+no CPA-V1 exception
+no advisory fallthrough
+advisory delivered
+
+B. CPA primary-path certified
+
+Same assertions for certified.
+
+C. Failure-state canonical decision
+
+Injected terminal failure.
+
+Assert:
+
+canonical failure decision created
+decision ID threaded
+failed/withheld persisted
+no compatibility bypass
+
+D. Idempotent concurrent CPA callers
+
+Two finalizers attempt canonical publication.
+
+Assert:
+
+* one canonical decision;
+* both receive same decision ID;
+* one terminal persistence;
+* no duplicate publication.
+
+E. Session-3003 reproduction
+
+PAR route, substantive synthesis, degraded/advisory.
+
+Assert:
+
+* primary terminal path succeeds;
+* no [CPA-V1] blocked non-canonical;
+* no outer advisory recovery needed.
+
+F. Route-authority consistency
+
+Set:
+
+lockedRouteFamily=decision_ethics_tradeoff
+session.routeFamily=personal_advisory_reflection
+
+Assert every downstream subsystem receives:
+
+decision_ethics_tradeoff
+
+and emits one conflict event.
+
+G. Semantic restatement
+
+Body contains:
+
+* recommendation in opening;
+* same recommendation paraphrased in rationale;
+* same recommendation summarized in bottom line.
+
+Assert:
+
+* no unrecoverable loop;
+* no withhold;
+* semanticRestatementOnly=true.
+
+H. Exact duplicate blocks
+
+Body contains two exact 300-character paragraphs repeated three times.
+
+Assert:
+
+* genuine loop detected;
+* repair removes duplicates;
+* body passes after repair;
+* advisory delivered.
+
+I. Unrecoverable repetition
+
+Body consists almost entirely of one repeated block.
+
+Assert:
+
+* repair attempted;
+* repaired body falls below minimum floor or still repeats;
+* withheld with MECHANICAL_REPETITION;
+* not labeled cross-phase contradiction.
+
+J. Actual contradiction
+
+Phase artifacts contain materially opposite recommendations.
+
+Assert:
+
+* cross-phase contradiction confirmed;
+* correct reason code;
+* not classified as repetition.
+
+K. False-premise correction
+
+General false-premise prompts from multiple domains.
+
+Assert synthesis instructions include premise verification/correction without fixture-specific strings.
+
+⸻
+
+Part 10 — Static guards
+
+Add:
+
+tests/unit/cpa-terminal-dispatch-ordering.test.ts
+tests/unit/canonical-route-authority.test.ts
+tests/unit/repetition-reason-code-separation.test.ts
+
+Required static invariants:
+
+* no normal positive V2 dispatch without CPA helper or decision ID;
+* no compatibility bypass in current-generation normal flow;
+* all synthesis/finalization quality callers use canonical route authority;
+* repetitive_loop cannot map to WITHHELD_CROSS_PHASE_CONTRADICTION;
+* advisory fallthrough remains present but is not the primary path.
+
+⸻
+
+Part 11 — Blast-radius verification
+
+Confirm the repair does not:
+
+* add additional model calls in normal finalization;
+* create two CPA decisions;
+* create duplicate terminal writes;
+* weaken CPA-V1;
+* allow invalid canned output;
+* allow real repeated-loop output;
+* suppress real cross-phase contradiction;
+* change the locked route without an audited reroute;
+* break legacy resumed sessions;
+* publish stale-generation output;
+* remove emergency advisory recovery;
+* alter benchmark-only code paths.
+
+The CPA helper should reuse existing decision computation already occurring in the fallback path. It should move that work into the normal path, not add a second model call.
+
+⸻
+
+Part 12 — Verification
+
+Run:
+
+npx tsc --noEmit
+
+Then:
+
+* complete unit suite;
+* complete contract suite;
+* all integration tests;
+* CPA tests;
+* canonical publication tests;
+* terminal persistence tests;
+* finalization race tests;
+* repetition detector tests;
+* contradiction tests;
+* route-authority tests;
+* false-premise tests;
+* structural proof audits;
+* startup;
+* schema health;
+* migration health;
+* contamination scan.
+
+Required:
+
+TypeScript: 0 errors
+Unit tests: 0 failures
+Contracts: 0 failures
+Integration: 0 failures
+Structural audits: 0 failures
+Startup/schema/migrations: clean
+
+Do not publish and do not launch the benchmark.
+
+⸻
+
+Final acceptance conditions
+
+This repair is complete only when a session equivalent to 3001 or 3003 shows:
+
+substantive synthesis
+→ canonical route authority unchanged
+→ repetition gate passes or deterministically repairs
+→ canonical publication decision persisted
+→ cpd-* ID threaded into terminal write
+→ primary terminal write succeeds
+→ advisory delivered
+→ no CPA exception
+→ no advisory fallthrough
+
+The emergency recovery path must remain available, but the production smoke should not need it for healthy sessions.

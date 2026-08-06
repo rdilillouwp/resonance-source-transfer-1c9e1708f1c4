@@ -326,77 +326,218 @@ function _isSubstantiveBody(text: string): boolean {
   return /\b(?:if|should|consider|when|because|recommend|advise|suggest|avoid|ensure|check|confirm|review)\b/i.test(text);
 }
 
-/**
- * Detects repetitive fragment loops: the same 28+ character substring
- * (case-normalised) appearing ≥ 4 times within any 600-character window.
- * Returns true when a loop is detected.
- *
- * Thresholds (FRAG_LEN=28, MIN_COUNT=4) are intentionally conservative to
- * avoid false-positives on legitimate structured advisory output. PAR / cross-
- * phase advisory synthesis naturally reuses 22–26-char phrase starters
- * ("before making this decision", "you should consider", section header
- * markers, etc.) across multiple phase contributions within a 600-char window.
- * A true LLM loop artifact repeats exact verbatim fragments ≥ 4 times; that
- * pattern requires 28+ chars to distinguish it reliably from structural prose.
- *
- * Complexity: O(output.length / STEP * WINDOW / FRAG_STEP * WINDOW / FRAG_LEN)
- * For a 4 000-char body with default constants that is ~220 iterations — fast.
- */
-function _detectRepetitiveLoop(output: string): boolean {
-  const lower = output.toLowerCase();
-  const WINDOW = 600;
-  const STEP = 200;
-  const FRAG_LEN = 28;
-  const FRAG_STEP = 8;
-  const MIN_COUNT = 4;
-  for (let w = 0; w + WINDOW <= lower.length; w += STEP) {
-    const win = lower.slice(w, w + WINDOW);
-    for (let pos = 0; pos + FRAG_LEN <= win.length; pos += FRAG_STEP) {
-      const frag = win.slice(pos, pos + FRAG_LEN).trim();
-      if (frag.length < 20) continue; // skip whitespace-heavy fragments
-      let count = 0;
-      let idx = 0;
-      while ((idx = win.indexOf(frag, idx)) !== -1) {
-        count++;
-        if (count >= MIN_COUNT) return true;
-        idx += FRAG_LEN; // non-overlapping count
-      }
+// ─── Task #2761 — Block-fingerprint repetition detector ──────────────────────
+// Replaces the 28-char sliding-window fragment detector that caused false
+// positives on valid decision advisory bodies that legitimately restate the
+// same recommendation in the opening, rationale, and conclusion sections
+// (session 3001 regression: fp-biz-01 withheld as repetitive_loop_unrecoverable).
+//
+// The new detector operates at PARAGRAPH level (≥120 chars after normalization)
+// rather than at the substring level. Semantic restatement of the same
+// recommendation across different sections is explicitly non-blocking; only
+// mechanical duplication (identical normalized blocks, template cloning, or
+// tight sentence loops with ≤2 unique repeated spans) is flagged.
+
+/** Minimum block size for repetition analysis (chars after normalization). */
+const MIN_REPETITION_BLOCK_CHARS = 120;
+
+/** Normalizes a paragraph block for repetition comparison.
+ *  Strips Markdown headings, list prefixes, and canonical summary labels
+ *  that naturally appear in multiple sections of advisory output. */
+function _normalizeRepetitionBlock(block: string): string {
+  return block
+    .toLowerCase()
+    // Remove Markdown headings
+    .replace(/^#{1,6}\s+[^\n]*/gm, "")
+    // Remove bullet / numbered list prefixes
+    .replace(/^[-*+]\s+/gm, "")
+    .replace(/^\d+\.\s+/gm, "")
+    // Remove canonical summary labels that intentionally repeat in structured advisories
+    .replace(/\b(bottom line|recommendation|what to do|decision|conclusion|summary|verdict|assessment)[:.]?\s*/gi, "")
+    .replace(/\b(in summary|in conclusion|to summarize|ultimately|in short|overall|in closing)[:.,]?\s*/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Result of a full repetition analysis pass. */
+export interface RepetitionAnalysis {
+  /** Fraction of normalized chars that are exact-duplicate copies (0–1). */
+  mechanicalDuplicateRatio: number;
+  /** Total count of repeated span occurrences (sentence-loop check). */
+  repeatedSpanCount: number;
+  /** Count of unique spans that are repeated (sentence-loop check). */
+  repeatedUniqueSpanCount: number;
+  /** Length of the longest repeated span in chars. */
+  longestRepeatedSpanChars: number;
+  /** Count of normalized blocks that appear ≥2 times (template-loop check). */
+  repeatedSectionCount: number;
+  /** True when there is restatement but it does not meet the mechanical-loop
+   *  criteria — this is normal for well-structured advisory output and must
+   *  NOT trigger a withhold. */
+  semanticRestatementOnly: boolean;
+  /** Normalized text of any exactly-duplicate blocks. */
+  exactDuplicateBlocks: string[];
+  /** True when the loop is moderate enough that a trim-to-head repair may recover it. */
+  recoverable: boolean;
+  /** Why the loop was flagged, or "none" / "semantic_restatement". */
+  reason: "none" | "exact_duplicate_blocks" | "mechanical_sentence_loop" | "template_section_loop" | "semantic_restatement";
+}
+
+/** Analyzes output for repetition. Returns a RepetitionAnalysis describing
+ *  whether the body contains mechanical looping vs. semantic restatement. */
+function analyzeRepetition(output: string): RepetitionAnalysis {
+  const emptyResult: RepetitionAnalysis = {
+    mechanicalDuplicateRatio: 0,
+    repeatedSpanCount: 0,
+    repeatedUniqueSpanCount: 0,
+    longestRepeatedSpanChars: 0,
+    repeatedSectionCount: 0,
+    semanticRestatementOnly: false,
+    exactDuplicateBlocks: [],
+    recoverable: true,
+    reason: "none",
+  };
+
+  // Split into paragraph blocks by double-newlines
+  const rawBlocks = output.split(/\n{2,}/)
+    .map(b => b.trim())
+    .filter(b => b.length >= MIN_REPETITION_BLOCK_CHARS);
+
+  if (rawBlocks.length < 2) return emptyResult;
+
+  // Normalize each block for comparison
+  const normalizedBlocks = rawBlocks.map(b => _normalizeRepetitionBlock(b));
+
+  // Count exact duplicate normalized blocks (≥MIN_REPETITION_BLOCK_CHARS after normalization)
+  const blockCountMap = new Map<string, number>();
+  for (const nb of normalizedBlocks) {
+    if (nb.length >= MIN_REPETITION_BLOCK_CHARS) {
+      blockCountMap.set(nb, (blockCountMap.get(nb) ?? 0) + 1);
     }
   }
-  return false;
+
+  const exactDuplicateBlocks: string[] = [];
+  let duplicateChars = 0;
+  for (const [block, count] of blockCountMap.entries()) {
+    if (count >= 2) {
+      exactDuplicateBlocks.push(block);
+      duplicateChars += block.length * (count - 1); // extra copies beyond first
+    }
+  }
+
+  const qualifyingNormalizedChars = normalizedBlocks
+    .filter(b => b.length >= MIN_REPETITION_BLOCK_CHARS)
+    .reduce((s, b) => s + b.length, 0);
+  const mechanicalDuplicateRatio = qualifyingNormalizedChars > 0
+    ? duplicateChars / qualifyingNormalizedChars
+    : 0;
+
+  // Criterion 1 — exact block duplication: ≥2 duplicate blocks AND ≥28% ratio
+  const hasExactBlockLoop = exactDuplicateBlocks.length >= 2 && mechanicalDuplicateRatio >= 0.28;
+
+  // Criterion 2 — sentence loop: look for 100-char spans repeating ≥4 times
+  // with ≤2 unique repeated spans in the normalized body.
+  const normalizedFull = normalizedBlocks.join("\n\n");
+  const SPAN_LEN = 100;
+  const SPAN_STEP = 50;
+  const spanCountMap = new Map<string, number>();
+  for (let i = 0; i + SPAN_LEN <= normalizedFull.length; i += SPAN_STEP) {
+    const span = normalizedFull.slice(i, i + SPAN_LEN).trim();
+    if (span.length >= 80) {
+      spanCountMap.set(span, (spanCountMap.get(span) ?? 0) + 1);
+    }
+  }
+  let repeatedSpanCount = 0;
+  let longestRepeatedSpanChars = 0;
+  const uniqueRepeatedSpans = new Set<string>();
+  for (const [span, count] of spanCountMap.entries()) {
+    if (count >= 2) {
+      repeatedSpanCount += count;
+      uniqueRepeatedSpans.add(span);
+      longestRepeatedSpanChars = Math.max(longestRepeatedSpanChars, span.length);
+    }
+  }
+  const repeatedUniqueSpanCount = uniqueRepeatedSpans.size;
+  const hasSentenceLoop = repeatedSpanCount >= 4 && repeatedUniqueSpanCount <= 2 && longestRepeatedSpanChars >= 100;
+
+  // Criterion 3 — template section loop: ≥3 duplicate sections AND ≥35% ratio
+  const repeatedSectionCount = exactDuplicateBlocks.length;
+  const hasTemplateLoop = repeatedSectionCount >= 3 && mechanicalDuplicateRatio >= 0.35;
+
+  const isMechanicalLoop = hasExactBlockLoop || hasSentenceLoop || hasTemplateLoop;
+
+  if (!isMechanicalLoop) {
+    // Not a mechanical loop — distinguish between clean output and semantic restatement.
+    // Semantic restatement (same recommendation in multiple sections) is expected in
+    // well-structured advisory output and must NOT trigger a withhold.
+    const hasAnyRestatement = mechanicalDuplicateRatio > 0.02 || repeatedSpanCount > 0;
+    return {
+      ...emptyResult,
+      mechanicalDuplicateRatio,
+      repeatedSpanCount,
+      repeatedUniqueSpanCount,
+      longestRepeatedSpanChars,
+      repeatedSectionCount,
+      exactDuplicateBlocks,
+      semanticRestatementOnly: hasAnyRestatement,
+      reason: hasAnyRestatement ? "semantic_restatement" : "none",
+    };
+  }
+
+  return {
+    mechanicalDuplicateRatio,
+    repeatedSpanCount,
+    repeatedUniqueSpanCount,
+    longestRepeatedSpanChars,
+    repeatedSectionCount,
+    semanticRestatementOnly: false,
+    exactDuplicateBlocks,
+    // Recoverable if the duplicate count is moderate — trim-to-head may salvage a clean head.
+    recoverable: exactDuplicateBlocks.length < 8 && qualifyingNormalizedChars > 0,
+    reason: hasExactBlockLoop ? "exact_duplicate_blocks"
+      : hasTemplateLoop ? "template_section_loop"
+      : "mechanical_sentence_loop",
+  };
 }
 
 /**
- * Returns the approximate character offset of the first detected repetition loop
- * so gateOneOutput can find the last clean paragraph boundary before it.
- * Falls back to 60% of output length when no specific start is located.
+ * Detects mechanical repetitive loops using a block-fingerprint approach.
+ * Returns true only for genuine LLM loop artifacts (exact duplicate blocks,
+ * tight sentence loops, or template cloning). Semantic restatement of the
+ * same recommendation across multiple sections is NOT flagged.
  *
- * Constants must match _detectRepetitiveLoop exactly so the location reported
- * here is consistent with the detection decision made there.
+ * Replaces the former 28-char sliding-window fragment detector (Task #2761
+ * fix: session 3001 false-positive on fp-biz-01 decision advisory output).
+ */
+function _detectRepetitiveLoop(output: string): boolean {
+  const analysis = analyzeRepetition(output);
+  return analysis.reason !== "none" && analysis.reason !== "semantic_restatement";
+}
+
+/**
+ * Returns the approximate character offset of the first detected repetition
+ * start so gateOneOutput can find the last clean paragraph boundary before it.
+ * Falls back to 60% of output length when no specific start is located.
+ * Uses block-fingerprint analysis consistent with _detectRepetitiveLoop.
  */
 function _findRepetitionStart(output: string): number {
-  const lower = output.toLowerCase();
-  const WINDOW = 600;
-  const STEP = 200;
-  const FRAG_LEN = 28;
-  const FRAG_STEP = 8;
-  const MIN_COUNT = 4;
-  for (let w = 0; w + WINDOW <= lower.length; w += STEP) {
-    const win = lower.slice(w, w + WINDOW);
-    for (let pos = 0; pos + FRAG_LEN <= win.length; pos += FRAG_STEP) {
-      const frag = win.slice(pos, pos + FRAG_LEN).trim();
-      if (frag.length < 20) continue;
-      let count = 0;
-      let idx = 0;
-      let firstIdx = -1;
-      while ((idx = win.indexOf(frag, idx)) !== -1) {
-        if (firstIdx === -1) firstIdx = idx;
-        count++;
-        if (count >= MIN_COUNT) return w + firstIdx;
-        idx += FRAG_LEN;
-      }
+  const analysis = analyzeRepetition(output);
+  if (analysis.reason === "none" || analysis.reason === "semantic_restatement") {
+    return Math.floor(output.length * 0.6);
+  }
+  // For exact duplicate blocks: find where the first duplicate reappears.
+  if (analysis.exactDuplicateBlocks.length > 0) {
+    const firstDupBlock = analysis.exactDuplicateBlocks[0];
+    // Find the second occurrence of this block in the output (lowercase).
+    const lowerOutput = output.toLowerCase();
+    const lowerBlock = firstDupBlock.toLowerCase().slice(0, 60); // prefix search
+    const firstOccurrence = lowerOutput.indexOf(lowerBlock);
+    if (firstOccurrence >= 0) {
+      const secondOccurrence = lowerOutput.indexOf(lowerBlock, firstOccurrence + lowerBlock.length);
+      if (secondOccurrence > 0) return secondOccurrence;
     }
   }
+  // Fallback: 60% of output length.
   return Math.floor(output.length * 0.6);
 }
 
@@ -429,6 +570,8 @@ export const _detectRepetitiveLoopForTest = _detectRepetitiveLoop;
 export const _findRepetitionStartForTest = _findRepetitionStart;
 export const _detectTruncationArtifactForTest = _detectTruncationArtifact;
 export const MIN_SUBSTANTIVE_CHARS_CORRUPTION_FOR_TEST = MIN_SUBSTANTIVE_CHARS_CORRUPTION;
+/** Task #2761 — exported for white-box unit tests of the block-fingerprint repetition analysis. */
+export const _analyzeRepetitionForTest = analyzeRepetition;
 
 // ─── Task #1334 — Deterministic post-repair semantic integrity guard ──────────
 // Enforces the structural repair constraints in code, independent of LLM prompt
@@ -923,21 +1066,41 @@ async function gateOneOutput(
     }
   }
 
-  // ── Phase A4: Repetitive fragment loop ────────────────────────────────────
-  // Task #2331 Fix 2a: Same 22+ char substring (case-normalised) appearing ≥ 3
-  // times within any 600-char window indicates a synthesis loop artifact. Trim to
-  // the last clean paragraph boundary before the first repetition, or withhold.
-  if (_detectRepetitiveLoop(workingOutput)) {
-    const loopStart = _findRepetitionStart(workingOutput);
-    const cleanHead = _findLastParagraphBoundary(workingOutput, loopStart);
-    if (cleanHead.length >= MIN_SUBSTANTIVE_CHARS_CORRUPTION && _isSubstantiveBody(cleanHead)) {
-      console.warn(`${tag}: A4 repetitive_loop — loop artifact stripped (${workingOutput.length} → ${cleanHead.length} chars)`);
-      workingOutput = cleanHead;
-      wasRepaired = true;
-      failedChecks.push("repetitive_loop_repaired");
-    } else {
-      console.error(`${tag}: WITHHOLD A4 repetitive_loop — stripped body too short or hollow`);
-      return { output: workingOutput, wasRepaired, failedChecks: ["repetitive_loop"], withholdReason: "repetitive_loop_unrecoverable" };
+  // ── Phase A4: Repetitive loop (block-fingerprint, Task #2761) ────────────
+  // Task #2761: Uses block-fingerprint analysis (replaces 28-char fragment
+  // sliding-window). Semantic restatement of the same recommendation across
+  // advisory sections is non-blocking. Only mechanical loops (exact duplicate
+  // blocks, template cloning, tight sentence loops) trigger repair or withhold.
+  {
+    const _a4Analysis = analyzeRepetition(workingOutput);
+    if (_a4Analysis.reason === "semantic_restatement") {
+      // Semantic restatement: valid advisory structure where the same core
+      // recommendation is expressed in multiple sections. Non-blocking.
+      console.info(
+        `${tag}: A4 semantic_restatement_observed — ratio=${_a4Analysis.mechanicalDuplicateRatio.toFixed(2)} ` +
+        `repeatedSpans=${_a4Analysis.repeatedSpanCount} — NOT withheld (semantic restatement is valid advisory structure)`,
+      );
+      failedChecks.push("repetitive_semantic_restatement_observed");
+      // Continue — do NOT withhold for semantic restatement.
+    } else if (_a4Analysis.reason !== "none") {
+      // Mechanical loop detected. Attempt trim-to-head repair.
+      const loopStart = _findRepetitionStart(workingOutput);
+      const cleanHead = _findLastParagraphBoundary(workingOutput, loopStart);
+      if (cleanHead.length >= MIN_SUBSTANTIVE_CHARS_CORRUPTION && _isSubstantiveBody(cleanHead)) {
+        console.warn(
+          `${tag}: A4 repetitive_loop — loop artifact stripped (${workingOutput.length} → ${cleanHead.length} chars) ` +
+          `reason=${_a4Analysis.reason} ratio=${_a4Analysis.mechanicalDuplicateRatio.toFixed(2)}`,
+        );
+        workingOutput = cleanHead;
+        wasRepaired = true;
+        failedChecks.push("repetitive_loop_repaired");
+      } else {
+        console.error(
+          `${tag}: WITHHOLD A4 repetitive_loop — stripped body too short or hollow ` +
+          `reason=${_a4Analysis.reason}`,
+        );
+        return { output: workingOutput, wasRepaired, failedChecks: ["repetitive_loop"], withholdReason: "repetitive_loop_unrecoverable" };
+      }
     }
   }
 

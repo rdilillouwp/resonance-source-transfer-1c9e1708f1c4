@@ -1632,3 +1632,161 @@ export async function forceCanonicalRuntimeFailureForSession(
     return { persisted: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+// ─── Task #2760/#2761: ensureCanonicalPublicationDecision ─────────────────────
+// Idempotent helper that guarantees a canonical publication decision exists
+// before any positive (advisory/certified) terminal persistence call.
+//
+// Race-condition handling: if a concurrent path already locked the terminal
+// state with a decision ID (e.g. computeFinalizationGate's CPA path ran first),
+// this function returns the existing decision rather than attempting a duplicate
+// write. Without this guard, the second concurrent call to
+// runCanonicalPublicationForSession → persistCanonicalPublicationDecision →
+// persistTerminalTruthAtomic hits the CPA-V1 storage guard and throws
+// "[CPA-V1][storage] blocked non-canonical terminal write".
+//
+// Usage: call BEFORE persistTerminalOutcome for advisory/certified outcomes.
+// Thread the returned canonicalPublicationDecisionId into the aligned outcome
+// so persistTerminalTruthAtomic receives it and the storage guard passes.
+
+export interface EnsureCanonicalPublicationDecisionInput {
+  sessionId: number;
+  /** Used for logging and audit only. */
+  routeFamily: string | null;
+  routeProfile: string | null;
+  proposedPublicationState: "certified" | "advisory" | "withheld" | "failed";
+  proposedFinalStatus: string;
+  proposedOutputStatus: string;
+  /** Synthesized body to inject as an extra candidate if one is not already
+   *  present in the session artifact graph. Bodies < 300 chars are ignored. */
+  selectedBody: string | null;
+  selectedArtifactId: string | null;
+  reasonCode: string;
+  generationId: number | null;
+  finalizationClaimId?: string | null;
+}
+
+export interface EnsureCanonicalPublicationDecisionResult {
+  canonicalPublicationDecisionId: string;
+  publicationState: "certified" | "advisory" | "withheld" | "failed";
+  finalStatus: string;
+  outputStatus: string;
+  selectedBody: string | null;
+  selectedArtifactId: string | null;
+  reasonCode: string;
+}
+
+export async function ensureCanonicalPublicationDecision(
+  storage: IStorage,
+  input: EnsureCanonicalPublicationDecisionInput,
+): Promise<EnsureCanonicalPublicationDecisionResult> {
+  const { sessionId } = input;
+
+  // ── Idempotency check ─────────────────────────────────────────────────────
+  // If the session is already locked with a canonical decision ID (set by a
+  // concurrent or prior invocation), return the existing decision without
+  // writing again. This is the primary fix for the CPA race condition.
+  try {
+    const _existingRow = await storage.getSession(sessionId);
+    const _existingAi = (_existingRow?.adaptiveIntelligence as Record<string, unknown>) ?? {};
+    const _existingDecisionId = typeof _existingAi.canonicalPublicationDecisionId === "string"
+      ? _existingAi.canonicalPublicationDecisionId
+      : null;
+    if (_existingDecisionId && _existingAi.terminalStateLocked === true) {
+      // Derive consistent final/output status from the locked AI state if present.
+      const _lockedPub = (
+        typeof _existingAi.publicationState === "string"
+          ? _existingAi.publicationState
+          : null
+      ) as "certified" | "advisory" | "withheld" | "failed" | null;
+      const _pub: "certified" | "advisory" | "withheld" | "failed" =
+        _lockedPub ?? input.proposedPublicationState;
+      const _fs =
+        _pub === "certified" ? "certified"
+        : _pub === "advisory" ? "degraded"
+        : "failed";
+      const _os =
+        _pub === "certified" ? "delivered"
+        : _pub === "advisory" ? "degraded"
+        : _pub === "withheld" ? "withheld"
+        : "failed";
+      console.log(
+        `[CPA-V1][ensureCanonicalPublicationDecision] session=${sessionId}: ` +
+        `idempotent return — existing decision ${_existingDecisionId} (pub=${_pub})`,
+      );
+      return {
+        canonicalPublicationDecisionId: _existingDecisionId,
+        publicationState: _pub,
+        finalStatus: _fs,
+        outputStatus: _os,
+        selectedBody: input.selectedBody,
+        selectedArtifactId: input.selectedArtifactId,
+        reasonCode: input.reasonCode,
+      };
+    }
+  } catch (_idempErr: unknown) {
+    // Non-fatal: idempotency pre-read failed; proceed to create a new decision.
+    console.warn(
+      `[CPA-V1][ensureCanonicalPublicationDecision] session=${sessionId}: ` +
+      `idempotency pre-read failed (non-fatal): ` +
+      `${_idempErr instanceof Error ? _idempErr.message : String(_idempErr)}`,
+    );
+  }
+
+  // ── Create new decision ───────────────────────────────────────────────────
+  // Build extra candidates from the selected body so the arbiter sees it even
+  // when the artifact graph is absent or stale. Bodies under 300 chars are
+  // excluded so the canned "no usable answer" envelope is never injected.
+  const _extraCandidates: CandidateInventoryEntry[] =
+    input.selectedBody && input.selectedBody.trim().length >= 300
+      ? [{
+          artifactId: "session:selectedBody:ensureCanonicalPublicationDecision",
+          source: "synthesized_output",
+          body: input.selectedBody.trim(),
+          bodyLength: input.selectedBody.trim().length,
+          semanticClass: "substantive",
+          deliveryEligible: true,
+          exclusionReason: null,
+          isSafetyCompatible: true,
+          provenance: { site: "ensureCanonicalPublicationDecision" },
+        }]
+      : [];
+
+  const { decision: _newDecision, persisted: _newPersisted } = await runCanonicalPublicationForSession(
+    storage,
+    sessionId,
+    { extraCandidates: _extraCandidates },
+  );
+
+  const _persistedRecord = _newPersisted as unknown as {
+    canonicalPublicationDecisionId: string;
+    publicationState: "certified" | "advisory" | "withheld" | "failed";
+  };
+  const _newDecisionId = _persistedRecord.canonicalPublicationDecisionId;
+  const _newPub: "certified" | "advisory" | "withheld" | "failed" =
+    _newDecision.publicationState ?? input.proposedPublicationState;
+  const _newFs =
+    _newPub === "certified" ? "certified"
+    : _newPub === "advisory" ? "degraded"
+    : "failed";
+  const _newOs =
+    _newPub === "certified" ? "delivered"
+    : _newPub === "advisory" ? "degraded"
+    : _newPub === "withheld" ? "withheld"
+    : "failed";
+
+  console.log(
+    `[CPA-V1][ensureCanonicalPublicationDecision] session=${sessionId}: ` +
+    `new decision ${_newDecisionId} created (pub=${_newPub} finalStatus=${_newFs})`,
+  );
+
+  return {
+    canonicalPublicationDecisionId: _newDecisionId,
+    publicationState: _newPub,
+    finalStatus: _newFs,
+    outputStatus: _newOs,
+    selectedBody: _newDecision.selectedBody,
+    selectedArtifactId: _newDecision.selectedArtifactId,
+    reasonCode: _newDecision.reasonCode,
+  };
+}

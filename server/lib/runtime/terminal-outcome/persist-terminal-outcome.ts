@@ -1803,6 +1803,8 @@ export async function persistTerminalOutcome(
               recommendationPosition: _recPos,
               advisoryRecoveryTriggered: _advRecov,
               publicationRecoveryTriggered: _pubRecov,
+              // Task #2760/#2761 — thread canonical decision ID so CPA-V1 storage guard passes.
+              canonicalPublicationDecisionId: outcome.canonicalPublicationDecisionId ?? undefined,
             });
             // Post-write completion stamp — fire-and-forget with explicit error
             // suppression. After persistTerminalTruthAtomic succeeds the session
@@ -1853,6 +1855,8 @@ export async function persistTerminalOutcome(
           recommendationPosition: _recPos,
           advisoryRecoveryTriggered: _advRecov,
           publicationRecoveryTriggered: _pubRecov,
+          // Task #2760/#2761 — thread canonical decision ID so CPA-V1 storage guard passes.
+          canonicalPublicationDecisionId: outcome.canonicalPublicationDecisionId ?? undefined,
         });
         // Post-write completion stamp — fire-and-forget with explicit error
         // suppression. Same rationale as above: after persistTerminalTruthAtomic

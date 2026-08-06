@@ -2857,7 +2857,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 472,
+    "line": 473,
     "column": 43,
     "name": "routeProfile",
     "bucket": "display",
@@ -2865,7 +2865,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 516,
+    "line": 517,
     "column": 41,
     "name": "routeProfile",
     "bucket": "display",
@@ -2873,7 +2873,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 540,
+    "line": 541,
     "column": 48,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2881,7 +2881,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 598,
+    "line": 599,
     "column": 45,
     "name": "routeProfile",
     "bucket": "display",
@@ -2889,7 +2889,23 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 956,
+    "line": 711,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: (ai.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 711,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (ai.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 954,
     "column": 19,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2897,7 +2913,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 1163,
+    "line": 1161,
     "column": 26,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2905,7 +2921,23 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4943,
+    "line": 2987,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: (ai.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 2987,
+    "column": 31,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (ai.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 5014,
     "column": 39,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -4102,6 +4134,14 @@
     "name": "routeProfile",
     "bucket": "construction",
     "context": "routeProfile?: string;"
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
+    "line": 1656,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
