@@ -4490,6 +4490,12 @@ export async function registerRoutes(
               await import("./lib/runtime/terminal-outcome/finalization-lease");
             const _staleTtlMs = _resolveLeaseTimeout();
             const _claimAgeMs = _finClaimedAt !== null ? now - _finClaimedAt : null;
+            // Task #2753 — static guard: hasStaleFinalizationClaim is a coarse claim-age
+            // backstop for legacy sessions (no finalizationLease JSONB). It ONLY triggers
+            // reclaimStaleSessionFinalization() — which internally applies the full
+            // lease-aware (heartbeatSequence CAS + stageDeadline) reclaim predicates.
+            // This predicate must NEVER attempt a direct claim-age-only reclaim write;
+            // all reclaim logic is encapsulated in reclaimStaleSessionFinalization.
             const hasStaleFinalizationClaim =
               _claimAgeMs !== null && _claimAgeMs > _staleTtlMs;
 

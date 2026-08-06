@@ -62,7 +62,13 @@ import {
 } from "../terminal-state-transition-audit";
 import { FINAL_STATUS, OUTPUT_STATUS, assertCanonicalPublicationStateTuple } from "@shared/session-state-machine";
 import { FINALIZATION_INSTANCE_ID } from "../execution-context";
-import { refreshFinalizationLease } from "./finalization-lease";
+import {
+  createFinalizationLeaseController,
+  FinalizationLeaseLostError,
+  FinalizationStageTimeoutError,
+  type FinalizationLeaseController,
+  type FinalizationLeaseStage,
+} from "./finalization-lease";
 import { isKnownNonAnswerFinal } from "../../terminal-answer-guards";
 import { containsInternalArtifacts } from "../../output-sanitizer";
 import { selectCanonicalAnswer, DEFAULT_SELECTION_POLICY } from "../single-answer-selector";
@@ -662,32 +668,85 @@ export async function persistTerminalOutcome(
     );
   }
 
-  // ── Finalization lease heartbeat wrapper ─────────────────────────────────
-  // Fire-and-forget helper that refreshes the finalization lease heartbeat at
-  // key stages so the watchdog can distinguish an active long-running write
-  // from a truly stale claim. Non-fatal: the stale-TTL backstop handles the
-  // case where the heartbeat writer itself fails.
-  const _refreshLease = async (stage: string, candidateSha256?: string | null): Promise<void> => {
-    if (!_leaseClaimId) return;
+  // ── Finalization lease controller (Task #2753 — lease hardening) ─────────
+  // Replaces the one-shot _refreshLease helper with an owner-qualified,
+  // continuously-renewed, deadline-bounded controller. The controller:
+  //   1. Performs an initial atomic owner-qualified heartbeat write.
+  //   2. If refreshed=false, throws FinalizationLeaseLostError → skip.
+  //   3. Starts a setInterval-based renewal (default 30 s, unref()ed).
+  //   4. Each setStage() call resets the stage deadline and immediately writes.
+  //   5. stop() clears the interval + awaits any in-flight refresh.
+  let _leaseController: FinalizationLeaseController | null = null;
+  if (_leaseClaimId !== null) {
     try {
-      await refreshFinalizationLease({
-        storage: {
-          patchAdaptiveIntelligence: (sid: number, patch: Record<string, unknown>) =>
-            storage.updateSessionAdaptiveIntelligence(sid, patch),
-        },
+      _leaseController = await createFinalizationLeaseController({
+        storage,
         sessionId: outcome.sessionId,
         claimId: _leaseClaimId,
-        stage,
-        candidateSha256: candidateSha256 ?? null,
+        initialStage: "claim_acquired",
         generationId: typeof options?.capturedGeneration === "number"
           ? options.capturedGeneration
           : null,
+        candidateSha256: null,
       });
-    } catch {
-      // Non-fatal — stale TTL is the backstop.
+    } catch (controllerInitErr: unknown) {
+      if (controllerInitErr instanceof FinalizationLeaseLostError) {
+        // The initial owner-qualified refresh returned refreshed=false.
+        // Another owner has claimed this session — skip without writing.
+        console.warn(
+          `[FINALIZATION-LEASE] session=${outcome.sessionId}: ` +
+          `initial owner-qualified refresh failed — lease already lost; ` +
+          `skipping this invocation (watchdog or restart has claimed).`,
+        );
+        if (_persistClaimId !== null) {
+          storage.clearFinalizationClaim(outcome.sessionId, _persistClaimId)
+            .catch(() => {});
+        }
+        return {
+          sessionId: outcome.sessionId,
+          publicationState: outcome.publicationState,
+          skipped: true,
+        };
+      }
+      // Non-ownership errors (network, DB transient): log and proceed without
+      // controller. The stale-TTL backstop remains active.
+      console.warn(
+        `[FINALIZATION-LEASE] session=${outcome.sessionId}: ` +
+        `controller init error (non-fatal — stale TTL backstop active):`,
+        controllerInitErr instanceof Error
+          ? controllerInitErr.message
+          : String(controllerInitErr),
+      );
+    }
+  }
+
+  // Stage-transition helper — wraps setStage() for use inside the finalization
+  // body. Propagates FinalizationLeaseLostError and FinalizationStageTimeoutError
+  // (both are fatal to the current invocation). Swallows all other errors so
+  // transient DB failures don't abort a valid finalization in progress.
+  const _setStage = async (
+    stage: FinalizationLeaseStage,
+    candidateSha256?: string | null,
+  ): Promise<void> => {
+    if (!_leaseController) return;
+    try {
+      await _leaseController.setStage(stage, candidateSha256 ?? null);
+    } catch (stageErr: unknown) {
+      if (
+        stageErr instanceof FinalizationLeaseLostError ||
+        stageErr instanceof FinalizationStageTimeoutError
+      ) {
+        // Re-throw: ownership loss and stage timeouts must abort the write path.
+        throw stageErr;
+      }
+      // Other errors: log and continue (stale-TTL backstop active).
+      console.warn(
+        `[FINALIZATION-LEASE] session=${outcome.sessionId}: ` +
+        `stage=${stage} transition error (non-fatal):`,
+        stageErr instanceof Error ? stageErr.message : String(stageErr),
+      );
     }
   };
-  void _refreshLease("claim_acquired");
 
   // ── Claim-release guard ───────────────────────────────────────────────────
   // Wraps all post-claim logic. If any guard throws after the finalization
@@ -737,6 +796,11 @@ export async function persistTerminalOutcome(
       return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
     }
   }
+
+  // Stage transition: generation fence passed — entering candidate recovery phase.
+  // The controller now knows this invocation is for the current generation.
+  // Awaited so FinalizationLeaseLostError aborts before any further work is done.
+  await _setStage("candidate_recovery");
 
   // Task #2452 — top-level terminalization eligibility pre-check (direct guard).
   // Defense-in-depth gate that fires before any terminal-state write, without
@@ -1576,7 +1640,9 @@ export async function persistTerminalOutcome(
       failureCause: sanitizedFailureCause ?? null,
     };
 
-    void _refreshLease("output_contract_gate_start");
+    // Stage transition: output contract gate is starting.
+    // Awaited so FinalizationLeaseLostError aborts before gate validation runs.
+    await _setStage("output_contract_gate_start");
     const gateResult = validateOutputContract(
       gateBody,
       promptMeta,
@@ -1593,6 +1659,9 @@ export async function persistTerminalOutcome(
         `attempting bounded repair pass.`,
       );
 
+      // Stage transition: output contract repair is about to run.
+      // Awaited so FinalizationLeaseLostError aborts before the repair write.
+      await _setStage("output_contract_repair");
       // One bounded repair pass (pure string operations — no LLM calls).
       const repairedBody = attemptOutputContractRepair(
         gateBody,
@@ -1676,7 +1745,8 @@ export async function persistTerminalOutcome(
                 targetStatus, synthesizedOutputMode, sanitizedFailureCause },
               _repairInvViolations,
             );
-            void _refreshLease("terminal_persist_start");
+            // Awaited — lease must still be held before the terminal write executes.
+            await _setStage("terminal_persist_start");
             await storage.persistTerminalTruthAtomic({
               ..._repairInvResult.payload,
               synthesisRoute: _synthesisRoute,
@@ -1686,7 +1756,14 @@ export async function persistTerminalOutcome(
               advisoryRecoveryTriggered: _advRecov,
               publicationRecoveryTriggered: _pubRecov,
             });
-            void _refreshLease("terminal_persist_complete");
+            // Post-write completion stamp — fire-and-forget with explicit error
+            // suppression. After persistTerminalTruthAtomic succeeds the session
+            // status is terminal, so the SQL owner predicate correctly rejects the
+            // heartbeat UPDATE (status NOT IN (...)). The controller would receive
+            // refreshed=false and throw FinalizationLeaseLostError — but the write
+            // already committed successfully. Awaiting here would abort a valid
+            // finalization with a false error. Suppress all errors explicitly.
+            void _setStage("terminal_persist_complete").catch(() => {});
             recordSessionAggregate({
               sessionId: outcome.sessionId,
               terminalState: _repairInvResult.payload.finalStatus as string,
@@ -1704,7 +1781,8 @@ export async function persistTerminalOutcome(
 
         // Fall through to the atomic write with the patched mirror and
         // the repaired finalAnswer (captured in _writeFinalAnswer above).
-        void _refreshLease("terminal_persist_start");
+        // Awaited — lease must still be held before the terminal write executes.
+        await _setStage("terminal_persist_start");
         await storage.persistTerminalTruthAtomic({
           sessionId: outcome.sessionId,
           publicationState: outcome.publicationState,
@@ -1728,7 +1806,12 @@ export async function persistTerminalOutcome(
           advisoryRecoveryTriggered: _advRecov,
           publicationRecoveryTriggered: _pubRecov,
         });
-        void _refreshLease("terminal_persist_complete");
+        // Post-write completion stamp — fire-and-forget with explicit error
+        // suppression. Same rationale as above: after persistTerminalTruthAtomic
+        // the session is terminal and the SQL predicate rejects the heartbeat
+        // UPDATE, producing refreshed=false → FinalizationLeaseLostError if awaited.
+        // The write already committed; awaiting would abort success with false error.
+        void _setStage("terminal_persist_complete").catch(() => {});
         recordSessionAggregate({
           sessionId: outcome.sessionId,
           terminalState: finalStatus,
@@ -2035,11 +2118,11 @@ export async function persistTerminalOutcome(
     repaired: false,
   };
 
-  // Heartbeat stage: output contract gate (pass path) is fully complete.
+  // Stage transition: output contract gate (pass path) is fully complete.
   // Uses await so the heartbeat is durably written before we proceed to
   // canonical publication decision work. A process crash after this point
   // leaves a fresh heartbeat that prevents premature watchdog reclaim.
-  await _refreshLease("output_contract_gate_complete");
+  await _setStage("output_contract_gate_complete");
 
   // Task #1436 Fix A — if the gate body was substituted with _substantiveSynthBody
   // (advisory + canned-envelope case), canonicalize the mirror NOW so that
@@ -2060,10 +2143,10 @@ export async function persistTerminalOutcome(
     );
   }
 
-  // Heartbeat stage: canonical publication decision work is about to begin.
+  // Stage transition: canonical publication decision work is about to begin.
   // Written before the invariant check and final atomic write so the watchdog
   // sees a fresh heartbeat and does not prematurely reclaim.
-  await _refreshLease("canonical_publication_decision_start");
+  await _setStage("canonical_publication_decision_start");
 
   // Task #1334 — publication-state invariant enforcement at persist boundary.
   // Runs AFTER sanitization + assertValidPublicationOutcome + quality gate so
@@ -2221,6 +2304,19 @@ export async function persistTerminalOutcome(
         ));
     }
     throw _persistInternalErr;
+  } finally {
+    // Stop the lease controller in all exit paths — success, error, and skipped.
+    // stop() is idempotent and clears the renewal interval without touching
+    // another owner's claim. Must be in `finally` so the timer is always
+    // cleaned up even when the catch re-throws.
+    if (_leaseController !== null) {
+      await _leaseController.stop().catch((e: unknown) => {
+        console.warn(
+          `[FINALIZATION-LEASE] session=${outcome.sessionId}: controller stop failed (non-fatal):`,
+          e instanceof Error ? e.message : String(e),
+        );
+      });
+    }
   }
 }
 

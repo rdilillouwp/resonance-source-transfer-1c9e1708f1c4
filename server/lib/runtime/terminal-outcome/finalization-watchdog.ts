@@ -153,7 +153,42 @@ export async function reclaimStaleSessionFinalization(
         return { claimed: false, watchdogClaimId };
       }
 
-      // Both lease and runtime are stale: attempt atomic compare-and-reclaim.
+      // ── Step 6.5: Stage deadline check (Task #2753 — lease hardening) ────
+      // A session with a fresh stage deadline is protected from reclaim even
+      // when both the lease heartbeat and runtime heartbeat are stale.
+      // The stageDeadlineAt field encodes the latest timestamp by which the
+      // current stage should have completed. A frozen finalization will
+      // eventually exhaust both its renewal window (leaseIsStale) AND its
+      // stage deadline (stageDeadlineExpired). Both must be true to reclaim.
+      //
+      // Null stageDeadlineAt → legacy session (no stage tracking) → treat as
+      // expired so old sessions remain recoverable under the legacy path.
+      const stageDeadlineAtMs = lease.stageDeadlineAt
+        ? new Date(lease.stageDeadlineAt).getTime()
+        : Number.NaN;
+      const stageDeadlineExpired =
+        !Number.isFinite(stageDeadlineAtMs) || stageDeadlineAtMs < Date.now();
+
+      if (!stageDeadlineExpired) {
+        void emitAuditEvent(storage, sessionId, "finalization_reclaim_skipped_stage_active", {
+          observedClaimOwner: currentOwner,
+          leaseClaimId: lease.claimId,
+          leaseStage: lease.stage,
+          stageDeadlineAt: lease.stageDeadlineAt,
+          leaseHeartbeatAgeMs: leaseAgeMs,
+          runtimeHeartbeatAgeMs,
+          staleThresholdMs: staleMs,
+          candidateSha256: lease.candidateSha256,
+        });
+        console.info(
+          `[BUG-006][WATCHDOG] session=${sessionId}: skipping reclaim — stage deadline active ` +
+          `(stage=${lease.stage ?? "unknown"} deadline=${lease.stageDeadlineAt ?? "null"})`,
+        );
+        return { claimed: false, watchdogClaimId };
+      }
+
+      // All three conditions met (lease stale + runtime stale + stage deadline expired):
+      // attempt atomic compare-and-swap reclaim.
       const staleBefore = new Date(Date.now() - staleMs);
       let atomicResult = false;
       try {
@@ -165,6 +200,10 @@ export async function reclaimStaleSessionFinalization(
           expectedOwnerClaimId: currentOwner,
           expectedLeaseHeartbeatAt: lease.heartbeatAt,
           staleBefore,
+          // Task #2753: pass observed sequence+stage so a concurrent refresh
+          // that increments the sequence defeats this reclaim (CAS protection).
+          expectedHeartbeatSequence: lease.heartbeatSequence ?? undefined,
+          expectedStage: lease.stage ?? undefined,
         });
       } catch (atomicErr: unknown) {
         console.warn(

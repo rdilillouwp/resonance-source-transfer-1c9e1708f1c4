@@ -404,6 +404,46 @@ export interface ReclaimFinalizationLeaseParams {
   expectedLeaseHeartbeatAt: string;
   /** Only reclaim when the observed heartbeat is older than this timestamp. */
   staleBefore: Date;
+  /**
+   * Task #2753 — lease hardening: if provided, the UPDATE WHERE clause also
+   * requires `heartbeatSequence = expectedHeartbeatSequence`.  A concurrent
+   * refreshFinalizationLeaseOwned() call that increments the sequence to N+1
+   * will cause zero rows to match (compare-and-swap failure → no reclaim).
+   */
+  expectedHeartbeatSequence?: number | null;
+  /**
+   * Task #2753 — lease hardening: if provided, the UPDATE WHERE clause also
+   * requires `stage = expectedStage` so a concurrent stage transition defeats
+   * the watchdog reclaim when the observed stage has already advanced.
+   */
+  expectedStage?: string | null;
+}
+
+/**
+ * Task #2753 — lease hardening: parameters for the owner-qualified atomic
+ * heartbeat write that continuously renews the finalization lease.
+ */
+export interface RefreshFinalizationLeaseOwnedParams {
+  sessionId: number;
+  /** Must match finalization_claimed_by for the UPDATE to succeed. */
+  claimId: string;
+  stage: string;
+  stageStartedAt: string;   // ISO timestamp
+  stageDeadlineAt: string;  // ISO timestamp
+  candidateSha256: string | null;
+  generationId: number | null;
+}
+
+/**
+ * Result returned by refreshFinalizationLeaseOwned.
+ */
+export interface RefreshFinalizationLeaseOwnedResult {
+  /** false when the session no longer matches the ownership predicate. */
+  refreshed: boolean;
+  /** ISO timestamp of the heartbeat just written (only present when refreshed=true). */
+  heartbeatAt?: string | null;
+  /** Monotonically increasing sequence number after this write. */
+  heartbeatSequence?: number | null;
 }
 
 export interface IStorage {
@@ -484,6 +524,19 @@ export interface IStorage {
    * the original owner remains unchanged.
    */
   reclaimStaleFinalizationWithLease(params: ReclaimFinalizationLeaseParams): Promise<boolean>;
+  /**
+   * Task #2753 — lease hardening: atomically write a new finalization lease
+   * heartbeat that is owner-qualified.  The UPDATE WHERE clause includes
+   * `finalization_claimed_by = claimId` so a concurrent watchdog reclaim
+   * that transfers ownership causes zero rows to match (CAS failure).
+   *
+   * Returns `{ refreshed: false }` when the session no longer belongs to
+   * this owner (terminal status, ownership transferred, session deleted).
+   * Callers MUST treat `refreshed: false` as ownership loss and stop writing.
+   */
+  refreshFinalizationLeaseOwned(
+    params: RefreshFinalizationLeaseOwnedParams,
+  ): Promise<RefreshFinalizationLeaseOwnedResult>;
   /**
    * BUG-008: Persist the 6 provenance fields as schema-backed columns.
    */
@@ -2547,6 +2600,10 @@ export class DatabaseStorage implements IStorage {
   // claim only when the JSONB lease state exactly matches what the watchdog
   // observed. A concurrent refreshFinalizationLease call between the watchdog
   // read and this UPDATE changes heartbeatAt, causing zero rows to be affected.
+  //
+  // Task #2753 — lease hardening: optional expectedHeartbeatSequence and
+  // expectedStage add extra compare predicates so a concurrent sequence
+  // increment or stage transition defeats the watchdog reclaim (CAS fail).
   async reclaimStaleFinalizationWithLease(params: ReclaimFinalizationLeaseParams): Promise<boolean> {
     const {
       sessionId,
@@ -2554,7 +2611,19 @@ export class DatabaseStorage implements IStorage {
       expectedOwnerClaimId,
       expectedLeaseHeartbeatAt,
       staleBefore,
+      expectedHeartbeatSequence,
+      expectedStage,
     } = params;
+
+    // Build optional extra predicates for the compare-and-swap.
+    // Null/undefined → empty fragment (predicate omitted, backward-compat).
+    const seqCheck = expectedHeartbeatSequence != null
+      ? sql` AND (adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatSequence')::int = ${expectedHeartbeatSequence}`
+      : sql``;
+    const stageCheck = expectedStage != null
+      ? sql` AND adaptive_intelligence -> 'finalizationLease' ->> 'stage' = ${expectedStage}`
+      : sql``;
+
     const result = await db.execute(sql`
       UPDATE sessions
       SET finalization_claimed_at = NOW(),
@@ -2566,6 +2635,7 @@ export class DatabaseStorage implements IStorage {
         AND adaptive_intelligence -> 'finalizationLease' ->> 'claimId' = ${expectedOwnerClaimId}
         AND adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatAt' = ${expectedLeaseHeartbeatAt}
         AND (adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatAt')::timestamptz < ${staleBefore.toISOString()}::timestamptz
+        ${seqCheck}${stageCheck}
       RETURNING id
     `);
     const reclaimed = (result.rows?.length ?? 0) > 0;
@@ -2591,6 +2661,77 @@ export class DatabaseStorage implements IStorage {
       ));
     }
     return reclaimed;
+  }
+
+  // Task #2753 — lease hardening: owner-qualified atomic heartbeat writer.
+  // The UPDATE WHERE clause includes finalization_claimed_by = claimId so a
+  // concurrent watchdog reclaim that transfers ownership causes zero rows to
+  // be updated (CAS failure → refreshed=false → controller aborts).
+  async refreshFinalizationLeaseOwned(
+    params: RefreshFinalizationLeaseOwnedParams,
+  ): Promise<RefreshFinalizationLeaseOwnedResult> {
+    const {
+      sessionId,
+      claimId,
+      stage,
+      stageStartedAt,
+      stageDeadlineAt,
+      candidateSha256,
+      generationId,
+    } = params;
+    try {
+      const result = await db.execute(sql`
+        UPDATE sessions
+        SET adaptive_intelligence = jsonb_set(
+          COALESCE(adaptive_intelligence, '{}'::jsonb),
+          '{finalizationLease}',
+          jsonb_build_object(
+            'claimId',          ${claimId}::text,
+            'heartbeatAt',      to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+            'heartbeatSequence', COALESCE(
+              (adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatSequence')::int,
+              0
+            ) + 1,
+            'stage',            ${stage}::text,
+            'stageStartedAt',   ${stageStartedAt}::text,
+            'stageDeadlineAt',  ${stageDeadlineAt}::text,
+            'candidateSha256',  ${candidateSha256}::text,
+            'generationId',     ${generationId}::int
+          )
+        )
+        WHERE id = ${sessionId}
+          AND finalization_claimed_by = ${claimId}
+          AND status NOT IN (
+            'failed', 'completed', 'completed_with_errors',
+            'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
+          )
+        RETURNING
+          adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatAt'         AS heartbeat_at,
+          (adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatSequence')::int AS heartbeat_sequence
+      `);
+      const refreshed = (result.rows?.length ?? 0) > 0;
+      if (!refreshed) {
+        return { refreshed: false };
+      }
+      const row = result.rows[0] as Record<string, unknown>;
+      return {
+        refreshed: true,
+        heartbeatAt: typeof row.heartbeat_at === "string" ? row.heartbeat_at : null,
+        heartbeatSequence:
+          typeof row.heartbeat_sequence === "number"
+            ? row.heartbeat_sequence
+            : null,
+      };
+    } catch (err: unknown) {
+      // Re-throw — do NOT convert a DB/network exception to { refreshed: false }.
+      // refreshed=false is the confirmed-ownership-loss signal; a storage exception
+      // is a transient failure. The controller's _doRefresh() catch block handles
+      // transient errors by keeping ownership assumed (returning true / not marking
+      // _isLost). Mapping exceptions to refreshed=false here would make a temporary
+      // DB outage indistinguishable from a legitimate ownership transfer, causing
+      // healthy owners to abort/skip finalization incorrectly.
+      throw err;
+    }
   }
 
   // BUG-006 watchdog: Release a finalization claim so persistTerminalOutcome
