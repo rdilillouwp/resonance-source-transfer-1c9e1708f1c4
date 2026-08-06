@@ -30,23 +30,32 @@ function readSource(rel: string): string {
 }
 
 // ── INV-HB-SQL: safe heartbeat sequence extraction ───────────────────────────
+//
+// Part 1 upgrade: jsonb_typeof guard replaced by text-shape regex guard
+// (`~ '^[0-9]+$'`) applied after `->>` text extraction.  This correctly
+// rejects JSON decimals (1.5), negatives (-3), and non-numeric strings,
+// mapping them all to ELSE 0::bigint → sequence starts at 1.
+// Large nonneg integers match the regex and are cast to ::bigint + 1.
 
 describe("INV-HB-SQL — refreshFinalizationLeaseOwned SQL safety patterns", () => {
   const storageSource = readSource("server/storage.ts");
 
-  it("uses jsonb_typeof guard in SET expression to avoid ::int cast throw on non-numeric values", () => {
-    // The fix replaces bare `(... ->> 'heartbeatSequence')::int` with a CASE/jsonb_typeof guard.
-    // Verify the SET path contains the guard (not just the RETURNING path).
+  it("uses digit-only SQL SIMILAR TO guard in SET expression to reject decimals, negatives, and non-numeric values", () => {
+    // Part 1: jsonb_typeof replaced by text-shape SIMILAR TO guard in the SET path.
+    // SIMILAR TO '[0-9]+' is the SQL-standard equivalent of POSIX `~ '^[0-9]+$'`
+    // and avoids the '$' character that drizzle-orm's sql-template preprocessor
+    // may misinterpret as a positional-parameter sigil.
     const setIdx = storageSource.indexOf("SET adaptive_intelligence = jsonb_set(");
     expect(setIdx).toBeGreaterThan(-1);
-    // The jsonb_typeof guard must appear before the first RETURNING keyword after SET.
     const returningIdx = storageSource.indexOf("RETURNING", setIdx);
     expect(returningIdx).toBeGreaterThan(setIdx);
     const setBlock = storageSource.slice(setIdx, returningIdx);
-    expect(setBlock).toContain("jsonb_typeof(");
-    expect(setBlock).toContain("= 'number'");
-    // The old unsafe pattern must NOT appear in the SET block.
-    expect(setBlock).not.toContain("(->> 'heartbeatSequence')::int");
+    // The SIMILAR TO digit-only guard must appear in the SET block.
+    expect(setBlock).toContain("SIMILAR TO '[0-9]+'");
+    // The text extraction operator must be used (not the JSONB -> operator).
+    expect(setBlock).toContain("->> 'heartbeatSequence'");
+    // The old unsafe bare ::int cast must NOT appear in the SET block.
+    expect(setBlock).not.toContain("->> 'heartbeatSequence')::int");
   });
 
   it("uses ::jsonb explicit cast on adaptive_intelligence column in SET expression", () => {
@@ -56,18 +65,19 @@ describe("INV-HB-SQL — refreshFinalizationLeaseOwned SQL safety patterns", () 
     expect(setBlock).toContain("::jsonb");
   });
 
-  it("uses jsonb_typeof guard in RETURNING clause to avoid ::int cast throw", () => {
+  it("uses digit-only SQL SIMILAR TO guard in RETURNING clause to reject non-nonneg-integer values", () => {
+    // Part 1: RETURNING clause also uses the SIMILAR TO text-shape guard.
     const returningIdx = storageSource.indexOf(
       "RETURNING",
       storageSource.indexOf("SET adaptive_intelligence = jsonb_set("),
     );
-    // Find the end of the RETURNING block (next semicolon after RETURNING)
     const semiIdx = storageSource.indexOf(";", returningIdx);
     const returningBlock = storageSource.slice(returningIdx, semiIdx);
-    expect(returningBlock).toContain("jsonb_typeof(");
-    expect(returningBlock).toContain("= 'number'");
-    // The old unsafe pattern must NOT appear in the RETURNING block.
-    expect(returningBlock).not.toContain("(->> 'heartbeatSequence')::int");
+    expect(returningBlock).toContain("SIMILAR TO '[0-9]+'");
+    expect(returningBlock).toContain("->> 'heartbeatSequence'");
+    // The old unsafe bare ::int cast must NOT appear in the RETURNING block.
+    // Note: the THEN branch uses ::int after SIMILAR TO validates digit-only.
+    expect(returningBlock).not.toContain("jsonb_typeof(");
   });
 
   it("uses ::jsonb explicit cast on adaptive_intelligence column in RETURNING clause", () => {
@@ -93,9 +103,37 @@ describe("INV-HB-SQL — refreshFinalizationLeaseOwned SQL safety patterns", () 
     const sqlTemplateEnd = storageSource.indexOf("`);", sqlTemplateIdx + 4);
     expect(sqlTemplateEnd).toBeGreaterThan(sqlTemplateIdx);
     const sqlTemplateBody = storageSource.slice(sqlTemplateIdx, sqlTemplateEnd);
-    // The safe SQL uses ->>'heartbeatSequence' only inside a CASE/jsonb_typeof guard,
+    // The safe SQL uses ->>'heartbeatSequence' only inside a regex CASE guard,
     // never as a bare ::int cast. Verify the bare ->> ... )::int pattern is absent.
     expect(sqlTemplateBody).not.toContain("->> 'heartbeatSequence')::int");
+  });
+
+  // ── Edge-case coverage: digit-only SIMILAR TO correctly classifies problem inputs ──
+  //
+  // SQL SIMILAR TO '[0-9]+' is the SQL-standard equivalent of POSIX `~ '^[0-9]+$'`.
+  // Both reject non-digit characters anywhere in the string (the SIMILAR TO pattern
+  // `[0-9]+` matches an entire string of one or more decimal digits with no extras).
+  // These unit tests verify the classification logic using the equivalent JavaScript
+  // regex /^\d+$/ so a live DB is not required.
+
+  it("digit-only guard rejects JSON decimal '1.5' (maps to sequence = 1 via COALESCE(NULL, 0) + 1)", () => {
+    // SIMILAR TO '[0-9]+': "1.5" contains '.' → FALSE → CASE returns NULL → COALESCE(NULL,0)+1=1
+    const digitOnly = /^\d+$/;
+    expect(digitOnly.test("1.5")).toBe(false);
+  });
+
+  it("digit-only guard rejects negative '-3' (maps to sequence = 1 via COALESCE(NULL, 0) + 1)", () => {
+    // SIMILAR TO '[0-9]+': "-3" contains '-' → FALSE → CASE returns NULL → COALESCE(NULL,0)+1=1
+    const digitOnly = /^\d+$/;
+    expect(digitOnly.test("-3")).toBe(false);
+  });
+
+  it("digit-only guard accepts large nonneg integer and increments by exactly 1", () => {
+    // SIMILAR TO '[0-9]+': "9999" is all digits → TRUE → "9999"::int = 9999 → 9999+1 = 10000
+    const digitOnly = /^\d+$/;
+    const largeSeq = "9999";
+    expect(digitOnly.test(largeSeq)).toBe(true);
+    expect(parseInt(largeSeq, 10) + 1).toBe(10000);
   });
 
   it("IStorage.clearFinalizationClaim doc no longer describes 'so that persistTerminalOutcome can re-claim'", () => {

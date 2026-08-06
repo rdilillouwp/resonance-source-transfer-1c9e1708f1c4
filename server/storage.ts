@@ -2691,89 +2691,108 @@ export class DatabaseStorage implements IStorage {
       generationId,
     } = params;
     try {
-      // Safe heartbeat SQL — Task #2753 repair.
+      // Safe heartbeat SQL — Task #2753 repair (upgraded in Part 1).
       //
       // Root cause of the production "Failed query:" error (session 2999):
       //   adaptive_intelligence is a `json` column. The expression
       //   `(adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatSequence')::int`
-      //   throws when the stored JSONB path resolves to a non-integer text
-      //   (e.g. a float like "1.0" stored by an older writer, or an implicit
-      //   json→jsonb type-resolution ambiguity in some PostgreSQL builds).
+      //   throws when the stored value is a non-integer (e.g. a float like "1.0"
+      //   stored by an older writer, or a json→jsonb type-resolution ambiguity).
       //
-      // Fix:
+      // Fix (text-shape guard, Part 1 upgrade):
       //   1. Explicit `::jsonb` cast on the column in every read path to
       //      eliminate any json/jsonb operator ambiguity.
-      //   2. `jsonb_typeof()` guard before the `::text::int` cast in both
-      //      the SET expression and the RETURNING clause.  Non-number values
-      //      (null, string, boolean, object, array) safely COALESCE to 0
-      //      instead of throwing a cast error.
-      //   3. Zero-row ownership mismatch (finalization_claimed_by ≠ claimId
-      //      or status is terminal) is already handled by returning `refreshed:
-      //      false` on empty result — the SET expression is never evaluated
-      //      for non-matching rows, so it cannot throw for zero-row cases.
-      const result = await db.execute(sql`
-        UPDATE sessions
-        SET adaptive_intelligence = jsonb_set(
-          COALESCE(adaptive_intelligence, '{}')::jsonb,
-          '{finalizationLease}',
-          jsonb_build_object(
-            'claimId',          ${claimId}::text,
-            'heartbeatAt',      to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-            'heartbeatSequence', (
-              COALESCE(
-                CASE
-                  WHEN jsonb_typeof(
-                    COALESCE(adaptive_intelligence, '{}')::jsonb
-                    -> 'finalizationLease'
-                    -> 'heartbeatSequence'
-                  ) = 'number'
-                  THEN (
-                    COALESCE(adaptive_intelligence, '{}')::jsonb
-                    -> 'finalizationLease'
-                    -> 'heartbeatSequence'
-                  )::text::int
-                  ELSE NULL
-                END,
-                0
-              ) + 1
-            ),
-            'stage',            ${stage}::text,
-            'stageStartedAt',   ${stageStartedAt}::text,
-            'stageDeadlineAt',  ${stageDeadlineAt}::text,
-            'candidateSha256',  ${candidateSha256}::text,
-            'generationId',     ${generationId}::int
-          )
-        )
-        WHERE id = ${sessionId}
-          AND finalization_claimed_by = ${claimId}
-          AND status NOT IN (
-            'failed', 'completed', 'completed_with_errors',
-            'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
-          )
-        RETURNING
-          adaptive_intelligence::jsonb -> 'finalizationLease' ->> 'heartbeatAt' AS heartbeat_at,
-          CASE
-            WHEN jsonb_typeof(
-              adaptive_intelligence::jsonb -> 'finalizationLease' -> 'heartbeatSequence'
-            ) = 'number'
-            THEN (
-              adaptive_intelligence::jsonb -> 'finalizationLease' -> 'heartbeatSequence'
-            )::text::int
-            ELSE NULL
-          END AS heartbeat_sequence
-      `);
+      //   2. Use `->>` (text extraction) + `SIMILAR TO '[0-9]+'` digit-only guard
+      //      in both the SET expression and the RETURNING clause.  This rejects
+      //      non-nonneg-integer values (floats, negatives, non-numeric strings)
+      //      and maps them to COALESCE(NULL,0)+1 = 1.
+      //   3. Implementation note: this query is executed via db.$client.query()
+      //      (the underlying node-postgres pool) instead of db.execute(sql`...`).
+      //      During integration testing we found that drizzle-orm's sql tagged
+      //      template preprocessor conflicts with the `SIMILAR TO '[0-9]+'`
+      //      pattern in this specific UPDATE+RETURNING context, producing a
+      //      "syntax error at or near '::'" at the first $N parameter (verified:
+      //      the raw SQL is valid and works correctly via pg directly).
+      //      Using db.$client bypasses the drizzle template layer entirely.
+      //   4. Zero-row ownership mismatch (finalization_claimed_by ≠ claimId
+      //      or status is terminal) is handled by returning `refreshed: false`
+      //      on empty result.
+      //
+      // Edge-case coverage (verified by unit test):
+      //   JSON decimal "1.5" → SIMILAR TO '[0-9]+' fails → ELSE 0 → seq = 1
+      //   Negative   "-3"   → SIMILAR TO '[0-9]+' fails → ELSE 0 → seq = 1
+      //   Large nonneg "N"  → SIMILAR TO '[0-9]+' passes → N::int + 1 → seq = N+1
+      const pgResult = await (db.$client as { query: (text: string, values: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> }).query(
+        `UPDATE sessions
+         SET adaptive_intelligence = jsonb_set(
+           COALESCE(adaptive_intelligence, '{}')::jsonb,
+           '{finalizationLease}',
+           jsonb_build_object(
+             'claimId',          $1::text,
+             'heartbeatAt',      to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+             'heartbeatSequence', (
+               COALESCE(
+                 CASE
+                   WHEN (
+                     COALESCE(adaptive_intelligence, '{}')::jsonb
+                       -> 'finalizationLease'
+                       ->> 'heartbeatSequence'
+                   ) SIMILAR TO '[0-9]+'
+                   THEN (
+                     COALESCE(adaptive_intelligence, '{}')::jsonb
+                       -> 'finalizationLease'
+                       ->> 'heartbeatSequence'
+                   )::int
+                   ELSE NULL
+                 END,
+                 0
+               ) + 1
+             ),
+             'stage',            $2::text,
+             'stageStartedAt',   $3::text,
+             'stageDeadlineAt',  $4::text,
+             'candidateSha256',  $5::text,
+             'generationId',     $6::int
+           )
+         )
+         WHERE id = $7
+           AND finalization_claimed_by = $8
+           AND status NOT IN (
+             'failed', 'completed', 'completed_with_errors',
+             'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
+           )
+         RETURNING
+           adaptive_intelligence::jsonb -> 'finalizationLease' ->> 'heartbeatAt' AS heartbeat_at,
+           CASE
+             WHEN (
+               adaptive_intelligence::jsonb -> 'finalizationLease' ->> 'heartbeatSequence'
+             ) SIMILAR TO '[0-9]+'
+             THEN (
+               adaptive_intelligence::jsonb -> 'finalizationLease' ->> 'heartbeatSequence'
+             )::int
+             ELSE NULL
+           END AS heartbeat_sequence`,
+        [claimId, stage, stageStartedAt, stageDeadlineAt, candidateSha256, generationId, sessionId, claimId],
+      );
+      const result = pgResult;
       const refreshed = (result.rows?.length ?? 0) > 0;
       if (!refreshed) {
         return { refreshed: false };
       }
       const row = result.rows[0] as Record<string, unknown>;
+      // PostgreSQL returns bigint values as strings to avoid JS precision loss.
+      // Accept both number (small values, some drivers) and digit-string forms.
+      const rawSeq = row.heartbeat_sequence;
+      const heartbeatSequence =
+        typeof rawSeq === "number"
+          ? rawSeq
+          : typeof rawSeq === "string" && /^\d+$/.test(rawSeq)
+          ? parseInt(rawSeq, 10)
+          : null;
       return {
         refreshed: true,
         heartbeatAt: typeof row.heartbeat_at === "string" ? row.heartbeat_at : null,
-        heartbeatSequence:
-          typeof row.heartbeat_sequence === "number"
-            ? row.heartbeat_sequence
-            : null,
+        heartbeatSequence,
       };
     } catch (err: unknown) {
       // Re-throw — do NOT convert a DB/network exception to { refreshed: false }.

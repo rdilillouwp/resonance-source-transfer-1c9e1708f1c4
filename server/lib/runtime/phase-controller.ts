@@ -10202,14 +10202,52 @@ Return ONLY the question text, nothing else.`,
         const _gateErrMsg = _gateErr instanceof Error ? _gateErr.message : String(_gateErr);
         console.error(
           `[FINALIZATION] Session ${sessionId}: applyFinalizationGate also threw after fatal exception — ` +
-          `writing infrastructure_failure terminal state as last resort: ${_gateErrMsg}`,
+          `creating canonical failure decision as last resort: ${_gateErrMsg}`,
         );
-        await writeCanonicalTerminalStatus({
-          sessionId,
-          reason: "infrastructure_failure",
-          inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
-          storage,
-        });
+        // CPA-V1 requirement: persistTerminalTruthAtomic requires a
+        // canonicalPublicationDecisionId. writeCanonicalTerminalStatus alone
+        // cannot satisfy this (it has no decision ID), so we use
+        // forceCanonicalRuntimeFailureForSession which creates the canonical
+        // decision record and calls persistTerminalTruthAtomic internally with
+        // the correct decision ID. This is the only safe last-resort path.
+        try {
+          const { forceCanonicalRuntimeFailureForSession } =
+            await import("./terminal-outcome/canonical-publication-decision");
+          const _forceResult = await forceCanonicalRuntimeFailureForSession(
+            storage,
+            sessionId,
+            { reasonCode: "INFRASTRUCTURE_FAILURE_FALLBACK" },
+          );
+          if (!_forceResult.persisted) {
+            console.error(
+              `[FINALIZATION] Session ${sessionId}: forceCanonicalRuntimeFailureForSession failed: ` +
+              `${_forceResult.error} — falling through to legacy terminal write`,
+            );
+            await writeCanonicalTerminalStatus({
+              sessionId,
+              reason: "infrastructure_failure",
+              inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+              storage,
+            });
+          }
+        } catch (_forceErr: unknown) {
+          console.error(
+            `[FINALIZATION] Session ${sessionId}: canonical failure creation also threw — ` +
+            `attempting legacy terminal write: ` +
+            (_forceErr instanceof Error ? _forceErr.message : String(_forceErr)),
+          );
+          await writeCanonicalTerminalStatus({
+            sessionId,
+            reason: "infrastructure_failure",
+            inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+            storage,
+          }).catch((legacyErr: unknown) => {
+            console.error(
+              `[FINALIZATION] Session ${sessionId}: legacy terminal write also failed: ` +
+              (legacyErr instanceof Error ? legacyErr.message : String(legacyErr)),
+            );
+          });
+        }
       }
       // Advisory-recovery receipt: fire-and-forget write for withheld/degraded sessions.
       // Normal delivered sessions write their receipt from the post-delivery IIFE instead.

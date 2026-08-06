@@ -30,6 +30,7 @@ vi.mock("../../server/storage", () => ({
     tryClaimFinalization: vi.fn(async () => true),
     reclaimStaleFinalization: vi.fn(async () => false),
     clearFinalizationClaim: vi.fn(async () => true),
+    refreshFinalizationLeaseOwned: vi.fn(async () => ({ refreshed: true, heartbeatAt: new Date().toISOString(), heartbeatSequence: 1 })),
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
     getSession: vi.fn(async () => null),
   },
@@ -130,6 +131,7 @@ function makeStorage(opts: {
     tryClaimFinalization: vi.fn(async () => opts.tryClaimResult),
     reclaimStaleFinalization: vi.fn(async () => opts.reclaimResult ?? false),
     clearFinalizationClaim: vi.fn(async () => opts.clearResult ?? true),
+    refreshFinalizationLeaseOwned: vi.fn(async () => ({ refreshed: true, heartbeatAt: new Date().toISOString(), heartbeatSequence: 1 })),
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
     persistTerminalTruthAtomic: vi.fn(async () => {
       opts.onAtomicWrite?.();
@@ -155,7 +157,9 @@ function makeWatchdogStorage(opts: {
     })),
     createAuditLog: vi.fn(async () => ({})),
     reclaimStaleFinalization: vi.fn(async () => opts.reclaimResult),
+    reclaimStaleFinalizationWithLease: vi.fn(async () => opts.reclaimResult),
     clearFinalizationClaim: vi.fn(async () => opts.clearResult ?? true),
+    refreshFinalizationLeaseOwned: vi.fn(async () => ({ refreshed: true, heartbeatAt: new Date().toISOString(), heartbeatSequence: 1 })),
   } as unknown as IStorage;
 }
 
@@ -338,29 +342,27 @@ describe("BUG-001 — isPublicationTupleContradictory (pure function)", () => {
   });
 });
 
-// ─── Watchdog: reclaimStaleSessionFinalization calls clearFinalizationClaim ──
+// ─── Watchdog: reclaimStaleSessionFinalization retains watchdog claim ────────
 //
-// BUG-006 architectural contract for the watchdog path:
-//   · On successful reclaim, clearFinalizationClaim must be called with the
-//     watchdog's own claimId so persistTerminalOutcome can re-claim via
-//     tryClaimFinalization (which requires finalization_claimed_at IS NULL).
+// BUG-006 architectural contract for the watchdog path (Task #2753 invariant):
+//   · On successful reclaim, clearFinalizationClaim must NOT be called inside
+//     reclaimStaleSessionFinalization. The watchdog holds the claim through
+//     ensureCanonicalTerminalClosure. Only routes.ts finally block releases
+//     it, owner-qualified via clearFinalizationClaim(sessionId, watchdogClaimId).
 //   · On failed reclaim (no stale claim), clearFinalizationClaim must NOT be
 //     called — there is nothing to clear.
 
-describe("reclaimStaleSessionFinalization — clears claim after successful reclaim", () => {
-  it("calls clearFinalizationClaim with watchdogClaimId after a successful reclaim", async () => {
+describe("reclaimStaleSessionFinalization — retains watchdog ownership after successful reclaim", () => {
+  it("returns the watchdog claim ID and does not clear it during reclaim", async () => {
     const storage = makeWatchdogStorage({ reclaimResult: true });
 
-    const { claimed } = await reclaimStaleSessionFinalization(1, storage);
+    const result = await reclaimStaleSessionFinalization(1, storage);
 
-    expect(claimed).toBe(true);
-    expect(storage.reclaimStaleFinalization).toHaveBeenCalledTimes(1);
-    expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
-    // The claimId passed to clear must match the one used for reclaim.
-    const reclaimArg = (storage.reclaimStaleFinalization as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
-    const clearArg = (storage.clearFinalizationClaim as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
-    expect(clearArg).toBe(reclaimArg);
-    expect(clearArg).toMatch(/^watchdog_1_/);
+    expect(result.claimed).toBe(true);
+    expect(result.watchdogClaimId).toMatch(/^watchdog_1_\d+$/);
+    // Watchdog retains the claim — clearFinalizationClaim must NOT be called
+    // inside reclaimStaleSessionFinalization. Release is the caller's responsibility.
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
   });
 
   it("does NOT call clearFinalizationClaim when reclaim returns false (no stale claim)", async () => {
@@ -373,15 +375,18 @@ describe("reclaimStaleSessionFinalization — clears claim after successful recl
     expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
   });
 
-  it("returns claimed:true even when clearFinalizationClaim fails (soft fault)", async () => {
-    // clearFinalizationClaim returning false (concurrent re-claim) must not
-    // crash the watchdog — reclaimStaleSessionFinalization catches it.
+  it("returns claimed=true without creating an ownerless interval (clear is NOT called)", async () => {
+    // Even if clearResult would be false (concurrent re-claim scenario), the
+    // watchdog must not attempt to clear its own claim inside reclaim.
+    // claimed=true + clear-not-called is the correct Task #2753 invariant.
     const storage = makeWatchdogStorage({ reclaimResult: true, clearResult: false });
 
-    const { claimed } = await reclaimStaleSessionFinalization(3, storage);
+    const result = await reclaimStaleSessionFinalization(3, storage);
 
-    expect(claimed).toBe(true); // reclaim itself succeeded
-    expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
+    expect(result.claimed).toBe(true);
+    expect(result.watchdogClaimId).toMatch(/^watchdog_3_\d+$/);
+    // clearFinalizationClaim must not be called — the watchdog retains ownership.
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
   });
 });
 

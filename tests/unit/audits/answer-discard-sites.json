@@ -442,8 +442,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10331,
-      10341
+      10369,
+      10379
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -457,7 +457,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10337
+      10375
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -470,8 +470,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10341,
-      10445
+      10379,
+      10483
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -484,7 +484,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10349
+      10387
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -652,10 +652,10 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10391,
-      10392,
-      10419,
-      10441
+      10429,
+      10430,
+      10457,
+      10479
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",
@@ -1080,8 +1080,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10369,
-      10370
+      10407,
+      10408
     ],
     "authority": "TerminalOutcome construction — standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -1108,8 +1108,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10331,
-      10337
+      10369,
+      10375
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -1122,7 +1122,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10333
+      10371
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -1134,8 +1134,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10331,
-      10337
+      10369,
+      10375
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -1148,7 +1148,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10345
+      10383
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1160,8 +1160,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10331,
-      10337
+      10369,
+      10375
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -1174,7 +1174,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10333
+      10371
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -1186,8 +1186,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10331,
-      10337
+      10369,
+      10375
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -1200,7 +1200,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10345
+      10383
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1212,8 +1212,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10572,
-      10573
+      10610,
+      10611
     ],
     "authority": "TerminalOutcome construction — standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -1290,8 +1290,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10903,
-      10904
+      10941,
+      10942
     ],
     "authority": "budget-insufficient withheld outcome assembly — standardOutput:null / protocolOutput:null as honest-absence fields",
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
@@ -1388,8 +1388,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10331,
-      10337
+      10369,
+      10375
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1402,8 +1402,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10331,
-      10337
+      10369,
+      10375
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1416,7 +1416,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10333
+      10371
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1428,7 +1428,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10345
+      10383
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1440,8 +1440,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10331,
-      10337
+      10369,
+      10375
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1508,8 +1508,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10639,
-      10640
+      10677,
+      10678
     ],
     "authority": "budget-insufficient withheld outcome — standardOutput:null / protocolOutput:null honest-absence fields",
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
@@ -1640,8 +1640,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10904,
-      10905
+      10942,
+      10943
     ],
     "authority": "withheld terminal-outcome object — standardOutput: null and protocolOutput: null are honest-absence fields",
     "classification": "not-applicable (honest absence in terminal-outcome construction, no viable output was produced)",
@@ -1992,8 +1992,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10904,
-      10905
+      10942,
+      10943
     ],
     "classification": "not-applicable (result-object construction, not a discard)",
     "authority": "runSessionToCompletionInner — WITHHELD_INFRASTRUCTURE abort path that builds a terminal persistTerminalOutcome payload before any synthesis ran",
@@ -2152,8 +2152,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10472,
-      10478
+      10510,
+      10516
     ],
     "authority": "terminal-convergence:strict-serializer-failed-additional — authorizeAnswerDiscard + patchAdaptiveIntelligence",
     "classification": "canonical-contract-routed",
@@ -2166,7 +2166,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      11013
+      11051
     ],
     "authority": "not-applicable — static withheld-infrastructure schema field",
     "classification": "not-applicable",
@@ -2292,8 +2292,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      11038,
-      11039
+      11076,
+      11077
     ],
     "authority": "not-applicable — null fields in withheld infrastructure response object (budget-insufficient path)",
     "classification": "not-applicable",
@@ -2306,8 +2306,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10451,
-      10467
+      10489,
+      10505
     ],
     "authority": "terminal-convergence-strict-serializer-failed — publicDecisionOutput set to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -2320,8 +2320,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10488,
-      10504
+      10526,
+      10542
     ],
     "authority": "terminal-convergence-unrecoverable-corruption variant — publicDecisionOutput set to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",

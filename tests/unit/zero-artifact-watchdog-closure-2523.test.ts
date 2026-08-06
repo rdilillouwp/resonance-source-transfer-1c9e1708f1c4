@@ -90,7 +90,9 @@ function makeZeroArtifactStorage(opts: {
     getSession: ReturnType<typeof vi.fn>;
     persistTerminalTruthAtomic: ReturnType<typeof vi.fn>;
     reclaimStaleFinalization: ReturnType<typeof vi.fn>;
+    reclaimStaleFinalizationWithLease: ReturnType<typeof vi.fn>;
     clearFinalizationClaim: ReturnType<typeof vi.fn>;
+    refreshFinalizationLeaseOwned: ReturnType<typeof vi.fn>;
     createAuditLog: ReturnType<typeof vi.fn>;
   };
   capturedPersists: CapturedPersist[];
@@ -141,7 +143,17 @@ function makeZeroArtifactStorage(opts: {
       opts.hasStaleFinalizationClaim ? true : false,
     ),
 
+    reclaimStaleFinalizationWithLease: vi.fn().mockResolvedValue(
+      opts.hasStaleFinalizationClaim ? true : false,
+    ),
+
     clearFinalizationClaim: vi.fn().mockResolvedValue(true),
+
+    refreshFinalizationLeaseOwned: vi.fn().mockResolvedValue({
+      refreshed: true,
+      heartbeatAt: new Date().toISOString(),
+      heartbeatSequence: 1,
+    }),
 
     createAuditLog: vi.fn().mockResolvedValue(undefined),
   };
@@ -208,8 +220,8 @@ describe("Step 1 — decideStuckFinalizationAction classifies zero-artifact sess
 // re-claim via tryClaimFinalization.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe("Step 2 — reclaimStaleSessionFinalization clears stale finalization claim", () => {
-  it("stale claim present → claimed=true; clearFinalizationClaim called once", async () => {
+describe("Step 2 — reclaimStaleSessionFinalization retains the watchdog claim through closure", () => {
+  it("stale claim present → claimed=true; watchdogClaimId set; clearFinalizationClaim NOT called during reclaim", async () => {
     const { storage } = makeZeroArtifactStorage({
       sessionCreatedAt: new Date(Date.now() - AGE_PAST_CUTOFF_MS),
       hasStaleFinalizationClaim: true,
@@ -223,7 +235,18 @@ describe("Step 2 — reclaimStaleSessionFinalization clears stale finalization c
 
     expect(result.claimed).toBe(true);
     expect(result.watchdogClaimId).toMatch(/^watchdog_88801_/);
+    // Task #2753: watchdog retains the claim; clear is NOT called during reclaim.
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
+
+    // Prove owner-qualified release: simulating the routes.ts finally block,
+    // which calls clearFinalizationClaim with the exact watchdogClaimId.
+    // Do NOT assert release inside the reclaim function itself — routes.ts owns it.
+    await storage.clearFinalizationClaim(88801, result.watchdogClaimId!);
     expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
+    expect(storage.clearFinalizationClaim).toHaveBeenCalledWith(
+      88801,
+      result.watchdogClaimId,
+    );
   });
 
   it("no stale claim → claimed=false; clearFinalizationClaim not called", async () => {

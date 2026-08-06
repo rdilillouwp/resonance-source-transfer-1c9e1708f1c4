@@ -13,19 +13,22 @@
 //      claim-age path with a 2× threshold (legacyThresholdMs = staleMs * 2).
 //   3. reclaimStaleFinalization(sessionId, watchdogClaimId, legacyThresholdMs)
 //      performs the atomic DB reclaim.
-//   4. On success, clearFinalizationClaim releases the slot.
+//   4. Task #2753: watchdog RETAINS the claim after reclaim — clearFinalizationClaim
+//      is NOT called inside reclaimStaleSessionFinalization. Only routes.ts
+//      finally block releases it, owner-qualified via
+//      clearFinalizationClaim(sessionId, watchdogClaimId).
 //
 // Heartbeat-aware scenarios (sessions WITH a finalizationLease) are covered
 // in finalization-lease-heartbeat-watchdog.test.ts.
 //
 // Invariants tested:
 //   INV-A  Stale claim (PID-style claimId, old timestamp) → reclaim succeeds,
-//          clearFinalizationClaim called, allowing a new terminal write.
+//          watchdogClaimId returned, clearFinalizationClaim NOT called during reclaim.
 //   INV-B  Fresh claim (reclaimStaleFinalization returns false) → claimed=false,
 //          clear NOT called.
-//   INV-C  After reclaim+clear, tryClaimFinalization can succeed.
-//   INV-D  reclaimStaleSessionFinalization returns claimed=true even when
-//          clearFinalizationClaim returns false (concurrent re-claim race).
+//   INV-C  After reclaim, tryClaimFinalization can succeed (slot freed by routes.ts).
+//   INV-D  reclaimStaleSessionFinalization returns claimed=true with watchdogClaimId
+//          set; clearFinalizationClaim is not called during reclaim.
 //   INV-E  reclaimStaleSessionFinalization never throws — failures are caught
 //          and logged; the returned claimed value reflects the reclaim outcome.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -70,10 +73,19 @@ function makeStorage(opts: {
       if (opts.reclaimThrows) throw opts.reclaimThrows;
       return opts.reclaimResult;
     }),
+    reclaimStaleFinalizationWithLease: vi.fn(async () => {
+      if (opts.reclaimThrows) throw opts.reclaimThrows;
+      return opts.reclaimResult;
+    }),
     clearFinalizationClaim: vi.fn(async () => {
       if (opts.clearThrows) throw opts.clearThrows;
       return opts.clearResult ?? true;
     }),
+    refreshFinalizationLeaseOwned: vi.fn(async () => ({
+      refreshed: true,
+      heartbeatAt: new Date().toISOString(),
+      heartbeatSequence: 1,
+    })),
     tryClaimFinalization: vi.fn(async () => true),
   } as unknown as IStorage;
 }
@@ -85,9 +97,9 @@ function pidStyleClaimId(sessionId: number): string {
   return `persistTerminalOutcome:${sessionId}:${process.pid ?? 12345}`;
 }
 
-// ── INV-A: stale PID claim → reclaim succeeds, clear called ──────────────
+// ── INV-A: stale PID claim → reclaim succeeds, watchdog claim retained ───
 
-describe("INV-A — stale PID-style claim (legacy path): reclaim succeeds and clear is called", () => {
+describe("INV-A — stale PID-style claim (legacy path): reclaim succeeds and watchdog claim is retained", () => {
   it("calls reclaimStaleFinalization with the session id and a watchdog claimId", async () => {
     const storage = makeStorage({ reclaimResult: true });
     const sessionId = 5001;
@@ -105,20 +117,19 @@ describe("INV-A — stale PID-style claim (legacy path): reclaim succeeds and cl
     expect(calledClaimId).toMatch(/^watchdog_5001_\d+$/);
   });
 
-  it("calls clearFinalizationClaim with the SAME claimId used for the reclaim", async () => {
+  it("does NOT call clearFinalizationClaim during reclaim (watchdog retains claim)", async () => {
+    // Task #2753 invariant: reclaimStaleSessionFinalization does NOT call
+    // clearFinalizationClaim. The watchdog holds the claim through
+    // ensureCanonicalTerminalClosure. Only routes.ts finally block releases
+    // it, owner-qualified via clearFinalizationClaim(sessionId, watchdogClaimId).
     const storage = makeStorage({ reclaimResult: true });
     const sessionId = 5001;
 
-    await reclaimStaleSessionFinalization(sessionId, storage);
+    const result = await reclaimStaleSessionFinalization(sessionId, storage);
 
-    const reclaimClaimId = (
-      storage.reclaimStaleFinalization as ReturnType<typeof vi.fn>
-    ).mock.calls[0][1] as string;
-    const clearClaimId = (
-      storage.clearFinalizationClaim as ReturnType<typeof vi.fn>
-    ).mock.calls[0][1] as string;
-
-    expect(clearClaimId).toBe(reclaimClaimId);
+    expect(result.claimed).toBe(true);
+    expect(result.watchdogClaimId).toMatch(/^watchdog_5001_\d+$/);
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
   });
 
   it("releasing the claim allows tryClaimFinalization to succeed immediately after", async () => {
@@ -201,22 +212,22 @@ describe("INV-C — post-reclaim: tryClaimFinalization can succeed", () => {
   });
 });
 
-// ── INV-D: clear returns false (concurrent re-claim) → claimed stays true ─
+// ── INV-D: watchdog retains claim → claimed=true, clear NOT called ────────
 
-describe("INV-D — concurrent re-claim race: claimed=true even when clear returns false", () => {
-  it("returns claimed:true when reclaim succeeds but clearFinalizationClaim returns false", async () => {
-    // Scenario: two watchdog ticks run concurrently. Tick A reclaims the claim
-    // (reclaim=true). Between A's reclaim and A's clear, tick B also reclaims
-    // (using a different watchdogClaimId, so B's clear succeeds while A's
-    // clear returns false because finalization_claimed_by no longer matches A's id).
-    // Tick A's result must still be claimed=true — it won the atomic reclaim UPDATE.
-    const storage = makeStorage({ reclaimResult: true, clearResult: false });
+describe("INV-D — watchdog retains claim: claimed=true and clearFinalizationClaim is NOT called", () => {
+  it("returns claimed=true with a watchdogClaimId; clearFinalizationClaim is not called during reclaim", async () => {
+    // Task #2753 invariant: watchdog RETAINS the claim after reclaim.
+    // clearFinalizationClaim is never called inside reclaimStaleSessionFinalization,
+    // so the concurrent re-claim race scenario from before Task #2753 is no
+    // longer possible. The claim is released by routes.ts finally block.
+    const storage = makeStorage({ reclaimResult: true });
 
-    const { claimed } = await reclaimStaleSessionFinalization(5005, storage);
+    const result = await reclaimStaleSessionFinalization(5005, storage);
 
-    expect(claimed).toBe(true);
-    // The clear was still attempted exactly once.
-    expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
+    expect(result.claimed).toBe(true);
+    expect(result.watchdogClaimId).toMatch(/^watchdog_5005_\d+$/);
+    // clearFinalizationClaim must NOT be called inside reclaimStaleSessionFinalization.
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
   });
 });
 
@@ -292,13 +303,11 @@ describe("Cross-restart scenario — PID-style claimId from dead process", () =>
     // The new watchdog claimId is different from the old dead-PID claimId.
     expect(watchdogClaimId).not.toBe(deadPidClaimId);
     expect(watchdogClaimId).toMatch(/^watchdog_5008_/);
-    // clearFinalizationClaim is called with the NEW watchdog claimId, not the
-    // dead-PID claimId — ensuring only the watchdog's own reservation is cleared.
-    const clearArg = (
-      storage.clearFinalizationClaim as ReturnType<typeof vi.fn>
-    ).mock.calls[0][1] as string;
-    expect(clearArg).toBe(watchdogClaimId);
-    expect(clearArg).not.toBe(deadPidClaimId);
+    // Task #2753: clearFinalizationClaim is NOT called inside reclaim.
+    // The watchdog retains ownership; routes.ts finally block releases it.
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
+    // Verify reclaimStaleFinalization was called exactly once.
+    expect(storage.reclaimStaleFinalization).toHaveBeenCalledTimes(1);
   });
 
   it("uses a 10-min legacy threshold by default (5-min staleMs × 2)", async () => {
