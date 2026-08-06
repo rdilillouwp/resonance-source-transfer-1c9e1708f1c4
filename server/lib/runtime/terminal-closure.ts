@@ -58,6 +58,19 @@ export interface EnsureCanonicalTerminalClosureInput {
   phaseIndex?: number;
   _closureAttempt?: ClosureAttempt;
   _storage?: MinimalTerminalClosureStorage;
+  /**
+   * Task #2753 repair — watchdog claim retention.
+   *
+   * When provided the watchdog has already atomically reclaimed the
+   * finalization claim (`finalization_claimed_by = watchdogClaimId`) and
+   * is retaining it through recovery. `persistTerminalOutcome` uses this
+   * ID as an inherited claim instead of calling `tryClaimFinalization`.
+   *
+   * The caller (routes.ts BUG-006 block) is responsible for releasing the
+   * claim via `storage.clearFinalizationClaim(sessionId, watchdogClaimId)`
+   * in a `finally` block after this function returns.
+   */
+  watchdogClaimId?: string;
 }
 
 export interface EnsureCanonicalTerminalClosureResult {
@@ -400,7 +413,12 @@ export async function ensureCanonicalTerminalClosure(
         errorMessage: errorMessage.slice(0, 500),
         errorClass: "TerminalClosureGuaranteeEnvelope",
       });
-      await persistTerminalOutcome(fullStorage.storage as never, envelope);
+      await persistTerminalOutcome(fullStorage.storage as never, envelope, {
+        // Thread the watchdog claim ID through so persistTerminalOutcome
+        // uses it as an inherited claim rather than calling tryClaimFinalization
+        // (which would fail because the watchdog still holds the claim).
+        watchdogClaimId: input.watchdogClaimId,
+      });
 
       await auditLog("TERMINAL_CLOSURE_GUARANTEE_APPLIED", {
         sessionId,

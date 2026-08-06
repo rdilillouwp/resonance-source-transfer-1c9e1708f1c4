@@ -211,7 +211,10 @@ describe("HB-C — fully stale: atomic compare-and-reclaim succeeds", () => {
 
     expect(claimed).toBe(true);
     expect(storage.reclaimStaleFinalizationWithLease).toHaveBeenCalledTimes(1);
-    expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
+    // Watchdog now retains its claim through recovery (Task #2753 repair).
+    // The caller (routes.ts BUG-006 finally block) releases it owner-qualified
+    // after ensureCanonicalTerminalClosure completes.
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
   });
 
   it("passes the correct expectedOwnerClaimId and expectedLeaseHeartbeatAt to the atomic method", async () => {
@@ -245,7 +248,7 @@ describe("HB-C — fully stale: atomic compare-and-reclaim succeeds", () => {
     expect(call.expectedLeaseHeartbeatAt).toBe(heartbeatAt);
   });
 
-  it("clearFinalizationClaim is called with the watchdog's claimId (not the original owner's)", async () => {
+  it("watchdogClaimId is returned and clearFinalizationClaim is NOT called during reclaim", async () => {
     const claimId = "pid-claim-789";
     const storage = makeStorage({
       session: {
@@ -265,12 +268,18 @@ describe("HB-C — fully stale: atomic compare-and-reclaim succeeds", () => {
       atomicReclaimResult: true,
     });
 
-    const { watchdogClaimId } = await reclaimStaleSessionFinalization(6003, storage, STALE_MS);
+    const { claimed, watchdogClaimId } = await reclaimStaleSessionFinalization(6003, storage, STALE_MS);
 
-    const clearCallArg = (storage.clearFinalizationClaim as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
-    expect(clearCallArg).toBe(watchdogClaimId);
-    expect(clearCallArg).not.toBe(claimId);
-    expect(clearCallArg).toMatch(/^watchdog_6003_\d+$/);
+    // Watchdog retains claim through recovery (Task #2753 repair):
+    // clearFinalizationClaim must NOT be called inside reclaimStaleSessionFinalization.
+    // The caller (routes.ts BUG-006 finally block) holds watchdogClaimId and
+    // releases the claim owner-qualified after ensureCanonicalTerminalClosure.
+    expect(claimed).toBe(true);
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
+    // The returned watchdogClaimId must differ from the original owner's claim
+    // (the watchdog generated a fresh CAS claim ID, not the stale one).
+    expect(watchdogClaimId).not.toBe(claimId);
+    expect(watchdogClaimId).toMatch(/^watchdog_6003_\d+$/);
   });
 });
 

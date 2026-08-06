@@ -4502,12 +4502,13 @@ export async function registerRoutes(
             if (activeStage === "finalization" || hasStaleFinalizationClaim) {
               try {
                 const { reclaimStaleSessionFinalization } = await import("./lib/runtime/terminal-outcome/finalization-watchdog");
-                const { claimed } = await reclaimStaleSessionFinalization(s.id, storage);
+                const { claimed, watchdogClaimId } = await reclaimStaleSessionFinalization(s.id, storage);
                 if (claimed) {
                   console.warn(
                     `[WATCHDOG][BUG-006] Session ${s.id}: stale finalization claim reclaimed — ` +
                     `trigger=${hasStaleFinalizationClaim ? "stale_claim_age" : "finalization_stage"} ` +
-                    `claimAgeMs=${_claimAgeMs ?? "unknown"} — retrying via ensureCanonicalTerminalClosure`,
+                    `claimAgeMs=${_claimAgeMs ?? "unknown"} watchdogClaimId=${watchdogClaimId} ` +
+                    `— retrying via ensureCanonicalTerminalClosure (watchdog retains claim through recovery)`,
                   );
                   await storage.createAuditLog({
                     sessionId: s.id,
@@ -4520,17 +4521,39 @@ export async function registerRoutes(
                       trigger: hasStaleFinalizationClaim ? "stale_claim_age" : "finalization_stage",
                       claimAgeMs: _claimAgeMs,
                       staleTtlMs: _staleTtlMs,
+                      watchdogClaimId,
                     },
                   }).catch((e: unknown) => console.warn(`[WATCHDOG][BUG-006] Audit log write failed for finalization reclaim (session ${s.id}):`, e instanceof Error ? e.message : String(e)));
-                  await ensureCanonicalTerminalClosure({
-                    sessionId: s.id,
-                    reason: "watchdog_timeout",
-                    source: "stuck_session_watchdog.finalization_reclaim",
-                    phaseIndex: s.currentPhaseIndex ?? 0,
-                  }).catch((closureErr: unknown) => console.error(
-                    `[WATCHDOG][BUG-006] ensureCanonicalTerminalClosure failed for session ${s.id} (finalization reclaim):`,
-                    closureErr instanceof Error ? closureErr.message : String(closureErr),
-                  ));
+                  // Task #2753 repair — watchdog retains claim through recovery.
+                  // The watchdog CAS-claimed finalization_claimed_by = watchdogClaimId.
+                  // It does NOT clear the claim before recovery so no window exists
+                  // where the old owner could re-acquire. After ensureCanonicalTerminalClosure
+                  // completes (success OR failure), we release the retained claim
+                  // owner-qualified via clearFinalizationClaim.
+                  try {
+                    await ensureCanonicalTerminalClosure({
+                      sessionId: s.id,
+                      reason: "watchdog_timeout",
+                      source: "stuck_session_watchdog.finalization_reclaim",
+                      phaseIndex: s.currentPhaseIndex ?? 0,
+                      watchdogClaimId,
+                    });
+                  } catch (closureErr: unknown) {
+                    console.error(
+                      `[WATCHDOG][BUG-006] ensureCanonicalTerminalClosure failed for session ${s.id} (finalization reclaim):`,
+                      closureErr instanceof Error ? closureErr.message : String(closureErr),
+                    );
+                  } finally {
+                    // Owner-qualified release: only clears when finalization_claimed_by
+                    // still equals watchdogClaimId. If persistTerminalOutcome already
+                    // cleared it on error, this is a safe no-op.
+                    storage.clearFinalizationClaim(s.id, watchdogClaimId).catch((e: unknown) =>
+                      console.warn(
+                        `[WATCHDOG][BUG-006] Claim release failed (non-fatal) session=${s.id}:`,
+                        e instanceof Error ? e.message : String(e),
+                      )
+                    );
+                  }
                   continue; // skip generic restart — finalization retry was dispatched
                 } else {
                   console.log(

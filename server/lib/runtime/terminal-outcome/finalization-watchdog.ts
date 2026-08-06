@@ -235,13 +235,20 @@ export async function reclaimStaleSessionFinalization(
         `[BUG-006][WATCHDOG] session=${sessionId}: heartbeat-aware stale claim reclaimed ` +
         `(watchdogClaimId=${watchdogClaimId}, staleThresholdMs=${staleMs}, ` +
         `leaseAge=${leaseAgeMs}ms, stage=${lease.stage ?? "unknown"}). ` +
-        `Releasing claim so persistTerminalOutcome can re-claim via tryClaimFinalization.`,
+        `Watchdog retains claim through recovery; caller releases it owner-qualified ` +
+        `via clearFinalizationClaim after ensureCanonicalTerminalClosure completes.`,
       );
 
-      // Release the reclaimed claim so the normal tryClaimFinalization path
-      // can re-acquire it. Race-safe: clear only fires when
-      // finalization_claimed_by = watchdogClaimId.
-      await storage.clearFinalizationClaim(sessionId, watchdogClaimId);
+      // ── Watchdog claim retention (Task #2753 repair) ──────────────────
+      // The watchdog DOES NOT release the claim here. Releasing it before
+      // recovery creates a window where the old owner (still running with a
+      // stale sequence) could heartbeat-write, re-acquire the claim via
+      // tryClaimFinalization, and overwrite the recovery result.
+      //
+      // Instead, the caller (routes.ts BUG-006 block) holds watchdogClaimId
+      // through the ensureCanonicalTerminalClosure call and then releases it
+      // via storage.clearFinalizationClaim(sessionId, watchdogClaimId) in a
+      // finally block — owner-qualified, after recovery is complete.
 
     } else {
       // ── Path B: no lease in AI blob (legacy session) ───────────────────
@@ -275,9 +282,10 @@ export async function reclaimStaleSessionFinalization(
         console.warn(
           `[BUG-006][WATCHDOG] session=${sessionId}: legacy stale claim reclaimed ` +
           `(watchdogClaimId=${watchdogClaimId}, legacyThresholdMs=${legacyThresholdMs}). ` +
-          `Releasing claim so persistTerminalOutcome can re-claim.`,
+          `Watchdog retains claim through recovery; caller releases it owner-qualified ` +
+          `via clearFinalizationClaim after ensureCanonicalTerminalClosure completes.`,
         );
-        await storage.clearFinalizationClaim(sessionId, watchdogClaimId);
+        // Watchdog retains claim — see Path A comment above for the rationale.
       }
     }
 

@@ -116,7 +116,11 @@ describe("Test B — frozen finalizer with stale HB + expired stage deadline →
 
     const result = await reclaimStaleSessionFinalization(1002, storage as never, STALE_MS);
     expect(result.claimed).toBe(true);
-    expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
+    // Watchdog retains claim through recovery (Task #2753 repair):
+    // clearFinalizationClaim must NOT be called inside reclaimStaleSessionFinalization.
+    // The caller (routes.ts BUG-006 finally block) releases it owner-qualified
+    // after ensureCanonicalTerminalClosure completes.
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
   });
 });
 

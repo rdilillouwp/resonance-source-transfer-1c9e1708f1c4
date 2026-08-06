@@ -512,7 +512,21 @@ export interface PersistTerminalOutcomeResult {
 export async function persistTerminalOutcome(
   storage: IStorage,
   outcome: TerminalOutcome,
-  options?: { artifactGraph?: ArtifactGraph; capturedGeneration?: number },
+  options?: {
+    artifactGraph?: ArtifactGraph;
+    capturedGeneration?: number;
+    /**
+     * Task #2753 repair — watchdog claim retention.
+     *
+     * When provided, the watchdog has already CAS-claimed
+     * `finalization_claimed_by = watchdogClaimId` and is retaining it through
+     * recovery.  `persistTerminalOutcome` treats this as an inherited claim
+     * (bypasses `tryClaimFinalization`) so the watchdog's hold is never broken.
+     * The caller (routes.ts BUG-006 finally block) releases the claim
+     * owner-qualified via `clearFinalizationClaim` after recovery completes.
+     */
+    watchdogClaimId?: string;
+  },
 ): Promise<PersistTerminalOutcomeResult> {
   assertTerminalOutcomeV2Enabled("persistTerminalOutcome");
 
@@ -611,14 +625,42 @@ export async function persistTerminalOutcome(
       // pattern.  If so, proceed as the authorized inner writer; the outer finalizeSession()
       // owns the claim and it will remain held until the session status goes terminal.
       let _isInheritedClaim = false;
+      let _isWatchdogHandoff = false;
       try {
         const _claimCheckSession = await storage.getSession(outcome.sessionId);
         const _existingClaimer = _claimCheckSession?.finalizationClaimedBy;
-        _isInheritedClaim =
+        // ── Inherited finalizeSession() claim ──────────────────────────────
+        // When finalizeSession() in phase-controller.ts claims first and
+        // persistTerminalOutcome runs as its inner writer, _existingClaimer
+        // starts with "finalizeSession:{pid}:". Proceed as authorized inner
+        // writer; the outer scope owns and will hold the claim.
+        const _isFinalizeSessionClaim =
           typeof _existingClaimer === "string" &&
           _existingClaimer.startsWith(`finalizeSession:${FINALIZATION_INSTANCE_ID}:`);
+        // ── Watchdog handoff claim (Task #2753 repair) ─────────────────────
+        // The BUG-006 watchdog CAS-claimed finalization_claimed_by =
+        // watchdogClaimId and is retaining it through recovery.  When
+        // options.watchdogClaimId is supplied by ensureCanonicalTerminalClosure
+        // and matches the session's current claimer, proceed as the authorized
+        // recovery writer.  _persistClaimId is set so the error-cleanup catch
+        // releases the watchdog claim on failure; the caller (routes.ts finally
+        // block) releases it on success via clearFinalizationClaim.
+        _isWatchdogHandoff =
+          !_isFinalizeSessionClaim &&
+          typeof _existingClaimer === "string" &&
+          typeof options?.watchdogClaimId === "string" &&
+          _existingClaimer === options.watchdogClaimId;
+        _isInheritedClaim = _isFinalizeSessionClaim || _isWatchdogHandoff;
         if (_isInheritedClaim && typeof _existingClaimer === "string") {
           _leaseClaimId = _existingClaimer;
+          if (_isWatchdogHandoff) {
+            // Track as our owned claim so error-cleanup catch releases it on
+            // failure. On success, routes.ts finally block handles release.
+            _persistClaimId = options!.watchdogClaimId!;
+          }
+          // Note: _isFinalizeSessionClaim does NOT set _persistClaimId —
+          // the outer finalizeSession() scope owns and must not have it
+          // released here.
         }
       } catch {
         // Cannot read session — treat as foreign claim and skip.
@@ -631,13 +673,19 @@ export async function persistTerminalOutcome(
         );
         return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
       }
-      // Inherited claim: the outer finalizeSession() holds the DB claim for this session.
-      // We do NOT set _persistClaimId here — the outer scope owns the claim and must not
-      // have it released by the error-cleanup catch in this function.
-      console.info(
-        `[BUG-006][INHERITED-CLAIM] session=${outcome.sessionId}: ` +
-        `finalization already claimed by finalizeSession() in this process — proceeding as authorized inner writer.`,
-      );
+      if (_isWatchdogHandoff) {
+        console.info(
+          `[BUG-006][WATCHDOG-HANDOFF] session=${outcome.sessionId}: ` +
+          `finalization proceeding under retained watchdog claim (${options?.watchdogClaimId}) — ` +
+          `caller will release claim owner-qualified after recovery.`,
+        );
+      } else {
+        // Inherited finalizeSession() claim: the outer scope owns it.
+        console.info(
+          `[BUG-006][INHERITED-CLAIM] session=${outcome.sessionId}: ` +
+          `finalization already claimed by finalizeSession() in this process — proceeding as authorized inner writer.`,
+        );
+      }
     } else {
       // Record the acquired claim ID so the error-cleanup catch can release it
       // if any guard throws after this point (e.g. assertValidPublicationOutcome).

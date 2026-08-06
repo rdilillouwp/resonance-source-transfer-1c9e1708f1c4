@@ -495,12 +495,23 @@ export interface IStorage {
    */
   reclaimStaleFinalization(sessionId: number, claimerId: string, staleMs?: number): Promise<boolean>;
   /**
-   * BUG-006 watchdog: Release a finalization claim that was just reclaimed by
-   * the watchdog, resetting finalization_claimed_at + finalization_claimed_by
-   * to NULL so that persistTerminalOutcome can re-claim normally via
-   * tryClaimFinalization. Only releases the claim if finalization_claimed_by
-   * still matches claimId (guards against a concurrent re-claim by another
-   * watchdog tick between reclaim and release).
+   * Owner-qualified finalization claim release.
+   *
+   * After `reclaimStaleSessionFinalization` atomically transfers ownership to
+   * the watchdog (via `reclaimStaleFinalizationWithLease`), the watchdog
+   * RETAINS its claim through the full recovery path so that no window exists
+   * where another caller could steal it between the reclaim and the write.
+   * The caller (routes.ts BUG-006 watchdog block) releases the retained claim
+   * via this method — owner-qualified — after `ensureCanonicalTerminalClosure`
+   * completes, whether it succeeded or failed.
+   *
+   * Also used by `persistTerminalOutcome` to release a claim on guard failure
+   * (e.g. assertValidPublicationOutcome throws after claim acquisition).
+   *
+   * Only clears `finalization_claimed_by` when it still matches `claimId` —
+   * safe against races with other watchdog ticks or a concurrent recovery that
+   * already transferred ownership.
+   *
    * Returns true when the claim was cleared, false when it no longer matched.
    */
   clearFinalizationClaim(sessionId: number, claimId: string): Promise<boolean>;
@@ -2680,18 +2691,52 @@ export class DatabaseStorage implements IStorage {
       generationId,
     } = params;
     try {
+      // Safe heartbeat SQL — Task #2753 repair.
+      //
+      // Root cause of the production "Failed query:" error (session 2999):
+      //   adaptive_intelligence is a `json` column. The expression
+      //   `(adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatSequence')::int`
+      //   throws when the stored JSONB path resolves to a non-integer text
+      //   (e.g. a float like "1.0" stored by an older writer, or an implicit
+      //   json→jsonb type-resolution ambiguity in some PostgreSQL builds).
+      //
+      // Fix:
+      //   1. Explicit `::jsonb` cast on the column in every read path to
+      //      eliminate any json/jsonb operator ambiguity.
+      //   2. `jsonb_typeof()` guard before the `::text::int` cast in both
+      //      the SET expression and the RETURNING clause.  Non-number values
+      //      (null, string, boolean, object, array) safely COALESCE to 0
+      //      instead of throwing a cast error.
+      //   3. Zero-row ownership mismatch (finalization_claimed_by ≠ claimId
+      //      or status is terminal) is already handled by returning `refreshed:
+      //      false` on empty result — the SET expression is never evaluated
+      //      for non-matching rows, so it cannot throw for zero-row cases.
       const result = await db.execute(sql`
         UPDATE sessions
         SET adaptive_intelligence = jsonb_set(
-          COALESCE(adaptive_intelligence, '{}'::jsonb),
+          COALESCE(adaptive_intelligence, '{}')::jsonb,
           '{finalizationLease}',
           jsonb_build_object(
             'claimId',          ${claimId}::text,
             'heartbeatAt',      to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-            'heartbeatSequence', COALESCE(
-              (adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatSequence')::int,
-              0
-            ) + 1,
+            'heartbeatSequence', (
+              COALESCE(
+                CASE
+                  WHEN jsonb_typeof(
+                    COALESCE(adaptive_intelligence, '{}')::jsonb
+                    -> 'finalizationLease'
+                    -> 'heartbeatSequence'
+                  ) = 'number'
+                  THEN (
+                    COALESCE(adaptive_intelligence, '{}')::jsonb
+                    -> 'finalizationLease'
+                    -> 'heartbeatSequence'
+                  )::text::int
+                  ELSE NULL
+                END,
+                0
+              ) + 1
+            ),
             'stage',            ${stage}::text,
             'stageStartedAt',   ${stageStartedAt}::text,
             'stageDeadlineAt',  ${stageDeadlineAt}::text,
@@ -2706,8 +2751,16 @@ export class DatabaseStorage implements IStorage {
             'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
           )
         RETURNING
-          adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatAt'         AS heartbeat_at,
-          (adaptive_intelligence -> 'finalizationLease' ->> 'heartbeatSequence')::int AS heartbeat_sequence
+          adaptive_intelligence::jsonb -> 'finalizationLease' ->> 'heartbeatAt' AS heartbeat_at,
+          CASE
+            WHEN jsonb_typeof(
+              adaptive_intelligence::jsonb -> 'finalizationLease' -> 'heartbeatSequence'
+            ) = 'number'
+            THEN (
+              adaptive_intelligence::jsonb -> 'finalizationLease' -> 'heartbeatSequence'
+            )::text::int
+            ELSE NULL
+          END AS heartbeat_sequence
       `);
       const refreshed = (result.rows?.length ?? 0) > 0;
       if (!refreshed) {
@@ -2734,10 +2787,11 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  // BUG-006 watchdog: Release a finalization claim so persistTerminalOutcome
-  // can re-claim via tryClaimFinalization. Only clears the row if
-  // finalization_claimed_by = claimId (prevents a concurrent watchdog tick
-  // from stomping a newer valid claim that arrived between reclaim and clear).
+  // Owner-qualified finalization claim release.
+  // The watchdog retains its reclaimed claim through the full recovery path;
+  // routes.ts releases it via this method after ensureCanonicalTerminalClosure
+  // completes. Also used by persistTerminalOutcome on guard failure.
+  // Race-safe: only clears the row when finalization_claimed_by = claimId.
   async clearFinalizationClaim(sessionId: number, claimId: string): Promise<boolean> {
     const result = await db.execute(sql`
       UPDATE sessions
@@ -2749,9 +2803,9 @@ export class DatabaseStorage implements IStorage {
     `);
     const cleared = (result.rows?.length ?? 0) > 0;
     if (cleared) {
-      console.warn(
-        `[BUG-006][WATCHDOG-CLEAR] session=${sessionId}: finalization claim cleared by watchdog ` +
-        `(claimId=${claimId}) — persistTerminalOutcome may now re-claim.`,
+      console.info(
+        `[BUG-006][CLAIM-RELEASED] session=${sessionId}: finalization claim released ` +
+        `(owner-qualified, claimId=${claimId}).`,
       );
     }
     return cleared;
