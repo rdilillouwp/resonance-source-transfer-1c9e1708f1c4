@@ -30,7 +30,8 @@
     "benchmark:control:calibrate:judge-a": "tsx scripts/benchmarks/competitive/calibrate-judge-a.ts",
     "benchmark:control:calibrate:judge-b": "tsx scripts/benchmarks/competitive/calibrate-judge-b.ts",
     "benchmark:control:package": "tsx scripts/benchmarks/competitive/package-control-run.ts",
-    "benchmark:control:audit": "tsx scripts/benchmarks/competitive/audit-control-run.ts"
+    "benchmark:control:audit": "tsx scripts/benchmarks/competitive/audit-control-run.ts",
+    "audit:sync": "tsx scripts/audits/audit-sync.ts"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.4",

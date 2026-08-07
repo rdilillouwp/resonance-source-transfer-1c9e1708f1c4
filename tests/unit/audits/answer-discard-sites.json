@@ -94,9 +94,9 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      817,
+      818,
       3786,
-      3802
+      3798
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -104,7 +104,7 @@
     "contexts": [
       "authorizeAnswerDiscard(",
       "authorizeAnswerDiscard(",
-      "authorizeAnswerDiscard("
+      "if (refusalResult.isRefusal) {"
     ]
   },
   {
@@ -2672,7 +2672,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17663
+      17696
     ],
     "authority": "not-applicable — scanner false-positive: standardOutput=null appears inside a string template literal in a console.warn, not as a field discard",
     "classification": "not-applicable (scanner false-positive in string template literal; no field write)",
