@@ -93,6 +93,89 @@ describe("DurableDeliveryCandidate source wiring guards", () => {
     expect(ddcSrc).toContain("currentGenerationId");
     expect(ddcSrc).toContain("candidate.generationId !== currentGenerationId");
   });
+
+  // ── A-7 repair wiring guards ──────────────────────────────────────────────
+
+  it("readTerminalGeneration is exported from durable-delivery-candidate.ts (A-7 repair: SSOT)", () => {
+    const ddcSrc = read(
+      "server/lib/runtime/output/durable-delivery-candidate.ts",
+    );
+    expect(ddcSrc).toContain("export function readTerminalGeneration");
+    // Must read routeExecutionGeneration from the AI blob
+    expect(ddcSrc).toContain("routeExecutionGeneration");
+    // Must return 0 as fallback (not null, undefined, or -1)
+    expect(ddcSrc).toMatch(/:\s*0[,;]/);
+  });
+
+  it("canonical-publication-decision.ts imports readTerminalGeneration from durable-delivery-candidate (A-7 repair)", () => {
+    const cpd = read(
+      "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
+    );
+    expect(cpd).toContain("readTerminalGeneration");
+    expect(cpd).toContain("buildDurableDeliveryCandidate");
+    expect(cpd).toContain("readDurableDeliveryCandidate");
+    // Import must come from durable-delivery-candidate
+    expect(cpd).toContain('"../output/durable-delivery-candidate"');
+  });
+
+  it("persistCanonicalPublicationDecision writes DDC before persistTerminalTruthAtomic (A-7 repair: ordering)", () => {
+    const cpd = read(
+      "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
+    );
+    // Use the unique cast pattern that only appears at the DDC write call site
+    const ddcWriteIdx = cpd.indexOf("storage.updateSessionAdaptiveIntelligence as unknown as");
+    // Use the actual storage call pattern (not a type reference)
+    const terminalLockIdx = cpd.indexOf("storage.persistTerminalTruthAtomic({");
+    // DDC write must appear in source before terminal lock
+    expect(ddcWriteIdx).toBeGreaterThan(0);
+    expect(terminalLockIdx).toBeGreaterThan(0);
+    expect(ddcWriteIdx).toBeLessThan(terminalLockIdx);
+  });
+
+  it("persistCanonicalPublicationDecision DDC write is scoped to ADVISORY_VERIFIED_PHASE_RESCUE + phaseOut: (A-7 repair)", () => {
+    const cpd = read(
+      "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
+    );
+    // Must check the reason code
+    expect(cpd).toContain('"ADVISORY_VERIFIED_PHASE_RESCUE"');
+    // Must check the artifact prefix
+    expect(cpd).toContain('.startsWith("phaseOut:")');
+    // Must use source: "phase_artifact_rescue"
+    expect(cpd).toContain('"phase_artifact_rescue"');
+  });
+
+  it("CPA DDC block includes a pre-commit hard assertion before terminal lock (A-7 repair: spec §9)", () => {
+    const cpd = read(
+      "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
+    );
+    // The pre-commit assertion must exist and must name the commitment error
+    expect(cpd).toContain("cannot commit without matching current-generation DDC");
+    // The actual storage call must come after this assertion in source order
+    const assertionIdx = cpd.indexOf("cannot commit without matching current-generation DDC");
+    const terminalLockIdx = cpd.indexOf("storage.persistTerminalTruthAtomic({");
+    expect(assertionIdx).toBeGreaterThan(0);
+    expect(terminalLockIdx).toBeGreaterThan(0);
+    expect(assertionIdx).toBeLessThan(terminalLockIdx);
+  });
+
+  it("CPA DDC block preserves advisory_recovery source in Bug-C path (finalization-gate unchanged)", () => {
+    const fg = read("server/lib/runtime/finalization-gate.ts");
+    // Bug-C DDC path must still exist with the original source
+    expect(fg).toContain('"advisory_recovery"');
+    // Must still use the aliased import
+    expect(fg).toContain("_buildDdcBugC");
+  });
+
+  it("durable_delivery_candidate_persisted audit event is emitted in CPA DDC block (A-7 repair: spec §8)", () => {
+    const cpd = read(
+      "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
+    );
+    expect(cpd).toContain('"durable_delivery_candidate_persisted"');
+    // Must include the required fields in the audit details
+    expect(cpd).toContain("terminalStateLocked: false");
+    expect(cpd).toContain("publicationReasonCode");
+    expect(cpd).toContain("selectedArtifactId");
+  });
 });
 
 describe("enforceFinalizationMonotonicity call site guard", () => {

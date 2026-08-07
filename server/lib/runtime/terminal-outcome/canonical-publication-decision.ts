@@ -74,6 +74,11 @@ import {
 } from "../terminalization-eligibility";
 import { stripUserSourcedInferredLabels } from "../output/banned-language-filter";
 import { abortSessionExecution } from "../session-execution-abort";
+import {
+  buildDurableDeliveryCandidate,
+  readDurableDeliveryCandidate,
+  readTerminalGeneration,
+} from "../output/durable-delivery-candidate";
 
 // ── Publication class ─────────────────────────────────────────────────────────
 
@@ -1422,6 +1427,186 @@ export async function persistCanonicalPublicationDecision(
   }
 
   const v2ReasonCode = mapToV2ReasonCode(decision);
+
+  // ── A-7 repair: CPA fix-C phase-artifact DDC persistence ─────────────────
+  //
+  // ADVISORY_VERIFIED_PHASE_RESCUE with a phaseOut: selected artifact requires
+  // a generation-valid durableDeliveryCandidate durably persisted BEFORE the
+  // canonical terminal lock is acquired. This ensures the ghost-watchdog and
+  // finalization recovery path have a verified body even if this process is
+  // preempted between the DDC write and the terminal lock write.
+  //
+  // The invariant (spec §9): phase-rescue CPA commit requires matching
+  // current-generation DDC. DDC failure is fatal — it must NOT be swallowed.
+  //
+  // Scoped strictly to ADVISORY_VERIFIED_PHASE_RESCUE + phaseOut: artifact.
+  // Other advisory paths (ADVISORY_DVC_NOT_CERTIFIED etc.) are unaffected.
+  // ─────────────────────────────────────────────────────────────────────────
+  const _isVerifiedPhaseArtifactRescue =
+    decision.publicationState === "advisory" &&
+    v2ReasonCode === "ADVISORY_VERIFIED_PHASE_RESCUE" &&
+    typeof decision.selectedArtifactId === "string" &&
+    decision.selectedArtifactId.startsWith("phaseOut:");
+
+  // Step 4: A phase-artifact rescue without a body is a contract violation.
+  if (_isVerifiedPhaseArtifactRescue) {
+    if (typeof finalAnswer !== "string" || finalAnswer.trim().length === 0) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `ADVISORY_VERIFIED_PHASE_RESCUE has no durable delivery body`,
+      );
+    }
+  }
+
+  // Steps 5-8: Build the DDC from the post-cleanup body, generation-fence the
+  // write, persist idempotently, verify it landed, and emit an audit receipt.
+  let _phaseArtifactRescueDdc: ReturnType<typeof buildDurableDeliveryCandidate> | null = null;
+  if (_isVerifiedPhaseArtifactRescue) {
+    // Step 5: Fresh session read — verify the terminal lock hasn't fired yet
+    // and read the live terminal generation from the AI blob.
+    const _ddcSession = await storage.getSession(sessionId);
+    if (!_ddcSession) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `session disappeared before phase-artifact DDC persistence`,
+      );
+    }
+    const _ddcAi = (
+      _ddcSession.adaptiveIntelligence as Record<string, unknown> | null
+    ) ?? {};
+    if (_ddcAi.terminalStateLocked === true) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `phase-artifact DDC attempted after canonical terminal lock`,
+      );
+    }
+    const _ddcGeneration = readTerminalGeneration(_ddcAi);
+    const _lockedRouteFamily =
+      typeof _ddcAi.lockedRouteFamily === "string"
+        ? _ddcAi.lockedRouteFamily
+        : null;
+    // DDC body is the post-provenance-cleanup finalAnswer so that
+    // DDC.bodySha256 === hash(public canonical answer). Raw phaseOut content
+    // must never be stored without the stripUserSourcedInferredLabels pass.
+    _phaseArtifactRescueDdc = buildDurableDeliveryCandidate({
+      body: finalAnswer!,
+      source: "phase_artifact_rescue",
+      routeFamily: _lockedRouteFamily,
+      generationId: _ddcGeneration,
+      outputIntegrityPassed: true,
+      outputContractPassed: null,
+      safetyCompatible: true,
+      publicationState: "advisory",
+    });
+  }
+
+  // Step 6: Generation-fence the pre-lock DDC write.
+  if (_phaseArtifactRescueDdc) {
+    const _preWrite = await storage.getSession(sessionId);
+    if (!_preWrite) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `session missing at DDC write boundary`,
+      );
+    }
+    const _preWriteAi = (
+      _preWrite.adaptiveIntelligence as Record<string, unknown> | null
+    ) ?? {};
+    if (_preWriteAi.terminalStateLocked === true) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `terminal lock won before DDC persistence`,
+      );
+    }
+    const _liveGeneration = readTerminalGeneration(_preWriteAi);
+    if (_liveGeneration !== _phaseArtifactRescueDdc.generationId) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `stale phase-artifact DDC generation ` +
+        `(candidate=${_phaseArtifactRescueDdc.generationId}, ` +
+        `live=${_liveGeneration})`,
+      );
+    }
+
+    // Step 12: Never let a stale generation overwrite a newer candidate.
+    const _existing = _preWriteAi.durableDeliveryCandidate as Record<string, unknown> | null;
+    const _existingGeneration = Number(_existing?.generationId);
+    if (
+      Number.isInteger(_existingGeneration) &&
+      _existingGeneration > _phaseArtifactRescueDdc.generationId
+    ) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `refusing stale DDC overwrite ` +
+        `(existing=${_existingGeneration}, ` +
+        `candidate=${_phaseArtifactRescueDdc.generationId})`,
+      );
+    }
+
+    // Step 11: Same-candidate retries are idempotent — skip the write if the
+    // exact candidate (same generation + same body hash) is already present.
+    // Use != null (not !==) so undefined is also treated as absent.
+    const _sameCandidateAlreadyPersisted =
+      _existing != null &&
+      Number(_existing.generationId) === _phaseArtifactRescueDdc.generationId &&
+      _existing.bodySha256 === _phaseArtifactRescueDdc.bodySha256;
+
+    if (!_sameCandidateAlreadyPersisted) {
+      await (storage.updateSessionAdaptiveIntelligence as unknown as (
+        id: number, patch: Record<string, unknown>,
+      ) => Promise<void>)(sessionId, {
+        durableDeliveryCandidate: _phaseArtifactRescueDdc,
+        durableDeliveryCandidatePersistedAt: _phaseArtifactRescueDdc.createdAt,
+        durableDeliveryCandidateSha256: _phaseArtifactRescueDdc.bodySha256,
+        advisoryRecoveryOutput: finalAnswer,
+        advisoryRecoveryCause: "fix_c_phase_artifact_recovery",
+      });
+    }
+
+    // Step 7: Verify the DDC actually landed (not silently overwritten by a
+    // concurrent AI patch). Generation + hash must both match.
+    const _postDdcWrite = await storage.getSession(sessionId);
+    if (!_postDdcWrite) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `session missing after DDC write`,
+      );
+    }
+    const _postDdcAi = (
+      _postDdcWrite.adaptiveIntelligence as Record<string, unknown> | null
+    ) ?? {};
+    const _persistedDdc = _postDdcAi.durableDeliveryCandidate as Record<string, unknown> | null;
+    const _persistedGeneration = Number(_persistedDdc?.generationId);
+    const _persistedSha =
+      typeof _persistedDdc?.bodySha256 === "string" ? _persistedDdc.bodySha256 : null;
+    if (
+      !_persistedDdc ||
+      _persistedGeneration !== _phaseArtifactRescueDdc.generationId ||
+      _persistedSha !== _phaseArtifactRescueDdc.bodySha256
+    ) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `phase-artifact DDC persistence verification failed`,
+      );
+    }
+
+    // Step 8: Emit a dedicated audit receipt after successful verification.
+    // This event is the forensic proof that A-7 cannot silently regress.
+    await storage.createAuditLog({
+      sessionId,
+      action: "durable_delivery_candidate_persisted",
+      details: {
+        source: "phase_artifact_rescue",
+        generationId: _phaseArtifactRescueDdc.generationId,
+        bodySha256: _phaseArtifactRescueDdc.bodySha256,
+        bodyChars: finalAnswer!.length,
+        selectedArtifactId: decision.selectedArtifactId,
+        publicationReasonCode: v2ReasonCode,
+        terminalStateLocked: false,
+      },
+    });
+  }
+
   const tuple = canonicalStatusTuple(decision);
   const decisionId = `cpd-${sessionId}-${decision.decidedAt.replace(/[:.]/g, "-")}`;
   const banner = TERMINAL_OUTCOME_BANNERS[decision.publicationState];
@@ -1494,6 +1679,44 @@ export async function persistCanonicalPublicationDecision(
     canonicalPublicationDecidedAt: decision.decidedAt,
     governanceContractStampedAt: new Date().toISOString(),
   };
+
+  // Step 9: Hard precondition immediately before canonical CPA commit.
+  // The invariant: ADVISORY_VERIFIED_PHASE_RESCUE may not acquire terminal
+  // lock unless a generation-valid DDC with the exact body hash already exists.
+  // This closes the race window between DDC write and terminal lock acquisition.
+  if (_isVerifiedPhaseArtifactRescue) {
+    const _preCommit = await storage.getSession(sessionId);
+    if (!_preCommit) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `session missing before canonical commit`,
+      );
+    }
+    const _preCommitAi = (
+      _preCommit.adaptiveIntelligence as Record<string, unknown> | null
+    ) ?? {};
+    if (_preCommitAi.terminalStateLocked === true) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `canonical lock changed before rescue commit`,
+      );
+    }
+    const _validatedDdc = readDurableDeliveryCandidate(
+      _preCommitAi,
+      readTerminalGeneration(_preCommitAi),
+      () => {},
+    );
+    if (
+      !_validatedDdc ||
+      _validatedDdc.source !== "phase_artifact_rescue" ||
+      _validatedDdc.bodySha256 !== _phaseArtifactRescueDdc!.bodySha256
+    ) {
+      throw new Error(
+        `[CPA-V1] session=${sessionId}: ` +
+        `ADVISORY_VERIFIED_PHASE_RESCUE cannot commit without matching current-generation DDC`,
+      );
+    }
+  }
 
   await storage.persistTerminalTruthAtomic({
     sessionId,

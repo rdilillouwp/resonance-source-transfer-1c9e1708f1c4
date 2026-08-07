@@ -71,6 +71,21 @@ export function buildDurableDeliveryCandidate(input: {
     publicationState: input.publicationState,
   };
 }
+/**
+ * Extract the terminal execution generation from the adaptive-intelligence blob.
+ *
+ * The runtime mirrors routeExecutionGeneration into the AI blob alongside the
+ * session row. This function is the single SSOT for reading that generation
+ * value for DDC write/verification purposes both in finalization-gate and CPA.
+ *
+ * Returns 0 when the field is absent (pre-generation sessions or missing mirror).
+ */
+export function readTerminalGeneration(ai: Record<string, unknown>): number {
+  return typeof ai.routeExecutionGeneration === "number"
+    ? ai.routeExecutionGeneration
+    : 0;
+}
+
 export function readDurableDeliveryCandidate(
   ai: unknown,
   currentGenerationId?: number | null,
