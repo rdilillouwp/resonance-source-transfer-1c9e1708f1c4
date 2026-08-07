@@ -140,8 +140,12 @@ describe("session-execution-abort — Set-based broadcast registry", () => {
     abortSessionExecution(SESSION_ID, "cross-process terminal lock detected in advanceSessionInner");
 
     expect(runner.signal.aborted).toBe(true);
-    // Verify the abort reason is propagated
-    expect((runner.signal.reason as Error)?.message).toContain("cross-process terminal lock detected in advanceSessionInner");
+    // Verify the abort reason is propagated — abortSessionExecution converts a
+    // string reason into a structured SessionExecutionAbortReason object with
+    // code="canonical_terminal_lock_acquired" and source=the original string.
+    const reason = runner.signal.reason as { code?: string; source?: string };
+    expect(reason?.code).toBe("canonical_terminal_lock_acquired");
+    expect(reason?.source).toContain("cross-process terminal lock detected in advanceSessionInner");
   });
 
   it("watchdog claim loss: skipped/lockedIdempotent result must not trigger credit restore", () => {

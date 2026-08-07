@@ -1,3 +1,4 @@
+import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
 // ═══════════════════════════════════════════════════════════════════════════
 // PHASE CONTROLLER — runtime execution loop (NOT a routing authority).
 //
@@ -33,7 +34,6 @@ import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-re
 import { evaluateTerminalizationEligibility } from "./terminalization-eligibility";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { authorizeAnswerDiscard } from "../../../shared/truth-integrity";
-import { isTrustedSynthesisCompletionMetadata } from "./synthesis-completion-guard";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
@@ -57,7 +57,6 @@ import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
 import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, resolvePsychShadowSafeLockedRouteFamily, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, LIGHTWEIGHT_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
-import { abortSessionExecution, registerSessionAbortController, clearSessionAbortController } from "./session-execution-abort";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
 // Task #1026 — diagnostic-only Runtime Attribution recorder. All entry
 // points are no-ops when RUNTIME_ATTRIBUTION_ENABLED is OFF.
@@ -217,6 +216,7 @@ function resolvePhaseLightweightModel(
 import { buildFoqgRejectedCandidate } from "../../../shared/synthesis-candidate";
 import { deriveResponseObligations } from "@shared/response-obligations";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { registerSessionAbortController, clearSessionAbortController } from "./session-execution-abort";
 
 // Task #2238: derive the LayerPresence.layer1EvidenceVerified flag consumed by
 // evaluateTerminalCertificationContract's Layer 1 fail-on-false guard (added by
@@ -4635,16 +4635,14 @@ Return ONLY the question text, nothing else.`,
       const _priorSynthAI =
         (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const _priorSynthStatus = _priorSynthAI.synthesisStatus;
-      // Strict triplet check via shared predicate (synthesis-completion-guard.ts).
-      // Body presence alone is NOT proof — a failed synthesis can leave residue.
-      // synthesisStatus must be "succeeded"/"completed" AND the full metadata
-      // triplet (synthesisFinishedAt non-empty, synthesisMs finite ≥0, chars ≥150)
-      // must pass the null/whitespace guards in isTrustedSynthesisCompletionMetadata.
       const _priorSynthesisWasCompleted =
         typeof _priorSynthOut === "string" &&
         _priorSynthOut.trim().length >= 150 &&
         (_priorSynthStatus === "succeeded" || _priorSynthStatus === "completed") &&
-        isTrustedSynthesisCompletionMetadata(_priorSynthAI);
+        typeof _priorSynthAI.synthesisFinishedAt === "string" &&
+        Number.isFinite(Number(_priorSynthAI.synthesisMs)) &&
+        Number(_priorSynthAI.synthesisMs) >= 0 &&
+        Number(_priorSynthAI.synthesisOutputChars) >= 150;
       if (_priorSynthesisWasCompleted) {
         _synthSkippedMinimalContext = true;
         console.log(
@@ -10986,38 +10984,12 @@ export async function runSessionToCompletion(
   signal?: AbortSignal,
   opts?: RunToCompletionOpts,
 ): Promise<RunSessionToCompletionResult> {
-  // Task #2764 — Own and register an AbortController for this execution so
-  // abortSessionExecution() always has a controller to signal, regardless of
-  // whether the caller (e.g. V1 route, batch runner) registered one externally.
-  // Compose with the upstream signal so either source — caller abort or a
-  // cross-process terminal lock detection — stops in-flight provider work.
-  // The owned controller is passed as the signal to runSessionToCompletionInner
-  // so every advanceSession() call inside inherits it automatically.
-  const ownedController = new AbortController();
-  if (signal?.aborted) {
-    // Already cancelled before we started — pre-abort the owned controller so
-    // the inner function sees an aborted signal immediately.
-    ownedController.abort(signal.reason);
-  } else if (signal) {
-    const _onUpstreamAbort = () => ownedController.abort(signal.reason);
-    signal.addEventListener("abort", _onUpstreamAbort, { once: true });
-  }
-  registerSessionAbortController(sessionId, ownedController);
-
   // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
   // so concurrent sessions never contaminate each other's LLM-call tallies.
   const { runWithLlmCallCounter } = await import("./providers");
-  try {
-    return await runWithLlmCallCounter(() => runSessionToCompletionInner(
-      sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType,
-      ownedController.signal, opts,
-    ));
-  } finally {
-    // Clear only if our controller is still the registered one — guards against
-    // a race where a concurrent new loop registered a fresh controller before
-    // this finally block fires.
-    clearSessionAbortController(sessionId, ownedController);
-  }
+  return runWithLlmCallCounter(() => runSessionToCompletionInner(
+    sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, opts,
+  ));
 }
 
 async function runSessionToCompletionInner(
@@ -11263,12 +11235,7 @@ async function runSessionToCompletionInner(
     }
     _cumulativePhaseCount = _groupCumulativeEnd;
 
-    // Task #2764: use storage.getSession() directly — an unconditionally fresh
-    // DB read that bypasses the in-process snapshot cache. This guarantees
-    // both the terminal status check and the cross-process lock poll below
-    // reflect the latest state written by ANY process instance, regardless of
-    // any active AsyncLocalStorage phase execution context in this process.
-    const currentSession = await storage.getSession(sessionId);
+    const currentSession = await getCachedSession(sessionId);
     if (
       !currentSession ||
       currentSession.status === "hardlocked" ||
@@ -11278,32 +11245,6 @@ async function runSessionToCompletionInner(
       currentSession.status === "failed" ||
       currentSession.status === "knowledge_gap"
     ) {
-      break;
-    }
-
-    // Task #2764 — Cross-process terminal lock short-poll.
-    // The storage.getSession() call above is an unconditionally fresh DB read,
-    // so _interGroupAI reflects the latest adaptiveIntelligence state written
-    // by ANY process instance. When the deployment runs multiple Node processes
-    // (autoscale), a runner in this process (B) receives no in-process abort
-    // signal when process A acquires the canonical terminal lock. This check
-    // catches that case by inspecting terminalStateLocked from the fresh row.
-    //
-    // runSessionToCompletion() registers an owned AbortController before
-    // entering this inner function, so abortSessionExecution() always has a
-    // controller to signal — regardless of whether the caller registered one.
-    //
-    // Correctness is guaranteed by the write-once lock in
-    // persistCanonicalPublicationDecision — process B cannot write a second
-    // terminal outcome regardless. This early exit is a COST guard only: it
-    // prevents unnecessary provider API calls and audit noise.
-    const _interGroupAI = (currentSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-    if (_interGroupAI.terminalStateLocked === true) {
-      abortSessionExecution(sessionId, "cross-process terminal lock detected between groups");
-      console.log(
-        `[RUN-TO-COMPLETION] Session ${sessionId}: terminalStateLocked=true detected via ` +
-        `forced DB poll between groups — stopping phase loop early (cross-process cost guard)`,
-      );
       break;
     }
 
@@ -12135,18 +12076,6 @@ export async function advanceSession(
    */
   _beforePhaseExecutionPersistHook?: () => Promise<void>,
 ): Promise<PhaseControllerResult> {
-  // Task #2764 — Own a controller for this advanceSession call so
-  // abortSessionExecution() broadcasts to ALL concurrent runners for this
-  // session, not only the most recently registered one (Map<id,AbortController>
-  // would overwrite; Map<id,Set<AbortController>> broadcasts to all).
-  // Compose with the upstream signal so either abort source stops work.
-  const _ownedController = new AbortController();
-  if (signal?.aborted) {
-    _ownedController.abort(signal.reason);
-  } else if (signal) {
-    signal.addEventListener("abort", () => _ownedController.abort(signal!.reason), { once: true });
-  }
-
   if (!_internalSkipLock) {
     const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
     if (!lockAcquired) {
@@ -12160,9 +12089,18 @@ export async function advanceSession(
       };
     }
   }
-  // Register AFTER lock acquisition so a failed-lock early return does not
-  // leave a dangling entry in the broadcast Set.
-  registerSessionAbortController(sessionId, _ownedController);
+  // B-2 fix: register with the session abort bus so finalization-gate can
+  // broadcast a cancellation signal to every in-flight advanceSession call
+  // for this session via abortSessionExecution().
+  const executionAbort = new AbortController();
+  if (signal?.aborted) {
+    // Upstream already aborted before we started — propagate reason immediately.
+    executionAbort.abort(signal.reason);
+  } else if (signal) {
+    signal.addEventListener("abort", () => executionAbort.abort(signal!.reason), { once: true });
+  }
+  registerSessionAbortController(sessionId, executionAbort);
+
   incrementActiveSessions(sessionId);
   try {
     // Task #1186 (T001): prime per-phase snapshot ONCE inside the lock and
@@ -12171,70 +12109,16 @@ export async function advanceSession(
     // exit. Snapshot is treated as read-only; writes that must be visible
     // to subsequent snapshot reads in the same pass continue to mirror
     // their patches via Object.assign (existing pattern at L5733).
-    //
-    // Task #2764 — getCachedSession() is called BEFORE runWithPhaseContext is
-    // set up, so no phase AsyncLocalStorage context is active yet — it falls
-    // through to storage.getSession() and reflects the latest DB state.
     const initialSnapshot = await getCachedSession(sessionId);
-
-    // Task #2764 — Terminal-status and cross-process terminal-lock guard at
-    // advanceSession entry. Defends against the window between when the caller
-    // checked the session and when we begin phase execution:
-    //   (a) Another process wrote a terminal outcome while we were acquiring
-    //       the lock — terminalStateLocked=true will be present.
-    //   (b) The session reached a terminal status from a watchdog or prior
-    //       execution loop in another process.
-    // In both cases, aborting here avoids unnecessary provider API calls.
-    const _entryStatus = initialSnapshot?.status;
-    if (
-      !initialSnapshot ||
-      _entryStatus === "hardlocked" ||
-      _entryStatus === "hardlocked_reviewable" ||
-      _entryStatus === "completed" ||
-      _entryStatus === "completed_with_errors" ||
-      _entryStatus === "failed" ||
-      _entryStatus === "knowledge_gap"
-    ) {
-      abortSessionExecution(sessionId, "terminal status at advanceSession entry");
-      console.log(
-        `[ADVANCE-SESSION] Session ${sessionId}: terminal status "${_entryStatus ?? "not found"}" at entry — ` +
-        `skipping phase execution (cross-process cost guard)`,
-      );
-      return {
-        success: false,
-        hardlocked: false,
-        sessionComplete: true,
-        nextPhaseIndex: initialSnapshot?.currentPhaseIndex ?? 0,
-        message: `Session ${sessionId} already in terminal status ${_entryStatus ?? "not found"} — skipping`,
-      };
-    }
-    const _entryAI = (initialSnapshot.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-    if (_entryAI.terminalStateLocked === true) {
-      abortSessionExecution(sessionId, "cross-process terminal lock at advanceSession entry");
-      console.log(
-        `[ADVANCE-SESSION] Session ${sessionId}: terminalStateLocked=true at entry — ` +
-        `skipping phase execution (cross-process cost guard)`,
-      );
-      return {
-        success: false,
-        hardlocked: false,
-        sessionComplete: true,
-        nextPhaseIndex: initialSnapshot.currentPhaseIndex ?? 0,
-        message: `Session ${sessionId}: terminalStateLocked=true detected at advanceSession entry`,
-      };
-    }
-
-    return await runWithPhaseContext(sessionId, initialSnapshot, () =>
-      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, _ownedController.signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex, _internalGroupStartIndex, _beforePhaseExecutionPersistHook),
+    return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
+      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, executionAbort.signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex, _internalGroupStartIndex, _beforePhaseExecutionPersistHook),
     );
   } finally {
+    clearSessionAbortController(sessionId, executionAbort);
     decrementActiveSessions(sessionId);
     if (!_internalSkipLock) {
       await storage.releaseSessionLock(sessionId);
     }
-    // Remove only this call's controller — leaves other concurrent
-    // runners' controllers intact in the broadcast Set.
-    clearSessionAbortController(sessionId, _ownedController);
   }
 }
 
@@ -12308,49 +12192,6 @@ async function advanceSessionInner(
     };
   }
 
-  if (session.status === "completed" || session.status === "finalizing") {
-    return {
-      success: false,
-      hardlocked: false,
-      sessionComplete: true,
-      nextPhaseIndex: session.currentPhaseIndex,
-      message: session.status === "finalizing" ? "Session is finalizing. Synthesis in progress." : "Session already completed.",
-    };
-  }
-
-  // Task #2764 — Also block on terminal statuses omitted from the checks above.
-  // The snapshot can be stale if a concurrent process acquired the terminal lock
-  // between the wrapper's initial read and this inner function executing. Even
-  // with a possibly-cached snapshot, catching these terminal statuses here
-  // prevents unnecessary work and keeps status semantics consistent.
-  if (session.status === "failed" || session.status === "completed_with_errors") {
-    return {
-      success: false,
-      hardlocked: false,
-      sessionComplete: true,
-      nextPhaseIndex: session.currentPhaseIndex,
-      message: `Session ${sessionId} is already in terminal status "${session.status}" — phase execution skipped.`,
-    };
-  }
-
-  // Task #2764 — Cross-process terminal lock guard inside the inner function.
-  // Even though the wrapper (advanceSession) checks terminalStateLocked before
-  // dispatching, a race window exists between that check and the inner function
-  // beginning phase work. If a canonical terminal lock is acquired in that window
-  // (e.g. the CPA writer on another process completes), this guard catches it
-  // from the snapshot and prevents the first phase from starting.
-  const _innerSessionAI = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-  if (_innerSessionAI.terminalStateLocked === true) {
-    abortSessionExecution(sessionId, "cross-process terminal lock detected in advanceSessionInner");
-    return {
-      success: false,
-      hardlocked: false,
-      sessionComplete: true,
-      nextPhaseIndex: session.currentPhaseIndex,
-      message: `Session ${sessionId}: terminalStateLocked=true detected in advanceSessionInner — phase execution skipped (cross-process cost guard).`,
-    };
-  }
-
   // Task #2359: Capture the route_execution_generation at the start of this
   // phase execution pass. Phase persistence sites compare this against the
   // live column value BEFORE writing phase_passed to detect stale results from
@@ -12361,18 +12202,38 @@ async function advanceSessionInner(
 
   const pcSessionAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
 
-  // B-2 fix: canonical terminal lock fast-path. If the finalization-gate (or
-  // another terminal writer) has already durably locked the session, stop
-  // immediately — no phase execution, no phase writes.  This guard fires
-  // AFTER the status-based checks above so we respect status-only terminal
-  // states even when the AI blob hasn't been stamped yet (e.g. legacy path).
+  // B-2 fix: canonical terminal lock is the strongest no-execution signal.
+  // Check it before status-column checks because a direct caller can race the
+  // status-column mirror or enter with an old in_progress snapshot.
   if (pcSessionAI.terminalStateLocked === true) {
     return {
       success: false,
       hardlocked: false,
       sessionComplete: true,
       nextPhaseIndex: session.currentPhaseIndex,
-      message: "Session terminal state already locked — no further execution permitted.",
+      message: "Session is canonically terminal-locked. No further execution permitted.",
+    };
+  }
+
+  // After the lock check, cover all remaining terminal statuses with a single
+  // exhaustive guard (isTerminalSessionStatus includes completed, failed, etc.)
+  if (isTerminalSessionStatus(session.status)) {
+    return {
+      success: false,
+      hardlocked: false,
+      sessionComplete: true,
+      nextPhaseIndex: session.currentPhaseIndex,
+      message: `Session is already terminal (${session.status}). No further phase execution permitted.`,
+    };
+  }
+
+  if (session.status === "finalizing") {
+    return {
+      success: false,
+      hardlocked: false,
+      sessionComplete: true,
+      nextPhaseIndex: session.currentPhaseIndex,
+      message: "Session is finalizing. Synthesis in progress.",
     };
   }
 

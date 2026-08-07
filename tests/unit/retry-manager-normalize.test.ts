@@ -31,6 +31,8 @@ const logSecurityViolationMock = vi.fn().mockResolvedValue(undefined);
 const storageGetSessionMock = vi.fn().mockResolvedValue(null);
 const storageUpdatePhaseExecutionMock = vi.fn().mockResolvedValue(undefined);
 
+const isRetryableProviderErrorMock = vi.fn().mockReturnValue(false);
+
 vi.mock("../../server/lib/runtime/providers", async () => {
   const actual = await vi.importActual<typeof import("../../server/lib/runtime/providers")>(
     "../../server/lib/runtime/providers",
@@ -39,7 +41,7 @@ vi.mock("../../server/lib/runtime/providers", async () => {
     ...actual,
     callModel: (...args: unknown[]) => callModelMock(...args),
     getFailoverProviders: vi.fn().mockReturnValue(["openai"]),
-    isRetryableProviderError: vi.fn().mockReturnValue(false),
+    isRetryableProviderError: (...args: unknown[]) => isRetryableProviderErrorMock(...args),
   };
 });
 

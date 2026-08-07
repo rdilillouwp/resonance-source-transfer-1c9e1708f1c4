@@ -498,4 +498,12 @@ describe("classifyProviderError — exhaustive category exclusivity", () => {
     expect(cls.isRetryable).toBe(true);
     expect(cls.isCreditsExhausted).toBe(false);
   });
+
+  it("treats AbortError as control-plane cancellation, not retryable network failure", () => {
+    const abortErr = new DOMException("The operation was aborted.", "AbortError");
+    const cls = classifyProviderError(abortErr);
+    expect(cls.isNetworkError).toBe(false);
+    expect(cls.isRetryable).toBe(false);
+    expect(isRetryableProviderError(abortErr)).toBe(false);
+  });
 });

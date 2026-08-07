@@ -1424,12 +1424,12 @@ export async function executePhase9B(input: Phase9BInput & { signal?: AbortSigna
 
     const attemptAbort = new AbortController();
     let timedOut = false;
-    let externallyAborted = false;
+    let externallyCancelled = false;
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
 
     // Mirror external abort into attemptAbort so executePhase9BInternal sees it.
     const onExternalAbort = () => {
-      externallyAborted = true;
+      externallyCancelled = true;
       attemptAbort.abort(externalSignal?.reason);
     };
     if (externalSignal) {
@@ -1440,7 +1440,7 @@ export async function executePhase9B(input: Phase9BInput & { signal?: AbortSigna
       if (attempt > 0) {
         await logSessionEvent(sessionId, "phase_9b_retry", { sessionId, attempt });
         // Re-check after the await — external abort may have fired during the log write.
-        if (externalSignal?.aborted || externallyAborted) {
+        if (externalSignal?.aborted || externallyCancelled) {
           throw new Phase9BExternalCancellationError(externalSignal?.reason);
         }
         await storage.clearEvidenceBySession(sessionId);
@@ -1461,14 +1461,14 @@ export async function executePhase9B(input: Phase9BInput & { signal?: AbortSigna
       const externalAbortPromise = new Promise<never>((_, reject) => {
         if (!externalSignal) return;
         if (externalSignal.aborted) {
-          externallyAborted = true;
+          externallyCancelled = true;
           reject(new Error("Phase 9b externally cancelled"));
           return;
         }
         externalSignal.addEventListener(
           "abort",
           () => {
-            externallyAborted = true;
+            externallyCancelled = true;
             reject(new Error("Phase 9b externally cancelled"));
           },
           { once: true },
@@ -1488,7 +1488,7 @@ export async function executePhase9B(input: Phase9BInput & { signal?: AbortSigna
       // External/canonical-terminal abort: do NOT retry, do NOT clear evidence.
       // The session is being terminated by the finalization gate — evidence must
       // survive for CPA's phaseOut_ scan to build an advisory candidate.
-      if (externallyAborted || externalSignal?.aborted) {
+      if (externallyCancelled || externalSignal?.aborted) {
         await logSessionEvent(sessionId, "phase_9b_cancelled_external", {
           sessionId,
           attempt,

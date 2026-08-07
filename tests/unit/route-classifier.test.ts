@@ -1281,10 +1281,66 @@ describe("Task #1972 — VALID_FAMILIES export from llm-route-classifier", () =>
   });
 });
 
-describe("Task #1972 — classifier version is 1.5.0 after new fields", () => {
+describe("route classifier version reflects primary-authority repair", () => {
   it("classifierVersion is 1.5.0", () => {
     const result = classifyRouteFamily("How do I write a recursive function in Python?");
     expect(result.classifierVersion).toBe("1.5.0");
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION — B-1 fix: ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE narrowing
+//
+// Before the fix, founder-financing prompts were misclassified as PAR because
+// detectPersonalStakes() fired on first-person grammar alone and the low-
+// confidence override promoted the result to personal_advisory_reflection.
+// The fix narrows the override to explicit personal-life / career context and
+// adds corporate-financing signals to decision_ethics_tradeoff.
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe("B-1 — founder-financing routes deterministically to decision_ethics_tradeoff", () => {
+  it("corporate fundraising prompt does not seize PAR as primary route", () => {
+    const result = classifyRouteFamily(
+      "We are raising a Series A and need to decide whether to take dilutive venture capital or pursue revenue-based financing. What are the ethical trade-offs?",
+    );
+    expect(result.routeFamily).toBe("decision_ethics_tradeoff");
+    expect(result.routeFamily).not.toBe("personal_advisory_reflection");
+  });
+
+  it("generic first-person grammar alone does not override the primary route", () => {
+    const result = classifyRouteFamily(
+      "I want to understand the ethical implications of using AI to automate hiring decisions.",
+    );
+    // 'I want to understand' is generic grammar — not personal-life/career override territory.
+    expect(result.routeFamily).not.toBe("personal_advisory_reflection");
+  });
+
+  it("explicit personal-career context still routes to PAR", () => {
+    const result = classifyRouteFamily(
+      "I am personally torn — should I leave my stable job to start a company, even though my family depends on my income?",
+    );
+    // Routing to PAR is the hard requirement; hasPersonalStakes is a secondary
+    // signal and may not fire on all PAR-routing prompts.
+    expect(result.routeFamily).toBe("personal_advisory_reflection");
+  });
+
+  it("personal-career override produces decisive confidenceScore (≥ ROUTE_LLM_CONFIDENCE_THRESHOLD + 0.01)", () => {
+    // B-1 fix: PERSONAL_LIFE_CAREER_OVERRIDE floors bestScore at
+    // ROUTE_LLM_CONFIDENCE_THRESHOLD + 0.01 (0.66) — not the lower
+    // ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01 (0.26). This ensures the
+    // override is decisive and skips LLM arbitration rather than landing in
+    // the ambiguous band between the two thresholds.
+    //
+    // This prompt fires the override path (hintApplied = "PERSONAL_LIFE_CAREER_OVERRIDE"):
+    // - "Is it financially irresponsible" → SOCIAL_PRESSURE_CAREER_ETHICS_RX ✓
+    // - "quit my job" → PERSONAL_LIFE_CAREER_CONTEXT_RX ✓
+    // - decision_ethics_tradeoff would win without the override
+    const result = classifyRouteFamily(
+      "Is it financially irresponsible to quit my job and travel for a year?",
+    );
+    expect(result.routeFamily).toBe("personal_advisory_reflection");
+    expect(result.hintApplied).toBe("PERSONAL_LIFE_CAREER_OVERRIDE");
+    expect(result.confidenceScore).toBeGreaterThanOrEqual(ROUTE_LLM_CONFIDENCE_THRESHOLD + 0.01);
   });
 });
 

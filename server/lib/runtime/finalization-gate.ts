@@ -251,6 +251,63 @@ function deriveV2PublicationState(
   return "failed";
 }
 
+interface CanonicalTerminalLockDetails {
+  producingGate: string;
+  outcome: string | null;
+  terminalState: InternalTerminalState | null;
+}
+
+/**
+ * The one post-commit execution frontier for canonical terminalization.
+ *
+ * Ordering is deliberate and contractual:
+ *   1. persist terminalStateLocked=true (and any caller-supplied AI fields) successfully;
+ *   2. signal the session execution controller;
+ *   3. emit the audit event.
+ *
+ * A failed/losing terminal write must never abort live work. This helper is
+ * skipped entirely when CANONICAL_PUBLICATION_AUTHORITY_V1 is active — CPA
+ * owns the lock in that mode. Caller-supplied aiPatch fields are still written
+ * so the legacy AI-blob shape stays intact.
+ */
+async function acquireCanonicalTerminalLock(
+  sessionId: number,
+  aiPatch: Record<string, unknown>,
+  details: CanonicalTerminalLockDetails,
+): Promise<void> {
+  let executionAbortSignalled = false;
+
+  if (!featureFlags.canonicalPublicationAuthorityV1) {
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      ...aiPatch,
+      terminalStateLocked: true,
+      terminalLockAuthority: "canonical_finalization_gate",
+    });
+    executionAbortSignalled = abortSessionExecution(sessionId, {
+      code: "canonical_terminal_lock_acquired",
+      source: details.producingGate,
+    }) > 0;
+  } else if (Object.keys(aiPatch).length > 0) {
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { ...aiPatch });
+  }
+
+  try {
+    await storage.createAuditLog({
+      sessionId,
+      action: "canonical_terminal_lock_acquired",
+      details: {
+        ...details,
+        executionAbortSignalled,
+      },
+    });
+  } catch (auditErr: unknown) {
+    console.warn(
+      `[FINALIZATION-GATE] session=${sessionId}: canonical_terminal_lock_acquired audit write failed (non-fatal): ` +
+      `${auditErr instanceof Error ? auditErr.message : String(auditErr)}`,
+    );
+  }
+}
+
 export async function persistCanonicalTerminalState(
   sessionId: number,
   status: string | null | undefined,
@@ -3119,6 +3176,24 @@ export async function persistCanonicalTerminalState(
         // the write against a stale route execution generation (hard-restart reroute).
         capturedGeneration: typeof extra.capturedGeneration === "number" ? extra.capturedGeneration : undefined,
       });
+
+      // A denied finalization claim means THIS invocation lost the terminal-write
+      // race.  It must not emit a transition, patch extra fields, acquire the
+      // canonical lock, or signal execution cancellation.  The winning finalizer
+      // owns all of those downstream actions.
+      if (_persistResult.skipped === true) {
+        const _existingAfterSkip = await storage.getSession(sessionId).catch(() => null);
+        const _existingAiAfterSkip =
+          (_existingAfterSkip?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        return {
+          terminalState:
+            (_existingAiAfterSkip.terminalState as InternalTerminalState | null | undefined) ?? null,
+          publicationState:
+            _readV2PublicationState(_existingAiAfterSkip) ??
+            ((_existingAfterSkip as Record<string, unknown> | null)?.publicationState as string | null | undefined) ?? null,
+        };
+      }
+
       const _actualPersistedPub = _persistResult.publicationState;
 
       // Task #1334 — emit PUBLICATION_STATE_TRANSITION after successful persist.
@@ -3168,56 +3243,24 @@ export async function persistCanonicalTerminalState(
           },
         });
       } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
-      // Task #2379 / Task #2399 CPA-V1 — Canonical terminal lock acquisition (V2 path).
-      // persistTerminalOutcome (called above) set terminalWriteClaimed=true
-      // (non-locking idempotency sentinel). Now acquire the canonical lock so
-      // the finalization gate will not re-run on this session.
-      // Non-fatal: if this write fails the outcome is already persisted; the
-      // session will fall back to legacy lock behavior on next entry.
-      //
-      // Task #2399: Under CANONICAL_PUBLICATION_AUTHORITY_V1, the gate does NOT
-      // acquire the lock here — persistCanonicalPublicationDecision is the sole
-      // terminal lock writer with authority "canonical_arbiter".
+      // Canonical lock is acquired only after this invocation successfully
+      // persisted the V2 terminal outcome.  The shared helper also signals the
+      // execution AbortController after the DB lock commit.
       try {
-        if (!featureFlags.canonicalPublicationAuthorityV1) {
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            terminalStateLocked: true,
-            terminalLockAuthority: "canonical_finalization_gate",
-          });
-          // Signal all in-flight phase executors to stop — canonical lock is now durably held.
-          abortSessionExecution(sessionId, { code: "canonical_terminal_lock_acquired", source: "finalization_gate_v2" });
-        }
-        try {
-          await storage.createAuditLog({
-            sessionId,
-            action: "canonical_terminal_lock_acquired",
-            details: {
-              producingGate: "persistCanonicalTerminalState_v2",
-              outcome: _actualPersistedPub,
-              terminalState: v2Internal,
-            },
-          });
-        } catch (_t2379AuditErr: unknown) {
-          console.warn(
-            `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired audit write failed (non-fatal): ` +
-            `${_t2379AuditErr instanceof Error ? _t2379AuditErr.message : String(_t2379AuditErr)}`,
-          );
-        }
-        // Task #2764 — Broadcast abort to all in-process runners after the terminal lock
-        // is durably persisted (V2 path). Placed INSIDE the successful lock-write branch
-        // so a suppressed write failure (caught below) does not trigger a false broadcast
-        // that stops live runners while the session remains unlocked and recoverable.
-        // Audit failures (inner catch) are non-fatal and do not prevent the broadcast.
-        if (!featureFlags.canonicalPublicationAuthorityV1) {
-          abortSessionExecution(sessionId, "canonical_terminal_lock_acquired_v2_gate");
-        }
+        await acquireCanonicalTerminalLock(
+          sessionId,
+          {},
+          {
+            producingGate: "persistCanonicalTerminalState_v2",
+            outcome: _actualPersistedPub,
+            terminalState: v2Internal,
+          },
+        );
       } catch (_t2379LockErr: unknown) {
         console.warn(
           `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical lock write failed (non-fatal): ` +
           `${_t2379LockErr instanceof Error ? _t2379LockErr.message : String(_t2379LockErr)}`,
         );
-        // No broadcast: the lock write failed — the session is still unlocked and
-        // a racing runner must not be stopped by a false abort signal.
       }
       return {
         terminalState: v2Internal,
@@ -3460,53 +3503,29 @@ export async function persistCanonicalTerminalState(
       } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       return { terminalState: null, publicationState: null };
     }
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      terminalState: "HARDLOCK",
-      publicationState: hardlockReceipt.publicationState,
-      publicationReasonCode: hardlockReceipt.publicationReasonCode,
-      synthValidationState: hardlockReceipt.synthValidationState,
-      ...(featureFlags.canonicalPublicationAuthorityV1 ? {} : {
-        terminalStateLocked: true,
-        // Task #2379 / Task #2399 CPA-V1: HARDLOCK path — gate lock suppressed when CPA-V1 active.
-        terminalLockAuthority: "canonical_finalization_gate",
-      }),
-      hardlockJustification,
-      governanceContractStampedAt: new Date().toISOString(),
-      governanceContractViolation: {
-        attemptedTerminalState: derivedTerminal,
-        attemptedPublicationState: derivedPublic,
-        violations: validation.violations,
-        at: new Date().toISOString(),
-      },
-      ...extra,
-    });
-    // Signal all in-flight phase executors to stop — canonical lock is now durably held (hardlock path).
-    if (!featureFlags.canonicalPublicationAuthorityV1) {
-      abortSessionExecution(sessionId, { code: "canonical_terminal_lock_acquired", source: "finalization_gate_hardlock" });
-    }
-    // Task #2379 — emit canonical lock acquisition event on legacy HARDLOCK path.
-    try {
-      await storage.createAuditLog({
-        sessionId,
-        action: "canonical_terminal_lock_acquired",
-        details: {
-          producingGate: "persistCanonicalTerminalState_legacy_hardlock",
-          outcome: hardlockReceipt.publicationState,
-          terminalState: "HARDLOCK",
+    await acquireCanonicalTerminalLock(
+      sessionId,
+      {
+        terminalState: "HARDLOCK",
+        publicationState: hardlockReceipt.publicationState,
+        publicationReasonCode: hardlockReceipt.publicationReasonCode,
+        synthValidationState: hardlockReceipt.synthValidationState,
+        hardlockJustification,
+        governanceContractStampedAt: new Date().toISOString(),
+        governanceContractViolation: {
+          attemptedTerminalState: derivedTerminal,
+          attemptedPublicationState: derivedPublic,
+          violations: validation.violations,
+          at: new Date().toISOString(),
         },
-      });
-    } catch (_t2379HlAuditErr: unknown) {
-      console.warn(
-        `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired (hardlock) audit write failed (non-fatal): ` +
-        `${_t2379HlAuditErr instanceof Error ? _t2379HlAuditErr.message : String(_t2379HlAuditErr)}`,
-      );
-    }
-    // Task #2764 — Broadcast abort to all in-process runners after the terminal lock
-    // is durably persisted (legacy HARDLOCK path). CPA-V1 suppresses the lock write
-    // on this path, so guard with the same flag.
-    if (!featureFlags.canonicalPublicationAuthorityV1) {
-      abortSessionExecution(sessionId, "canonical_terminal_lock_acquired_legacy_hardlock");
-    }
+        ...extra,
+      },
+      {
+        producingGate: "persistCanonicalTerminalState_legacy_hardlock",
+        outcome: hardlockReceipt.publicationState,
+        terminalState: "HARDLOCK",
+      },
+    );
     return { terminalState: "HARDLOCK", publicationState: hardlockReceipt.publicationState };
   }
 
@@ -3616,50 +3635,26 @@ export async function persistCanonicalTerminalState(
     }
   }
 
-  await storage.updateSessionAdaptiveIntelligence(sessionId, {
-    terminalState: derivedTerminal,
-    ...(receipt
-      ? {
-          publicationState: receipt.publicationState,
-          publicationReasonCode: receipt.publicationReasonCode,
-          synthValidationState: receipt.synthValidationState,
-        }
-      : {}),
-    ...(featureFlags.canonicalPublicationAuthorityV1 ? {} : {
-      terminalStateLocked: true,
-      // Task #2379 / Task #2399 CPA-V1: legacy success path — gate lock suppressed when CPA-V1 active.
-      terminalLockAuthority: "canonical_finalization_gate",
-    }),
-    governanceContractStampedAt: new Date().toISOString(),
-    ...extra,
-  });
-  // Signal all in-flight phase executors to stop — canonical lock is now durably held (success path).
-  if (!featureFlags.canonicalPublicationAuthorityV1) {
-    abortSessionExecution(sessionId, { code: "canonical_terminal_lock_acquired", source: "finalization_gate_success" });
-  }
-  // Task #2379 — emit canonical lock acquisition event on legacy success path.
-  try {
-    await storage.createAuditLog({
-      sessionId,
-      action: "canonical_terminal_lock_acquired",
-      details: {
-        producingGate: "persistCanonicalTerminalState_legacy_success",
-        outcome: receipt?.publicationState ?? derivedPublic,
-        terminalState: derivedTerminal,
-      },
-    });
-  } catch (_t2379SucAuditErr: unknown) {
-    console.warn(
-      `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired (success) audit write failed (non-fatal): ` +
-      `${_t2379SucAuditErr instanceof Error ? _t2379SucAuditErr.message : String(_t2379SucAuditErr)}`,
-    );
-  }
-  // Task #2764 — Broadcast abort to all in-process runners after the terminal lock
-  // is durably persisted (legacy success path). CPA-V1 suppresses the lock write
-  // on this path, so guard with the same flag.
-  if (!featureFlags.canonicalPublicationAuthorityV1) {
-    abortSessionExecution(sessionId, "canonical_terminal_lock_acquired_legacy_success");
-  }
+  await acquireCanonicalTerminalLock(
+    sessionId,
+    {
+      terminalState: derivedTerminal,
+      ...(receipt
+        ? {
+            publicationState: receipt.publicationState,
+            publicationReasonCode: receipt.publicationReasonCode,
+            synthValidationState: receipt.synthValidationState,
+          }
+        : {}),
+      governanceContractStampedAt: new Date().toISOString(),
+      ...extra,
+    },
+    {
+      producingGate: "persistCanonicalTerminalState_legacy_success",
+      outcome: receipt?.publicationState ?? derivedPublic,
+      terminalState: derivedTerminal,
+    },
+  );
   return { terminalState: derivedTerminal, publicationState: receipt?.publicationState ?? derivedPublic };
 }
 

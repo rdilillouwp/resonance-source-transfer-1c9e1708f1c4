@@ -597,6 +597,7 @@ import {
   registerSessionAbortController,
   clearSessionAbortController,
   abortSessionExecution,
+  isCanonicalTerminalLockAbort,
 } from "./lib/runtime/session-execution-abort";
 
 const PHASE_TIMEOUT_MS = parseInt(process.env.PHASE_TIMEOUT_MS || "600000", 10);
@@ -875,6 +876,9 @@ async function runSequentialLoop(
   // (timeout is handled inside advanceSession), so it will always be empty — the
   // summary block simply becomes a no-op.  Kept for post-loop code compatibility.
   const timedOutPhases: string[] = [];
+  // B-2 fix: set to true when canonical terminal lock fires during execution so
+  // post-loop failure/recovery work is skipped (the finalization-gate owns it).
+  let terminalLockStoppedExecution = false;
 
   // ── Unified executor: replaces the old per-phase advanceSession for-loop ─────
   // The expo manager case-file init, governor route adaptation, invariant
@@ -1205,6 +1209,17 @@ async function runSequentialLoop(
         resolvedApiKey, inputContentType, sessionAbort.signal, _seqOpts,
       );
 
+      // B-2 fix: if canonical terminal lock fired during execution, flag it.
+      // The finalization-gate already owns all post-terminal work; the
+      // sequential loop must not run credit-restore or failure-mark paths.
+      if (isCanonicalTerminalLockAbort(sessionAbort.signal.reason)) {
+        const _terminalLockSession = await storage.getSession(sessionId).catch(() => null);
+        const currentAI = (_terminalLockSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        if (currentAI.terminalStateLocked === true || isCanonicalTerminalLockAbort(sessionAbort.signal.reason)) {
+          terminalLockStoppedExecution = true;
+        }
+      }
+
       // ── Reconstruct accumulators from phase events ────────────────────────
       // Post-loop code uses completedPhaseIds, coreFailed, and governorModelCallCount.
       // Populate them from the executor's phaseEvents so the post-loop logic
@@ -1299,6 +1314,11 @@ async function runSequentialLoop(
         }
       }
     } while (_seqHardRestartNeeded);
+
+    if (terminalLockStoppedExecution) {
+      console.log(`[SEQ] Session ${sessionId}: canonical terminal lock stopped execution; skipping post-loop failure/recovery work.`);
+      return;
+    }
 
     if (timedOutPhases.length > 0) {
       console.log(`[SEQ] Session ${sessionId} completed with ${timedOutPhases.length} timed-out phase(s): ${timedOutPhases.join(", ")}`);
@@ -4667,18 +4687,28 @@ export async function registerRoutes(
             const escalationThreshold = 30 * 60 * 1000;
             if (stuckDuration > escalationThreshold) {
               console.warn(`[WATCHDOG] Session ${s.id} has active loop but stuck for ${Math.round(stuckDuration / 60000)}min — force-failing`);
-              // INVARIANT: abort ONLY after the durable terminal closure write succeeds.
-              // Aborting before persistence cancels live execution without a terminal
-              // outcome, leaving the session stuck if the write subsequently fails.
-              await ensureCanonicalTerminalClosure({
-                sessionId: s.id,
-                reason: "watchdog_timeout",
-                source: "stuck_session_watchdog_escalation",
-                phaseIndex: s.currentPhaseIndex ?? 0,
-              }).catch(closureErr => console.error(`[WATCHDOG] ensureCanonicalTerminalClosure failed for session ${s.id} (escalation):`, closureErr));
-              // Broadcast abort to all active runners for this session now that
-              // the terminal outcome is durably persisted.
-              abortSessionExecution(s.id, { code: "stuck_session_watchdog_escalation", source: "stuck_session_watchdog" });
+              // INVARIANT: abort ONLY after the durable terminal closure write succeeds
+              // and we confirmed we own it (closureResult.persisted === true).
+              // Aborting before persistence — or when another writer beat us — cancels
+              // live execution without a durable terminal outcome, leaving the session
+              // stranded if the write subsequently fails (B-2 ordering invariant).
+              let _escalationClosureResult: import("./lib/runtime/terminal-closure").EnsureCanonicalTerminalClosureResult | null = null;
+              try {
+                _escalationClosureResult = await ensureCanonicalTerminalClosure({
+                  sessionId: s.id,
+                  reason: "watchdog_timeout",
+                  source: "stuck_session_watchdog_escalation",
+                  phaseIndex: s.currentPhaseIndex ?? 0,
+                });
+              } catch (closureErr) {
+                console.error(`[WATCHDOG] ensureCanonicalTerminalClosure failed for session ${s.id} (escalation):`, closureErr);
+              }
+              // Broadcast abort only if we durably owned the terminal write.
+              // A skipped/failed closure means another writer holds the claim — do
+              // NOT abort, as that writer's own path will broadcast when it finishes.
+              if (_escalationClosureResult?.persisted === true) {
+                abortSessionExecution(s.id, { code: "stuck_session_watchdog_escalation", source: "stuck_session_watchdog" });
+              }
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "stuck_session_escalated_fail",
@@ -5316,20 +5346,20 @@ export async function registerRoutes(
         // have acquired a terminal lock between the query and now (the two-phase
         // write: AI blob terminalStateLocked → status update). Skip the candidate
         // if the fresh row is no longer in_progress or already has the terminal lock.
-        const _freshGhostRow = await storage.getSession(s.id).catch(() => null);
-        if (!_freshGhostRow) continue;
-        const _freshGhostAI = (_freshGhostRow.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        const freshSession = await storage.getSession(s.id).catch(() => null);
+        if (!freshSession) continue;
+        const freshAI = (freshSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
         if (
-          _freshGhostRow.status !== "in_progress" ||
-          _freshGhostAI.terminalStateLocked === true
+          freshSession.status !== "in_progress" ||
+          freshAI.terminalStateLocked === true
         ) {
           await storage.createAuditLog({
             sessionId: s.id,
             action: "ghost_candidate_stale_skipped",
             details: {
               queriedStatus: s.status,
-              freshStatus: _freshGhostRow.status ?? null,
-              terminalStateLocked: _freshGhostAI.terminalStateLocked === true,
+              freshStatus: freshSession.status ?? null,
+              terminalStateLocked: freshAI.terminalStateLocked === true,
             },
           }).catch(() => {});
           continue;
@@ -5360,13 +5390,7 @@ export async function registerRoutes(
               console.log(`[GHOST-WATCHDOG] Session ${s.id}: Skipping no_input_recorded — deliveryState=processing (actively finalizing, not a ghost).`);
             } else {
             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
-            // Task #2764 — Capture the failSession result to determine terminal-write ownership.
-            // A concurrent finalizer (CPA, watchdog, or force-fail) may win the terminal lock
-            // between the ghost-classification read and this write. When skipped=true or
-            // lockedIdempotent=true, this watchdog did NOT own the write and must not restore
-            // credits — another writer already holds the terminal lock and is responsible.
-            const _noInputFailResult = await failSession(s.id, 0, "Routes terminal write (route_failed)");
-            const _noInputOwned = !_noInputFailResult.skipped && !_noInputFailResult.lockedIdempotent;
+            const ghostTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
             await storage.createAuditLog({
               sessionId: s.id,
               action: "ghost_session_detected",
@@ -5376,10 +5400,22 @@ export async function registerRoutes(
                 status: s.status,
                 phaseRoute: s.phaseRoute,
                 detectedAt: now,
-                terminalWriteOwned: _noInputOwned,
+                terminalWriteOwned: ghostTransition.applied,
               },
             });
-            if (s.userSessionId && _noInputOwned) {
+            if (!ghostTransition.applied) {
+              // Another writer (finalization-gate, CPA) raced and wrote a terminal state
+              // before this watchdog invocation — do NOT restore credits.
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "ghost_candidate_superseded",
+                details: {
+                  reason: "no_input_recorded",
+                  disposition: ghostTransition.disposition,
+                  timestamp: now,
+                },
+              }).catch(() => undefined);
+            } else if (s.userSessionId) {
               const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
               // Task #2502: write a durable pre-attempt audit row before credit restoration so
               // any partial failure (e.g. DB drop after the terminal write but before both
@@ -5410,9 +5446,7 @@ export async function registerRoutes(
                   storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                 });
               }
-            } else if (s.userSessionId && !_noInputOwned) {
-              console.log(`[GHOST-WATCHDOG] Session ${s.id}: no_input_recorded failSession skipped/lockedIdempotent — another writer owns the terminal lock; credits not restored`);
-            }
+            } // end else if (s.userSessionId)
             } // end else (deliveryState !== "processing")
           }
         }
@@ -5440,11 +5474,7 @@ export async function registerRoutes(
             });
             if (stallKind === "execution_pipeline_stalled") {
               console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
-              // Task #2764 — Capture the failSession result to determine terminal-write ownership.
-              // Same race-protection as the no_input_recorded branch: a concurrent finalizer
-              // may win the terminal lock between the stall-classification read and this write.
-              const _stallFailResult = await failSession(s.id, 0, "Routes terminal write (route_failed)");
-              const _stallOwned = !_stallFailResult.skipped && !_stallFailResult.lockedIdempotent;
+              const ghostTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "ghost_session_detected",
@@ -5454,10 +5484,21 @@ export async function registerRoutes(
                   hasSessionInput: true,
                   phaseExecutionCount: 0,
                   detectedAt: now,
-                  terminalWriteOwned: _stallOwned,
+                  terminalWriteOwned: ghostTransition.applied,
                 },
               });
-              if (s.userSessionId && _stallOwned) {
+              if (!ghostTransition.applied) {
+                // Another writer raced and wrote a terminal state before this watchdog — do NOT restore credits.
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "ghost_candidate_superseded",
+                  details: {
+                    reason: "execution_pipeline_stalled",
+                    disposition: ghostTransition.disposition,
+                    timestamp: now,
+                  },
+                }).catch(() => undefined);
+              } else if (s.userSessionId) {
                 const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
                 // Task #2502: write a durable pre-attempt audit row before credit restoration so
                 // any partial failure (e.g. DB drop after the terminal write but before both
@@ -5486,9 +5527,7 @@ export async function registerRoutes(
                     storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                   });
                 }
-              } else if (s.userSessionId && !_stallOwned) {
-                console.log(`[GHOST-WATCHDOG] Session ${s.id}: execution_pipeline_stalled failSession skipped/lockedIdempotent — another writer owns the terminal lock; credits not restored`);
-              }
+              } // end else if (s.userSessionId)
             }
 
             // Task #1516: mid_run_stalled detection — distinct from execution_pipeline_stalled.
@@ -6728,6 +6767,12 @@ export async function registerRoutes(
           message: `Session status is "${session.status}". Only "in_progress" or "running" sessions can be force-failed.`,
         });
       }
+
+      // NOTE: abortSessionExecution is deliberately NOT called here.
+      // Abort must only happen AFTER a confirmed durable terminal write (B-2 ordering
+      // invariant). The CPA path calls abortSessionExecution internally inside
+      // persistCanonicalPublicationDecision after the atomic write. The legacy path
+      // calls it explicitly below after failSession resolves.
 
       // Task #2725: Force-fail on legacy sessions (and any session without a canonical
       // publication decision record) must bypass two blockers that cause the write to
