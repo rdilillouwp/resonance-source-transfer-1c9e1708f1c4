@@ -1171,10 +1171,17 @@ export function buildTerminalDecisionEvidenceFromSession(
         .map((c) => c.artifactId),
     ]),
   ];
+  // Task #2764 — Do NOT infer synthesisStatus="completed" from body presence
+  // alone. A synthesizedOutput with no accompanying synthesisStatus stamp
+  // (synthesisFinishedAt, synthesisMs) is a body without verified metadata —
+  // treating it as "completed" lets a partially-written row bypass synthesis
+  // gates that expect the full trusted-completion triplet. Leave it null so
+  // downstream gates treat the session as synthesis-pending rather than
+  // synthesis-confirmed.
   const synthesisStatus =
     asNonEmptyString(ai.synthesisStatus) ??
     asNonEmptyString(ai.synthesisFinalStatus) ??
-    (synthesized ? "completed" : null);
+    null;
   const providerAvailable =
     ai.providerAvailable === false ||
     ai.providerUnavailable === true ||
@@ -1265,8 +1272,14 @@ export function buildTerminalDecisionEvidenceFromSession(
           return completionWasPreviouslyProven ? "completed" : "failed";
         }
         if (reason.startsWith("synthesis_threw_before_completion")) return "failed";
-        // Default: legacy rows without a recognized reason treat as not_required.
-        return "not_required";
+        // Task #2764 — Unknown skip reasons must fail closed.
+        // Mapping an unrecognized reason to "not_required" would allow a new
+        // or unknown skipped-reason (which may denote failed/incomplete synthesis)
+        // to bypass the synthesis-required path. Only explicitly reviewed reasons
+        // above are allowlisted as "not_required". Anything unrecognized is treated
+        // as "failed" so the session routes through the synthesis-required checks
+        // rather than silently skipping them.
+        return "failed";
       }
       return undefined;
     })(),

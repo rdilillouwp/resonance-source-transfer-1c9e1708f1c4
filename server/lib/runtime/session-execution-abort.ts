@@ -13,6 +13,23 @@
  *
  * This file has no module-level side effects and may be safely imported from
  * any server module without circular-dependency risk.
+ *
+ * ── Cross-process cancellation (Task #2764) ──────────────────────────────────
+ * This registry is in-process only. When the deployment runs multiple Node
+ * instances (autoscale), a runner in process B receives no signal when process
+ * A acquires the canonical terminal lock. Correctness is still guaranteed by
+ * the write-once `terminalStateLocked` DB flag in persistCanonicalPublicationDecision
+ * — process B cannot write a second terminal outcome. The cross-process guard is
+ * a COST guard only: it prevents unnecessary provider API calls and audit noise.
+ *
+ * Cross-process detection is implemented as a between-group short-poll in
+ * runSessionToCompletionInner (phase-controller.ts). Between each phase group
+ * the loop calls getCachedSession(), which — outside any phase AsyncLocalStorage
+ * context — falls through to storage.getSession() and therefore reflects the
+ * latest DB state written by any process. If adaptiveIntelligence.terminalStateLocked
+ * is true in the DB row, the loop stops and calls abortSessionExecution() to
+ * also signal any in-process controller registered for the session.
+ * ──────────────────────────────────────────────────────────────────────────────
  */
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -49,6 +66,16 @@ export function registerSessionAbortController(
     _controllers.set(sessionId, set);
   }
   set.add(controller);
+}
+
+/**
+ * Retrieve all AbortControllers for a session.
+ * Returns an empty Set when no controllers are registered.
+ */
+export function getSessionAbortControllers(
+  sessionId: number,
+): Set<AbortController> {
+  return _controllers.get(sessionId) ?? new Set();
 }
 
 /**
@@ -97,17 +124,20 @@ export function clearSessionAbortController(
  * Stamps `timestamp` at broadcast time.
  * Returns the number of live (non-already-aborted) controllers that were
  * signalled. Zero means no active phase execution was registered.
+ *
+ * Accepts either a structured reason object or a plain string for backward
+ * compatibility with callers that pass string reasons directly.
  */
 export function abortSessionExecution(
   sessionId: number,
-  reason: Omit<SessionExecutionAbortReason, "timestamp">,
+  reason: Omit<SessionExecutionAbortReason, "timestamp"> | string,
 ): number {
   const set = _controllers.get(sessionId);
   if (!set || set.size === 0) return 0;
-  const fullReason: SessionExecutionAbortReason = {
-    ...reason,
-    timestamp: new Date().toISOString(),
-  };
+  const fullReason: SessionExecutionAbortReason =
+    typeof reason === "string"
+      ? { code: "canonical_terminal_lock_acquired", source: reason, timestamp: new Date().toISOString() }
+      : { ...reason, timestamp: new Date().toISOString() };
   let signalled = 0;
   for (const controller of set) {
     if (!controller.signal.aborted) {

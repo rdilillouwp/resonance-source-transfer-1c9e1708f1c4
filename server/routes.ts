@@ -5358,7 +5358,13 @@ export async function registerRoutes(
               console.log(`[GHOST-WATCHDOG] Session ${s.id}: Skipping no_input_recorded — deliveryState=processing (actively finalizing, not a ghost).`);
             } else {
             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
-            const _ghostNoInputTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
+            // Task #2764 — Capture the failSession result to determine terminal-write ownership.
+            // A concurrent finalizer (CPA, watchdog, or force-fail) may win the terminal lock
+            // between the ghost-classification read and this write. When skipped=true or
+            // lockedIdempotent=true, this watchdog did NOT own the write and must not restore
+            // credits — another writer already holds the terminal lock and is responsible.
+            const _noInputFailResult = await failSession(s.id, 0, "Routes terminal write (route_failed)");
+            const _noInputOwned = !_noInputFailResult.skipped && !_noInputFailResult.lockedIdempotent;
             await storage.createAuditLog({
               sessionId: s.id,
               action: "ghost_session_detected",
@@ -5368,21 +5374,10 @@ export async function registerRoutes(
                 status: s.status,
                 phaseRoute: s.phaseRoute,
                 detectedAt: now,
+                terminalWriteOwned: _noInputOwned,
               },
             });
-            if (!_ghostNoInputTransition.applied) {
-              // Another writer (finalization-gate, CPA) raced and wrote a terminal state
-              // before this watchdog invocation — do NOT restore credits.
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "ghost_candidate_superseded",
-                details: {
-                  reason: "no_input_recorded",
-                  disposition: _ghostNoInputTransition.disposition,
-                  timestamp: now,
-                },
-              }).catch(() => undefined);
-            } else if (s.userSessionId) {
+            if (s.userSessionId && _noInputOwned) {
               const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
               // Task #2502: write a durable pre-attempt audit row before credit restoration so
               // any partial failure (e.g. DB drop after the terminal write but before both
@@ -5413,7 +5408,9 @@ export async function registerRoutes(
                   storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                 });
               }
-            } // end else if (s.userSessionId)
+            } else if (s.userSessionId && !_noInputOwned) {
+              console.log(`[GHOST-WATCHDOG] Session ${s.id}: no_input_recorded failSession skipped/lockedIdempotent — another writer owns the terminal lock; credits not restored`);
+            }
             } // end else (deliveryState !== "processing")
           }
         }
@@ -5441,7 +5438,11 @@ export async function registerRoutes(
             });
             if (stallKind === "execution_pipeline_stalled") {
               console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
-              const _ghostPipelineTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
+              // Task #2764 — Capture the failSession result to determine terminal-write ownership.
+              // Same race-protection as the no_input_recorded branch: a concurrent finalizer
+              // may win the terminal lock between the stall-classification read and this write.
+              const _stallFailResult = await failSession(s.id, 0, "Routes terminal write (route_failed)");
+              const _stallOwned = !_stallFailResult.skipped && !_stallFailResult.lockedIdempotent;
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "ghost_session_detected",
@@ -5451,20 +5452,10 @@ export async function registerRoutes(
                   hasSessionInput: true,
                   phaseExecutionCount: 0,
                   detectedAt: now,
+                  terminalWriteOwned: _stallOwned,
                 },
               });
-              if (!_ghostPipelineTransition.applied) {
-                // Another writer raced and wrote a terminal state before this watchdog — do NOT restore credits.
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "ghost_candidate_superseded",
-                  details: {
-                    reason: "execution_pipeline_stalled",
-                    disposition: _ghostPipelineTransition.disposition,
-                    timestamp: now,
-                  },
-                }).catch(() => undefined);
-              } else if (s.userSessionId) {
+              if (s.userSessionId && _stallOwned) {
                 const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
                 // Task #2502: write a durable pre-attempt audit row before credit restoration so
                 // any partial failure (e.g. DB drop after the terminal write but before both
@@ -5493,7 +5484,9 @@ export async function registerRoutes(
                     storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                   });
                 }
-              } // end else if (s.userSessionId)
+              } else if (s.userSessionId && !_stallOwned) {
+                console.log(`[GHOST-WATCHDOG] Session ${s.id}: execution_pipeline_stalled failSession skipped/lockedIdempotent — another writer owns the terminal lock; credits not restored`);
+              }
             }
 
             // Task #1516: mid_run_stalled detection — distinct from execution_pipeline_stalled.
@@ -5574,6 +5567,37 @@ export async function registerRoutes(
                 }
 
                 if (s.userSessionId) {
+                  // D-5: Post-write re-read to confirm the watchdog terminal write
+                  // actually landed before performing irreversible credit restoration.
+                  // If another path (finalization-gate, CPA) raced and wrote a
+                  // substantive terminal state first, the session is NOT a ghost —
+                  // credit restoration here would double-refund the credits.
+                  const _postWriteRow = await storage.getSession(s.id).catch(() => null);
+                  const _postWriteAI = (_postWriteRow?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+                  const _watchdogActuallyTerminated =
+                    !!_postWriteRow &&
+                    _postWriteRow.status !== "in_progress" &&
+                    _postWriteAI.terminalStateLocked === true &&
+                    (
+                      _postWriteRow.publicationState === "withheld" ||
+                      _postWriteRow.publicationState === "failed"
+                    );
+
+                  if (!_watchdogActuallyTerminated) {
+                    await storage.createAuditLog({
+                      sessionId: s.id,
+                      action: "ghost_credit_restoration_suppressed",
+                      details: {
+                        stage: "ghost_session_mid_run_stalled",
+                        reason: "post_write_reread_shows_session_not_watchdog_terminated",
+                        freshStatus: _postWriteRow?.status ?? null,
+                        terminalStateLocked: _postWriteAI.terminalStateLocked ?? null,
+                        publicationState: _postWriteRow?.publicationState ?? null,
+                      },
+                    }).catch(() => {});
+                    continue;
+                  }
+
                   const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
                   // Task #2501: write a durable pre-attempt audit row before credit restoration so
                   // any partial failure (e.g. DB drop after the terminal write but before both

@@ -3203,11 +3203,21 @@ export async function persistCanonicalTerminalState(
             `${_t2379AuditErr instanceof Error ? _t2379AuditErr.message : String(_t2379AuditErr)}`,
           );
         }
+        // Task #2764 — Broadcast abort to all in-process runners after the terminal lock
+        // is durably persisted (V2 path). Placed INSIDE the successful lock-write branch
+        // so a suppressed write failure (caught below) does not trigger a false broadcast
+        // that stops live runners while the session remains unlocked and recoverable.
+        // Audit failures (inner catch) are non-fatal and do not prevent the broadcast.
+        if (!featureFlags.canonicalPublicationAuthorityV1) {
+          abortSessionExecution(sessionId, "canonical_terminal_lock_acquired_v2_gate");
+        }
       } catch (_t2379LockErr: unknown) {
         console.warn(
           `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical lock write failed (non-fatal): ` +
           `${_t2379LockErr instanceof Error ? _t2379LockErr.message : String(_t2379LockErr)}`,
         );
+        // No broadcast: the lock write failed — the session is still unlocked and
+        // a racing runner must not be stopped by a false abort signal.
       }
       return {
         terminalState: v2Internal,
@@ -3491,6 +3501,12 @@ export async function persistCanonicalTerminalState(
         `${_t2379HlAuditErr instanceof Error ? _t2379HlAuditErr.message : String(_t2379HlAuditErr)}`,
       );
     }
+    // Task #2764 — Broadcast abort to all in-process runners after the terminal lock
+    // is durably persisted (legacy HARDLOCK path). CPA-V1 suppresses the lock write
+    // on this path, so guard with the same flag.
+    if (!featureFlags.canonicalPublicationAuthorityV1) {
+      abortSessionExecution(sessionId, "canonical_terminal_lock_acquired_legacy_hardlock");
+    }
     return { terminalState: "HARDLOCK", publicationState: hardlockReceipt.publicationState };
   }
 
@@ -3637,6 +3653,12 @@ export async function persistCanonicalTerminalState(
       `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired (success) audit write failed (non-fatal): ` +
       `${_t2379SucAuditErr instanceof Error ? _t2379SucAuditErr.message : String(_t2379SucAuditErr)}`,
     );
+  }
+  // Task #2764 — Broadcast abort to all in-process runners after the terminal lock
+  // is durably persisted (legacy success path). CPA-V1 suppresses the lock write
+  // on this path, so guard with the same flag.
+  if (!featureFlags.canonicalPublicationAuthorityV1) {
+    abortSessionExecution(sessionId, "canonical_terminal_lock_acquired_legacy_success");
   }
   return { terminalState: derivedTerminal, publicationState: receipt?.publicationState ?? derivedPublic };
 }
