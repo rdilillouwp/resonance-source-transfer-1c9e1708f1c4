@@ -71,6 +71,8 @@ import {
   type SynthesisState,
   TERMINALIZATION_ELIGIBILITY_VERSION,
 } from "../terminalization-eligibility";
+import { stripUserSourcedInferredLabels } from "../output/banned-language-filter";
+import { abortSessionExecution } from "../session-execution-abort";
 
 // ── Publication class ─────────────────────────────────────────────────────────
 
@@ -1093,7 +1095,14 @@ export function buildTerminalDecisionEvidenceFromSession(
           _fixCRejected.push({ phaseId, reason: "emergency_boilerplate" });
           continue;
         }
-        const content = trimmed.slice(0, _PHASE_OUT_CAP);
+        const _rawPhaseContent = trimmed.slice(0, _PHASE_OUT_CAP);
+        // Strip user-sourced inferred estimate labels: labels injected by
+        // repairNakedEstimates where the numeric value came from the user's prompt
+        // (e.g. "15%", "$2.5M") must not survive into canonical candidates as
+        // "inferred estimate" annotations. Model-generated estimates are preserved.
+        const content = userInput.length > 0
+          ? stripUserSourcedInferredLabels(_rawPhaseContent, userInput)
+          : _rawPhaseContent;
         const artifactId = `phaseOut:${phaseId}`;
         if (byId.has(artifactId)) continue; // synthesis graph artifact supersedes
 
@@ -1235,7 +1244,30 @@ export function buildTerminalDecisionEvidenceFromSession(
       if (s === "cancelled") return "cancelled";
       if (s === "running") return "running";
       if (s === "scheduled") return "scheduled";
-      if (s === "skipped_with_reason") return "not_required";
+      if (s === "skipped_with_reason") {
+        // Reason-aware mapping: not all skip reasons mean "not required".
+        // A synthesis that was skipped because it had genuinely completed
+        // earlier (proven by metadata) must be treated as "completed" so CPA
+        // selects the correct publication path, not the rescue path.
+        const reason = String(ai.synthesisSkippedReason ?? "");
+        if (reason === "par_prompt_grounded_advisory_generated") return "not_required";
+        if (reason.startsWith("no_phase_outputs") || reason.startsWith("all_phases_timed_out")) {
+          return "not_required";
+        }
+        // Backward-compatibility for rows written before the synthesis re-entry
+        // repair: "synthesized_output_already_present" means a body was present
+        // but the completion-metadata check was not applied. Recover from metadata.
+        if (reason === "synthesized_output_already_present") {
+          const completionWasPreviouslyProven =
+            typeof ai.synthesisFinishedAt === "string" &&
+            Number.isFinite(Number(ai.synthesisMs)) &&
+            Number(ai.synthesisOutputChars) >= 150;
+          return completionWasPreviouslyProven ? "completed" : "failed";
+        }
+        if (reason.startsWith("synthesis_threw_before_completion")) return "failed";
+        // Default: legacy rows without a recognized reason treat as not_required.
+        return "not_required";
+      }
       return undefined;
     })(),
     candidateRejectionLedger: candidates
@@ -1328,6 +1360,15 @@ export async function persistCanonicalPublicationDecision(
     if (finalAnswer.trim().length === 0) finalAnswer = null;
   }
 
+  // Strip user-sourced inferred estimate labels from the canonical final answer.
+  // Provenance-aware: only removes estimate annotations whose underlying numeric
+  // value originated in the user's prompt (not model-generated estimates). Prevents
+  // "inferred estimate: 15%" artefacts when 15% was the user's stated figure.
+  if (finalAnswer !== null && decision.evidence.userInput.length > 0) {
+    finalAnswer = stripUserSourcedInferredLabels(finalAnswer, decision.evidence.userInput);
+    if (finalAnswer !== null && finalAnswer.trim().length === 0) finalAnswer = null;
+  }
+
   const v2ReasonCode = mapToV2ReasonCode(decision);
   const tuple = canonicalStatusTuple(decision);
   const decisionId = `cpd-${sessionId}-${decision.decidedAt.replace(/[:.]/g, "-")}`;
@@ -1418,6 +1459,12 @@ export async function persistCanonicalPublicationDecision(
     synthesizedOutputMode: "overwrite",
     canonicalPublicationDecisionId: decisionId,
   });
+
+  // Signal in-progress phase execution to stop now that the terminal lock is durably persisted.
+  // Any phase-9b retries and provider calls that honour the session abort signal will see
+  // signal.aborted=true and stop without further retries. Non-blocking: if no controller is
+  // registered (e.g. test environments or sessions already completed) this is a no-op.
+  abortSessionExecution(sessionId, { code: "canonical_terminal_lock_acquired", source: "canonical_publication_authority_v1" });
 
   logSessionEvent(sessionId, "canonical_publication_decision_persisted", {
     publicationClass: decision.publicationClass,

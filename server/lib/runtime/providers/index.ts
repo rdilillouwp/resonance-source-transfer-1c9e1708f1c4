@@ -200,20 +200,29 @@ export function classifyProviderError(error: unknown): ProviderErrorClassificati
 
   const isRateLimited = httpStatus === 429 || lower.includes("rate limit") || lower.includes("429");
   const isAuthFailure = httpStatus === 401 || httpStatus === 403;
+  // AbortError is a deliberate cancellation signal (canonical terminal lock, phase timeout
+  // propagation, upstream caller abort). It must never be classified as a network error or
+  // treated as retryable — a retry would immediately re-abort and burn provider capacity.
+  // PhaseTimeoutError is a distinct class and never has name==="AbortError".
+  const isAbortError =
+    typeof e["name"] === "string" && e["name"] === "AbortError";
   const isNetworkError =
-    lower.includes("econnrefused") ||
-    lower.includes("etimedout") ||
-    lower.includes("enotfound") ||
-    lower.includes("econnreset") ||
-    lower.includes("fetch failed") ||
-    lower.includes("network") ||
-    lower.includes("timed out") ||
-    typeof e["name"] === "string" && e["name"] === "AbortError" ||
-    (e["code"] === "ECONNREFUSED" || e["code"] === "ETIMEDOUT" || e["code"] === "ENOTFOUND");
+    !isAbortError && (
+      lower.includes("econnrefused") ||
+      lower.includes("etimedout") ||
+      lower.includes("enotfound") ||
+      lower.includes("econnreset") ||
+      lower.includes("fetch failed") ||
+      lower.includes("network") ||
+      lower.includes("timed out") ||
+      (e["code"] === "ECONNREFUSED" || e["code"] === "ETIMEDOUT" || e["code"] === "ENOTFOUND")
+    );
 
   // Retryable = rate limited or 5xx or network error, but NOT credits_exhausted
-  // (credit exhaustion requires a billing fix, not a retry) and NOT auth failure.
+  // (credit exhaustion requires a billing fix, not a retry), NOT auth failure, and
+  // NOT AbortError (deliberate cancellation — retrying would immediately re-abort).
   const isRetryable =
+    !isAbortError &&
     !isCreditsExhausted &&
     !isAuthFailure &&
     (isRateLimited || isNetworkError || (typeof httpStatus === "number" && httpStatus >= 500 && httpStatus < 600) || lower.includes("api error 5"));

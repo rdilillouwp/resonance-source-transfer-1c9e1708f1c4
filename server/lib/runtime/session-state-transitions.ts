@@ -31,8 +31,22 @@ import {
 } from "../../../shared/terminal-outcome";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 
+/** Structured reason code explaining whether this invocation owned the terminal write. */
+export type TerminalTransitionDisposition =
+  | "committed"         // This invocation wrote the terminal state.
+  | "legacy_committed"  // This invocation wrote via the V1 legacy path.
+  | "already_locked"    // Session was already terminal-locked before this call.
+  | "claim_denied"      // Finalization claim was denied (another writer won the race).
+  | "session_missing";  // Session was not found in the DB.
+
 export interface TerminalTransitionResult {
   status: SessionStatus;
+  /** True when this invocation successfully wrote the terminal state.
+   *  False on any skip, race-lost, or idempotent no-op.  Credit restoration
+   *  MUST gate on this field — unconditional restoration double-refunds. */
+  applied: boolean;
+  /** Structured reason code for applied=true/false. */
+  disposition: TerminalTransitionDisposition;
   /** Set when the terminal write was skipped — either the finalization claim was
    *  denied (another writer won the race), the session was not found, or the
    *  session was already locked with an incompatible publication state.
@@ -56,7 +70,12 @@ export interface TerminalTransitionResult {
 // These flags are propagated into TerminalTransitionResult so watchdog
 // and finalization callers can distinguish a confirmed write from a
 // claim-denied skip or an idempotent no-op.
-type _V2RouteResult = { skipped?: true; lockedIdempotent?: true };
+type _V2RouteResult = {
+  applied: boolean;
+  disposition: TerminalTransitionDisposition;
+  skipped?: true;
+  lockedIdempotent?: true;
+};
 
 // Maps a live session status to the publication state it represents.
 // Used by the locked-state compatibility check so a re-entrant
@@ -86,7 +105,7 @@ async function v2RouteTerminal(
     console.warn(
       `[session-state-transitions] v2RouteTerminal: session ${sessionId} not found — skipping terminal write`,
     );
-    return { skipped: true };
+    return { applied: false, disposition: "session_missing", skipped: true };
   }
   // ─── LOCK CHECK (parity with persistCanonicalTerminalState) ──────────
   // If the session is already terminal-locked, inspect the locked state
@@ -100,13 +119,13 @@ async function v2RouteTerminal(
   if (_ai0.terminalStateLocked === true) {
     const lockedPubState = _lockedPublicationState(session.status);
     if (lockedPubState === pubState) {
-      return { lockedIdempotent: true };
+      return { applied: false, disposition: "already_locked", lockedIdempotent: true };
     }
     console.warn(
       `[session-state-transitions] v2RouteTerminal: session ${sessionId} locked ` +
       `as "${lockedPubState ?? session.status}" but caller requested "${pubState}" — skipping incompatible write`,
     );
-    return { skipped: true };
+    return { applied: false, disposition: "already_locked", skipped: true };
   }
   const synth = (session?.synthesizedOutput || "") as string;
   const std = (session?.standardOutput || "") as string;
@@ -198,35 +217,35 @@ async function v2RouteTerminal(
       `[session-state-transitions] v2RouteTerminal: session ${sessionId} ` +
       `persistTerminalOutcome returned skipped=true (finalization claim denied) — no write occurred`,
     );
-    return { skipped: true };
+    return { applied: false, disposition: "claim_denied", skipped: true };
   }
-  return {};
+  return { applied: true, disposition: "committed" };
 }
 
 /** The clean-completion path: synthesized output present, certification clean. */
 export async function markSessionCompleted(sessionId: number, phaseIndex: number): Promise<TerminalTransitionResult> {
   if (isTerminalOutcomeV2Enabled()) {
     const _r = await v2RouteTerminal(sessionId, "certified", null);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.COMPLETED, lockedIdempotent: true };
-    return { status: SESSION_STATUS.COMPLETED };
+    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+    if (_r.lockedIdempotent) return { status: SESSION_STATUS.COMPLETED, applied: false, disposition: "already_locked", lockedIdempotent: true };
+    return { status: SESSION_STATUS.COMPLETED, applied: true, disposition: "committed" };
   }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.CERTIFIED, OUTPUT_STATUS.DELIVERED, null);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.COMPLETED, phaseIndex);
-  return { status: SESSION_STATUS.COMPLETED };
+  return { status: SESSION_STATUS.COMPLETED, applied: true, disposition: "legacy_committed" };
 }
 
 /** Output is present and usable but certification was blocked or downgraded. */
 export async function degradeSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
   if (isTerminalOutcomeV2Enabled()) {
     const _r = await v2RouteTerminal(sessionId, "advisory", reason);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, lockedIdempotent: true };
-    return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS };
+    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+    if (_r.lockedIdempotent) return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, applied: false, disposition: "already_locked", lockedIdempotent: true };
+    return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, applied: true, disposition: "committed" };
   }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.DEGRADED, OUTPUT_STATUS.DEGRADED, reason);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.COMPLETED_WITH_ERRORS, phaseIndex);
-  return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS };
+  return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, applied: true, disposition: "legacy_committed" };
 }
 
 /** Hard integrity violation — no deliverable will be produced. */
@@ -239,41 +258,41 @@ export async function hardlockSession(
   if (isTerminalOutcomeV2Enabled()) {
     // Hardlock collapses to V2 "failed" — terminal, public-safe envelope.
     const _r = await v2RouteTerminal(sessionId, "failed", reason);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, skipped: true };
+    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
     const _target = reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED;
-    if (_r.lockedIdempotent) return { status: _target, lockedIdempotent: true };
-    return { status: _target };
+    if (_r.lockedIdempotent) return { status: _target, applied: false, disposition: "already_locked", lockedIdempotent: true };
+    return { status: _target, applied: true, disposition: "committed" };
   }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.HARDLOCKED, OUTPUT_STATUS.HARDLOCKED, reason);
   const target = reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED;
   await storage.updateSessionStatus(sessionId, target, phaseIndex);
-  return { status: target };
+  return { status: target, applied: true, disposition: "legacy_committed" };
 }
 
 /** Deliberate ADES enforcement withhold — distinct from a failure. */
 export async function withholdSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
   if (isTerminalOutcomeV2Enabled()) {
     const _r = await v2RouteTerminal(sessionId, "withheld", reason);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.KNOWLEDGE_GAP, lockedIdempotent: true };
-    return { status: SESSION_STATUS.KNOWLEDGE_GAP };
+    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+    if (_r.lockedIdempotent) return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: false, disposition: "already_locked", lockedIdempotent: true };
+    return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: true, disposition: "committed" };
   }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.KNOWLEDGE_GAP, OUTPUT_STATUS.WITHHELD, reason);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.KNOWLEDGE_GAP, phaseIndex);
-  return { status: SESSION_STATUS.KNOWLEDGE_GAP };
+  return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: true, disposition: "legacy_committed" };
 }
 
 /** Infrastructure-level / unexpected error path. */
 export async function failSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
   if (isTerminalOutcomeV2Enabled()) {
     const _r = await v2RouteTerminal(sessionId, "failed", reason);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, lockedIdempotent: true };
-    return { status: SESSION_STATUS.FAILED };
+    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
+    return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
   }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.FAILED, OUTPUT_STATUS.FAILED, reason);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.FAILED, phaseIndex);
-  return { status: SESSION_STATUS.FAILED };
+  return { status: SESSION_STATUS.FAILED, applied: true, disposition: "legacy_committed" };
 }
 
 // ─── Task #1358 — Explicit failed-state transition helpers ────────────────────
@@ -340,9 +359,9 @@ export async function markSessionFailedRecoverable(
   // Route through V2 with FAILED_RECOVERABLE reason code (distinct from RUNTIME_FAILURE).
   if (isTerminalOutcomeV2Enabled()) {
     const _r = await v2RouteTerminal(sessionId, "failed", `[RECOVERABLE] ${reason}`, "FAILED_RECOVERABLE");
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, lockedIdempotent: true };
-    return { status: SESSION_STATUS.FAILED };
+    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
+    return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
   }
   return failSession(sessionId, phaseIndex, `[RECOVERABLE] ${reason}`);
 }
@@ -374,9 +393,9 @@ export async function markSessionFailedTerminal(
   // Route through V2 with FAILED_TERMINAL reason code (distinct from RUNTIME_FAILURE).
   if (isTerminalOutcomeV2Enabled()) {
     const _r = await v2RouteTerminal(sessionId, "failed", `[TERMINAL] ${reason}`, "FAILED_TERMINAL");
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, lockedIdempotent: true };
-    return { status: SESSION_STATUS.FAILED };
+    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
+    return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
   }
   return failSession(sessionId, phaseIndex, `[TERMINAL] ${reason}`);
 }

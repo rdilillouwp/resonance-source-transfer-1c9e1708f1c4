@@ -1,0 +1,2251 @@
+--- a/server/lib/runtime/route-families.ts
++++ b/server/lib/runtime/route-families.ts
+@@ -232,6 +232,17 @@
+       /\b(strategic\s+(decision|bet|priority|trade[\s-]?off|tradeoff|investment|choice|direction))\b/i,
+       /\b(engineering\s+(capacity|bandwidth)\s+(is|was|will\s+be)?\s*(limited|constrained|tight|stretched))\b/i,
+       /\b(go[\s/]no[\s-]?go|sign[\s-]?off\s+(on|from))\b/i,
++      // ── Founder financing / outside-investment decision signals ───────────
++      // These are deliberately corporate/fundraising-specific. They make the
++      // canonical founder-capital decision deterministic instead of relying on
++      // the PAR safe fallback plus a later LLM correction. Generic first-person
++      // language and generic personal-finance terms are intentionally excluded.
++      /\b(outside\s+investment|stay\s+bootstrapped|remain\s+bootstrapped|bootstrap(?:ped|ping)?)\b/i,
++      /\b(investor(?:s)?\s+(?:is|are|was|were)?\s*(?:offering|offered|proposing)|raise\s+(?:outside\s+)?(?:capital|funding)|fundrais(?:e|es|ing)|venture\s+capital|seed\s+round|series\s+[a-z])\b/i,
++      /(?:\$[\d,.]+[kKmMbB]?\s+for\s+\d+(?:\.\d+)?%\s+(?:of\s+)?equity|\d+(?:\.\d+)?%\s+(?:of\s+)?equity\b|equity\s+(?:stake|offer|round|financing))\b/i,
++      /\b(?:pre[\s-]?money|post[\s-]?money)?\s*valuation\b|\bat\s+a\s+\$[\d,.]+[kKmMbB]?\s+valuation\b/i,
++      /\b(?:need|needs|needing)\s+(?:the\s+)?capital\s+to\s+(?:hire|scale|expand|grow)|capital\s+to\s+(?:hire|scale|expand|grow)\b/i,
++      /(?:\b(company|startup|business|firm)\b.{0,160}\b(investor|outside\s+investment|equity|valuation|capital|funding|term\s+sheet|runway)\b|\b(investor|outside\s+investment|equity|valuation|capital|funding|term\s+sheet|runway)\b.{0,160}\b(company|startup|business|firm)\b)/i,
+       // ── M&A / corporate acquisition signals (Task #1794) ──────────────────
+       // P06-type prompts ("board is split, do we proceed with the $80M
+       // acquisition?") score 0 across all families and fall back to
+@@ -507,12 +518,12 @@
+   /** Name of the override hint that was applied, if any. Non-null means a hardcoded hint overrode the
+    *  raw keyword winner. Used by routes.ts shadow-mode: LLM is run in parallel and disagreements logged. */
+   hintApplied: string | null;
+-  /** Task #2048: True when the input contains first-person personal framing + emotional/stakes signals.
+-   *  Set independently of routeFamily — useful for downstream injection gating even after PAR promotion. */
++  /** True when the input contains unambiguous first-person personal-stakes signals.
++   *  This is context/capability metadata only; it never grants primary-route authority. */
+   hasPersonalStakes: boolean;
+ }
+ 
+-export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.4.0"; // Task #2048: added detectPersonalStakes, hasPersonalStakes field, personal-stakes classifier promotion
++export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.5.0"; // Route authority repair: personal stakes remain context/capability; they no longer seize primary-route authority
+ export const ROUTE_FAMILY_CONFIDENCE_THRESHOLD = 0.25;
+ /**
+  * Task #1972 — LLM invocation threshold.
+@@ -622,8 +633,9 @@
+ // happen to use words like "anxiety" or "struggling" as topic terms do NOT fire.
+ //
+ // Used by:
+-//   1. classifyRouteFamily — to promote personally-framed prompts to PAR.
+-//   2. selectAndBuildSynthesisPrompt — to gate psychHypothesisContext injection.
++//   1. classifyRouteFamily — to record personal-stakes context without changing the primary route.
++//   2. computeActiveCapabilitySet — to keep PAR available as a secondary capability.
++//   3. selectAndBuildSynthesisPrompt — to gate psychHypothesisContext injection.
+ 
+ const _PERSONAL_STAKES_RX = new RegExp(
+   [
+@@ -848,35 +860,45 @@
+     );
+   }
+ 
+-  // ── Bug-fix: personal/career/relationship inputs misrouted to decision_ethics_tradeoff ──
+-  // The removed `should\s+I` and singular `right` patterns were too broad and caught
+-  // personal advice questions ("Should I break up?", "Are they right about this?").
+-  // This override is a defense-in-depth safety net for any residual edge-cases where
+-  // ethics still wins with low confidence AND no genuine normative vocabulary is present
+-  // AND the input contains first-person personal/career/relationship context signals.
++  // ── Route-authority repair: distinguish personal-life decisions from
++  //    company-level strategic decisions BEFORE any PAR precedence override.
++  //
++  // Bare first-person grammar ("should I", "I want", "I need") is not route
++  // authority.  The override below remains only for explicit personal-life /
++  // personal-career decisions such as quitting a job, changing careers, travel,
++  // or relationship/family choices.  Company/operator decisions with metrics,
++  // financing terms, hiring, board, product, contract, or competitive context
++  // keep decision_ethics_tradeoff as the governing primary route.
+   const ETHICS_GENUINE_VOCAB_RX =
+     /\b(ethical|ethically|ethics|moral|morally|morality|normative|tradeoffs?|utilitarian|deontolog|consequentialis|virtue\s+ethics|kantian|moral\s+dilemma|moral\s+question|moral\s+conflict|moral\s+tension)\b/i;
+-  // Social-pressure framing that superficially resembles ethics vocabulary but
+-  // is actually personal-career context ("financially irresponsible" = self-directed
+-  // risk assessment, not normative philosophy). When these appear without genuine
+-  // normative vocabulary, the override should still fire even at higher confidence.
+   const SOCIAL_PRESSURE_CAREER_ETHICS_RX =
+     /\b(financially?\s+irresponsible|is\s+(this|it)\s+irresponsible|is\s+it\s+wrong\s+to\s+(quit|leave|take|accept|travel|start)|was\s+it\s+irresponsible)\b/i;
+-  const PERSONAL_RELATIONSHIP_CAREER_RX =
+-    /\b(my\s+(partner|boyfriend|girlfriend|husband|wife|ex|friend|best\s+friend|coworker|colleague|boss|manager|mentor|career|job|salary|relationship|marriage|family|mom|dad|parent|sibling|brother|sister|kids?|children)|should\s+I\b|ought\s+I\b|I\s+(want|need|feel|felt|am\s+feeling|was\s+feeling|am\s+not|was\s+not|don't\s+know|can't\s+decide|can't\s+tell))\b/i;
++  const PERSONAL_LIFE_CAREER_CONTEXT_RX =
++    /\b(my\s+(partner|boyfriend|girlfriend|husband|wife|ex|friend|best\s+friend|relationship|marriage|family|mom|dad|parent|sibling|brother|sister|kids?|children)|my\s+(?:[\w$,.%'-]+\s+){0,6}(career|job|salary)|quit(?:ting)?\s+(my|the)\s+job|(?:leave|leaving)\s+(my|the)\s+(job|career)|career\s+change|change\s+careers?|job\s+offer|take\s+a\s+sabbatical|travel\s+the\s+world|start\s+(my\s+own|a)\s+business|break\s*up|divorce|separation|relationship\s+(problem|conflict|issue)|family\s+(conflict|problem|crisis))\b/i;
++  const BUSINESS_ENTITY_RX =
++    /\b(my|our|the)\s+(company|startup|business|firm|organization|org)\b|\b(co[\s-]?founder|board|management\s+team)\b/i;
++  const BUSINESS_OPERATOR_DECISION_RX =
++    /\b(outside\s+investment|bootstrapp(?:ed|ing)|investors?|fundrais(?:e|es|ing)|capital|funding|valuation|equity|ARR|MRR|annual\s+recurring\s+revenue|monthly\s+recurring\s+revenue|runway|revenue|customers?|employees?|hire|hiring|layoffs?|term\s+sheet|board|product\s+strategy|pricing|pivot|acquisition|vendor|contract|client|competitor|market\s+share|go[\s/]no[\s-]?go|shut\s+down|wind\s+down)\b/i;
++  const DIRECT_CORPORATE_FINANCING_RX =
++    /\b(outside\s+investment|stay\s+bootstrapped|remain\s+bootstrapped|investor(?:s)?\s+(?:is|are|was|were)?\s*(?:offering|offered|proposing)|raise\s+(?:outside\s+)?(?:capital|funding)|fundrais(?:e|es|ing)|venture\s+capital|seed\s+round|series\s+[a-z]|\d+(?:\.\d+)?%\s+(?:of\s+)?equity|pre[\s-]?money\s+valuation|post[\s-]?money\s+valuation)\b/i;
++  const hasBusinessStrategicPrimaryContext =
++    DIRECT_CORPORATE_FINANCING_RX.test(input) ||
++    (BUSINESS_ENTITY_RX.test(input) && BUSINESS_OPERATOR_DECISION_RX.test(input));
++
+   if (
+     bestFamily === "decision_ethics_tradeoff" &&
+     bestScore <= 0.60 &&
++    !hasBusinessStrategicPrimaryContext &&
+     (!ETHICS_GENUINE_VOCAB_RX.test(input) || SOCIAL_PRESSURE_CAREER_ETHICS_RX.test(input)) &&
+-    PERSONAL_RELATIONSHIP_CAREER_RX.test(input)
++    PERSONAL_LIFE_CAREER_CONTEXT_RX.test(input)
+   ) {
+-    hintApplied = "ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE";
++    hintApplied = "PERSONAL_LIFE_CAREER_OVERRIDE";
+     const prevScore = bestScore;
+-    const personalScore = scores.personal_advisory_reflection.score;
++    const personalRouteScore = scores.personal_advisory_reflection.score;
+     bestFamily = "personal_advisory_reflection";
+-    bestScore = Math.max(personalScore, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
++    bestScore = Math.max(personalRouteScore, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+     scores.personal_advisory_reflection.matchedSignals.push(
+-      `precedence_personal_over_ethics_low_confidence(ethics=${prevScore.toFixed(3)},personal=${personalScore.toFixed(3)},noGenuineEthicsVocab=true)`,
++      `precedence_personal_life_over_decision(ethics=${prevScore.toFixed(3)},personal=${personalRouteScore.toFixed(3)})`,
+     );
+   }
+ 
+@@ -902,25 +924,19 @@
+     );
+   }
+ 
+-  // ── Task #2048: personal-stakes promotion ────────────────────────────────────
+-  // When the input contains first-person personal framing + emotional/stakes
+-  // language AND the best family is not already PAR, promote to PAR.
+-  // This catches personally-framed prompts on business/decision/research routes
+-  // where the person's emotional state is the real subject, not the topic surface.
+-  // Runs after all topic-specific overrides so those take precedence when they fire.
++  // ── Personal stakes are context/capability, not primary-route authority ─────
++  // detectPersonalStakes is intentionally independent of the route winner.  A
++  // business, research, or technical question can carry serious personal stakes
++  // without ceasing to be a business/research/technical question.  Preserve the
++  // raw/precedence-selected primary and surface PAR later as a secondary active
++  // capability in computeActiveCapabilitySet().
+   const _hasPersonalStakes2048 = detectPersonalStakes(input);
+   if (
+     bestFamily !== "personal_advisory_reflection" &&
+     _hasPersonalStakes2048
+   ) {
+-    hintApplied = "PERSONAL_STAKES_DETECTED";
+-    const _prevFamily2048 = bestFamily;
+-    const _prevScore2048 = bestScore;
+-    const _parScore2048 = scores.personal_advisory_reflection.score;
+-    bestFamily = "personal_advisory_reflection";
+-    bestScore = Math.max(_parScore2048, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+     scores.personal_advisory_reflection.matchedSignals.push(
+-      `personal_stakes_promotion(from=${_prevFamily2048},prevScore=${_prevScore2048.toFixed(3)},personal=${_parScore2048.toFixed(3)})`,
++      `personal_stakes_secondary_context(primary=${bestFamily},primaryScore=${bestScore.toFixed(3)},personal=${scores.personal_advisory_reflection.score.toFixed(3)})`,
+     );
+   }
+ 
+@@ -1074,7 +1090,20 @@
+   const activeIds = new Set<RouteFamilyId>([primary]);
+   for (const fid of Object.keys(scores) as RouteFamilyId[]) {
+     if (fid === primary) continue;
+-    if (scores[fid].score >= CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD) {
++
++    const clearsMaterialThreshold =
++      scores[fid].score >= CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD;
++
++    // Personal stakes can require psychological/advisory expertise even when
++    // PAR's raw keyword score is just below the ordinary materiality threshold
++    // (session 3004 was 0.24 vs the 0.25 threshold).  This is additive only:
++    // it never changes `primary` or its downstream synthesis/publication authority.
++    const personalStakesSecondary =
++      fid === "personal_advisory_reflection" &&
++      primary !== "personal_advisory_reflection" &&
++      classification.hasPersonalStakes === true;
++
++    if (clearsMaterialThreshold || personalStakesSecondary) {
+       activeIds.add(fid);
+     }
+   }
+--- a/server/lib/runtime/providers/index.ts
++++ b/server/lib/runtime/providers/index.ts
+@@ -186,20 +186,31 @@
+ 
+   const isRateLimited = httpStatus === 429 || lower.includes("rate limit") || lower.includes("429");
+   const isAuthFailure = httpStatus === 401 || httpStatus === 403;
++  // AbortError is intentionally NOT a generic network-retry signal. Runtime
++  // cancellation (including canonical terminal-lock cancellation) commonly
++  // surfaces from provider SDKs as AbortError. Retrying it can start new work
++  // after the session is already terminal. Real provider/phase timeouts are
++  // normalized by retry-manager's withCallTimeout() to PhaseTimeoutError, whose
++  // message contains "timed out" and therefore remains retryable below.
++  const isAbortError = typeof e["name"] === "string" && e["name"] === "AbortError";
+   const isNetworkError =
+-    lower.includes("econnrefused") ||
+-    lower.includes("etimedout") ||
+-    lower.includes("enotfound") ||
+-    lower.includes("econnreset") ||
+-    lower.includes("fetch failed") ||
+-    lower.includes("network") ||
+-    lower.includes("timed out") ||
+-    typeof e["name"] === "string" && e["name"] === "AbortError" ||
+-    (e["code"] === "ECONNREFUSED" || e["code"] === "ETIMEDOUT" || e["code"] === "ENOTFOUND");
++    !isAbortError && (
++      lower.includes("econnrefused") ||
++      lower.includes("etimedout") ||
++      lower.includes("enotfound") ||
++      lower.includes("econnreset") ||
++      lower.includes("fetch failed") ||
++      lower.includes("network") ||
++      lower.includes("timed out") ||
++      e["code"] === "ECONNREFUSED" ||
++      e["code"] === "ETIMEDOUT" ||
++      e["code"] === "ENOTFOUND"
++    );
+ 
+   // Retryable = rate limited or 5xx or network error, but NOT credits_exhausted
+   // (credit exhaustion requires a billing fix, not a retry) and NOT auth failure.
+   const isRetryable =
++    !isAbortError &&
+     !isCreditsExhausted &&
+     !isAuthFailure &&
+     (isRateLimited || isNetworkError || (typeof httpStatus === "number" && httpStatus >= 500 && httpStatus < 600) || lower.includes("api error 5"));
+--- a/server/lib/runtime/retry-manager.ts
++++ b/server/lib/runtime/retry-manager.ts
+@@ -107,8 +107,29 @@
+   return RATE_LIMIT_BACKOFF_FLOOR_MS;
+ }
+ 
+-function sleepMs(ms: number): Promise<void> {
+-  return new Promise<void>(resolve => setTimeout(resolve, ms));
++function sleepMs(ms: number, signal?: AbortSignal, phaseId = "unknown"): Promise<void> {
++  if (signal?.aborted) {
++    return Promise.reject(new PhaseCancelledError(phaseId, "retry_backoff", { cause: signal.reason }));
++  }
++
++  return new Promise<void>((resolve, reject) => {
++    let settled = false;
++    const timer = setTimeout(() => {
++      settled = true;
++      if (signal) signal.removeEventListener("abort", onAbort);
++      resolve();
++    }, ms);
++
++    const onAbort = () => {
++      if (settled) return;
++      settled = true;
++      clearTimeout(timer);
++      if (signal) signal.removeEventListener("abort", onAbort);
++      reject(new PhaseCancelledError(phaseId, "retry_backoff", { cause: signal?.reason }));
++    };
++
++    signal?.addEventListener("abort", onAbort, { once: true });
++  });
+ }
+ 
+ function _circuitKey(provider: string, model: string): string {
+@@ -160,6 +181,18 @@
+   }
+ }
+ 
++export class PhaseCancelledError extends Error {
++  constructor(phaseId: string, stage: string, options?: ErrorOptions) {
++    super(`Phase ${phaseId} cancelled by upstream signal during ${stage}`, options);
++    this.name = "PhaseCancelledError";
++  }
++}
++
++function throwIfPhaseCancelled(signal: AbortSignal | undefined, phaseId: string, stage: string): void {
++  if (!signal?.aborted) return;
++  throw new PhaseCancelledError(phaseId, stage, { cause: signal.reason });
++}
++
+ // Task #2345 — Lazy-factory variant of the phase-call timeout gate.
+ //
+ // DESIGN RATIONALE (replaces the old Promise.race() pattern):
+@@ -212,9 +245,9 @@
+       if (upstreamSignal.aborted) {
+         // Already cancelled before we started — abort immediately so the
+         // provider call (which starts below) sees a pre-aborted signal.
+-        timeoutController.abort();
++        timeoutController.abort(upstreamSignal.reason);
+       } else {
+-        const onUpstreamAbort = () => { timeoutController.abort(); };
++        const onUpstreamAbort = () => { timeoutController.abort(upstreamSignal.reason); };
+         upstreamSignal.addEventListener("abort", onUpstreamAbort, { once: true });
+         detachUpstream = () => upstreamSignal.removeEventListener("abort", onUpstreamAbort);
+       }
+@@ -847,9 +880,7 @@
+   }
+ 
+   for (let attempt = 0; attempt <= effectiveRetryLimit; attempt++) {
+-    if (ctx.signal?.aborted) {
+-      throw new Error(`Phase ${phase.id} aborted by signal before attempt ${attempt}`);
+-    }
++    throwIfPhaseCancelled(ctx.signal, phase.id, `before_attempt_${attempt}`);
+     // Task #1072 — clear any prior call-error capture at the top of each
+     // attempt; the catch block below repopulates it if this attempt also
+     // throws. A successful attempt leaves it cleared so the persisted
+@@ -1072,9 +1103,7 @@
+       pushReceipt(callResult.providerRequestId, callResult.providerResponseBody);
+       _recordCircuitSuccess(_circuitKey(activeProvider, ctx.model ?? ""));
+ 
+-      if (ctx.signal?.aborted) {
+-        throw new Error(`Phase ${phase.id} aborted by signal after model call`);
+-      }
++      throwIfPhaseCancelled(ctx.signal, phase.id, "after_primary_model_call");
+ 
+       const MAX_CONTINUATIONS = 3;
+       const CONTINUATION_TAIL_CHARS = 6000;
+@@ -1147,6 +1176,7 @@
+         lastFinishReason = cont.finishReason;
+         continuations++;
+       }
++      throwIfPhaseCancelled(ctx.signal, phase.id, "after_primary_continuations");
+       // Per task §3 — exceeding the continuation cap must fail loudly, never
+       // silently truncate. We log the structured `phase_continuation_cap_hit`
+       // event for the benchmark harness, then throw a typed error so the
+@@ -1172,6 +1202,15 @@
+       finishReasonForValidation = lastFinishReason;
+     } catch (error: unknown) {
+       const errorMessage = error instanceof Error ? error.message : String(error);
++
++      // Canonical/session cancellation is a control-plane stop, not provider
++      // infrastructure failure. It must bypass circuit accounting, failover,
++      // transient retry floors, backoff, and validation entirely.
++      if (ctx.signal?.aborted || error instanceof PhaseCancelledError) {
++        if (error instanceof PhaseCancelledError) throw error;
++        throw new PhaseCancelledError(phase.id, `provider_catch_attempt_${attempt}`, { cause: error });
++      }
++
+       // Task #2172 — Record circuit failure for persistent non-transient provider errors.
+       // Rate-limit errors and credit exhaustion are handled by their own backoff/failover
+       // mechanisms and must NOT count toward the circuit-breaker threshold.
+@@ -1248,6 +1287,7 @@
+         console.log(`[PROVIDER-FALLBACK] Session ${ctx.sessionId} phase=${phase.id} eligible=true primary=${activeProvider} error="${errorMessage}"`);
+ 
+         for (let fi = currentIdx + 1; fi < failoverProviders.length; fi++) {
++          throwIfPhaseCancelled(ctx.signal, phase.id, `before_failover_${fi}`);
+           const fallbackProvider = failoverProviders[fi];
+           if (fallbackProvider === "anthropic" && isSessionAnthropicBudgetExhausted(ctx.sessionId)) {
+             logSessionEvent(ctx.sessionId, "provider_failover_session_budget_exceeded", {
+@@ -1310,6 +1350,7 @@
+               phase.id,
+               ctx.signal,
+             );
++            throwIfPhaseCancelled(ctx.signal, phase.id, `after_failover_${fi}`);
+ 
+             output = fallbackResult.output;
+             promptTokens += fallbackResult.promptTokens;
+@@ -1352,7 +1393,7 @@
+             let continuations = 0;
+             let lastFinishReason = fallbackResult.finishReason;
+ 
+-            while (isTruncated(lastFinishReason) && continuations < MAX_CONTINUATIONS) {
++            while (isTruncated(lastFinishReason) && continuations < MAX_CONTINUATIONS && !ctx.signal?.aborted) {
+               continuationMessages = [
+                 ...continuationMessages,
+                 { role: "assistant" as const, content: output.slice(-CONTINUATION_TAIL_CHARS) },
+@@ -1411,6 +1452,7 @@
+               lastFinishReason = cont.finishReason;
+               continuations++;
+             }
++            throwIfPhaseCancelled(ctx.signal, phase.id, "after_failover_continuations");
+             // Mirror the main-path cap-hit enforcement on the failover
+             // continuation loop — must fail loudly, never silently truncate.
+             if (isTruncated(lastFinishReason) && continuations >= MAX_CONTINUATIONS) {
+@@ -1432,6 +1474,10 @@
+             break;
+           } catch (fallbackError: unknown) {
+             const fallbackErrMsg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
++            if (ctx.signal?.aborted || fallbackError instanceof PhaseCancelledError) {
++              if (fallbackError instanceof PhaseCancelledError) throw fallbackError;
++              throw new PhaseCancelledError(phase.id, `failover_catch_${fallbackProvider}`, { cause: fallbackError });
++            }
+             if (fallbackError instanceof ProtocolLeakageError) {
+               const fbPrompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
+               const fbReason = `PROTOCOL_ISOLATION_BREACH: ${fallbackError.violation} (matched in ${fallbackError.messageRole} message)`;
+@@ -1535,7 +1581,7 @@
+               path: "failover_exhausted",
+               isRateLimit: isRateLimitError(error),
+             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+-            await sleepMs(backoffMs);
++            await sleepMs(backoffMs, ctx.signal, phase.id);
+           }
+         }
+       } else {
+@@ -1578,7 +1624,7 @@
+               path: "no_failover",
+               isRateLimit: isRateLimitError(error),
+             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+-            await sleepMs(backoffMs);
++            await sleepMs(backoffMs, ctx.signal, phase.id);
+           }
+         }
+         if (error instanceof PhaseTimeoutError) {
+@@ -1606,6 +1652,10 @@
+       }
+     }
+ 
++    // A terminal/session abort can arrive after the provider settles but before
++    // local post-processing/validation begins. Treat that boundary as terminal.
++    throwIfPhaseCancelled(ctx.signal, phase.id, "before_postprocessing_validation");
++
+     // Task #1052 step 2: phrase-only fix length guard. If a fresh model
+     // call inflates output >1.5x the previous attempt while we were
+     // expecting a phrase deletion, the model regenerated rather than
+--- a/server/lib/runtime/executors/phase-9b-executor.ts
++++ b/server/lib/runtime/executors/phase-9b-executor.ts
+@@ -1390,48 +1390,139 @@
+   return new Promise(resolve => setImmediate(resolve));
+ }
+ 
++class Phase9BExternalCancellationError extends Error {
++  constructor(reason?: unknown) {
++    super("Phase 9b externally cancelled", { cause: reason });
++    this.name = "Phase9BExternalCancellationError";
++  }
++}
++
++function throwIfPhase9BExternallyCancelled(signal?: AbortSignal): void {
++  if (!signal?.aborted) return;
++  throw new Phase9BExternalCancellationError(signal.reason);
++}
++
++function waitForPhase9BBackoff(ms: number, signal?: AbortSignal): Promise<void> {
++  if (signal?.aborted) {
++    return Promise.reject(new Phase9BExternalCancellationError(signal.reason));
++  }
++
++  return new Promise<void>((resolve, reject) => {
++    let settled = false;
++    let timer: ReturnType<typeof setTimeout> | undefined;
++
++    const cleanup = () => {
++      if (timer) clearTimeout(timer);
++      signal?.removeEventListener("abort", onAbort);
++    };
++    const settleResolve = () => {
++      if (settled) return;
++      settled = true;
++      cleanup();
++      resolve();
++    };
++    const onAbort = () => {
++      if (settled) return;
++      settled = true;
++      cleanup();
++      reject(new Phase9BExternalCancellationError(signal?.reason));
++    };
++
++    timer = setTimeout(settleResolve, ms);
++    signal?.addEventListener("abort", onAbort, { once: true });
++  });
++}
++
+ export async function executePhase9B(input: Phase9BInput & { signal?: AbortSignal }): Promise<Phase9BResult> {
+   const { sessionId, signal: externalSignal } = input;
+ 
+   for (let attempt = 0; attempt <= PHASE_9B_MAX_RETRIES; attempt++) {
+-    if (externalSignal?.aborted) throw new Error("Phase 9b aborted by signal");
++    throwIfPhase9BExternallyCancelled(externalSignal);
+ 
+     const attemptAbort = new AbortController();
+-    const combinedSignal = attemptAbort.signal;
++    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
++    let timedOut = false;
++    let externallyCancelled = false;
++    let rejectExternalAbort: ((reason?: unknown) => void) | null = null;
++
++    const onExternalAbort = () => {
++      externallyCancelled = true;
++      const reason = externalSignal?.reason;
++      rejectExternalAbort?.(reason);
++      attemptAbort.abort(reason);
++    };
+ 
+-    if (externalSignal) {
+-      const onExternalAbort = () => attemptAbort.abort();
+-      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+-    }
++    externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
+ 
+     try {
+       if (attempt > 0) {
++        // A canonical/session abort that lands between attempts must prevent the
++        // retry audit and evidence mutation as well as the provider work itself.
++        throwIfPhase9BExternallyCancelled(externalSignal);
+         await logSessionEvent(sessionId, "phase_9b_retry", { sessionId, attempt });
++        throwIfPhase9BExternallyCancelled(externalSignal);
+         await storage.clearEvidenceBySession(sessionId);
+       }
+ 
+-      let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+-      try {
+-        const result = await Promise.race([
+-          executePhase9BInternal(sessionId, combinedSignal),
+-          new Promise<never>((_, reject) => {
+-            timeoutTimer = setTimeout(() => {
+-              attemptAbort.abort();
+-              reject(new Error(`Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`));
+-            }, PHASE_9B_TIMEOUT_MS);
+-            combinedSignal.addEventListener("abort", () => { if (timeoutTimer) clearTimeout(timeoutTimer); reject(new Error("Phase 9b aborted by signal")); }, { once: true });
+-          }),
+-        ]);
+-        return result;
+-      } finally {
+-        if (timeoutTimer) clearTimeout(timeoutTimer);
+-      }
++      const timeoutPromise = new Promise<never>((_, reject) => {
++        timeoutTimer = setTimeout(() => {
++          timedOut = true;
++          // Reject with the timeout identity BEFORE aborting the attempt.  The
++          // abort is a cleanup mechanism here, not the classification signal.
++          reject(new Error(`Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`));
++          attemptAbort.abort(new Error("phase_9b_attempt_timeout"));
++        }, PHASE_9B_TIMEOUT_MS);
++      });
++
++      const externalAbortPromise = new Promise<never>((_, reject) => {
++        if (!externalSignal) return;
++        rejectExternalAbort = (reason?: unknown) =>
++          reject(new Phase9BExternalCancellationError(reason));
++        if (externalSignal.aborted) {
++          onExternalAbort();
++        }
++      });
++
++      const result = await Promise.race([
++        executePhase9BInternal(sessionId, attemptAbort.signal),
++        timeoutPromise,
++        externalAbortPromise,
++      ]);
++
++      throwIfPhase9BExternallyCancelled(externalSignal);
++      return result;
+     } catch (err: unknown) {
+-      attemptAbort.abort();
+-      const errMsg = err instanceof Error ? err.message : String(err);
++      if (
++        externallyCancelled ||
++        externalSignal?.aborted ||
++        err instanceof Phase9BExternalCancellationError
++      ) {
++        await logSessionEvent(sessionId, "phase_9b_cancelled_external", {
++          sessionId,
++          attempt,
++          reason:
++            externalSignal?.reason instanceof Error
++              ? externalSignal.reason.message
++              : String(externalSignal?.reason ?? (err instanceof Error ? err.message : err)).slice(0, 500),
++        }).catch((logErr: unknown) =>
++          console.warn(
++            `[phase-9b] cancellation audit failed for session ${sessionId}:`,
++            logErr instanceof Error ? logErr.message : String(logErr),
++          ),
++        );
++
++        // Terminal/session cancellation owns the execution frontier.  Do not
++        // clear evidence, emit attempt-failed, wait, or schedule another try.
++        if (err instanceof Phase9BExternalCancellationError) throw err;
++        throw new Phase9BExternalCancellationError(externalSignal?.reason ?? err);
++      }
+ 
+-      const isAbort = externalSignal?.aborted || errMsg.includes("aborted");
+-      if (isAbort && externalSignal?.aborted) throw err;
++      attemptAbort.abort(err);
++      const errMsg = timedOut
++        ? `Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`
++        : err instanceof Error
++          ? err.message
++          : String(err);
+ 
+       await logSessionEvent(sessionId, "phase_9b_attempt_failed", {
+         sessionId,
+@@ -1441,12 +1532,30 @@
+       });
+ 
+       if (attempt >= PHASE_9B_MAX_RETRIES) {
+-        try { await storage.clearEvidenceBySession(sessionId); } catch (e: unknown) { console.warn(`[phase-9b] clearEvidenceBySession failed for session ${sessionId} (pre-throw):`, (e instanceof Error ? e.message : String(e))); }
++        try {
++          await storage.clearEvidenceBySession(sessionId);
++        } catch (e: unknown) {
++          console.warn(
++            `[phase-9b] clearEvidenceBySession failed for session ${sessionId} (pre-throw):`,
++            e instanceof Error ? e.message : String(e),
++          );
++        }
+         throw err;
+       }
+ 
+-      try { await storage.clearEvidenceBySession(sessionId); } catch (e: unknown) { console.warn(`[phase-9b] clearEvidenceBySession failed for session ${sessionId} (retry):`, (e instanceof Error ? e.message : String(e))); }
+-      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
++      try {
++        await storage.clearEvidenceBySession(sessionId);
++      } catch (e: unknown) {
++        console.warn(
++          `[phase-9b] clearEvidenceBySession failed for session ${sessionId} (retry):`,
++          e instanceof Error ? e.message : String(e),
++        );
++      }
++
++      await waitForPhase9BBackoff(1000 * (attempt + 1), externalSignal);
++    } finally {
++      if (timeoutTimer) clearTimeout(timeoutTimer);
++      externalSignal?.removeEventListener("abort", onExternalAbort);
+     }
+   }
+ 
+--- /dev/null
++++ b/server/lib/runtime/session-execution-abort.ts
+@@ -0,0 +1,115 @@
++/**
++ * Shared session-execution cancellation registry.
++ *
++ * Canonical terminal persistence and the runtime execution loops live in
++ * different modules. A controller owned only by one caller cannot enforce the
++ * terminal frontier when another runner for the same session is also active.
++ * The registry therefore tracks *all* active execution controllers per session
++ * and broadcasts terminal/admin/watchdog cancellation to every one of them.
++ *
++ * This module owns no persistence and no terminal-state policy. It is only the
++ * in-process cancellation bus used after an authoritative state transition has
++ * already decided that execution must stop.
++ */
++
++export type SessionExecutionAbortCode =
++  | "canonical_terminal_lock_acquired"
++  | "stuck_session_watchdog_escalation"
++  | "admin_force_fail";
++
++export interface SessionExecutionAbortReason {
++  code: SessionExecutionAbortCode;
++  source: string;
++  timestamp: string;
++}
++
++const sessionAbortControllers = new Map<number, Set<AbortController>>();
++
++export function registerSessionAbortController(
++  sessionId: number,
++  controller: AbortController,
++): void {
++  let controllers = sessionAbortControllers.get(sessionId);
++  if (!controllers) {
++    controllers = new Set<AbortController>();
++    sessionAbortControllers.set(sessionId, controllers);
++  }
++  controllers.add(controller);
++}
++
++/**
++ * Compatibility/debug accessor. Returns one currently-registered controller,
++ * if any. Runtime cancellation must use abortSessionExecution(), which signals
++ * every controller rather than relying on this accessor.
++ */
++export function getSessionAbortController(
++  sessionId: number,
++): AbortController | undefined {
++  return sessionAbortControllers.get(sessionId)?.values().next().value;
++}
++
++export function getSessionAbortControllerCount(sessionId: number): number {
++  return sessionAbortControllers.get(sessionId)?.size ?? 0;
++}
++
++/**
++ * Remove only the caller's controller when `expected` is supplied. A stale
++ * finally block therefore cannot delete a different runner's controller. With
++ * no expected controller this is an explicit full-registry cleanup for tests or
++ * process-local administrative cleanup.
++ */
++export function clearSessionAbortController(
++  sessionId: number,
++  expected?: AbortController,
++): void {
++  if (!expected) {
++    sessionAbortControllers.delete(sessionId);
++    return;
++  }
++
++  const controllers = sessionAbortControllers.get(sessionId);
++  if (!controllers) return;
++  controllers.delete(expected);
++  if (controllers.size === 0) sessionAbortControllers.delete(sessionId);
++}
++
++/**
++ * Broadcast an execution-stop reason to every live runner for a session.
++ * Returns true when at least one live controller was signalled.
++ */
++export function abortSessionExecution(
++  sessionId: number,
++  reason: Omit<SessionExecutionAbortReason, "timestamp">,
++): boolean {
++  const controllers = sessionAbortControllers.get(sessionId);
++  if (!controllers || controllers.size === 0) return false;
++
++  const payload: SessionExecutionAbortReason = {
++    ...reason,
++    timestamp: new Date().toISOString(),
++  };
++
++  let signalled = false;
++  for (const controller of controllers) {
++    if (controller.signal.aborted) continue;
++    controller.abort(payload);
++    signalled = true;
++  }
++  return signalled;
++}
++
++export function isCanonicalTerminalLockAbort(reason: unknown): boolean {
++  if (
++    reason !== null &&
++    typeof reason === "object" &&
++    "code" in reason &&
++    (reason as { code?: unknown }).code === "canonical_terminal_lock_acquired"
++  ) {
++    return true;
++  }
++
++  // Backward-compatible recognition for callers that may still abort with an
++  // Error/string while structured reasons roll through older rows/tests.
++  const text = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "";
++  return text.includes("canonical_terminal_lock_acquired");
++}
+--- a/server/lib/runtime/finalization-gate.ts
++++ b/server/lib/runtime/finalization-gate.ts
+@@ -1,4 +1,5 @@
+ import { storage } from "../../storage";
++import { abortSessionExecution } from "./session-execution-abort";
+ import { logSessionEvent } from "./audit-logger";
+ import { isSynthesisRecoveryProactive, getSynthesisRecoveryMode, getSynthesisRecoveryShadowSampleRate, featureFlags } from "./feature-flags";
+ import { selectBestPublicationCandidate, buildRecoveryQualityDimensions } from "./output/recovery-candidate-selector";
+@@ -221,6 +222,55 @@
+   return "failed";
+ }
+ 
++interface CanonicalTerminalLockDetails {
++  producingGate: string;
++  outcome: string | null;
++  terminalState: InternalTerminalState | null;
++}
++
++/**
++ * The one post-commit execution frontier for canonical terminalization.
++ *
++ * Ordering is deliberate and contractual:
++ *   1. persist terminalStateLocked=true successfully;
++ *   2. signal the session execution controller;
++ *   3. emit the audit event.
++ *
++ * A failed/losing terminal write must never abort live work.
++ */
++async function acquireCanonicalTerminalLock(
++  sessionId: number,
++  aiPatch: Record<string, unknown>,
++  details: CanonicalTerminalLockDetails,
++): Promise<void> {
++  await storage.updateSessionAdaptiveIntelligence(sessionId, {
++    ...aiPatch,
++    terminalStateLocked: true,
++    terminalLockAuthority: "canonical_finalization_gate",
++  });
++
++  const executionAbortSignalled = abortSessionExecution(sessionId, {
++    code: "canonical_terminal_lock_acquired",
++    source: details.producingGate,
++  });
++
++  try {
++    await storage.createAuditLog({
++      sessionId,
++      action: "canonical_terminal_lock_acquired",
++      details: {
++        ...details,
++        executionAbortSignalled,
++      },
++    });
++  } catch (auditErr: unknown) {
++    console.warn(
++      `[FINALIZATION-GATE] session=${sessionId}: canonical_terminal_lock_acquired audit write failed (non-fatal): ` +
++      `${auditErr instanceof Error ? auditErr.message : String(auditErr)}`,
++    );
++  }
++}
++
+ export async function persistCanonicalTerminalState(
+   sessionId: number,
+   status: string | null | undefined,
+@@ -2347,6 +2397,24 @@
+         // persistTerminalOutcome uses the live graph when available.
+         artifactGraph: extra.artifactGraph as ArtifactGraph | undefined,
+       });
++
++      // A denied finalization claim means THIS invocation lost the terminal-write
++      // race.  It must not emit a transition, patch extra fields, acquire the
++      // canonical lock, or signal execution cancellation.  The winning finalizer
++      // owns all of those downstream actions.
++      if (_persistResult.skipped === true) {
++        const _existingAfterSkip = await storage.getSession(sessionId).catch(() => null);
++        const _existingAiAfterSkip =
++          (_existingAfterSkip?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
++        return {
++          terminalState:
++            (_existingAiAfterSkip.terminalState as InternalTerminalState | null | undefined) ?? null,
++          publicationState:
++            _readV2PublicationState(_existingAiAfterSkip) ??
++            (((_existingAfterSkip as Record<string, unknown> | null)?.publicationState as string | null | undefined) ?? null),
++        };
++      }
++
+       const _actualPersistedPub = _persistResult.publicationState;
+ 
+       // Task #1334 — emit PUBLICATION_STATE_TRANSITION after successful persist.
+@@ -2366,10 +2434,11 @@
+         _actualPersistedPub === "certified" ? "VALID_DECISION" :
+         _actualPersistedPub === "advisory" ? "DEGRADED_DECISION" :
+         _actualPersistedPub === "withheld" ? "FAILED" : "HARDLOCK";
+-      // Governance fields (terminalState, terminalStateLocked,
+-      // governanceContractStampedAt) are now written atomically inside
+-      // the V2 writer's mirror — see `persistTerminalOutcome`. We only
+-      // need to patch the caller-supplied `extra` fields here.
++      // persistTerminalOutcome owns the canonical terminal/publication tuple
++      // and claim semantics. terminalStateLocked is intentionally acquired
++      // AFTER that write by acquireCanonicalTerminalLock below; the separation
++      // ensures a losing finalizer can never abort live execution. Caller-
++      // supplied extra fields are patched before the lock is acquired.
+       if (extra && Object.keys(extra).length > 0) {
+         try {
+           await storage.updateSessionAdaptiveIntelligence(sessionId, { ...extra });
+@@ -2396,33 +2465,19 @@
+           },
+         });
+       } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
+-      // Task #2379 — Canonical terminal lock acquisition (V2 path).
+-      // persistTerminalOutcome (called above) set terminalWriteClaimed=true
+-      // (non-locking idempotency sentinel). Now acquire the canonical lock so
+-      // the finalization gate will not re-run on this session.
+-      // Non-fatal: if this write fails the outcome is already persisted; the
+-      // session will fall back to legacy lock behavior on next entry.
++      // Canonical lock is acquired only after this invocation successfully
++      // persisted the V2 terminal outcome.  The shared helper also signals the
++      // execution AbortController after the DB lock commit.
+       try {
+-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+-          terminalStateLocked: true,
+-          terminalLockAuthority: "canonical_finalization_gate",
+-        });
+-        try {
+-          await storage.createAuditLog({
+-            sessionId,
+-            action: "canonical_terminal_lock_acquired",
+-            details: {
+-              producingGate: "persistCanonicalTerminalState_v2",
+-              outcome: _actualPersistedPub,
+-              terminalState: v2Internal,
+-            },
+-          });
+-        } catch (_t2379AuditErr: unknown) {
+-          console.warn(
+-            `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired audit write failed (non-fatal): ` +
+-            `${_t2379AuditErr instanceof Error ? _t2379AuditErr.message : String(_t2379AuditErr)}`,
+-          );
+-        }
++        await acquireCanonicalTerminalLock(
++          sessionId,
++          {},
++          {
++            producingGate: "persistCanonicalTerminalState_v2",
++            outcome: _actualPersistedPub,
++            terminalState: v2Internal,
++          },
++        );
+       } catch (_t2379LockErr: unknown) {
+         console.warn(
+           `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical lock write failed (non-fatal): ` +
+@@ -2653,41 +2708,29 @@
+       } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
+       return { terminalState: null, publicationState: null };
+     }
+-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+-      terminalState: "HARDLOCK",
+-      publicationState: hardlockReceipt.publicationState,
+-      publicationReasonCode: hardlockReceipt.publicationReasonCode,
+-      synthValidationState: hardlockReceipt.synthValidationState,
+-      terminalStateLocked: true,
+-      // Task #2379: identify the canonical authority on the legacy HARDLOCK path.
+-      terminalLockAuthority: "canonical_finalization_gate",
+-      hardlockJustification,
+-      governanceContractStampedAt: new Date().toISOString(),
+-      governanceContractViolation: {
+-        attemptedTerminalState: derivedTerminal,
+-        attemptedPublicationState: derivedPublic,
+-        violations: validation.violations,
+-        at: new Date().toISOString(),
+-      },
+-      ...extra,
+-    });
+-    // Task #2379 — emit canonical lock acquisition event on legacy HARDLOCK path.
+-    try {
+-      await storage.createAuditLog({
+-        sessionId,
+-        action: "canonical_terminal_lock_acquired",
+-        details: {
+-          producingGate: "persistCanonicalTerminalState_legacy_hardlock",
+-          outcome: hardlockReceipt.publicationState,
+-          terminalState: "HARDLOCK",
++    await acquireCanonicalTerminalLock(
++      sessionId,
++      {
++        terminalState: "HARDLOCK",
++        publicationState: hardlockReceipt.publicationState,
++        publicationReasonCode: hardlockReceipt.publicationReasonCode,
++        synthValidationState: hardlockReceipt.synthValidationState,
++        hardlockJustification,
++        governanceContractStampedAt: new Date().toISOString(),
++        governanceContractViolation: {
++          attemptedTerminalState: derivedTerminal,
++          attemptedPublicationState: derivedPublic,
++          violations: validation.violations,
++          at: new Date().toISOString(),
+         },
+-      });
+-    } catch (_t2379HlAuditErr: unknown) {
+-      console.warn(
+-        `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired (hardlock) audit write failed (non-fatal): ` +
+-        `${_t2379HlAuditErr instanceof Error ? _t2379HlAuditErr.message : String(_t2379HlAuditErr)}`,
+-      );
+-    }
++        ...extra,
++      },
++      {
++        producingGate: "persistCanonicalTerminalState_legacy_hardlock",
++        outcome: hardlockReceipt.publicationState,
++        terminalState: "HARDLOCK",
++      },
++    );
+     return { terminalState: "HARDLOCK", publicationState: hardlockReceipt.publicationState };
+   }
+ 
+@@ -2797,38 +2840,26 @@
+     }
+   }
+ 
+-  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+-    terminalState: derivedTerminal,
+-    ...(receipt
+-      ? {
+-          publicationState: receipt.publicationState,
+-          publicationReasonCode: receipt.publicationReasonCode,
+-          synthValidationState: receipt.synthValidationState,
+-        }
+-      : {}),
+-    terminalStateLocked: true,
+-    // Task #2379: identify the canonical authority on the legacy success path.
+-    terminalLockAuthority: "canonical_finalization_gate",
+-    governanceContractStampedAt: new Date().toISOString(),
+-    ...extra,
+-  });
+-  // Task #2379 — emit canonical lock acquisition event on legacy success path.
+-  try {
+-    await storage.createAuditLog({
+-      sessionId,
+-      action: "canonical_terminal_lock_acquired",
+-      details: {
+-        producingGate: "persistCanonicalTerminalState_legacy_success",
+-        outcome: receipt?.publicationState ?? derivedPublic,
+-        terminalState: derivedTerminal,
+-      },
+-    });
+-  } catch (_t2379SucAuditErr: unknown) {
+-    console.warn(
+-      `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired (success) audit write failed (non-fatal): ` +
+-      `${_t2379SucAuditErr instanceof Error ? _t2379SucAuditErr.message : String(_t2379SucAuditErr)}`,
+-    );
+-  }
++  await acquireCanonicalTerminalLock(
++    sessionId,
++    {
++      terminalState: derivedTerminal,
++      ...(receipt
++        ? {
++            publicationState: receipt.publicationState,
++            publicationReasonCode: receipt.publicationReasonCode,
++            synthValidationState: receipt.synthValidationState,
++          }
++        : {}),
++      governanceContractStampedAt: new Date().toISOString(),
++      ...extra,
++    },
++    {
++      producingGate: "persistCanonicalTerminalState_legacy_success",
++      outcome: receipt?.publicationState ?? derivedPublic,
++      terminalState: derivedTerminal,
++    },
++  );
+   return { terminalState: derivedTerminal, publicationState: receipt?.publicationState ?? derivedPublic };
+ }
+ 
+--- a/server/lib/runtime/session-state-transitions.ts
++++ b/server/lib/runtime/session-state-transitions.ts
+@@ -30,8 +30,23 @@
+   publicationStateToValidationResult,
+ } from "../../../shared/terminal-outcome";
+ 
++export type TerminalTransitionDisposition =
++  | "committed"
++  | "legacy_committed"
++  | "already_locked"
++  | "claim_denied"
++  | "session_missing";
++
+ export interface TerminalTransitionResult {
+   status: SessionStatus;
++  /** True only when this invocation actually performed the terminal write. */
++  applied: boolean;
++  disposition: TerminalTransitionDisposition;
++}
++
++interface TerminalWriteResult {
++  applied: boolean;
++  disposition: TerminalTransitionDisposition;
+ }
+ 
+ // ─── V2 BYPASS HELPERS (Task #1048 activation) ──────────────────────────
+@@ -46,11 +61,11 @@
+   pubState: TerminalOutcomePublicationState,
+   reason: string | null,
+   reasonCodeOverride?: string | null,
+-): Promise<void> {
++): Promise<TerminalWriteResult> {
+   const session = await storage.getSession(sessionId).catch(() => null);
+   if (!session) {
+     console.warn(`[session-state-transitions] v2RouteTerminal: session ${sessionId} not found — skipping terminal write`);
+-    return;
++    return { applied: false, disposition: "session_missing" };
+   }
+   // ─── LOCK CHECK (parity with persistCanonicalTerminalState) ──────────
+   // If the session is already terminal-locked, the V2 writer must not
+@@ -59,7 +74,7 @@
+   // the immutability invariant the legacy path enforced.
+   const _ai0 = (session?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+   if (_ai0.terminalStateLocked === true) {
+-    return;
++    return { applied: false, disposition: "already_locked" };
+   }
+   const synth = (session?.synthesizedOutput || "") as string;
+   const std = (session?.standardOutput || "") as string;
+@@ -145,29 +160,33 @@
+           // Always carry a non-empty cause when overriding to advisory.
+           advisoryCauses: pubState === "advisory" ? _resolvedAdvisoryCauses : outcome.advisoryCauses,
+         };
+-  await persistTerminalOutcome(storage, aligned);
++  const persisted = await persistTerminalOutcome(storage, aligned);
++  if (persisted.skipped === true) {
++    return { applied: false, disposition: "claim_denied" };
++  }
++  return { applied: true, disposition: "committed" };
+ }
+ 
+ /** The clean-completion path: synthesized output present, certification clean. */
+ export async function markSessionCompleted(sessionId: number, phaseIndex: number): Promise<TerminalTransitionResult> {
+   if (isTerminalOutcomeV2Enabled()) {
+-    await v2RouteTerminal(sessionId, "certified", null);
+-    return { status: SESSION_STATUS.COMPLETED };
++    const write = await v2RouteTerminal(sessionId, "certified", null);
++    return { status: SESSION_STATUS.COMPLETED, ...write };
+   }
+   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.CERTIFIED, OUTPUT_STATUS.DELIVERED, null);
+   await storage.updateSessionStatus(sessionId, SESSION_STATUS.COMPLETED, phaseIndex);
+-  return { status: SESSION_STATUS.COMPLETED };
++  return { status: SESSION_STATUS.COMPLETED, applied: true, disposition: "legacy_committed" };
+ }
+ 
+ /** Output is present and usable but certification was blocked or downgraded. */
+ export async function degradeSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
+   if (isTerminalOutcomeV2Enabled()) {
+-    await v2RouteTerminal(sessionId, "advisory", reason);
+-    return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS };
++    const write = await v2RouteTerminal(sessionId, "advisory", reason);
++    return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, ...write };
+   }
+   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.DEGRADED, OUTPUT_STATUS.DEGRADED, reason);
+   await storage.updateSessionStatus(sessionId, SESSION_STATUS.COMPLETED_WITH_ERRORS, phaseIndex);
+-  return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS };
++  return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, applied: true, disposition: "legacy_committed" };
+ }
+ 
+ /** Hard integrity violation — no deliverable will be produced. */
+@@ -179,35 +198,35 @@
+ ): Promise<TerminalTransitionResult> {
+   if (isTerminalOutcomeV2Enabled()) {
+     // Hardlock collapses to V2 "failed" — terminal, public-safe envelope.
+-    await v2RouteTerminal(sessionId, "failed", reason);
+-    return { status: reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED };
++    const write = await v2RouteTerminal(sessionId, "failed", reason);
++    return { status: reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED, ...write };
+   }
+   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.HARDLOCKED, OUTPUT_STATUS.HARDLOCKED, reason);
+   const target = reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED;
+   await storage.updateSessionStatus(sessionId, target, phaseIndex);
+-  return { status: target };
++  return { status: target, applied: true, disposition: "legacy_committed" };
+ }
+ 
+ /** Deliberate ADES enforcement withhold — distinct from a failure. */
+ export async function withholdSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
+   if (isTerminalOutcomeV2Enabled()) {
+-    await v2RouteTerminal(sessionId, "withheld", reason);
+-    return { status: SESSION_STATUS.KNOWLEDGE_GAP };
++    const write = await v2RouteTerminal(sessionId, "withheld", reason);
++    return { status: SESSION_STATUS.KNOWLEDGE_GAP, ...write };
+   }
+   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.KNOWLEDGE_GAP, OUTPUT_STATUS.WITHHELD, reason);
+   await storage.updateSessionStatus(sessionId, SESSION_STATUS.KNOWLEDGE_GAP, phaseIndex);
+-  return { status: SESSION_STATUS.KNOWLEDGE_GAP };
++  return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: true, disposition: "legacy_committed" };
+ }
+ 
+ /** Infrastructure-level / unexpected error path. */
+ export async function failSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
+   if (isTerminalOutcomeV2Enabled()) {
+-    await v2RouteTerminal(sessionId, "failed", reason);
+-    return { status: SESSION_STATUS.FAILED };
++    const write = await v2RouteTerminal(sessionId, "failed", reason);
++    return { status: SESSION_STATUS.FAILED, ...write };
+   }
+   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.FAILED, OUTPUT_STATUS.FAILED, reason);
+   await storage.updateSessionStatus(sessionId, SESSION_STATUS.FAILED, phaseIndex);
+-  return { status: SESSION_STATUS.FAILED };
++  return { status: SESSION_STATUS.FAILED, applied: true, disposition: "legacy_committed" };
+ }
+ 
+ // ─── Task #1358 — Explicit failed-state transition helpers ────────────────────
+@@ -273,8 +292,8 @@
+   );
+   // Route through V2 with FAILED_RECOVERABLE reason code (distinct from RUNTIME_FAILURE).
+   if (isTerminalOutcomeV2Enabled()) {
+-    await v2RouteTerminal(sessionId, "failed", `[RECOVERABLE] ${reason}`, "FAILED_RECOVERABLE");
+-    return { status: SESSION_STATUS.FAILED };
++    const write = await v2RouteTerminal(sessionId, "failed", `[RECOVERABLE] ${reason}`, "FAILED_RECOVERABLE");
++    return { status: SESSION_STATUS.FAILED, ...write };
+   }
+   return failSession(sessionId, phaseIndex, `[RECOVERABLE] ${reason}`);
+ }
+@@ -305,8 +324,8 @@
+   );
+   // Route through V2 with FAILED_TERMINAL reason code (distinct from RUNTIME_FAILURE).
+   if (isTerminalOutcomeV2Enabled()) {
+-    await v2RouteTerminal(sessionId, "failed", `[TERMINAL] ${reason}`, "FAILED_TERMINAL");
+-    return { status: SESSION_STATUS.FAILED };
++    const write = await v2RouteTerminal(sessionId, "failed", `[TERMINAL] ${reason}`, "FAILED_TERMINAL");
++    return { status: SESSION_STATUS.FAILED, ...write };
+   }
+   return failSession(sessionId, phaseIndex, `[TERMINAL] ${reason}`);
+ }
+--- a/server/lib/runtime/phase-controller.ts
++++ b/server/lib/runtime/phase-controller.ts
+@@ -1,3 +1,4 @@
++import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
+ // ═══════════════════════════════════════════════════════════════════════════
+ // PHASE CONTROLLER — runtime execution loop (NOT a routing authority).
+ //
+@@ -17,6 +18,11 @@
+   FINALIZATION_INSTANCE_ID,
+ } from "./execution-context";
+ import { setSessionStatusTracked } from "./session-state-transitions";
++import {
++  clearSessionAbortController,
++  isCanonicalTerminalLockAbort,
++  registerSessionAbortController,
++} from "./session-execution-abort";
+ import { snapshotEvents } from "./snapshot-events";
+ import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer, containsNonDeliverableArtifact, buildNonDecisionPersonalAdvisoryBody } from "./final-answer-resolver";
+ // Task #1244 — phase-controller predicts the resolver's verified-phase
+@@ -9418,12 +9424,24 @@
+   userApiKey?: string,
+   inputContentType?: "interpretive" | "factual"
+ ): Promise<RunSessionToCompletionResult> {
+-  // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
+-  // so concurrent sessions never contaminate each other's LLM-call tallies.
+-  const { runWithLlmCallCounter } = await import("./providers");
+-  return runWithLlmCallCounter(() => runSessionToCompletionInner(
+-    sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType,
+-  ));
++  // Every execution entrypoint participates in the same terminal-cancellation
++  // bus. This is especially important for parallel phase groups: one member may
++  // reach canonical finalization while siblings still have provider calls in
++  // flight. The finalization gate broadcasts to every registered controller.
++  const executionAbort = new AbortController();
++  registerSessionAbortController(sessionId, executionAbort);
++
++  try {
++    // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
++    // so concurrent sessions never contaminate each other's LLM-call tallies.
++    const { runWithLlmCallCounter } = await import("./providers");
++    return await runWithLlmCallCounter(() => runSessionToCompletionInner(
++      sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType,
++      executionAbort.signal,
++    ));
++  } finally {
++    clearSessionAbortController(sessionId, executionAbort);
++  }
+ }
+ 
+ async function runSessionToCompletionInner(
+@@ -9433,10 +9451,41 @@
+   provider: string,
+   phaseRoute: string[],
+   userApiKey?: string,
+-  inputContentType?: "interpretive" | "factual"
++  inputContentType?: "interpretive" | "factual",
++  executionSignal?: AbortSignal,
+ ): Promise<RunSessionToCompletionResult> {
+   const phaseEvents: RunSessionToCompletionPhaseEvent[] = [];
+ 
++  const terminalResultAfterCanonicalAbort = async (): Promise<RunSessionToCompletionResult | null> => {
++    if (!isCanonicalTerminalLockAbort(executionSignal?.reason)) return null;
++
++    // Read live storage, not the phase snapshot cache: the terminal writer has
++    // already committed terminalStateLocked before broadcasting the abort.
++    const terminalSession = await storage.getSession(sessionId).catch(() => null);
++    const terminalAI =
++      (terminalSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
++    if (!terminalSession || terminalAI.terminalStateLocked !== true) return null;
++
++    if (terminalSession.status === "completed" || terminalSession.status === "completed_with_errors" || terminalSession.status === "degraded") {
++      return { finalized: true, hardlocked: false, phaseEvents };
++    }
++    if (terminalSession.status === "hardlocked" || terminalSession.status === "hardlocked_reviewable") {
++      return {
++        finalized: false,
++        hardlocked: true,
++        hardlockReason: "Canonical terminal lock acquired during concurrent phase execution.",
++        phaseEvents,
++      };
++    }
++
++    return {
++      finalized: false,
++      hardlocked: false,
++      unexpectedStatus: terminalSession.status,
++      phaseEvents,
++    };
++  };
++
+   // Task #765: organize the route into conflict-free parallel groups. Under the
+   // current conservative dependency model every group is a singleton, so this is
+   // behaviourally identical to the old per-phase loop. The wiring is in place so
+@@ -9537,6 +9586,9 @@
+   }
+ 
+   for (const group of groups) {
++    const _terminalStopBeforeGroup = await terminalResultAfterCanonicalAbort();
++    if (_terminalStopBeforeGroup) return _terminalStopBeforeGroup;
++
+     // Task #1403 CR fix: capture _groupRouteStart BEFORE incrementing
+     // _cumulativePhaseCount.  This is the deterministic route offset of the
+     // first phase in this group and is used as groupStartIndex below.
+@@ -9559,6 +9611,8 @@
+       currentSession.status === "failed" ||
+       currentSession.status === "knowledge_gap"
+     ) {
++      const _terminalStop = await terminalResultAfterCanonicalAbort();
++      if (_terminalStop) return _terminalStop;
+       break;
+     }
+ 
+@@ -9607,7 +9661,17 @@
+     const runOneSingle = async (phaseId: string) => {
+       const startTs = Date.now();
+       const llmCallsBefore = getActiveLlmCallCount();
+-      const result = await advanceSession(sessionId, protocol, userInput, provider, userApiKey, inputContentType);
++      const result = await advanceSession(
++        sessionId,
++        protocol,
++        userInput,
++        provider,
++        userApiKey,
++        inputContentType,
++        undefined,
++        undefined,
++        executionSignal,
++      );
+       const llmCallsAfter = getActiveLlmCallCount();
+       return {
+         phaseId,
+@@ -9624,7 +9688,7 @@
+       const llmCallsBefore = getActiveLlmCallCount();
+       const result = await advanceSession(
+         sessionId, protocol, userInput, provider, userApiKey, inputContentType,
+-        undefined, undefined, undefined, undefined, undefined, undefined,
++        undefined, undefined, executionSignal, undefined, undefined, undefined,
+         phaseIdx, true, _effectiveGroupStart,
+       );
+       const llmCallsAfter = getActiveLlmCallCount();
+@@ -9704,6 +9768,8 @@
+                 groupResults.push(settled.value);
+               } else {
+                 const phaseErr = settled.reason;
++                const _terminalStop = await terminalResultAfterCanonicalAbort();
++                if (_terminalStop) return _terminalStop;
+                 const outcome = await handlePhaseLoopFailure({
+                   sessionId,
+                   err: phaseErr,
+@@ -9742,8 +9808,12 @@
+               try {
+                 const _tailResult = await runOneSingle(_tailPhaseId);
+                 groupResults.push(_tailResult);
++                const _terminalStop = await terminalResultAfterCanonicalAbort();
++                if (_terminalStop) return _terminalStop;
+                 if (_tailResult.hardlocked) break;
+               } catch (tailErr) {
++                const _terminalStop = await terminalResultAfterCanonicalAbort();
++                if (_terminalStop) return _terminalStop;
+                 const outcome = await _hplf({
+                   sessionId,
+                   err: tailErr,
+@@ -9771,6 +9841,9 @@
+           // k=0/k=1 case where _serialTailIds drove all phases through runOneSingle
+           // and groupResults was populated above.
+           if (groupResults.length > 0) {
++            const _terminalStop = await terminalResultAfterCanonicalAbort();
++            if (_terminalStop) return _terminalStop;
++
+             const groupEndTime = Date.now();
+             const groupDurationMs = groupEndTime - groupDispatchStart;
+ 
+@@ -9848,7 +9921,11 @@
+     for (const phaseId of _effectiveGroup) {
+       try {
+         groupResults.push(await runOneSingle(phaseId));
++        const _terminalStop = await terminalResultAfterCanonicalAbort();
++        if (_terminalStop) return _terminalStop;
+       } catch (phaseErr: unknown) {
++        const _terminalStop = await terminalResultAfterCanonicalAbort();
++        if (_terminalStop) return _terminalStop;
+         const { handlePhaseLoopFailure } = await import("./phase-loop-safety-net");
+         const { EnrichedInfraFailure } = await import("./phase-loop-error-classifier");
+ 
+@@ -9919,6 +9996,9 @@
+     await new Promise<void>(resolve => setImmediate(resolve));
+   }
+ 
++  const _terminalStopAfterLoop = await terminalResultAfterCanonicalAbort();
++  if (_terminalStopAfterLoop) return _terminalStopAfterLoop;
++
+   const finalSession = await getCachedSession(sessionId);
+   if (!finalSession) {
+     throw new Error(`[RUN-TO-COMPLETION] Session ${sessionId} not found after phase loop`);
+@@ -10084,6 +10164,26 @@
+     throw new Error(`Session ${sessionId} not found`);
+   }
+ 
++  const pcSessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
++
++  // Canonical terminal lock is the strongest no-execution signal.  Check it
++  // independently of sessions.status because a direct caller can race the
++  // status-column mirror or enter with an old in_progress snapshot.
++  if (pcSessionAI.terminalStateLocked === true) {
++    const isHardlocked =
++      session.status === "hardlocked" || session.status === "hardlocked_reviewable";
++    return {
++      success: false,
++      hardlocked: isHardlocked,
++      hardlockReason: isHardlocked
++        ? "Session is canonically terminal-locked. No further execution permitted."
++        : undefined,
++      sessionComplete: true,
++      nextPhaseIndex: session.currentPhaseIndex,
++      message: `Session is canonically terminal-locked (${session.status}). No further phase execution permitted.`,
++    };
++  }
++
+   if (session.status === "hardlocked") {
+     return {
+       success: false,
+@@ -10116,13 +10216,23 @@
+     };
+   }
+ 
+-  if (session.status === "completed" || session.status === "finalizing") {
++  if (isTerminalSessionStatus(session.status)) {
+     return {
+       success: false,
+       hardlocked: false,
+       sessionComplete: true,
+       nextPhaseIndex: session.currentPhaseIndex,
+-      message: session.status === "finalizing" ? "Session is finalizing. Synthesis in progress." : "Session already completed.",
++      message: `Session is already terminal (${session.status}). No further phase execution permitted.`,
++    };
++  }
++
++  if (session.status === "finalizing") {
++    return {
++      success: false,
++      hardlocked: false,
++      sessionComplete: true,
++      nextPhaseIndex: session.currentPhaseIndex,
++      message: "Session is finalizing. Synthesis in progress.",
+     };
+   }
+ 
+@@ -10134,7 +10244,6 @@
+   const _capturedRouteGeneration: number =
+     (session as Record<string, unknown>).routeExecutionGeneration as number ?? 0;
+ 
+-  const pcSessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+   const inevitableMode = createActiveModeFromAI(pcSessionAI);
+   const decisionInevitableActive = inevitableMode.active;
+ 
+--- a/server/routes.ts
++++ b/server/routes.ts
+@@ -8,6 +8,12 @@
+   hardlockSession,
+   markSessionCompleted,
+ } from "./lib/runtime/session-state-transitions";
++import {
++  abortSessionExecution,
++  clearSessionAbortController,
++  isCanonicalTerminalLockAbort,
++  registerSessionAbortController,
++} from "./lib/runtime/session-execution-abort";
+ import { renderOgCardSvg } from "./lib/share-og-tags";
+ import {
+   verifyValidationBypass,
+@@ -577,7 +583,6 @@
+ });
+ 
+ const activeSequentialLoops = new Set<number>();
+-const sessionAbortControllers = new Map<number, AbortController>();
+ 
+ const PHASE_TIMEOUT_MS = parseInt(process.env.PHASE_TIMEOUT_MS || "600000", 10);
+ 
+@@ -771,7 +776,6 @@
+   }
+   activeSequentialLoops.add(sessionId);
+   const sessionAbort = new AbortController();
+-  sessionAbortControllers.set(sessionId, sessionAbort);
+ 
+   const versionCheckSession = await storage.getSession(sessionId);
+   const executionVersion = versionCheckSession?.executionVersion || "legacy";
+@@ -832,6 +836,12 @@
+   let governorFinalDecisionType: "deterministic" | "conditional" | "underdetermined" | null = null;
+ 
+   const timedOutPhases: string[] = [];
++  let terminalLockStoppedExecution = false;
++
++  // Register only when phase execution is about to begin. Initialization above
++  // performs no cancellable provider work; delaying registration prevents an
++  // initialization exception from leaving a stale controller in the shared map.
++  registerSessionAbortController(sessionId, sessionAbort);
+ 
+   try {
+     let coreFailed = false;
+@@ -841,6 +851,14 @@
+     for (let i = startIndex; i < routePhases.length; i++) {
+       const current = await storage.getSession(sessionId);
+       if (!current || current.status === "hardlocked" || current.status === "hardlocked_reviewable" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap" || current.status === "finalizing" || current.status === "degraded" || current.status === "completed_with_errors") {
++        const currentAI =
++          (current?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
++        if (
++          currentAI.terminalStateLocked === true ||
++          isCanonicalTerminalLockAbort(sessionAbort.signal.reason)
++        ) {
++          terminalLockStoppedExecution = true;
++        }
+         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
+         break;
+       }
+@@ -1371,7 +1389,24 @@
+       }
+ 
+       if (sessionAbort.signal.aborted) {
+-        console.log(`[SEQ] Session ${sessionId} aborted before phase ${currentPhaseId}`);
++        if (isCanonicalTerminalLockAbort(sessionAbort.signal.reason)) {
++          terminalLockStoppedExecution = true;
++          await storage.createAuditLog({
++            sessionId,
++            action: "session_execution_stopped_after_terminal_lock",
++            details: {
++              phaseId: currentPhaseId,
++              phaseIndex: i + 1,
++              stage: "between_phases",
++              reason: sessionAbort.signal.reason,
++              timestamp: Date.now(),
++            },
++          }).catch((err: unknown) =>
++            console.warn(`[SEQ] Session ${sessionId}: terminal-lock stop audit failed:`, err instanceof Error ? err.message : String(err)),
++          );
++        } else {
++          console.log(`[SEQ] Session ${sessionId} aborted before phase ${currentPhaseId}`);
++        }
+         break;
+       }
+ 
+@@ -1406,9 +1441,9 @@
+             }
+             phaseAbort.signal.addEventListener("abort", onAbort, { once: true });
+             if (!sessionAbort.signal.aborted) {
+-              sessionAbort.signal.addEventListener("abort", () => phaseAbort.abort(), { once: true });
++              sessionAbort.signal.addEventListener("abort", () => phaseAbort.abort(sessionAbort.signal.reason), { once: true });
+             } else {
+-              phaseAbort.abort();
++              phaseAbort.abort(sessionAbort.signal.reason);
+             }
+           }),
+         ]);
+@@ -1429,6 +1464,30 @@
+         });
+ 
+         const wasTimeout = phaseTimedOut;
++        const wasCanonicalTerminalLock =
++          !wasTimeout && isCanonicalTerminalLockAbort(sessionAbort.signal.reason);
++
++        if (wasCanonicalTerminalLock) {
++          terminalLockStoppedExecution = true;
++          await storage.createAuditLog({
++            sessionId,
++            action: "session_execution_stopped_after_terminal_lock",
++            details: {
++              phaseId: currentPhaseId,
++              phaseIndex: i + 1,
++              stage: "in_flight_phase",
++              reason: sessionAbort.signal.reason,
++              timestamp: Date.now(),
++            },
++          }).catch((err: unknown) =>
++            console.warn(`[SEQ] Session ${sessionId}: terminal-lock stop audit failed:`, err instanceof Error ? err.message : String(err)),
++          );
++          // Canonical terminalization is a successful lifecycle transition, not
++          // an admin/watchdog failure.  Do not mark phase executions timed_out,
++          // fail the session, restore credits, or run partial-abort synthesis.
++          break;
++        }
++
+         const reason = wasTimeout
+           ? `Phase ${currentPhaseId} exceeded ${PHASE_TIMEOUT_MS / 1000}s timeout`
+           : "Session aborted by admin or watchdog";
+@@ -1987,6 +2046,12 @@
+ 
+       await new Promise<void>(resolve => setImmediate(resolve));
+     }
++
++    if (terminalLockStoppedExecution) {
++      console.log(`[SEQ] Session ${sessionId}: canonical terminal lock stopped execution; skipping all post-loop failure/recovery work.`);
++      return;
++    }
++
+     if (timedOutPhases.length > 0) {
+       console.log(`[SEQ] Session ${sessionId} completed with ${timedOutPhases.length} timed-out phase(s): ${timedOutPhases.join(", ")}`);
+       await storage.createAuditLog({
+@@ -3456,7 +3521,7 @@
+     console.error(`[SEQ] Session ${sessionId} loop terminated — original error: ${errMsg}`);
+   } finally {
+     activeSequentialLoops.delete(sessionId);
+-    sessionAbortControllers.delete(sessionId);
++    clearSessionAbortController(sessionId, sessionAbort);
+   }
+ }
+ 
+@@ -5239,8 +5304,10 @@
+             const escalationThreshold = 30 * 60 * 1000;
+             if (stuckDuration > escalationThreshold) {
+               console.warn(`[WATCHDOG] Session ${s.id} has active loop but stuck for ${Math.round(stuckDuration / 60000)}min — force-failing`);
+-              const loopAbort = sessionAbortControllers.get(s.id);
+-              if (loopAbort) loopAbort.abort();
++              abortSessionExecution(s.id, {
++                code: "stuck_session_watchdog_escalation",
++                source: "stuck_session_watchdog",
++              });
+               await ensureCanonicalTerminalClosure({
+                 sessionId: s.id,
+                 reason: "watchdog_timeout",
+@@ -5775,16 +5842,44 @@
+       const candidateSessions = await db.select().from(sessions)
+         .where(and(
+           sql`status = 'in_progress'`,
++          sql`(${sessions.adaptiveIntelligence} ->> 'terminalStateLocked') IS DISTINCT FROM 'true'`,
+           gte(sessions.createdAt, minCreatedAt),
+           lte(sessions.createdAt, maxCreatedAt),
+         ));
+ 
+       for (const s of candidateSessions) {
+-        const sessionAge = now - new Date(s.createdAt).getTime();
++        // Candidate rows are snapshots.  Re-read immediately before acting so a
++        // session that terminalized after the SELECT cannot be ghost-failed or
++        // refunded from stale data.
++        const freshSession = await storage.getSession(s.id).catch(() => null);
++        const freshAI =
++          (freshSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
++        if (
++          !freshSession ||
++          freshSession.status !== "in_progress" ||
++          freshAI.terminalStateLocked === true
++        ) {
++          await storage.createAuditLog({
++            sessionId: s.id,
++            action: "ghost_candidate_stale_skipped",
++            details: {
++              queriedStatus: s.status,
++              freshStatus: freshSession?.status ?? null,
++              terminalStateLocked: freshAI.terminalStateLocked === true,
++              timestamp: now,
++            },
++          }).catch((err: unknown) =>
++            console.warn(`[GHOST-WATCHDOG] Session ${s.id}: stale-skip audit failed:`, err instanceof Error ? err.message : String(err)),
++          );
++          continue;
++        }
++
++        const live = freshSession;
++        const sessionAge = now - new Date(live.createdAt).getTime();
+ 
+-        if (s.status === "in_progress") {
++        if (live.status === "in_progress") {
+           // Task #751: read sessions.has_user_input column instead of paginated audit-log scan.
+-          const hasSessionInput = s.hasUserInput === true;
++          const hasSessionInput = live.hasUserInput === true;
+           // Task #764: ghost classification predicate is centralized in
+           // server/lib/runtime/session-state-guards.ts and pinned by
+           // tests/unit/ghost-watchdog-predicates.test.ts. Calling the
+@@ -5802,25 +5897,37 @@
+             // synthesis begins. Integration-test sessions that seed phase outputs directly (without
+             // going through recordSessionInput) legitimately have has_user_input=false, but they
+             // are NOT ghosts — they are actively being finalized.
+-            const _ghostCheckAI = (s.adaptiveIntelligence as Record<string, unknown>) || {};
++            const _ghostCheckAI = (live.adaptiveIntelligence as Record<string, unknown>) || {};
+             if (_ghostCheckAI.deliveryState === "processing") {
+               console.log(`[GHOST-WATCHDOG] Session ${s.id}: Skipping no_input_recorded — deliveryState=processing (actively finalizing, not a ghost).`);
+             } else {
+             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
+-            await failSession(s.id, 0, "Routes terminal write (route_failed)");
++            const ghostTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
++            if (!ghostTransition.applied) {
++              await storage.createAuditLog({
++                sessionId: s.id,
++                action: "ghost_candidate_superseded",
++                details: {
++                  reason: "no_input_recorded",
++                  disposition: ghostTransition.disposition,
++                  timestamp: now,
++                },
++              }).catch(() => undefined);
++              continue;
++            }
+             await storage.createAuditLog({
+               sessionId: s.id,
+               action: "ghost_session_detected",
+               details: {
+                 reason: "no_input_recorded",
+                 sessionAgeMs: sessionAge,
+-                status: s.status,
+-                phaseRoute: s.phaseRoute,
++                status: live.status,
++                phaseRoute: live.phaseRoute,
+                 detectedAt: now,
+               },
+             });
+-            if (s.userSessionId) {
+-              const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
++            if (live.userSessionId) {
++              const userSess = await storage.getUserSessionById(live.userSessionId).catch(() => null);
+               if (userSess?.sessionToken) {
+                 await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
+                   console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=no_input_recorded):`, err);
+@@ -5828,10 +5935,10 @@
+                 });
+               }
+               if (userSess?.inviteCodeId) {
+-                // Task #2268: s.reasoningEscalationOptIn is the DB-persisted per-run choice
++                // Task #2268: live.reasoningEscalationOptIn is the DB-persisted per-run choice
+                 // for THIS session (this watchdog spans multiple sessions/handlers, so it
+                 // must read the column rather than rely on a request-scoped closure var).
+-                const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
++                const ghostExtraCost = live.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+                 await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
+                   console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=no_input_recorded):`, err);
+                   storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+@@ -5842,9 +5949,9 @@
+           }
+         }
+ 
+-        if (s.status === "in_progress" && sessionAge > 60 * 1000) {
++        if (live.status === "in_progress" && sessionAge > 60 * 1000) {
+           // Task #751: column-driven check, no audit-log scan.
+-          const hasSessionInput = s.hasUserInput === true;
++          const hasSessionInput = live.hasUserInput === true;
+           if (hasSessionInput) {
+             const logs = await storage.getAuditLogs(s.id, 50);
+             const phaseExecs = await storage.getPhaseExecutions(s.id).catch(() => []);
+@@ -5865,7 +5972,19 @@
+             });
+             if (stallKind === "execution_pipeline_stalled") {
+               console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
+-              await failSession(s.id, 0, "Routes terminal write (route_failed)");
++              const ghostTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
++              if (!ghostTransition.applied) {
++                await storage.createAuditLog({
++                  sessionId: s.id,
++                  action: "ghost_candidate_superseded",
++                  details: {
++                    reason: "execution_pipeline_stalled",
++                    disposition: ghostTransition.disposition,
++                    timestamp: now,
++                  },
++                }).catch(() => undefined);
++                continue;
++              }
+               await storage.createAuditLog({
+                 sessionId: s.id,
+                 action: "ghost_session_detected",
+@@ -5877,8 +5996,8 @@
+                   detectedAt: now,
+                 },
+               });
+-              if (s.userSessionId) {
+-                const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
++              if (live.userSessionId) {
++                const userSess = await storage.getUserSessionById(live.userSessionId).catch(() => null);
+                 if (userSess?.sessionToken) {
+                   await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
+                     console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_stalled):`, err);
+@@ -5887,7 +6006,7 @@
+                 }
+                 if (userSess?.inviteCodeId) {
+                   // Task #2268: see comment above — read the persisted column, not a closure var.
+-                  const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
++                  const ghostExtraCost = live.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+                   await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
+                     console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_stalled):`, err);
+                     storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+@@ -6695,7 +6814,24 @@
+         definition: protocol.definition as { phases: any[] },
+       };
+ 
+-      const controllerResult = await advanceSession(sessionId, protocolDef, userInput, provider);
++      const executeAbort = new AbortController();
++      registerSessionAbortController(sessionId, executeAbort);
++      let controllerResult: Awaited<ReturnType<typeof advanceSession>>;
++      try {
++        controllerResult = await advanceSession(
++          sessionId,
++          protocolDef,
++          userInput,
++          provider,
++          undefined,
++          undefined,
++          undefined,
++          undefined,
++          executeAbort.signal,
++        );
++      } finally {
++        clearSessionAbortController(sessionId, executeAbort);
++      }
+ 
+       // Get updated session and latest log
+       const updatedSession = await storage.getSession(sessionId);
+@@ -6901,10 +7037,10 @@
+         });
+       }
+ 
+-      const existingAbort = sessionAbortControllers.get(sessionId);
+-      if (existingAbort) {
+-        existingAbort.abort();
+-      }
++      abortSessionExecution(sessionId, {
++        code: "admin_force_fail",
++        source: "admin_force_fail_endpoint",
++      });
+       await failSession(sessionId, session.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
+ 
+       await storage.createAuditLog({
+--- a/tests/unit/route-classifier.test.ts
++++ b/tests/unit/route-classifier.test.ts
+@@ -22,6 +22,7 @@
+ } from "../../server/lib/runtime/execution-governor";
+ import {
+   classifyRouteFamily,
++  computeActiveCapabilitySet,
+   detectPersonalStakes,
+   ROUTE_FAMILY_CONFIDENCE_THRESHOLD,
+ } from "../../server/lib/runtime/route-families";
+@@ -1278,10 +1279,10 @@
+   });
+ });
+ 
+-describe("Task #1972 — classifier version is 1.4.0 after new fields", () => {
+-  it("classifierVersion is 1.4.0", () => {
++describe("route classifier version reflects primary-authority repair", () => {
++  it("classifierVersion is 1.5.0", () => {
+     const result = classifyRouteFamily("How do I write a recursive function in Python?");
+-    expect(result.classifierVersion).toBe("1.4.0");
++    expect(result.classifierVersion).toBe("1.5.0");
+   });
+ });
+ 
+@@ -1337,15 +1338,16 @@
+ });
+ 
+ // ═════════════════════════════════════════════════════════════════════════════
+-// SECTION — Task #2048 — classifier personal-stakes PAR promotion
++// SECTION — Route authority — personal stakes are additive context, not primary
+ //
+-// Verifies that classifyRouteFamily promotes personally-framed + emotionally-
+-// loaded prompts to personal_advisory_reflection even when their surface topic
+-// would otherwise score for another route family.
++// A prompt may be personally consequential without becoming a PAR-primary
++// session. The domain/decision route keeps primary authority while PAR remains
++// available to the active-capability composition layer when personal stakes are
++// genuinely present. Pure coping/crisis prompts still route to PAR.
+ // ═════════════════════════════════════════════════════════════════════════════
+ 
+-describe("Task #2048 — classifyRouteFamily personal-stakes promotion", () => {
+-  it("routes a personally-framed failing-business prompt to PAR with hasPersonalStakes=true", () => {
++describe("route authority — personal stakes and founder decisions", () => {
++  it("keeps a pure personal-crisis prompt on PAR", () => {
+     const result = classifyRouteFamily(
+       "My business is failing and I don't know what to do. I'm scared it's all falling apart.",
+     );
+@@ -1353,6 +1355,56 @@
+     expect(result.hasPersonalStakes).toBe(true);
+   });
+ 
++  it("deterministically routes the canonical founder-financing prompt to decision_ethics_tradeoff", () => {
++    const prompt =
++      "I'm deciding whether to take outside investment or stay bootstrapped. " +
++      "We're at $180K ARR, growing 15% month-over-month, but I need capital to hire. " +
++      "The investor is offering $500K for 20% equity at a $2.5M valuation. Should I take it?";
++
++    const result = classifyRouteFamily(prompt);
++
++    expect(result.routeFamily).toBe("decision_ethics_tradeoff");
++    expect(result.fallbackUsed).toBe(false);
++    expect(result.confidenceScore).toBeGreaterThanOrEqual(0.65);
++    expect(result.hintApplied).toBeNull();
++  });
++
++  it("keeps decision primary and adds PAR secondarily when a founder decision has personal distress", () => {
++    const prompt =
++      "My company is failing and I don't know what to do. " +
++      "An investor offered $500K for 20% equity at a $2.5M valuation. Should I take the deal?";
++
++    const classification = classifyRouteFamily(prompt);
++    const capabilities = computeActiveCapabilitySet(prompt, null, classification);
++
++    expect(classification.routeFamily).toBe("decision_ethics_tradeoff");
++    expect(classification.hasPersonalStakes).toBe(true);
++    expect(classification.hintApplied).not.toBe("PERSONAL_STAKES_DETECTED");
++    expect(capabilities.primary).toBe("decision_ethics_tradeoff");
++    expect(capabilities.activeRouteFamilies).toContain("personal_advisory_reflection");
++    expect(
++      capabilities.capabilities.find((c) => c.routeFamily === "personal_advisory_reflection")?.isPrimary,
++    ).toBe(false);
++  });
++
++  it("does not use generic first-person grammar as a PAR-primary override", () => {
++    const prompt =
++      "I need to decide whether to raise capital. The investor is offering $750K for 20% equity " +
++      "at a $3.75M valuation. Should I accept the term sheet?";
++    const result = classifyRouteFamily(prompt);
++    expect(result.routeFamily).toBe("decision_ethics_tradeoff");
++    expect(result.hintApplied).not.toBe("ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE");
++  });
++
++  it("preserves personal-career decisions as PAR instead of overcorrecting toward business strategy", () => {
++    const prompt =
++      "I'm 38, at peak earning years, and thinking about leaving my stable $180k/year corporate job to start a business. " +
++      "I want to quit. Everyone around me says this is financially irresponsible and I'll regret it. Should I go for it?";
++    const result = classifyRouteFamily(prompt);
++    expect(result.routeFamily).toBe("personal_advisory_reflection");
++    expect(result.hintApplied).toBe("PERSONAL_LIFE_CAREER_OVERRIDE");
++  });
++
+   it("classifies a clean analytical prompt without personal-stakes promotion", () => {
+     const result = classifyRouteFamily(
+       "What are the main causes of small business failure according to economic research?",
+@@ -1366,7 +1418,7 @@
+     expect(result.hasPersonalStakes).toBe(false);
+   });
+ 
+-  it("hasPersonalStakes is present on all classification results (optional boolean)", () => {
++  it("hasPersonalStakes is present on all classification results", () => {
+     const result = classifyRouteFamily("How do I write a for-loop in Python?");
+     expect(typeof result.hasPersonalStakes).toBe("boolean");
+   });
+--- a/tests/unit/retry-manager-normalize.test.ts
++++ b/tests/unit/retry-manager-normalize.test.ts
+@@ -30,6 +30,7 @@
+ const logSecurityViolationMock = vi.fn().mockResolvedValue(undefined);
+ const storageGetSessionMock = vi.fn().mockResolvedValue(null);
+ const storageUpdatePhaseExecutionMock = vi.fn().mockResolvedValue(undefined);
++const isRetryableProviderErrorMock = vi.fn().mockReturnValue(false);
+ 
+ vi.mock("../../server/lib/runtime/providers", async () => {
+   const actual = await vi.importActual<typeof import("../../server/lib/runtime/providers")>(
+@@ -39,7 +40,7 @@
+     ...actual,
+     callModel: (...args: unknown[]) => callModelMock(...args),
+     getFailoverProviders: vi.fn().mockReturnValue(["openai"]),
+-    isRetryableProviderError: vi.fn().mockReturnValue(false),
++    isRetryableProviderError: (...args: unknown[]) => isRetryableProviderErrorMock(...args),
+   };
+ });
+ 
+@@ -81,7 +82,7 @@
+     },
+ }));
+ 
+-import { executeWithRetry } from "../../server/lib/runtime/retry-manager";
++import { executeWithRetry, PhaseCancelledError } from "../../server/lib/runtime/retry-manager";
+ import type { PhaseDefinition, PhaseExecutionContext } from "../../server/lib/runtime/types";
+ 
+ function makePhase(overrides: Partial<PhaseDefinition> = {}): PhaseDefinition {
+@@ -125,11 +126,12 @@
+   callModelMock.mockReset();
+   validatePhaseOutputMock.mockReset();
+   checkHardlockConditionsMock.mockReset();
+-  logSessionEventMock.mockClear();
++  logSessionEventMock.mockReset().mockResolvedValue(undefined);
+   logTelemetryEventMock.mockClear();
+   logRetryMock.mockClear();
+   storageGetSessionMock.mockReset().mockResolvedValue(null);
+   storageUpdatePhaseExecutionMock.mockReset().mockResolvedValue(undefined);
++  isRetryableProviderErrorMock.mockReset().mockReturnValue(false);
+ 
+   // Defaults that satisfy the happy path: validation passes, no hardlock.
+   validatePhaseOutputMock.mockReturnValue({
+@@ -407,3 +409,79 @@
+     expect(result.callError).toBeUndefined();
+   });
+ });
++
++describe("executeWithRetry — canonical/session cancellation frontier", () => {
++  it("does not start a provider call when the upstream signal is already aborted", async () => {
++    const phase = makePhase({ retryLimit: 2 });
++    const controller = new AbortController();
++    controller.abort({
++      code: "canonical_terminal_lock_acquired",
++      source: "unit-test",
++    });
++
++    const ctx = { ...makeCtx(phase), signal: controller.signal };
++
++    await expect(executeWithRetry(ctx, 7)).rejects.toBeInstanceOf(PhaseCancelledError);
++    expect(callModelMock).not.toHaveBeenCalled();
++  });
++
++  it("stops an in-flight provider call without failover, retry, or validation after canonical cancellation", async () => {
++    const phase = makePhase({ retryLimit: 2 });
++    const controller = new AbortController();
++
++    callModelMock.mockImplementationOnce((options: { signal?: AbortSignal }) =>
++      new Promise((_resolve, reject) => {
++        const rejectAbort = () => {
++          const err = Object.assign(new Error("transport aborted"), { name: "AbortError" });
++          reject(err);
++        };
++        if (options.signal?.aborted) {
++          rejectAbort();
++          return;
++        }
++        options.signal?.addEventListener("abort", rejectAbort, { once: true });
++      }),
++    );
++
++    const ctx = { ...makeCtx(phase), signal: controller.signal };
++    const execution = executeWithRetry(ctx, 8);
++
++    await vi.waitFor(() => expect(callModelMock).toHaveBeenCalledTimes(1));
++    controller.abort({
++      code: "canonical_terminal_lock_acquired",
++      source: "unit-test",
++    });
++
++    await expect(execution).rejects.toBeInstanceOf(PhaseCancelledError);
++    expect(callModelMock).toHaveBeenCalledTimes(1);
++    expect(validatePhaseOutputMock).not.toHaveBeenCalled();
++    expect(
++      logSessionEventMock.mock.calls.some((c) => c[1] === "phase_retry_backoff_delay"),
++    ).toBe(false);
++  });
++
++  it("interrupts retry backoff immediately and never starts the next attempt", async () => {
++    const phase = makePhase({ retryLimit: 1 });
++    const controller = new AbortController();
++
++    isRetryableProviderErrorMock.mockReturnValue(true);
++    callModelMock.mockRejectedValueOnce(new Error("transient provider failure"));
++    logSessionEventMock.mockImplementation(async (_sessionId: number, action: string) => {
++      if (action === "phase_retry_backoff_delay") {
++        controller.abort({
++          code: "canonical_terminal_lock_acquired",
++          source: "unit-test",
++        });
++      }
++    });
++
++    const ctx = { ...makeCtx(phase), signal: controller.signal };
++
++    await expect(executeWithRetry(ctx, 9)).rejects.toBeInstanceOf(PhaseCancelledError);
++    expect(callModelMock).toHaveBeenCalledTimes(1);
++    expect(
++      logSessionEventMock.mock.calls.some((c) => c[1] === "phase_retry_backoff_delay"),
++    ).toBe(true);
++  });
++});
++
+--- a/tests/unit/run-completion-hardening.test.ts
++++ b/tests/unit/run-completion-hardening.test.ts
+@@ -124,6 +124,15 @@
+     expect(cls.isNetworkError).toBe(true);
+     expect(cls.isRetryable).toBe(true);
+   });
++
++  it("treats AbortError as control-plane cancellation, not retryable network failure", () => {
++    const err = Object.assign(new Error("The operation was aborted"), { name: "AbortError", status: 503 });
++    const cls = classifyProviderError(err);
++    expect(cls.isNetworkError).toBe(false);
++    expect(cls.isRetryable).toBe(false);
++    expect(cls.isCreditsExhausted).toBe(false);
++    expect(isRetryableProviderError(err)).toBe(false);
++  });
+ });
+ 
+ // ─────────────────────────────────────────────────────────────────────────────
+--- /dev/null
++++ b/tests/unit/session-execution-abort.test.ts
+@@ -0,0 +1,103 @@
++import { afterEach, describe, expect, it } from "vitest";
++import {
++  abortSessionExecution,
++  clearSessionAbortController,
++  getSessionAbortController,
++  getSessionAbortControllerCount,
++  isCanonicalTerminalLockAbort,
++  registerSessionAbortController,
++} from "../../server/lib/runtime/session-execution-abort";
++
++const TEST_IDS = [990_001, 990_002, 990_003];
++
++afterEach(() => {
++  for (const id of TEST_IDS) clearSessionAbortController(id);
++});
++
++describe("session execution abort registry", () => {
++  it("signals a registered controller only after an explicit abort request and preserves structured reason", () => {
++    const sessionId = TEST_IDS[0];
++    const controller = new AbortController();
++    registerSessionAbortController(sessionId, controller);
++
++    expect(controller.signal.aborted).toBe(false);
++    expect(
++      abortSessionExecution(sessionId, {
++        code: "canonical_terminal_lock_acquired",
++        source: "canonical_finalization_gate",
++      }),
++    ).toBe(true);
++
++    expect(controller.signal.aborted).toBe(true);
++    expect(isCanonicalTerminalLockAbort(controller.signal.reason)).toBe(true);
++    expect(controller.signal.reason).toMatchObject({
++      code: "canonical_terminal_lock_acquired",
++      source: "canonical_finalization_gate",
++    });
++  });
++
++  it("does not report success when there is no live controller or it was already aborted", () => {
++    const sessionId = TEST_IDS[1];
++    expect(
++      abortSessionExecution(sessionId, {
++        code: "canonical_terminal_lock_acquired",
++        source: "unit-test",
++      }),
++    ).toBe(false);
++
++    const controller = new AbortController();
++    registerSessionAbortController(sessionId, controller);
++    expect(
++      abortSessionExecution(sessionId, {
++        code: "admin_force_fail",
++        source: "unit-test",
++      }),
++    ).toBe(true);
++    expect(
++      abortSessionExecution(sessionId, {
++        code: "canonical_terminal_lock_acquired",
++        source: "unit-test",
++      }),
++    ).toBe(false);
++  });
++
++  it("broadcasts terminal cancellation to every active runner for the session", () => {
++    const sessionId = TEST_IDS[2];
++    const first = new AbortController();
++    const second = new AbortController();
++
++    registerSessionAbortController(sessionId, first);
++    registerSessionAbortController(sessionId, second);
++    expect(getSessionAbortControllerCount(sessionId)).toBe(2);
++
++    expect(
++      abortSessionExecution(sessionId, {
++        code: "canonical_terminal_lock_acquired",
++        source: "unit-test",
++      }),
++    ).toBe(true);
++
++    expect(first.signal.aborted).toBe(true);
++    expect(second.signal.aborted).toBe(true);
++    expect(isCanonicalTerminalLockAbort(first.signal.reason)).toBe(true);
++    expect(isCanonicalTerminalLockAbort(second.signal.reason)).toBe(true);
++  });
++
++  it("expected-controller cleanup cannot delete another active runner's controller", () => {
++    const sessionId = TEST_IDS[2];
++    const oldController = new AbortController();
++    const replacementController = new AbortController();
++
++    registerSessionAbortController(sessionId, oldController);
++    registerSessionAbortController(sessionId, replacementController);
++    expect(getSessionAbortControllerCount(sessionId)).toBe(2);
++
++    clearSessionAbortController(sessionId, oldController);
++    expect(getSessionAbortController(sessionId)).toBe(replacementController);
++    expect(getSessionAbortControllerCount(sessionId)).toBe(1);
++
++    clearSessionAbortController(sessionId, replacementController);
++    expect(getSessionAbortController(sessionId)).toBeUndefined();
++    expect(getSessionAbortControllerCount(sessionId)).toBe(0);
++  });
++});
+--- /dev/null
++++ b/tests/unit/publish-terminal-frontier-contract.test.ts
+@@ -0,0 +1,128 @@
++import { describe, expect, it } from "vitest";
++import { readFileSync } from "fs";
++import { resolve } from "path";
++
++function source(path: string): string {
++  return readFileSync(resolve(process.cwd(), path), "utf8");
++}
++
++const finalization = source("server/lib/runtime/finalization-gate.ts");
++const routes = source("server/routes.ts");
++const transitions = source("server/lib/runtime/session-state-transitions.ts");
++const phaseController = source("server/lib/runtime/phase-controller.ts");
++const phase9b = source("server/lib/runtime/executors/phase-9b-executor.ts");
++
++describe("publish blocker repair — canonical terminal execution frontier", () => {
++  it("persists the terminal lock before signalling execution abort", () => {
++    const helperStart = finalization.indexOf("async function acquireCanonicalTerminalLock");
++    const helperEnd = finalization.indexOf("export async function persistCanonicalTerminalState", helperStart);
++    expect(helperStart).toBeGreaterThanOrEqual(0);
++    expect(helperEnd).toBeGreaterThan(helperStart);
++
++    const helper = finalization.slice(helperStart, helperEnd);
++    const lockWrite = helper.indexOf("terminalStateLocked: true");
++    const abortCall = helper.indexOf("abortSessionExecution(sessionId");
++    const audit = helper.indexOf('action: "canonical_terminal_lock_acquired"');
++
++    expect(lockWrite).toBeGreaterThanOrEqual(0);
++    expect(abortCall).toBeGreaterThan(lockWrite);
++    expect(audit).toBeGreaterThan(abortCall);
++  });
++
++  it("does not acquire/abort on a losing V2 finalizer claim", () => {
++    const skipped = finalization.indexOf("if (_persistResult.skipped === true)");
++    const v2Lock = finalization.indexOf(
++      "await acquireCanonicalTerminalLock(",
++      skipped,
++    );
++    expect(skipped).toBeGreaterThanOrEqual(0);
++    expect(v2Lock).toBeGreaterThan(skipped);
++
++    const between = finalization.slice(skipped, v2Lock);
++    expect(between).toContain("return {");
++    expect(between).not.toContain("abortSessionExecution(");
++  });
++
++  it("routes every canonical finalization lock path through the shared helper", () => {
++    const matches = finalization.match(/await acquireCanonicalTerminalLock\(/g) ?? [];
++    // V2 terminal outcome + legacy hardlock + legacy successful terminalization.
++    expect(matches).toHaveLength(3);
++  });
++
++  it("stops sequential-loop post-processing after canonical terminalization", () => {
++    expect(routes).toContain("terminalLockStoppedExecution = true");
++    expect(routes).toContain("isCanonicalTerminalLockAbort(sessionAbort.signal.reason)");
++    expect(routes).toContain("currentAI.terminalStateLocked === true");
++
++    const postLoopGuard = routes.indexOf("if (terminalLockStoppedExecution)");
++    const timeoutSummary = routes.indexOf("if (timedOutPhases.length > 0)", postLoopGuard);
++    expect(postLoopGuard).toBeGreaterThanOrEqual(0);
++    expect(timeoutSummary).toBeGreaterThan(postLoopGuard);
++    expect(routes.slice(postLoopGuard, timeoutSummary)).toContain("return;");
++  });
++
++  it("blocks direct phase-controller callers on both terminal lock and terminal status", () => {
++    const lockGuard = phaseController.indexOf("if (pcSessionAI.terminalStateLocked === true)");
++    const statusGuard = phaseController.indexOf("if (isTerminalSessionStatus(session.status))");
++    const phaseExecution = phaseController.indexOf("executePhase", statusGuard);
++
++    expect(lockGuard).toBeGreaterThanOrEqual(0);
++    expect(statusGuard).toBeGreaterThan(lockGuard);
++    expect(phaseExecution).toBeGreaterThan(statusGuard);
++  });
++});
++
++describe("publish blocker repair — watchdog ownership and stale-snapshot safety", () => {
++  it("excludes terminal-locked rows in SQL and re-reads each candidate before acting", () => {
++    expect(routes).toContain("terminalStateLocked') IS DISTINCT FROM 'true'");
++    const freshRead = routes.indexOf("const freshSession = await storage.getSession(s.id)");
++    const staleGuard = routes.indexOf("action: \"ghost_candidate_stale_skipped\"", freshRead);
++    const firstGhostFail = routes.indexOf("const ghostTransition = await failSession", staleGuard);
++
++    expect(freshRead).toBeGreaterThanOrEqual(0);
++    expect(staleGuard).toBeGreaterThan(freshRead);
++    expect(firstGhostFail).toBeGreaterThan(staleGuard);
++  });
++
++  it("restores credits only after this watchdog invocation proves its terminal write applied", () => {
++    const firstFail = routes.indexOf("const ghostTransition = await failSession");
++    const appliedGuard = routes.indexOf("if (!ghostTransition.applied)", firstFail);
++    const restore = routes.indexOf("restoreRunCredits", appliedGuard);
++
++    expect(firstFail).toBeGreaterThanOrEqual(0);
++    expect(appliedGuard).toBeGreaterThan(firstFail);
++    expect(restore).toBeGreaterThan(appliedGuard);
++
++    const appliedGuards = routes.match(/if \(!ghostTransition\.applied\)/g) ?? [];
++    expect(appliedGuards).toHaveLength(2);
++
++    expect(transitions).toContain("applied: boolean");
++    expect(transitions).toContain('disposition: "claim_denied"');
++    expect(transitions).toContain("if (persisted.skipped === true)");
++  });
++});
++
++describe("publish blocker repair — phase 9b cancellation semantics", () => {
++  it("distinguishes external cancellation from attempt timeout", () => {
++    expect(phase9b).toContain("class Phase9BExternalCancellationError");
++    expect(phase9b).toContain("let timedOut = false");
++    expect(phase9b).toContain("let externallyCancelled = false");
++  });
++
++  it("external cancellation exits before evidence clearing and retry scheduling", () => {
++    const catchStart = phase9b.indexOf("} catch (err: unknown) {");
++    const cancelBranch = phase9b.indexOf("externallyCancelled ||", catchStart);
++    const retryFailure = phase9b.indexOf('"phase_9b_attempt_failed"', cancelBranch);
++    const clearEvidence = phase9b.indexOf("clearEvidenceBySession", cancelBranch);
++
++    expect(cancelBranch).toBeGreaterThanOrEqual(0);
++    expect(retryFailure).toBeGreaterThan(cancelBranch);
++    expect(clearEvidence).toBeGreaterThan(cancelBranch);
++    const cancelSection = phase9b.slice(cancelBranch, Math.min(retryFailure, clearEvidence));
++    expect(cancelSection).toContain("throw");
++  });
++
++  it("uses abortable backoff instead of a raw timeout sleep", () => {
++    expect(phase9b).toContain("waitForPhase9BBackoff(1000 * (attempt + 1), externalSignal)");
++  });
++});

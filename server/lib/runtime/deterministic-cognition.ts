@@ -481,6 +481,96 @@ function parseJsonFromLLM(raw: string): any {
   return JSON.parse(cleaned);
 }
 
+// ── Structured output schemas for deterministic cognition steps 1–4 ───────────
+// These schemas are passed to callModel(structuredOutputSchema) so OpenAI
+// enforces the response shape at the API level, eliminating JSON extraction
+// errors from prose-wrapped or malformed outputs. parseJsonFromLLM remains
+// as a robust fallback for providers that don't support structured outputs.
+
+const PROBLEM_MODEL_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["entities","goals","constraints","known_facts","unknowns","assumptions","causal_links","decision_axes","failure_modes"],
+  properties: {
+    entities:      { type: "array", items: { type: "string" } },
+    goals:         { type: "array", items: { type: "string" } },
+    constraints:   { type: "array", items: { type: "string" } },
+    known_facts:   { type: "array", items: { type: "string" } },
+    unknowns:      { type: "array", items: { type: "string" } },
+    assumptions:   { type: "array", items: { type: "string" } },
+    causal_links:  { type: "array", items: { type: "string" } },
+    decision_axes: { type: "array", items: { type: "string" } },
+    failure_modes: { type: "array", items: { type: "string" } },
+  },
+} as const;
+
+const HYPOTHESES_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["hypotheses"],
+  properties: {
+    hypotheses: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: true,
+        properties: {
+          id:                 { type: "string" },
+          summary:            { type: "string" },
+          assumptions:        { type: "array", items: { type: "string" } },
+          supporting_evidence:{ type: "array", items: { type: "string" } },
+          risk:               { type: "string" },
+          disconfirmers:      { type: "array", items: { type: "string" } },
+        },
+      },
+    },
+  },
+} as const;
+
+const SCORES_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["scores"],
+  properties: {
+    scores: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: true,
+        properties: {
+          id:                  { type: "string" },
+          evidence_support:    { type: "number" },
+          assumption_fragility:{ type: "number" },
+          explanatory_power:   { type: "number" },
+          constraint_fit:      { type: "number" },
+        },
+      },
+    },
+  },
+} as const;
+
+const ADVERSARIAL_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["results"],
+  properties: {
+    results: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: true,
+        properties: {
+          id:                     { type: "string" },
+          contradiction:          { type: "boolean" },
+          unsupported_assumption: { type: "boolean" },
+          inferior_explanation:   { type: "boolean" },
+          scenario_failure:       { type: "boolean" },
+        },
+      },
+    },
+  },
+} as const;
+
 async function step1BuildProblemModel(userInput: string): Promise<ProblemModel> {
   const result = await callModel({
     provider: "openai",
@@ -491,6 +581,11 @@ async function step1BuildProblemModel(userInput: string): Promise<ProblemModel> 
     ],
     maxTokens: 1500,
     skipInspection: true,
+    structuredOutputSchema: {
+      name: "deterministic_problem_model",
+      description: "Structured deterministic cognition problem model",
+      schema: PROBLEM_MODEL_SCHEMA,
+    },
   });
 
   const parsed = parseJsonFromLLM(result.output);
@@ -522,9 +617,21 @@ async function step2GenerateHypotheses(
     ],
     maxTokens: 2000,
     skipInspection: true,
+    structuredOutputSchema: {
+      name: "deterministic_hypotheses",
+      description: "Structured hypothesis generation result wrapped in hypotheses array",
+      schema: HYPOTHESES_SCHEMA,
+    },
   });
 
-  const parsed = parseJsonFromLLM(result.output);
+  // Structured output returns {hypotheses: [...]}; fallback (older prompt, non-schema provider)
+  // may return a raw array. Accept both shapes for backward compatibility.
+  const rawParsed = parseJsonFromLLM(result.output);
+  const parsed = Array.isArray(rawParsed)
+    ? rawParsed
+    : Array.isArray((rawParsed as Record<string, unknown>)?.hypotheses)
+      ? (rawParsed as Record<string, unknown[]>).hypotheses
+      : rawParsed;
   if (!Array.isArray(parsed) || parsed.length < 2) {
     throw new Error(`Hypothesis generation produced ${Array.isArray(parsed) ? parsed.length : 0} hypotheses — minimum 2 required`);
   }
@@ -566,9 +673,20 @@ async function step3ScoreHypotheses(
     ],
     maxTokens: 1000,
     skipInspection: true,
+    structuredOutputSchema: {
+      name: "deterministic_scores",
+      description: "Structured hypothesis scoring result wrapped in scores array",
+      schema: SCORES_SCHEMA,
+    },
   });
 
-  const parsed = parseJsonFromLLM(result.output);
+  // Structured output returns {scores: [...]}; fallback may return a raw array.
+  const rawParsed = parseJsonFromLLM(result.output);
+  const parsed = Array.isArray(rawParsed)
+    ? rawParsed
+    : Array.isArray((rawParsed as Record<string, unknown>)?.scores)
+      ? (rawParsed as Record<string, unknown[]>).scores
+      : rawParsed;
   if (!Array.isArray(parsed)) {
     throw new Error("Scoring did not produce an array");
   }
@@ -616,9 +734,20 @@ async function step4RunAdversarial(
     ],
     maxTokens: 1000,
     skipInspection: true,
+    structuredOutputSchema: {
+      name: "deterministic_adversarial",
+      description: "Structured adversarial evaluation result wrapped in results array",
+      schema: ADVERSARIAL_SCHEMA,
+    },
   });
 
-  const parsed = parseJsonFromLLM(result.output);
+  // Structured output returns {results: [...]}; fallback may return a raw array.
+  const rawParsed = parseJsonFromLLM(result.output);
+  const parsed = Array.isArray(rawParsed)
+    ? rawParsed
+    : Array.isArray((rawParsed as Record<string, unknown>)?.results)
+      ? (rawParsed as Record<string, unknown[]>).results
+      : rawParsed;
   if (!Array.isArray(parsed)) {
     throw new Error("Adversarial evaluation did not produce an array");
   }

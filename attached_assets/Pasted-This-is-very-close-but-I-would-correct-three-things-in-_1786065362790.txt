@@ -1,0 +1,46 @@
+This is very close, but I would correct three things in Task #2762 before execution so Replit cannot accidentally implement a weaker version than the actual patch.
+
+The biggest omission is phase-controller.ts. The task currently says only to add the terminal-state early exits there. The actual patch does substantially more, and that work is necessary for the terminal frontier to be systemwide.
+
+Add this to the phase-controller.ts step:
+
+Also update the run-to-completion execution path. runSessionToCompletion() must create and register its own AbortController in the shared session-execution registry, pass its executionSignal into runSessionToCompletionInner(), and clear only that same controller in finally. runSessionToCompletionInner() must propagate the execution signal into every advanceSession() invocation, including parallel/group execution. Add canonical-terminal-abort reconciliation around group dispatch, settled failures, serial tails, per-phase execution, and the final loop exit. When the abort reason is canonical_terminal_lock_acquired, re-read the live session and return its already-persisted terminal result rather than routing the cancellation through ordinary phase-failure handling. This is required so parallel/direct run-to-completion runners terminate at the same frontier as the sequential runner.
+
+Without that, the sequential loop stops correctly while another run-to-completion/parallel execution path can remain alive. That would leave B-2 only partially fixed.
+
+Second, change the session-execution-abort.ts description. The actual patch is deliberately multi-controller, not one controller per session.
+
+Replace the existing wording with:
+
+Add server/lib/runtime/session-execution-abort.ts exactly as specified. The registry must be Map<number, Set<AbortController>>, because multiple active execution runners can exist for one session. registerSessionAbortController() adds rather than replaces controllers. abortSessionExecution() broadcasts the structured abort reason to every live controller registered for that session. clearSessionAbortController(sessionId, expectedController) removes only that caller’s controller and deletes the map entry only when the set becomes empty. Include getSessionAbortControllerCount() for regression/testing support in addition to getSessionAbortController(). A stale runner’s cleanup must never remove another runner’s controller.
+
+That broadcast behavior is important. A single-controller implementation would recreate the exact concurrent-runner hole the patch is designed to close.
+
+Third, I would change the conflict-resolution instruction. This line is too dangerous:
+
+“Resolve any conflicts with existing working-tree changes … by preferring the patch’s intent where they overlap.”
+
+The repair is explicitly additive to the D-1 through D-7 synthesis/DDC/CPA work. “Prefer the patch” could cause Replit to throw away newer code simply because an old hunk overlaps it.
+
+Replace it with:
+
+Before applying, capture the current HEAD and full working-tree diff. The current D-1 through D-7 synthesis/DDC/CPA repairs are authoritative and must be preserved. Apply the patch mechanically wherever context matches. Where a hunk conflicts with newer code, do not choose the patch wholesale and do not revert the newer implementation. Manually merge only the blocker invariant introduced by this patch into the current implementation. After conflict resolution, compare the resulting diff against both the pre-apply working-tree snapshot and the patch to prove: (a) every B-1 through B-4 invariant was incorporated, and (b) no pre-existing synthesis, DDC, CPA, finalization-lease, or canonical-publication repair was removed or weakened.
+
+I would also add one explicit post-merge code audit before tests:
+
+Search current source after application and prove there is no remaining private sessionAbortControllers implementation outside the shared registry; no retry/backoff path can classify upstream AbortError as retryable; no raw non-abortable retry sleep remains in the shared retry path or Phase 9b; all canonical terminal-lock acquisition sites converge through acquireCanonicalTerminalLock(); every run-to-completion/sequential execution entrypoint participates in the shared cancellation registry; both ghost branches gate credit restoration on ghostTransition.applied; and no broad first-person expression such as bare should I, I want, I need, or I don't know can independently promote a non-PAR primary into PAR.
+
+Everything else in #2762 correctly reflects the repair:
+
+* B-1 classification + PAR-secondary architecture: correct.
+* B-2 shared retry and Phase-9b cancellation semantics: correct.
+* B-3 applied/disposition ownership proof: correct.
+* terminal lock ordering of DB commit → execution abort → audit: correct.
+* losing V2 claim early-return: correct.
+* stale watchdog SQL filter plus live per-candidate re-read: correct.
+* direct terminal-state execution guard: correct.
+* baseline audit regeneration only after code changes: correct.
+* full 12-test release gate: correct.
+* EXPO, synthesis/DDC/CPA redesign, and timeout semantics staying out of scope: correct.
+
+So I would approve Task #2762 after those three corrections. The important one is the omitted runSessionToCompletion() cancellation wiring—because that is part of the actual 2,251-line patch and is required for “canonical terminal lock means absolutely no execution anywhere” to be true.

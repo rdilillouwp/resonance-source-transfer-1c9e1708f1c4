@@ -1,0 +1,86 @@
+This verification is solid. It proves the big execution-frontier holes rather than inferring them. I agree with essentially all of it, but I would make four corrections to the updated #2762 plan and keep one separate D-2 follow-up visible so it does not disappear.
+
+1. Do not make the CPA-V1 audit-only site a second terminal-abort authority. Your Issue D is correct that the three non-CPA finalization-gate.ts lock writers must abort execution after their successful DB lock. But the CPA-V1 site around line ~737 is different: canonical-publication-decision.ts already owns the durable lock and currently calls abortSessionExecution() after that write. Keep the finalization-gate.ts CPA-V1 location audit-only. Otherwise there are two components claiming responsibility for the same canonical-lock transition. The rule should be: CPA-V1 → CPA writer locks + broadcasts abort; non-CPA paths → finalization-gate helper locks + broadcasts abort. Never broadcast merely because the downstream audit site observes that a lock exists.
+2. Your isCanonicalTerminalLockAbort() implementation needs to support the new structured abort reason too. Once session-execution-abort.ts is converted to the typed multi-controller registry, I would stop wrapping the reason in new Error(reason) and broadcast the typed payload itself:
+
+export type SessionExecutionAbortCode =
+  | "canonical_terminal_lock_acquired"
+  | "stuck_session_watchdog_escalation"
+  | "admin_force_fail";
+export interface SessionExecutionAbortReason {
+  code: SessionExecutionAbortCode;
+  source: string;
+  timestamp: string;
+}
+export function isCanonicalTerminalLockAbort(
+  reason: unknown,
+): boolean {
+  if (
+    reason !== null &&
+    typeof reason === "object" &&
+    "code" in reason &&
+    (reason as { code?: unknown }).code ===
+      "canonical_terminal_lock_acquired"
+  ) {
+    return true;
+  }
+  // Transitional/backward compatibility.
+  if (reason instanceof Error) {
+    return reason.message ===
+      "canonical_terminal_lock_acquired";
+  }
+  return reason ===
+    "canonical_terminal_lock_acquired";
+}
+
+And the broadcaster should do:
+
+controller.abort({
+  ...reason,
+  timestamp: new Date().toISOString(),
+});
+
+Then your withCallTimeout() correction:
+
+timeoutController.abort(upstreamSignal.reason);
+
+preserves that structured reason all the way down instead of converting the lifecycle event into an anonymous AbortError.
+
+3. Do not add capability-cap machinery that does not exist today. Your verification proved there is currently no primary-plus-two-secondary cap in computeActiveCapabilitySet(). I would therefore not add ranking/pinning code in #2762. That would be forward-looking behavior change, which is exactly the kind of unnecessary widening we have been trying to avoid. Instead add one regression test now:
+
+decision primary
++ hasPersonalStakes=true
++ PAR below ordinary relevance threshold
++ multiple other qualifying secondary families
+→ PAR remains in active capability set
+
+If a cap is introduced later, that test will immediately expose PAR being evicted. Right now the existing Set implementation already satisfies the required invariant.
+
+4. B-3 is not fully closed until mid_run_stalled also gets explicit write ownership. The first two ghost branches can use the new failSession(...).applied. Good. But mid_run_stalled uses writeCanonicalTerminalStatus(), and its current post-write DB re-read still only proves that someone terminalized the session. Do not leave that as the final implementation. Either thread the same:
+
+{
+  applied: boolean;
+  disposition: TerminalTransitionDisposition;
+}
+
+through writeCanonicalTerminalStatus(), or route that branch through an equivalent transition helper that already returns it. Credit restoration must require this invocation’s applied === true. The current status + terminalStateLocked + publicationState test is not ownership proof.
+
+Everything else in your verification belongs in #2762 exactly as described: runSessionToCompletion() needs outer orchestration registration; advanceSession() needs central self-registration after successful lock acquisition; the registry must be Map<number, Set<AbortController>>; shared retry cancellation must short-circuit before circuit/failover/backoff handling; AbortError cannot be a retryable network error; Phase 9b backoff must be interruptible; watchdog/admin callers must broadcast rather than grabbing one arbitrary controller; ghost freshness must reject finalizationClaimedBy; and patch application must preserve the existing dirty D-1–D-7 implementation instead of pretending the unified diff can three-way merge.
+
+There is also one separate existing D-2 defect I would not roll into #2762, but I would explicitly leave open. Your current-code dump reconfirmed both of these are still live in canonical-publication-decision.ts:
+
+(synthesized ? "completed" : null)
+
+still allows body presence alone to impersonate completed synthesis, and the unknown skipped_with_reason fallback still ends in:
+
+return "not_required";
+
+Those contradict the synthesis-reentry repair. They should become a small separate follow-up: completion requires trusted completion metadata, and unknown skip reasons fail closed rather than silently becoming not_required.
+
+So the clean boundary is now:
+
+#2762: route authority + complete execution frontier + cancellation propagation + ghost write ownership + tests.
+
+Separate D-2 cleanup: remove the last two synthesis-state inference loopholes.
+
+With those boundaries, I would stop adding architecture to #2762. The verification has now identified the actual live paths that need to change.

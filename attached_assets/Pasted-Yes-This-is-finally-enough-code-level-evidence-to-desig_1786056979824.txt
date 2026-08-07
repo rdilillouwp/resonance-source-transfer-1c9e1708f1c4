@@ -1,0 +1,826 @@
+Yes. This is finally enough code-level evidence to design the repair instead of sending Replit another diagnosis request. The forensic report resolves the ambiguities we were missing, including two places where our earlier hypothesis was too broad: EXPO composition is already additive, and the cognition parser failures are not what directly caused synthesis to skip.
+
+The repair should be made against HEAD f6ac9953c / build b299cc3ad, with the working tree currently clean.
+
+1. Fix route authority — do NOT redesign EXPO
+
+The composition layer is working. Session 3004 actually ran the secondary decision capability and widened the route by 13 phases. Do not touch widenPhaseRouteWithActiveFamilies, the governor composition logic, or the secondary capability union.
+
+The actual defect is upstream: personal-stakes logic is allowed to mutate the primary route and then artificially raise PAR confidence. Once that happens, _lockedRouteFamilySealed has absolute downstream authority.
+
+In server/lib/runtime/route-families.ts, keep detectPersonalStakes() because downstream psych reasoning needs it, but remove its authority to change bestFamily.
+
+The current bad pattern is effectively:
+
+const _hasPersonalStakes2048 = detectPersonalStakes(input);
+if (
+  bestFamily !== "personal_advisory_reflection" &&
+  _hasPersonalStakes2048
+) {
+  hintApplied = "PERSONAL_STAKES_DETECTED";
+  const _prevFamily2048 = bestFamily;
+  const _prevScore2048 = bestScore;
+  const _parScore2048 = scores.personal_advisory_reflection.score;
+  bestFamily = "personal_advisory_reflection";
+  bestScore = Math.max(
+    _parScore2048,
+    ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01,
+  );
+  scores.personal_advisory_reflection.matchedSignals.push(
+    `personal_stakes_promotion(from=${_prevFamily2048},prevScore=${_prevScore2048.toFixed(3)},personal=${_parScore2048.toFixed(3)})`,
+  );
+}
+
+Replace that entire promotion behavior with:
+
+const _hasPersonalStakes2048 = detectPersonalStakes(input);
+// Personal stakes are CONTEXT, not primary-route authority.
+// A business/research/decision question does not become PAR merely because
+// the user is personally affected by the answer.
+if (
+  bestFamily !== "personal_advisory_reflection" &&
+  _hasPersonalStakes2048
+) {
+  scores.personal_advisory_reflection.matchedSignals.push(
+    `personal_stakes_secondary_context(primary=${bestFamily},primaryScore=${bestScore.toFixed(3)},personal=${scores.personal_advisory_reflection.score.toFixed(3)})`,
+  );
+}
+
+Do not change bestFamily. Do not change bestScore. Do not set hintApplied="PERSONAL_STAKES_DETECTED" because nothing was overridden.
+
+Also constrain PERSONAL_PROCESSING_HINT: it may retain its original narrow purpose of resolving a symbolic-creative versus personal-processing ambiguity, but it must not be allowed to displace decision/business/research/technical primaries. Its source-family guard must effectively be:
+
+if (
+  bestFamily === "symbolic_creative_platform" &&
+  personalScore >= ROUTE_FAMILY_CONFIDENCE_THRESHOLD &&
+  PERSONAL_PROCESSING_HINT.test(input)
+) {
+  // existing symbolic -> PAR precedence behavior
+}
+
+Then modify computeActiveCapabilitySet() so personal stakes still activate PAR as a secondary capability, even when its raw 0.24 misses the ordinary 0.25 cutoff:
+
+for (const fid of Object.keys(scores) as RouteFamilyId[]) {
+  if (fid === primary) continue;
+  const clearsMaterialThreshold =
+    scores[fid].score >= CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD;
+  const personalStakesSecondary =
+    fid === "personal_advisory_reflection" &&
+    primary !== "personal_advisory_reflection" &&
+    classification.hasPersonalStakes === true;
+  if (clearsMaterialThreshold || personalStakesSecondary) {
+    activeIds.add(fid);
+  }
+}
+
+That gives session 3004 the architecture it was supposed to have:
+
+primary = decision_ethics_tradeoff
+secondary = personal_advisory_reflection
+EXPO runs both
+decision route controls synthesis/CPA/finalization
+
+The existing LLM route-classifier already has the correct rule that business/financial/professional strategic decisions remain decision_ethics_tradeoff even when phrased personally. Once the artificial PAR confidence promotion disappears, the low-confidence/ambiguity machinery can invoke that LLM classifier normally.
+
+⸻
+
+2. Fix synthesis re-entry — this is the major production defect
+
+The current condition:
+
+if (
+  typeof _priorSynthOut === "string" &&
+  _priorSynthOut.trim().length >= 150
+) {
+  _synthSkippedMinimalContext = true;
+  await patchAdaptiveIntelligence(sessionId, {
+    synthesisStatus: "skipped_with_reason",
+    synthesisSkippedReason: "synthesized_output_already_present",
+    synthesisMs: 0,
+  });
+}
+
+is invalid.
+
+Text existing in synthesized_output is not proof that synthesis completed.
+
+Worse, even when synthesis genuinely completed earlier, this code downgrades the persisted synthesisStatus="succeeded" to "skipped_with_reason" on re-entry. CPA then interprets that as not_required, which changes the entire terminal path.
+
+The existing synthesis metadata already gives us the completion proof we need:
+
+* synthesisStatus
+* synthesisMs
+* synthesisFinishedAt
+* synthesisOutputChars
+* synthesisStartedAt
+* synthesisProvider
+
+So do not invent another completion system.
+
+Move trusted-prior-synthesis detection before the minimal-context and grounded-advisory skip branches:
+
+const _priorSynthOut = preFinalizeSession?.synthesizedOutput;
+const _priorSynthAI =
+  (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+const _priorSynthStatus = _priorSynthAI.synthesisStatus;
+const _priorSynthesisWasCompleted =
+  typeof _priorSynthOut === "string" &&
+  _priorSynthOut.trim().length >= 150 &&
+  (_priorSynthStatus === "succeeded" || _priorSynthStatus === "completed") &&
+  typeof _priorSynthAI.synthesisFinishedAt === "string" &&
+  Number.isFinite(Number(_priorSynthAI.synthesisMs)) &&
+  Number(_priorSynthAI.synthesisMs) >= 0 &&
+  Number(_priorSynthAI.synthesisOutputChars) >= 150;
+_synthSkippedMinimalContext = false;
+if (!leanSynthesisUsed && _priorSynthesisWasCompleted) {
+  _synthSkippedMinimalContext = true;
+  console.log(
+    `[SYNTHESIS] Session ${sessionId}: trusted completed synthesis already exists ` +
+    `(${_priorSynthOut.length} chars, status=${String(_priorSynthStatus)}); reusing without status mutation.`,
+  );
+  await storage.createAuditLog({
+    sessionId,
+    action: "synthesis_reentry_reused_completed_output",
+    details: {
+      outputChars: _priorSynthOut.length,
+      synthesisStatus: _priorSynthStatus,
+      synthesisMs: _priorSynthAI.synthesisMs ?? null,
+      synthesisFinishedAt: _priorSynthAI.synthesisFinishedAt ?? null,
+    },
+  });
+}
+
+Then gate the existing PAR/minimal-context branches with:
+
+if (
+  !leanSynthesisUsed &&
+  !_priorSynthesisWasCompleted &&
+  ...
+)
+
+And delete the current synthesized_output_already_present skip block entirely.
+
+If a body exists but the success metadata is absent, log it but do not skip synthesis:
+
+if (
+  !leanSynthesisUsed &&
+  !_priorSynthesisWasCompleted &&
+  typeof _priorSynthOut === "string" &&
+  _priorSynthOut.trim().length >= 150
+) {
+  await storage.createAuditLog({
+    sessionId,
+    action: "synthesis_existing_output_unverified",
+    details: {
+      outputChars: _priorSynthOut.length,
+      synthesisStatus: _priorSynthStatus ?? null,
+      actionTaken: "proceed_with_normal_synthesis",
+    },
+  });
+}
+
+The invariant becomes:
+
+A previously completed synthesis may suppress another synthesis only when completion metadata proves it completed. Re-entry must never rewrite a successful synthesis to skipped.
+
+CPA must also be corrected
+
+canonical-publication-decision.ts currently collapses:
+
+synthesisStatus === "skipped_with_reason"
+
+to:
+
+"not_required"
+
+regardless of why it skipped.
+
+That is too broad.
+
+Make normalization reason-aware.
+
+Conceptually:
+
+function normalizeSynthesisState(ai: Record<string, unknown>) {
+  const status = String(ai.synthesisStatus ?? "");
+  const reason = String(ai.synthesisSkippedReason ?? "");
+  if (status === "succeeded" || status === "completed") {
+    return "completed";
+  }
+  if (status === "skipped_with_reason") {
+    if (reason === "par_prompt_grounded_advisory_generated") {
+      return "not_required";
+    }
+    if (
+      reason.startsWith("no_phase_outputs") ||
+      reason.startsWith("all_phases_timed_out")
+    ) {
+      return "not_required";
+    }
+    // Backward compatibility for rows written before this repair.
+    if (reason === "synthesized_output_already_present") {
+      const completionWasPreviouslyProven =
+        typeof ai.synthesisFinishedAt === "string" &&
+        Number.isFinite(Number(ai.synthesisMs)) &&
+        Number(ai.synthesisOutputChars) >= 150;
+      return completionWasPreviouslyProven
+        ? "completed"
+        : "failed";
+    }
+    if (reason.startsWith("synthesis_threw_before_completion")) {
+      return "failed";
+    }
+  }
+  // retain the existing function's canonical fallback here
+}
+
+Use whatever exact existing enum name represents unsuccessful/unknown synthesis; the critical rule is:
+
+skipped_with_reason may no longer universally mean not_required.
+
+And synthesis_completed_inferred_from_synthesized_output must no longer infer completion merely because a column contains text. It may infer completion only from the surviving completion metadata above.
+
+This should remove the artificial all-three-session transition into Bug-C in cases where normal synthesis genuinely completed.
+
+⸻
+
+3. Fix deterministic cognition and inevitability at the provider boundary
+
+These are separate reliability defects. They did not directly cause the synthesis skip, so do not wire them into the terminal-state repair.
+
+The provider layer already supports structuredOutputSchema. Use it.
+
+Right now deterministic cognition tells the model “return JSON” and then scans arbitrary prose looking for { or [. That is obsolete infrastructure.
+
+Add strict schemas for all four cognition calls.
+
+For the problem model:
+
+const PROBLEM_MODEL_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "entities",
+    "goals",
+    "constraints",
+    "known_facts",
+    "unknowns",
+    "assumptions",
+    "causal_links",
+    "decision_axes",
+    "failure_modes",
+  ],
+  properties: {
+    entities: { type: "array", items: { type: "string" } },
+    goals: { type: "array", items: { type: "string" } },
+    constraints: { type: "array", items: { type: "string" } },
+    known_facts: { type: "array", items: { type: "string" } },
+    unknowns: { type: "array", items: { type: "string" } },
+    assumptions: { type: "array", items: { type: "string" } },
+    causal_links: { type: "array", items: { type: "string" } },
+    decision_axes: { type: "array", items: { type: "string" } },
+    failure_modes: { type: "array", items: { type: "string" } },
+  },
+} as const;
+
+Then:
+
+const result = await callModel({
+  provider: "openai",
+  model: OPENAI_MINI_MODEL,
+  messages: [
+    { role: "system", content: PROBLEM_MODEL_PROMPT },
+    { role: "user", content: userInput },
+  ],
+  maxTokens: 1500,
+  skipInspection: true,
+  structuredOutputSchema: {
+    name: "deterministic_problem_model",
+    description: "Structured deterministic cognition problem model",
+    schema: PROBLEM_MODEL_SCHEMA,
+  },
+});
+
+Do the same for hypotheses, scoring and adversarial evaluation.
+
+Because Anthropic’s forced-tool implementation is object-oriented, wrap array outputs instead of using top-level arrays:
+
+{
+  "hypotheses": [...]
+}
+{
+  "scores": [...]
+}
+{
+  "results": [...]
+}
+
+Then change the prompts and corresponding reads:
+
+const parsed = parseJsonFromLLM(result.output);
+const rows = parsed.hypotheses;
+
+etc.
+
+Keep parseJsonFromLLM() as a fallback decoder, not the structure-enforcement mechanism.
+
+The inevitability evaluator should get the same treatment:
+
+const INEVITABILITY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "dominant_constraint_identifiable",
+    "non_recoverable_downside",
+    "time_sensitive",
+    "no_competing_factor_outranks",
+    "dominant_constraint_summary",
+    "reason",
+  ],
+  properties: {
+    dominant_constraint_identifiable: { type: "boolean" },
+    non_recoverable_downside: { type: "boolean" },
+    time_sensitive: { type: "boolean" },
+    no_competing_factor_outranks: { type: "boolean" },
+    dominant_constraint_summary: { type: "string" },
+    reason: { type: "string" },
+  },
+} as const;
+
+and pass that through structuredOutputSchema.
+
+Its existing fail-safe behavior—default to full analysis if evaluation genuinely fails—should remain unchanged.
+
+⸻
+
+4. Make canonical terminal lock actually terminate execution
+
+This is the lifecycle repair.
+
+Right now terminal locking is a database event while phase execution uses an unrelated in-memory sessionAbortControllers map. Those two control systems must be joined.
+
+Create one small shared registry:
+
+server/lib/runtime/session-execution-abort.ts
+
+const controllers = new Map<number, AbortController>();
+export function registerSessionAbortController(
+  sessionId: number,
+  controller: AbortController,
+): void {
+  controllers.set(sessionId, controller);
+}
+export function getSessionAbortController(
+  sessionId: number,
+): AbortController | undefined {
+  return controllers.get(sessionId);
+}
+export function clearSessionAbortController(
+  sessionId: number,
+  expected?: AbortController,
+): void {
+  if (expected && controllers.get(sessionId) !== expected) return;
+  controllers.delete(sessionId);
+}
+export function abortSessionExecution(
+  sessionId: number,
+  reason: string,
+): boolean {
+  const controller = controllers.get(sessionId);
+  if (!controller || controller.signal.aborted) return false;
+  controller.abort(new Error(reason));
+  return true;
+}
+
+Remove the private map from routes.ts and replace its existing set/get/delete operations with these functions.
+
+The important part is the canonical lock writer.
+
+Immediately after terminalStateLocked=true has been successfully persisted, and only after success, call:
+
+abortSessionExecution(
+  sessionId,
+  "canonical_terminal_lock_acquired",
+);
+
+That makes canonical terminal lock the execution frontier it claims to be.
+
+Provider calls that honor the session signal stop. Phase executors receive the same signal. New retries see signal.aborted.
+
+Phase 9b still needs its local retry bug fixed
+
+The current logic:
+
+const isAbort = externalSignal?.aborted || errMsg.includes("aborted");
+if (isAbort && externalSignal?.aborted) throw err;
+
+mixes two entirely different events:
+
+* per-attempt 120-second timeout;
+* external terminal/session cancellation.
+
+Replace the string heuristic with explicit source flags.
+
+The corrected shape is:
+
+for (let attempt = 0; attempt <= PHASE_9B_MAX_RETRIES; attempt++) {
+  if (externalSignal?.aborted) {
+    throw new Error("Phase 9b externally cancelled");
+  }
+  const attemptAbort = new AbortController();
+  let timedOut = false;
+  let externallyAborted = false;
+  let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+  const onExternalAbort = () => {
+    externallyAborted = true;
+    attemptAbort.abort(externalSignal?.reason);
+  };
+  if (externalSignal) {
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  try {
+    if (attempt > 0) {
+      await logSessionEvent(sessionId, "phase_9b_retry", {
+        sessionId,
+        attempt,
+      });
+      if (externalSignal?.aborted) {
+        throw new Error("Phase 9b externally cancelled");
+      }
+      await storage.clearEvidenceBySession(sessionId);
+    }
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutTimer = setTimeout(() => {
+        timedOut = true;
+        attemptAbort.abort();
+        reject(
+          new Error(
+            `Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`,
+          ),
+        );
+      }, PHASE_9B_TIMEOUT_MS);
+    });
+    const externalAbortPromise = new Promise<never>((_, reject) => {
+      if (!externalSignal) return;
+      if (externalSignal.aborted) {
+        externallyAborted = true;
+        reject(new Error("Phase 9b externally cancelled"));
+        return;
+      }
+      externalSignal.addEventListener(
+        "abort",
+        () => {
+          externallyAborted = true;
+          reject(new Error("Phase 9b externally cancelled"));
+        },
+        { once: true },
+      );
+    });
+    const result = await Promise.race([
+      executePhase9BInternal(sessionId, attemptAbort.signal),
+      timeoutPromise,
+      externalAbortPromise,
+    ]);
+    return result;
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (
+      externallyAborted ||
+      externalSignal?.aborted
+    ) {
+      await logSessionEvent(sessionId, "phase_9b_cancelled_external", {
+        sessionId,
+        attempt,
+        reason: String(externalSignal?.reason ?? errMsg).slice(0, 300),
+      });
+      // IMPORTANT: do not clear evidence after terminal cancellation.
+      throw err;
+    }
+    const normalizedError = timedOut
+      ? `Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`
+      : errMsg;
+    await logSessionEvent(sessionId, "phase_9b_attempt_failed", {
+      sessionId,
+      attempt,
+      error: normalizedError,
+      maxRetries: PHASE_9B_MAX_RETRIES,
+    });
+    if (attempt >= PHASE_9B_MAX_RETRIES) {
+      await storage.clearEvidenceBySession(sessionId);
+      throw err;
+    }
+    await storage.clearEvidenceBySession(sessionId);
+    const backoffMs = 1000 * (attempt + 1);
+    await new Promise<void>((resolve, reject) => {
+      if (externalSignal?.aborted) {
+        reject(new Error("Phase 9b externally cancelled"));
+        return;
+      }
+      const timer = setTimeout(resolve, backoffMs);
+      externalSignal?.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timer);
+          reject(new Error("Phase 9b externally cancelled"));
+        },
+        { once: true },
+      );
+    });
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
+The important invariants are not the exact error strings. They are:
+
+timeout → retryable
+external/canonical-terminal abort → never retry
+terminal abort → no evidence clearing
+backoff → interruptible
+
+⸻
+
+5. Fix ghost detection with two guards, not one
+
+Adding a SQL filter alone is insufficient because session 3006 proves the race happens after the candidate list has already been loaded.
+
+So fix both ends.
+
+At the initial candidate query, add:
+
+sql`(adaptive_intelligence ->> 'terminalStateLocked') IS DISTINCT FROM 'true'`
+
+alongside:
+
+status = 'in_progress'
+
+But then, inside the candidate loop, immediately before classification or any ghost mutation, re-read the session:
+
+const freshSession = await storage.getSession(s.id);
+if (!freshSession) continue;
+const freshAI =
+  (freshSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+if (
+  freshSession.status !== "in_progress" ||
+  freshAI.terminalStateLocked === true
+) {
+  await storage.createAuditLog({
+    sessionId: s.id,
+    action: "ghost_candidate_stale_skipped",
+    details: {
+      queriedStatus: s.status,
+      freshStatus: freshSession.status ?? null,
+      terminalStateLocked: freshAI.terminalStateLocked === true,
+    },
+  });
+  continue;
+}
+
+From this point forward use freshSession, not stale s, for heartbeat/status/credit data.
+
+Then fix the dangerous part: credit restoration must not be unconditional after an attempted canonical write.
+
+After:
+
+await writeCanonicalTerminalStatus(...)
+
+re-read again:
+
+const postWriteSession = await storage.getSession(s.id);
+const postWriteAI =
+  (postWriteSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+const watchdogActuallyTerminalizedFailure =
+  postWriteSession?.status === "failed" &&
+  postWriteSession?.publicationState === "failed" &&
+  postWriteAI.terminalStateLocked === true;
+
+Only execute:
+
+credit_restoration_initiated
+tryUnmarkSessionTokenUsed(...)
+restoreRunCredits(...)
+
+when watchdogActuallyTerminalizedFailure === true.
+
+If canonical persistence refused the write because another finalizer had already locked the session, credit restoration must not execute.
+
+This directly closes the 3006 race.
+
+⸻
+
+6. Fix inferred estimate: at the canonical rescue boundary
+
+The forensic changes the severity here:
+
+the current public API already strips the token. So this is not presently the direct API leak we initially thought it was.
+
+But the canonical answer/artifact can still contain the internal token, which means exports, certificates, admin reads or a future serving path can expose it.
+
+Do not strip every inference label indiscriminately at storage time because legitimate model-generated estimates need provenance.
+
+Use the existing provenance-aware function:
+
+stripUserSourcedInferredLabels(...)
+
+inside canonical-publication-decision.ts.
+
+Obtain the original prompt once. Then, when admitting phaseOut_*:
+
+const cleanContent =
+  originalUserInput.length > 0
+    ? stripUserSourcedInferredLabels(content, originalUserInput)
+    : content;
+
+Then all checks and candidate storage use cleanContent:
+
+const trimmed = cleanContent.trim();
+...
+pushCandidate(byId, {
+  artifactId: `phaseOut:${phaseId}`,
+  source: "phase_output",
+  body: cleanContent,
+  ...
+});
+
+And apply the same provenance-aware strip again to the final bounded fix-C body immediately before it is assigned to the canonical candidate/final answer.
+
+This produces the correct result:
+
+User said:
+
+15% month-over-month
+$2.5M valuation
+20% equity
+
+Then:
+
+inferred estimate: 15%
+inferred estimate: $2.5M
+inferred estimate: 20%
+
+becomes:
+
+15%
+$2.5M
+20%
+
+But a model-created:
+
+inferred estimate: 63%
+
+remains labeled in canonical storage.
+
+Do not replace this with stripInferredEstimateLabels() at the persistence layer; that function indiscriminately removes all labels.
+
+⸻
+
+7. Fix Bug-C state projection and DDC together
+
+These are the same missing handoff.
+
+The Bug-C branch currently does:
+
+v2Pub = "advisory";
+emitRescuePathPromoted(...);
+
+and nothing durable enough to tell the later resolver why the session became advisory.
+
+That produces:
+
+ADVISORY_R6_FIELD_PROJECTION_GAP
+
+even though CPA itself already knows the real reason:
+
+ADVISORY_VERIFIED_PHASE_RESCUE
+
+Do not prematurely write canonical publicationState
+
+CPA remains the canonical publication authority.
+
+Instead maintain a local reason override and persist a re-entry-safe marker:
+
+let _publicationReasonCodeOverride: string | null = null;
+
+Inside the successful Bug-C promotion:
+
+_publicationReasonCodeOverride =
+  "ADVISORY_VERIFIED_PHASE_RESCUE";
+await patchAdaptiveIntelligence(sessionId, {
+  publicationReasonCodeOverride:
+    "ADVISORY_VERIFIED_PHASE_RESCUE",
+  advisoryRecoveryCause:
+    "bug_c_verified_phase_rescue",
+  bugCRescuePromoted: true,
+  bugCRescuePromotedAt: new Date().toISOString(),
+});
+
+Then, after CPA returns its canonical decision, CPA wins if it supplies a reason:
+
+_publicationReasonCodeOverride =
+  canonicalPublicationDecision?.publicationReasonCode ??
+  _publicationReasonCodeOverride;
+
+Finally pass that into the existing terminal persistence call:
+
+await persistCanonicalTerminalState(
+  sessionId,
+  ...,
+  {
+    ...existingExtra,
+    ...(_publicationReasonCodeOverride
+      ? {
+          publicationReasonCodeOverride:
+            _publicationReasonCodeOverride,
+        }
+      : {}),
+  },
+);
+
+That fixes the mismatch:
+
+CPA: ADVISORY_VERIFIED_PHASE_RESCUE
+terminal transition: ADVISORY_R6_FIELD_PROJECTION_GAP
+
+so both become:
+
+ADVISORY_VERIFIED_PHASE_RESCUE
+
+Write the DDC when Bug-C promotes
+
+This path currently has no DDC even though it has already proved that _stdSanitized is a substantive deliverable.
+
+Use the existing writeDurableDeliveryCandidate() invocation shape already used by the phase-gate advisory recovery path. Do not hand-build a DDC object.
+
+At the Bug-C promotion point, call that exact helper with:
+
+body             = _stdSanitized
+source           = "advisory_recovery"
+terminalGeneration = current _terminalGeneration
+reason/context   = "bug_c_verified_phase_rescue"
+
+The generation must be the exact same terminal generation consumed by readDurableDeliveryCandidate().
+
+That means by the time CPA/finalization continues:
+
+has_ddc=true
+
+instead of the current:
+
+has_ddc=false
+
+If fix_c_phase_artifact_recovery later creates a better bounded artifact body, it may replace/update the DDC using the existing "phase_artifact_rescue" source, but that second write is optional. The critical gap is that Bug-C currently promotes a deliverable while persisting no durable deliverable at all.
+
+⸻
+
+8. The test suite that makes this repair complete
+
+These should be regression contracts, not benchmark-fixture hacks.
+
+Contract	Required assertion
+Route authority: business + personal stakes	business strategic prompt remains decision_ethics_tradeoff; hasPersonalStakes=true; PAR exists as secondary capability
+Route authority: actual grief/relationship	legitimate PAR prompt still locks PAR
+Symbolic personal-processing precedence	original symbolic→PAR narrow override still works
+EXPO composition	decision-primary + PAR-secondary adds both relevant phase families; primary does not change
+Synthesis re-entry completed	existing output + synthesisStatus=succeeded reuses body without changing status
+Synthesis re-entry unverified body	existing 150+ char body without completion metadata does not suppress synthesis
+CPA legacy compatibility	old synthesized_output_already_present row + valid completion metadata normalizes to completed
+CPA unsafe inference	body alone is insufficient to infer completed synthesis
+Structured cognition	prose-wrapped/non-JSON failure is eliminated under strict schema; malformed provider response retries/fails through existing degradation contract
+Inevitability	structured result parses; true provider failure still defaults to full analysis
+Phase 9b terminal abort	canonical/external abort during attempt causes zero further retries
+Phase 9b terminal abort during backoff	backoff terminates immediately; next attempt never starts
+Phase 9b timeout	actual 120s attempt timeout remains retryable
+Phase 9b evidence	terminal cancellation does not clear evidence
+Ghost stale candidate	candidate selected as in-progress, then terminal-locked before action → no ghost terminal write and no credit restoration
+Ghost legitimate failure	genuinely stalled, still-in-progress session is failed and credits restored
+Fix-C provenance	user-supplied 15%, $2.5M, 20% lose incorrect inference prefixes
+Fix-C model estimate	model-generated estimate label is preserved in canonical storage
+Bug-C reason projection	CPA and terminal transition both carry ADVISORY_VERIFIED_PHASE_RESCUE; no R6 projection gap
+Bug-C DDC	successful Bug-C promotion writes generation-valid DDC before terminal persistence
+DDC stale generation	existing rejection behavior remains unchanged
+
+The three original production regressions then become explicit acceptance fixtures:
+
+3004-type: business + personal stakes → decision primary + PAR secondary + real synthesis/reused proven synthesis + no label corruption.
+3005-type: relationship/research blend → correct governing primary + secondary research capability survives.
+3006-type: grief → PAR primary, but no ghost detection after terminalization and no phase 9b work after lock.
+
+⸻
+
+What this means for the full causal chain
+
+The failure wasn’t one giant mystery anymore.
+
+Route: generic personal context was being promoted into primary-route authority.
+Synthesis: re-entry mistook “column contains text” for “synthesis completed” and then overwrote successful synthesis state with skipped_with_reason.
+CPA: all skipped states were flattened to not_required, steering sessions into rescue.
+Bug-C: rescue worked well enough to save delivery, but failed to write a DDC or carry its actual advisory reason into terminal persistence.
+Lifecycle: terminal lock did not signal execution cancellation, so phase 9b continued.
+Watchdog: it held a stale pre-lock snapshot and restored credits even when its terminal write had lost the race.
+Cognition: separate structured-output reliability failures added degradation but were not the synthesis-skip trigger.
+EXPO: importantly, was already composing secondary expertise correctly and should not be redesigned.
+
+That is the repair I would put into the code. I would not run the 45-case benchmark until these contracts pass and the same three-fixture smoke shows: actual/proven synthesis state on all three, no post-lock phase attempts, no ghost events after lock, no R6 projection gap, and 3004 governed by the decision route while retaining PAR as secondary expertise.

@@ -1,4 +1,5 @@
 import { storage } from "../../storage";
+import { abortSessionExecution } from "./session-execution-abort";
 import { createHash } from "crypto";
 import { logSessionEvent } from "./audit-logger";
 import { isSynthesisRecoveryProactive, getSynthesisRecoveryMode, getSynthesisRecoveryShadowSampleRate, featureFlags } from "./feature-flags";
@@ -1595,6 +1596,84 @@ export async function persistCanonicalTerminalState(
           // Task #1769 — ensure rescue-path sessions always produce a manifest entry
           // so channel-diagnostic coverage is not gapped by bypassed synthesizeFinalAnswer.
           emitRescuePathManifest(storage, sessionId);
+
+          // D-6: When Bug-C promoted this session (std body is the rescue body),
+          // write the advisory reason to the AI blob BEFORE CPA runs so the terminal
+          // resolver projects ADVISORY_VERIFIED_PHASE_RESCUE instead of the generic
+          // ADVISORY_R6_FIELD_PROJECTION_GAP. Re-entry-safe: survives a crash between
+          // RESCUE_PATH_PROMOTED and the terminal lock write.
+          //
+          // D-7: Write a DDC from _stdSanitized so the finalization-gate DDC reader
+          // finds a valid candidate and has_ddc=true in the terminal receipt.
+          if (_stdIsSubstantive) {
+            await (storage.updateSessionAdaptiveIntelligence as unknown as (
+              id: number, patch: Record<string, unknown>,
+            ) => Promise<void>)(sessionId, {
+              publicationReasonCodeOverride: "ADVISORY_VERIFIED_PHASE_RESCUE",
+              advisoryRecoveryCause: "bug_c_verified_phase_rescue",
+              bugCRescuePromoted: true,
+              bugCRescuePromotedAt: new Date().toISOString(),
+            }).catch((e: unknown) =>
+              console.warn(
+                `[BUG-C-REASON] Session ${sessionId}: AI blob patch failed (non-fatal):`,
+                e instanceof Error ? e.message : String(e),
+              ),
+            );
+
+            try {
+              const {
+                buildDurableDeliveryCandidate: _buildDdcBugC,
+                isSubstantiveDeliveryBody: _isSubstBugC,
+              } = await import("./output/durable-delivery-candidate");
+              if (_isSubstBugC(_stdSanitized)) {
+                const _bugCRouteFamily =
+                  (ai.lockedRouteFamily as string | null)
+                  ?? (session?.routeFamily as string | null)
+                  ?? (ai.domainFamily as string | null)
+                  ?? null;
+                const _bugCDdc = _buildDdcBugC({
+                  body: _stdSanitized,
+                  source: "advisory_recovery",
+                  routeFamily: _bugCRouteFamily,
+                  generationId: _terminalGeneration,
+                  outputIntegrityPassed: true,
+                  outputContractPassed: null,
+                  safetyCompatible: true,
+                  publicationState: "advisory",
+                });
+                await (storage.updateSessionAdaptiveIntelligence as unknown as (
+                  id: number, patch: Record<string, unknown>,
+                ) => Promise<void>)(sessionId, {
+                  durableDeliveryCandidate: _bugCDdc,
+                  durableDeliveryCandidatePersistedAt: _bugCDdc.createdAt,
+                  durableDeliveryCandidateSha256: _bugCDdc.bodySha256,
+                  advisoryRecoveryOutput: _stdSanitized,
+                });
+                storage.createAuditLog({
+                  sessionId,
+                  action: "durable_delivery_candidate_persisted",
+                  details: {
+                    source: "advisory_recovery",
+                    trigger: "bug_c_std_rescue",
+                    bodyLength: _bugCDdc.body.length,
+                    bodySha256: _bugCDdc.bodySha256,
+                    routeFamily: _bugCDdc.routeFamily,
+                    publicationState: "advisory",
+                  },
+                }).catch((e: unknown) =>
+                  console.warn(
+                    `[BUG-C-DDC] Session ${sessionId}: audit log write failed (non-fatal):`,
+                    e instanceof Error ? e.message : String(e),
+                  ),
+                );
+              }
+            } catch (_bugCDdcErr: unknown) {
+              console.warn(
+                `[BUG-C-DDC] Session ${sessionId}: DDC write failed (non-fatal): ` +
+                (_bugCDdcErr instanceof Error ? _bugCDdcErr.message : String(_bugCDdcErr)),
+              );
+            }
+          }
         }
       }
       // ─── Task #1358: OUTPUT INTEGRITY GATE — runtime enforcement ──────
@@ -3105,6 +3184,8 @@ export async function persistCanonicalTerminalState(
             terminalStateLocked: true,
             terminalLockAuthority: "canonical_finalization_gate",
           });
+          // Signal all in-flight phase executors to stop — canonical lock is now durably held.
+          abortSessionExecution(sessionId, { code: "canonical_terminal_lock_acquired", source: "finalization_gate_v2" });
         }
         try {
           await storage.createAuditLog({
@@ -3389,6 +3470,10 @@ export async function persistCanonicalTerminalState(
       },
       ...extra,
     });
+    // Signal all in-flight phase executors to stop — canonical lock is now durably held (hardlock path).
+    if (!featureFlags.canonicalPublicationAuthorityV1) {
+      abortSessionExecution(sessionId, { code: "canonical_terminal_lock_acquired", source: "finalization_gate_hardlock" });
+    }
     // Task #2379 — emit canonical lock acquisition event on legacy HARDLOCK path.
     try {
       await storage.createAuditLog({
@@ -3532,6 +3617,10 @@ export async function persistCanonicalTerminalState(
     governanceContractStampedAt: new Date().toISOString(),
     ...extra,
   });
+  // Signal all in-flight phase executors to stop — canonical lock is now durably held (success path).
+  if (!featureFlags.canonicalPublicationAuthorityV1) {
+    abortSessionExecution(sessionId, { code: "canonical_terminal_lock_acquired", source: "finalization_gate_success" });
+  }
   // Task #2379 — emit canonical lock acquisition event on legacy success path.
   try {
     await storage.createAuditLog({

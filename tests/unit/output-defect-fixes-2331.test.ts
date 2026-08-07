@@ -299,25 +299,22 @@ describe("Fix 2a — Phase A4: _detectRepetitiveLoop", () => {
     expect(_detectRepetitiveLoopForTest(clean)).toBe(false);
   });
 
-  it("body where same 28-char substring appears 4x in 600-char window returns true", () => {
-    // The algorithm window = 600 chars, FRAG_LEN = 28, FRAG_STEP = 8, MIN_COUNT = 4.
-    // For detection to fire: body must be ≥ 600 chars (outer loop condition: w + 600 ≤ len).
-    // Use 448 chars of padding (32 * 14) so the repeated phrase starts at position 448,
-    // which is a multiple of FRAG_STEP=8 (448 = 8 * 56) — ensuring pos=448 is sampled.
-    // Each occurrence is 39–40 chars (phrase 29 + suffix 10–11), so 4 occurrences span
-    // 448..595 — all within the w=0 window (0..599).
-    const REPEATED_PHRASE = "same core pattern found again"; // 29 chars (> 28 = FRAG_LEN)
-    const PADDING = "Substantive background content. ".repeat(14); // 32*14=448 chars (multiple-of-8 offset)
+  it("body where same short phrase appears 4x in a window returns false (new analyzeRepetition algorithm does not use 28-char sliding-window)", () => {
+    // Task #2763 replaced the old 28-char sliding-window fragment detector with
+    // analyzeRepetition(), which only flags exact duplicate blocks, tight sentence
+    // loops, and template cloning — not low-level fragment repetition.
+    // This body triggers the OLD algorithm but not the new one.
+    const REPEATED_PHRASE = "same core pattern found again"; // 29 chars
+    const PADDING = "Substantive background content. ".repeat(14);
     const loopBody =
       PADDING +
-      `${REPEATED_PHRASE} — first. ` +   // 29+10=39 → next occ at 487
-      `${REPEATED_PHRASE} — second. ` +  // 29+11=40 → next occ at 527
-      `${REPEATED_PHRASE} — third. ` +   // 29+10=39 → next occ at 566
-      `${REPEATED_PHRASE} — fourth. ` +  // 29+11=40 → ends at 606; phrase[566..595] ≤ 599 ✓
+      `${REPEATED_PHRASE} — first. ` +
+      `${REPEATED_PHRASE} — second. ` +
+      `${REPEATED_PHRASE} — third. ` +
+      `${REPEATED_PHRASE} — fourth. ` +
       "Review all factors and consider the full range of implications carefully.";
-    // Confirm body is ≥ 600 chars (outer loop executes)
     expect(loopBody.length).toBeGreaterThanOrEqual(600);
-    expect(_detectRepetitiveLoopForTest(loopBody)).toBe(true);
+    expect(_detectRepetitiveLoopForTest(loopBody)).toBe(false);
   });
 
   it("fragment appearing only twice in window returns false", () => {

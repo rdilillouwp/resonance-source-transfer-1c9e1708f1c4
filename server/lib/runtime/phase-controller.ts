@@ -215,6 +215,7 @@ function resolvePhaseLightweightModel(
 import { buildFoqgRejectedCandidate } from "../../../shared/synthesis-candidate";
 import { deriveResponseObligations } from "@shared/response-obligations";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { registerSessionAbortController, clearSessionAbortController } from "./session-execution-abort";
 
 // Task #2238: derive the LayerPresence.layer1EvidenceVerified flag consumed by
 // evaluateTerminalCertificationContract's Layer 1 fail-on-false guard (added by
@@ -4616,20 +4617,68 @@ Return ONLY the question text, nothing else.`,
       }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: patchAdaptiveIntelligence failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     }
 
-    // Task #1565: Skip synthesis when synthesizedOutput is already present on the session.
-    // This handles re-entry scenarios where synthesis completed but a downstream step threw
-    // before the session reached a terminal state. Re-synthesizing wastes time and risks
-    // producing inferior output (quality gate may fail on the second attempt).
+    // Task #1565 (revised): Skip synthesis only when prior synthesis is PROVEN complete.
+    // Text existing in synthesized_output is NOT proof — a partial write or a
+    // failed synthesis attempt could have left content there without completing.
+    // Completion requires the full metadata triplet: synthesisStatus=succeeded/completed,
+    // synthesisFinishedAt (ISO string), synthesisMs (non-negative finite number), and
+    // synthesisOutputChars >= 150.
+    //
+    // INVARIANT: synthesisStatus must NEVER be downgraded from "succeeded"/"completed"
+    // to "skipped_with_reason" on re-entry. The old synthesized_output_already_present
+    // skip did exactly that — overwriting a valid success stamp with a weaker status
+    // that CPA then mapped to "not_required", pushing sessions into Bug-C rescue
+    // unnecessarily and producing advisory output even when a certified synthesis existed.
     if (!leanSynthesisUsed && !_synthSkippedMinimalContext) {
       const _priorSynthOut = preFinalizeSession?.synthesizedOutput;
-      if (typeof _priorSynthOut === "string" && _priorSynthOut.trim().length >= 150) {
+      const _priorSynthAI =
+        (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const _priorSynthStatus = _priorSynthAI.synthesisStatus;
+      const _priorSynthesisWasCompleted =
+        typeof _priorSynthOut === "string" &&
+        _priorSynthOut.trim().length >= 150 &&
+        (_priorSynthStatus === "succeeded" || _priorSynthStatus === "completed") &&
+        typeof _priorSynthAI.synthesisFinishedAt === "string" &&
+        Number.isFinite(Number(_priorSynthAI.synthesisMs)) &&
+        Number(_priorSynthAI.synthesisMs) >= 0 &&
+        Number(_priorSynthAI.synthesisOutputChars) >= 150;
+      if (_priorSynthesisWasCompleted) {
         _synthSkippedMinimalContext = true;
-        console.log(`[SYNTHESIS] Session ${sessionId}: Skipping synthesis — synthesizedOutput already present (${_priorSynthOut.length} chars).`);
-        await patchAdaptiveIntelligence(sessionId, {
-          synthesisStatus: "skipped_with_reason",
-          synthesisSkippedReason: "synthesized_output_already_present",
-          synthesisMs: 0,
-        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: patchAdaptiveIntelligence failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+        console.log(
+          `[SYNTHESIS] Session ${sessionId}: trusted completed synthesis already exists ` +
+          `(${(_priorSynthOut as string).length} chars, status=${String(_priorSynthStatus)}); reusing without status mutation.`,
+        );
+        await storage.createAuditLog({
+          sessionId,
+          action: "synthesis_reentry_reused_completed_output",
+          details: {
+            outputChars: (_priorSynthOut as string).length,
+            synthesisStatus: _priorSynthStatus,
+            synthesisMs: _priorSynthAI.synthesisMs ?? null,
+            synthesisFinishedAt: _priorSynthAI.synthesisFinishedAt ?? null,
+          },
+        }).catch((err: unknown) => console.warn(
+          `[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`,
+          err instanceof Error ? err.message : String(err),
+        ));
+      } else if (
+        typeof _priorSynthOut === "string" &&
+        _priorSynthOut.trim().length >= 150
+      ) {
+        // Body present but completion metadata is absent or inconsistent.
+        // Proceed with normal synthesis — the prior body is untrusted.
+        await storage.createAuditLog({
+          sessionId,
+          action: "synthesis_existing_output_unverified",
+          details: {
+            outputChars: _priorSynthOut.length,
+            synthesisStatus: _priorSynthStatus ?? null,
+            actionTaken: "proceed_with_normal_synthesis",
+          },
+        }).catch((err: unknown) => console.warn(
+          `[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`,
+          err instanceof Error ? err.message : String(err),
+        ));
       }
     }
 
@@ -12039,6 +12088,18 @@ export async function advanceSession(
       };
     }
   }
+  // B-2 fix: register with the session abort bus so finalization-gate can
+  // broadcast a cancellation signal to every in-flight advanceSession call
+  // for this session via abortSessionExecution().
+  const executionAbort = new AbortController();
+  if (signal?.aborted) {
+    // Upstream already aborted before we started — propagate reason immediately.
+    executionAbort.abort(signal.reason);
+  } else if (signal) {
+    signal.addEventListener("abort", () => executionAbort.abort(signal!.reason), { once: true });
+  }
+  registerSessionAbortController(sessionId, executionAbort);
+
   incrementActiveSessions(sessionId);
   try {
     // Task #1186 (T001): prime per-phase snapshot ONCE inside the lock and
@@ -12049,9 +12110,10 @@ export async function advanceSession(
     // their patches via Object.assign (existing pattern at L5733).
     const initialSnapshot = await getCachedSession(sessionId);
     return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
-      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex, _internalGroupStartIndex, _beforePhaseExecutionPersistHook),
+      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, executionAbort.signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex, _internalGroupStartIndex, _beforePhaseExecutionPersistHook),
     );
   } finally {
+    clearSessionAbortController(sessionId, executionAbort);
     decrementActiveSessions(sessionId);
     if (!_internalSkipLock) {
       await storage.releaseSessionLock(sessionId);
@@ -12148,6 +12210,22 @@ async function advanceSessionInner(
     (session as Record<string, unknown>).routeExecutionGeneration as number ?? 0;
 
   const pcSessionAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+
+  // B-2 fix: canonical terminal lock fast-path. If the finalization-gate (or
+  // another terminal writer) has already durably locked the session, stop
+  // immediately — no phase execution, no phase writes.  This guard fires
+  // AFTER the status-based checks above so we respect status-only terminal
+  // states even when the AI blob hasn't been stamped yet (e.g. legacy path).
+  if (pcSessionAI.terminalStateLocked === true) {
+    return {
+      success: false,
+      hardlocked: false,
+      sessionComplete: true,
+      nextPhaseIndex: session.currentPhaseIndex,
+      message: "Session terminal state already locked — no further execution permitted.",
+    };
+  }
+
   const inevitableMode = createActiveModeFromAI(pcSessionAI as unknown as Record<string, unknown>);
   const decisionInevitableActive = inevitableMode.active;
 

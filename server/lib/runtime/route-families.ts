@@ -272,6 +272,16 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(months?\s+of\s+runway|weeks?\s+of\s+runway|runway\s+left|running\s+out\s+of\s+runway)\b/i,
       /\b(build(?:ing)?\s+(?:a\s+|the\s+)?product\s+for\s+(?:a\s+)?(?:competitor|rival))\b/i,
       /\b((?:core|primary|main)\s+market|accelerate\s+(?:their|our|your|the)\s+(?:roadmap|timeline|product|development))\b/i,
+      // ── Corporate financing / outside-investment decision signals (B-1 fix) ──
+      // Founder-financing prompts ("should we take outside investment vs stay
+      // bootstrapped?") have no personal-life markers but match the old broad
+      // PERSONAL_RELATIONSHIP_CAREER_RX on "should I" / "I want". The narrower
+      // PERSONAL_LIFE_CAREER_CONTEXT_RX no longer mis-routes them, so add
+      // explicit corporate-financing signals here so they score positively for
+      // decision_ethics_tradeoff instead of falling below ROUTE_FAMILY_CONFIDENCE_THRESHOLD.
+      /\b(outside\s+investment|stay\s+bootstrapped|remain\s+bootstrapped|take\s+(outside\s+)?investment|raise\s+(?:outside\s+)?(?:capital|money|funding))\b/i,
+      /\b(investor\s+(?:is\s+)?offering|term\s+sheet|give\s+up\s+equity|dilute\s+(?:our\s+)?ownership|seed\s+(?:round|funding)|series\s+[A-Z]\b)\b/i,
+      /\b(venture[\s-]?backed|bootstrapped\s+vs|vs\.?\s+bootstrapped|remain\s+self[\s-]?funded|self[\s-]?funded\s+vs)\b/i,
     ],
     allowedPhaseCategories: [
       "ethics_constraint_capture",
@@ -512,7 +522,7 @@ export interface RouteFamilyClassification {
   hasPersonalStakes: boolean;
 }
 
-export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.4.0"; // Task #2048: added detectPersonalStakes, hasPersonalStakes field, personal-stakes classifier promotion
+export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.5.0"; // Task #2762: narrowed ETHICS_LOW_CONFIDENCE override (B-1 fix) + corporate-financing signals
 export const ROUTE_FAMILY_CONFIDENCE_THRESHOLD = 0.25;
 /**
  * Task #1972 — LLM invocation threshold.
@@ -862,27 +872,40 @@ export function classifyRouteFamily(
   // normative vocabulary, the override should still fire even at higher confidence.
   const SOCIAL_PRESSURE_CAREER_ETHICS_RX =
     /\b(financially?\s+irresponsible|is\s+(this|it)\s+irresponsible|is\s+it\s+wrong\s+to\s+(quit|leave|take|accept|travel|start)|was\s+it\s+irresponsible)\b/i;
-  const PERSONAL_RELATIONSHIP_CAREER_RX =
-    /\b(my\s+(partner|boyfriend|girlfriend|husband|wife|ex|friend|best\s+friend|coworker|colleague|boss|manager|mentor|career|job|salary|relationship|marriage|family|mom|dad|parent|sibling|brother|sister|kids?|children)|should\s+I\b|ought\s+I\b|I\s+(want|need|feel|felt|am\s+feeling|was\s+feeling|am\s+not|was\s+not|don't\s+know|can't\s+decide|can't\s+tell))\b/i;
+  // Narrower personal-life/career context: requires genuine personal-life signals
+  // (partner, family, personal career pivots) — NOT bare first-person expressions
+  // like "should I", "I want", "I need" which fire on business-operator prompts.
+  // "coworker", "boss", "manager", "mentor" removed — present in business contexts.
+  const PERSONAL_LIFE_CAREER_CONTEXT_RX =
+    /\b(my\s+(partner|boyfriend|girlfriend|husband|wife|ex|friend|best\s+friend|relationship|marriage|family|mom|dad|parent|sibling|brother|sister|kids?|children)|my\s+(?:[\w$,.%'-]+\s+){0,6}(career|job|salary)|quit(?:ting)?\s+(my|the)\s+job|(?:leave|leaving)\s+(my|the)\s+(job|career)|career\s+change|change\s+careers?|job\s+offer|take\s+a\s+sabbatical|travel\s+the\s+world|start\s+(my\s+own|a)\s+business|break\s*up|divorce|separation|relationship\s+(problem|conflict|issue)|family\s+(conflict|problem|crisis))\b/i;
+  // Business-entity and strategic-operator signals: if these co-occur with
+  // first-person language, the session is NOT a personal-life advisory.
+  const BUSINESS_ENTITY_RX =
+    /\b(my|our|the)\s+(company|startup|business|firm|organization|org)\b|\b(co[\s-]?founder|board|management\s+team)\b/i;
+  const BUSINESS_OPERATOR_DECISION_RX =
+    /\b(outside\s+investment|bootstrapp(?:ed|ing)|investors?|fundrais(?:e|es|ing)|capital|funding|valuation|equity|ARR|MRR|annual\s+recurring\s+revenue|monthly\s+recurring\s+revenue|runway|revenue|customers?|employees?|hire|hiring|layoffs?|term\s+sheet|board|product\s+strategy|pricing|pivot|acquisition|vendor|contract|client|competitor|market\s+share|go[\s/]no[\s-]?go|shut\s+down|wind\s+down)\b/i;
+  const DIRECT_CORPORATE_FINANCING_RX =
+    /\b(outside\s+investment|stay\s+bootstrapped|remain\s+bootstrapped|investor(?:s)?\s+(?:is|are|was|were)?\s*(?:offering|offered|proposing)|raise\s+(?:outside\s+)?(?:capital|funding)|fundrais(?:e|es|ing)|venture\s+capital|seed\s+round|series\s+[a-z]|\d+(?:\.\d+)?%\s+(?:of\s+)?equity|pre[\s-]?money\s+valuation|post[\s-]?money\s+valuation)\b/i;
+  const hasBusinessStrategicPrimaryContext =
+    DIRECT_CORPORATE_FINANCING_RX.test(input) ||
+    (BUSINESS_ENTITY_RX.test(input) && BUSINESS_OPERATOR_DECISION_RX.test(input));
   if (
     bestFamily === "decision_ethics_tradeoff" &&
     bestScore <= 0.60 &&
+    !hasBusinessStrategicPrimaryContext &&
     (!ETHICS_GENUINE_VOCAB_RX.test(input) || SOCIAL_PRESSURE_CAREER_ETHICS_RX.test(input)) &&
-    PERSONAL_RELATIONSHIP_CAREER_RX.test(input)
+    PERSONAL_LIFE_CAREER_CONTEXT_RX.test(input)
   ) {
-    hintApplied = "ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE";
+    hintApplied = "PERSONAL_LIFE_CAREER_OVERRIDE";
     const prevScore = bestScore;
-    const personalScore = scores.personal_advisory_reflection.score;
+    const personalRouteScore = scores.personal_advisory_reflection.score;
     bestFamily = "personal_advisory_reflection";
-    // This override is conclusive: the prompt has personal/career context and
-    // lacks genuine ethics vocabulary, so do not send it to LLM arbitration as
-    // a low-confidence tie where it can drift back into the ethics route.
     bestScore = Math.max(
-      personalScore,
-      ROUTE_LLM_CONFIDENCE_THRESHOLD + ROUTE_AMBIGUITY_MARGIN,
+      personalRouteScore,
+      ROUTE_LLM_CONFIDENCE_THRESHOLD + 0.01,
     );
     scores.personal_advisory_reflection.matchedSignals.push(
-      `precedence_personal_over_ethics_low_confidence(ethics=${prevScore.toFixed(3)},personal=${personalScore.toFixed(3)},noGenuineEthicsVocab=true)`,
+      `precedence_personal_life_over_decision(ethics=${prevScore.toFixed(3)},personal=${personalRouteScore.toFixed(3)})`,
     );
   }
 
@@ -908,25 +931,27 @@ export function classifyRouteFamily(
     );
   }
 
-  // ── Task #2048: personal-stakes promotion ────────────────────────────────────
-  // When the input contains first-person personal framing + emotional/stakes
-  // language AND the best family is not already PAR, promote to PAR.
-  // This catches personally-framed prompts on business/decision/research routes
-  // where the person's emotional state is the real subject, not the topic surface.
-  // Runs after all topic-specific overrides so those take precedence when they fire.
+  // ── Task #2048 (revised): personal-stakes context annotation ─────────────────
+  // Detect personal stakes as CONTEXT for downstream consumers (capability set,
+  // PAR quality logic, synthesis). Personal stakes must NOT promote bestFamily:
+  // a business/financial/professional question does not become PAR merely because
+  // the user is personally affected. Route authority belongs to the domain scorer.
+  //
+  // Personal stakes activates PAR as a SECONDARY CAPABILITY in
+  // computeActiveCapabilitySet() so EXPO can blend advisory reflection phases
+  // even when the primary route is decision_ethics_tradeoff or
+  // research_analysis_evidence. The LLM route-classifier already correctly keeps
+  // business/strategic decisions in decision_ethics_tradeoff when phrased
+  // personally — once the artificial PAR promotion is removed, low-confidence
+  // ambiguous cases flow to LLM arbitration with accurate priors.
   const _hasPersonalStakes2048 = detectPersonalStakes(input);
   if (
     bestFamily !== "personal_advisory_reflection" &&
     _hasPersonalStakes2048
   ) {
-    hintApplied = "PERSONAL_STAKES_DETECTED";
-    const _prevFamily2048 = bestFamily;
-    const _prevScore2048 = bestScore;
-    const _parScore2048 = scores.personal_advisory_reflection.score;
-    bestFamily = "personal_advisory_reflection";
-    bestScore = Math.max(_parScore2048, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+    // Annotate signal only — do NOT change bestFamily or bestScore.
     scores.personal_advisory_reflection.matchedSignals.push(
-      `personal_stakes_promotion(from=${_prevFamily2048},prevScore=${_prevScore2048.toFixed(3)},personal=${_parScore2048.toFixed(3)})`,
+      `personal_stakes_secondary_context(primary=${bestFamily},primaryScore=${bestScore.toFixed(3)},personal=${scores.personal_advisory_reflection.score.toFixed(3)})`,
     );
   }
 
@@ -1080,7 +1105,18 @@ export function computeActiveCapabilitySet(
   const activeIds = new Set<RouteFamilyId>([primary]);
   for (const fid of Object.keys(scores) as RouteFamilyId[]) {
     if (fid === primary) continue;
-    if (scores[fid].score >= CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD) {
+    const clearsMaterialThreshold = scores[fid].score >= CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD;
+    // Personal stakes activates PAR as a secondary capability even when its raw
+    // score misses the ordinary threshold (e.g. 0.24 < 0.25). This lets EXPO
+    // blend advisory reflection phases into decision/research sessions where the
+    // person is genuinely affected but the domain topic is the primary subject.
+    // The primary route remains the decision/research family; only the secondary
+    // capability set is widened.
+    const personalStakesSecondary =
+      fid === "personal_advisory_reflection" &&
+      primary !== "personal_advisory_reflection" &&
+      classification.hasPersonalStakes === true;
+    if (clearsMaterialThreshold || personalStakesSecondary) {
       activeIds.add(fid);
     }
   }

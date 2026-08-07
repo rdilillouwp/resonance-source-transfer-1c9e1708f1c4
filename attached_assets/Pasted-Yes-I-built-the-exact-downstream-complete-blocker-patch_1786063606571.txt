@@ -1,0 +1,1153 @@
+Yes. I built the exact downstream-complete blocker patch, not another high-level task description.
+
+Download the exact unified code patch⁠￼
+
+It is a 2,251-line unified diff covering 14 files. I dry-ran it against the source snapshot available here and every hunk applies cleanly. I also syntax-transpiled every changed TypeScript file successfully. I separately executed the patched deterministic route classifier and verified the critical routing split before packaging it.
+
+1. Route authority: fix the remaining PAR-primary hole without breaking real personal-advisory routing
+
+The previous repair correctly removes detectPersonalStakes() as automatic primary authority, but that alone is insufficient because the old low-confidence decision→PAR override can still fire on generic first-person grammar.
+
+The repair changes server/lib/runtime/route-families.ts.
+
+First, add real corporate financing/operator signals to decision_ethics_tradeoff:
+
+// ── Founder financing / outside-investment decision signals ───────────
+/\b(outside\s+investment|stay\s+bootstrapped|remain\s+bootstrapped|bootstrap(?:ped|ping)?)\b/i,
+/\b(investor(?:s)?\s+(?:is|are|was|were)?\s*(?:offering|offered|proposing)|
+raise\s+(?:outside\s+)?(?:capital|funding)|
+fundrais(?:e|es|ing)|
+venture\s+capital|
+seed\s+round|
+series\s+[a-z])\b/ix,
+/(?:\$[\d,.]+[kKmMbB]?\s+for\s+\d+(?:\.\d+)?%\s+(?:of\s+)?equity|
+\d+(?:\.\d+)?%\s+(?:of\s+)?equity\b|
+equity\s+(?:stake|offer|round|financing))\b/i,
+/\b(?:pre[\s-]?money|post[\s-]?money)?\s*valuation\b|
+\bat\s+a\s+\$[\d,.]+[kKmMbB]?\s+valuation\b/ix,
+/\b(?:need|needs|needing)\s+(?:the\s+)?capital\s+to\s+(?:hire|scale|expand|grow)|
+capital\s+to\s+(?:hire|scale|expand|grow)\b/ix,
+/(?:\b(company|startup|business|firm)\b.{0,160}
+   \b(investor|outside\s+investment|equity|valuation|capital|funding|term\s+sheet|runway)\b
+ |
+   \b(investor|outside\s+investment|equity|valuation|capital|funding|term\s+sheet|runway)\b.{0,160}
+   \b(company|startup|business|firm)\b)/ix,
+
+The actual patch uses normal JavaScript regex literals without the visual line splitting above.
+
+Then replace the broad ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE. The old defect was that this included things like should I, I want, and I need, giving grammar primary-route authority.
+
+The new block explicitly distinguishes personal-life/career decisions from company/operator decisions:
+
+const ETHICS_GENUINE_VOCAB_RX =
+  /\b(ethical|ethically|ethics|moral|morally|morality|normative|tradeoffs?|utilitarian|deontolog|consequentialis|virtue\s+ethics|kantian|moral\s+dilemma|moral\s+question|moral\s+conflict|moral\s+tension)\b/i;
+const SOCIAL_PRESSURE_CAREER_ETHICS_RX =
+  /\b(financially?\s+irresponsible|is\s+(this|it)\s+irresponsible|is\s+it\s+wrong\s+to\s+(quit|leave|take|accept|travel|start)|was\s+it\s+irresponsible)\b/i;
+const PERSONAL_LIFE_CAREER_CONTEXT_RX =
+  /\b(my\s+(partner|boyfriend|girlfriend|husband|wife|ex|friend|best\s+friend|relationship|marriage|family|mom|dad|parent|sibling|brother|sister|kids?|children)|my\s+(?:[\w$,.%'-]+\s+){0,6}(career|job|salary)|quit(?:ting)?\s+(my|the)\s+job|(?:leave|leaving)\s+(my|the)\s+(job|career)|career\s+change|change\s+careers?|job\s+offer|take\s+a\s+sabbatical|travel\s+the\s+world|start\s+(my\s+own|a)\s+business|break\s*up|divorce|separation|relationship\s+(problem|conflict|issue)|family\s+(conflict|problem|crisis))\b/i;
+const BUSINESS_ENTITY_RX =
+  /\b(my|our|the)\s+(company|startup|business|firm|organization|org)\b|\b(co[\s-]?founder|board|management\s+team)\b/i;
+const BUSINESS_OPERATOR_DECISION_RX =
+  /\b(outside\s+investment|bootstrapp(?:ed|ing)|investors?|fundrais(?:e|es|ing)|capital|funding|valuation|equity|ARR|MRR|annual\s+recurring\s+revenue|monthly\s+recurring\s+revenue|runway|revenue|customers?|employees?|hire|hiring|layoffs?|term\s+sheet|board|product\s+strategy|pricing|pivot|acquisition|vendor|contract|client|competitor|market\s+share|go[\s/]no[\s-]?go|shut\s+down|wind\s+down)\b/i;
+const DIRECT_CORPORATE_FINANCING_RX =
+  /\b(outside\s+investment|stay\s+bootstrapped|remain\s+bootstrapped|investor(?:s)?\s+(?:is|are|was|were)?\s*(?:offering|offered|proposing)|raise\s+(?:outside\s+)?(?:capital|funding)|fundrais(?:e|es|ing)|venture\s+capital|seed\s+round|series\s+[a-z]|\d+(?:\.\d+)?%\s+(?:of\s+)?equity|pre[\s-]?money\s+valuation|post[\s-]?money\s+valuation)\b/i;
+const hasBusinessStrategicPrimaryContext =
+  DIRECT_CORPORATE_FINANCING_RX.test(input) ||
+  (
+    BUSINESS_ENTITY_RX.test(input) &&
+    BUSINESS_OPERATOR_DECISION_RX.test(input)
+  );
+if (
+  bestFamily === "decision_ethics_tradeoff" &&
+  bestScore <= 0.60 &&
+  !hasBusinessStrategicPrimaryContext &&
+  (
+    !ETHICS_GENUINE_VOCAB_RX.test(input) ||
+    SOCIAL_PRESSURE_CAREER_ETHICS_RX.test(input)
+  ) &&
+  PERSONAL_LIFE_CAREER_CONTEXT_RX.test(input)
+) {
+  hintApplied = "PERSONAL_LIFE_CAREER_OVERRIDE";
+  const prevScore = bestScore;
+  const personalRouteScore =
+    scores.personal_advisory_reflection.score;
+  bestFamily = "personal_advisory_reflection";
+  bestScore = Math.max(
+    personalRouteScore,
+    ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01,
+  );
+  scores.personal_advisory_reflection.matchedSignals.push(
+    `precedence_personal_life_over_decision(ethics=${prevScore.toFixed(3)},personal=${personalRouteScore.toFixed(3)})`,
+  );
+}
+
+That preserves the intentional career/life behavior. It does not simply delete the PAR career override, because that would regress CAR-01-class prompts.
+
+Then remove the primary mutation from personal-stakes detection:
+
+const _hasPersonalStakes2048 = detectPersonalStakes(input);
+if (
+  bestFamily !== "personal_advisory_reflection" &&
+  _hasPersonalStakes2048
+) {
+  scores.personal_advisory_reflection.matchedSignals.push(
+    `personal_stakes_secondary_context(primary=${bestFamily},primaryScore=${bestScore.toFixed(3)},personal=${scores.personal_advisory_reflection.score.toFixed(3)})`,
+  );
+}
+
+There is deliberately no assignment to:
+
+bestFamily
+bestScore
+hintApplied
+
+Personal stakes are now context, not authority.
+
+Then modify computeActiveCapabilitySet():
+
+const activeIds = new Set<RouteFamilyId>([primary]);
+for (const fid of Object.keys(scores) as RouteFamilyId[]) {
+  if (fid === primary) continue;
+  const clearsMaterialThreshold =
+    scores[fid].score >= CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD;
+  const personalStakesSecondary =
+    fid === "personal_advisory_reflection" &&
+    primary !== "personal_advisory_reflection" &&
+    classification.hasPersonalStakes === true;
+  if (clearsMaterialThreshold || personalStakesSecondary) {
+    activeIds.add(fid);
+  }
+}
+
+So PAR still contributes psychological/advisory expertise even when its raw score is 0.24, but it does not seize synthesis/publication authority.
+
+I executed this patched classifier directly. It produces:
+
+Founder financing prompt:
+primary = decision_ethics_tradeoff
+confidence = 0.936
+hint = null
+Founder financing + "my company is failing / I don't know what to do":
+primary = decision_ethics_tradeoff
+confidence = 0.792
+secondary includes personal_advisory_reflection
+CAR-01 personal career / financially irresponsible:
+primary = personal_advisory_reflection
+hint = PERSONAL_LIFE_CAREER_OVERRIDE
+
+That is the distinction we actually wanted.
+
+EXPO composition is untouched. It was already additive and should stay that way.
+
+⸻
+
+2. Add one shared session execution-cancellation authority
+
+Add:
+
+server/lib/runtime/session-execution-abort.ts
+
+with:
+
+export type SessionExecutionAbortCode =
+  | "canonical_terminal_lock_acquired"
+  | "stuck_session_watchdog_escalation"
+  | "admin_force_fail";
+export interface SessionExecutionAbortReason {
+  code: SessionExecutionAbortCode;
+  source: string;
+  timestamp: string;
+}
+const sessionAbortControllers = new Map<number, AbortController>();
+export function registerSessionAbortController(
+  sessionId: number,
+  controller: AbortController,
+): void {
+  sessionAbortControllers.set(sessionId, controller);
+}
+export function getSessionAbortController(
+  sessionId: number,
+): AbortController | undefined {
+  return sessionAbortControllers.get(sessionId);
+}
+export function clearSessionAbortController(
+  sessionId: number,
+  expected?: AbortController,
+): void {
+  if (
+    expected &&
+    sessionAbortControllers.get(sessionId) !== expected
+  ) {
+    return;
+  }
+  sessionAbortControllers.delete(sessionId);
+}
+export function abortSessionExecution(
+  sessionId: number,
+  reason: Omit<SessionExecutionAbortReason, "timestamp">,
+): boolean {
+  const controller = sessionAbortControllers.get(sessionId);
+  if (!controller || controller.signal.aborted) {
+    return false;
+  }
+  const payload: SessionExecutionAbortReason = {
+    ...reason,
+    timestamp: new Date().toISOString(),
+  };
+  controller.abort(payload);
+  return true;
+}
+export function isCanonicalTerminalLockAbort(
+  reason: unknown,
+): boolean {
+  if (
+    reason !== null &&
+    typeof reason === "object" &&
+    "code" in reason &&
+    (reason as { code?: unknown }).code ===
+      "canonical_terminal_lock_acquired"
+  ) {
+    return true;
+  }
+  const text =
+    reason instanceof Error
+      ? reason.message
+      : typeof reason === "string"
+        ? reason
+        : "";
+  return text.includes("canonical_terminal_lock_acquired");
+}
+
+This moves execution cancellation out of the private routes.ts map and makes it reachable by the actual terminal authority.
+
+The expected controller argument on cleanup is important: an old loop’s finally cannot accidentally delete a newer loop’s controller after a restart.
+
+⸻
+
+3. Canonical terminal lock becomes the actual execution frontier
+
+In server/lib/runtime/finalization-gate.ts, import:
+
+import { abortSessionExecution } from "./session-execution-abort";
+
+Add the single helper:
+
+interface CanonicalTerminalLockDetails {
+  producingGate: string;
+  outcome: string | null;
+  terminalState: InternalTerminalState | null;
+}
+async function acquireCanonicalTerminalLock(
+  sessionId: number,
+  aiPatch: Record<string, unknown>,
+  details: CanonicalTerminalLockDetails,
+): Promise<void> {
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    ...aiPatch,
+    terminalStateLocked: true,
+    terminalLockAuthority: "canonical_finalization_gate",
+  });
+  const executionAbortSignalled =
+    abortSessionExecution(sessionId, {
+      code: "canonical_terminal_lock_acquired",
+      source: details.producingGate,
+    });
+  try {
+    await storage.createAuditLog({
+      sessionId,
+      action: "canonical_terminal_lock_acquired",
+      details: {
+        ...details,
+        executionAbortSignalled,
+      },
+    });
+  } catch (auditErr: unknown) {
+    console.warn(
+      `[FINALIZATION-GATE] session=${sessionId}: canonical_terminal_lock_acquired audit write failed (non-fatal): ` +
+      `${
+        auditErr instanceof Error
+          ? auditErr.message
+          : String(auditErr)
+      }`,
+    );
+  }
+}
+
+The ordering is contractual:
+
+terminal lock DB write succeeds
+        ↓
+session AbortController signalled
+        ↓
+audit event emitted
+
+Not:
+
+attempt terminalization
+↓
+abort
+↓
+discover that another writer actually won
+
+That distinction prevents a losing finalizer from killing the winning finalizer’s live work.
+
+Immediately after the V2 persistTerminalOutcome() call, add:
+
+if (_persistResult.skipped === true) {
+  const _existingAfterSkip =
+    await storage.getSession(sessionId).catch(() => null);
+  const _existingAiAfterSkip =
+    (
+      _existingAfterSkip?.adaptiveIntelligence as
+        Record<string, unknown> | null
+    ) ?? {};
+  return {
+    terminalState:
+      (
+        _existingAiAfterSkip.terminalState as
+          InternalTerminalState | null | undefined
+      ) ?? null,
+    publicationState:
+      _readV2PublicationState(_existingAiAfterSkip) ??
+      (
+        (
+          _existingAfterSkip as
+            Record<string, unknown> | null
+        )?.publicationState as
+          string | null | undefined
+      ) ??
+      null,
+  };
+}
+
+That return must occur before transition emission, extra-field mutation, lock acquisition, and cancellation.
+
+Then replace all three terminal-lock write sites with the helper:
+
+await acquireCanonicalTerminalLock(
+  sessionId,
+  {},
+  {
+    producingGate: "persistCanonicalTerminalState_v2",
+    outcome: _actualPersistedPub,
+    terminalState: v2Internal,
+  },
+);
+
+Legacy hardlock:
+
+await acquireCanonicalTerminalLock(
+  sessionId,
+  {
+    terminalState: "HARDLOCK",
+    publicationState: hardlockReceipt.publicationState,
+    publicationReasonCode:
+      hardlockReceipt.publicationReasonCode,
+    synthValidationState:
+      hardlockReceipt.synthValidationState,
+    hardlockJustification,
+    governanceContractStampedAt:
+      new Date().toISOString(),
+    governanceContractViolation: {
+      attemptedTerminalState: derivedTerminal,
+      attemptedPublicationState: derivedPublic,
+      violations: validation.violations,
+      at: new Date().toISOString(),
+    },
+    ...extra,
+  },
+  {
+    producingGate:
+      "persistCanonicalTerminalState_legacy_hardlock",
+    outcome: hardlockReceipt.publicationState,
+    terminalState: "HARDLOCK",
+  },
+);
+
+Legacy successful terminalization uses the same helper.
+
+There are no independent lock+audit blocks left.
+
+⸻
+
+4. Shared retry manager: cancellation is never a retryable provider failure
+
+In server/lib/runtime/providers/index.ts, AbortError must stop being classified as a generic network error.
+
+Add:
+
+const isAbortError =
+  typeof e["name"] === "string" &&
+  e["name"] === "AbortError";
+
+Then:
+
+const isNetworkError =
+  !isAbortError &&
+  (
+    lower.includes("econnrefused") ||
+    lower.includes("etimedout") ||
+    lower.includes("enotfound") ||
+    lower.includes("econnreset") ||
+    lower.includes("fetch failed") ||
+    lower.includes("network") ||
+    lower.includes("timed out") ||
+    e["code"] === "ECONNREFUSED" ||
+    e["code"] === "ETIMEDOUT" ||
+    e["code"] === "ENOTFOUND"
+  );
+
+And:
+
+const isRetryable =
+  !isAbortError &&
+  !isCreditsExhausted &&
+  !isAuthFailure &&
+  (
+    isRateLimited ||
+    isNetworkError ||
+    (
+      typeof httpStatus === "number" &&
+      httpStatus >= 500 &&
+      httpStatus < 600
+    ) ||
+    lower.includes("api error 5")
+  );
+
+Real provider/phase timeouts remain retryable because withCallTimeout() converts them to PhaseTimeoutError. Only cancellation-style AbortError is removed from the network retry class.
+
+⸻
+
+5. retry-manager.ts: hard cancellation checks across the entire retry/failover path
+
+Add:
+
+export class PhaseCancelledError extends Error {
+  constructor(
+    phaseId: string,
+    stage: string,
+    options?: ErrorOptions,
+  ) {
+    super(
+      `Phase ${phaseId} cancelled by upstream signal during ${stage}`,
+      options,
+    );
+    this.name = "PhaseCancelledError";
+  }
+}
+function throwIfPhaseCancelled(
+  signal: AbortSignal | undefined,
+  phaseId: string,
+  stage: string,
+): void {
+  if (!signal?.aborted) return;
+  throw new PhaseCancelledError(
+    phaseId,
+    stage,
+    { cause: signal.reason },
+  );
+}
+
+Replace raw retry sleep with abortable sleep:
+
+function sleepMs(
+  ms: number,
+  signal?: AbortSignal,
+  phaseId = "unknown",
+): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(
+      new PhaseCancelledError(
+        phaseId,
+        "retry_backoff",
+        { cause: signal.reason },
+      ),
+    );
+  }
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      settled = true;
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+      reject(
+        new PhaseCancelledError(
+          phaseId,
+          "retry_backoff",
+          { cause: signal?.reason },
+        ),
+      );
+    };
+    signal?.addEventListener(
+      "abort",
+      onAbort,
+      { once: true },
+    );
+  });
+}
+
+Carry the upstream reason through withCallTimeout():
+
+timeoutController.abort(upstreamSignal.reason);
+
+instead of:
+
+timeoutController.abort();
+
+Then add hard cancellation checks at all execution boundaries:
+
+throwIfPhaseCancelled(
+  ctx.signal,
+  phase.id,
+  `before_attempt_${attempt}`,
+);
+
+after primary model completion:
+
+throwIfPhaseCancelled(
+  ctx.signal,
+  phase.id,
+  "after_primary_model_call",
+);
+
+after continuation completion:
+
+throwIfPhaseCancelled(
+  ctx.signal,
+  phase.id,
+  "after_primary_continuations",
+);
+
+in the provider catch before circuit-breaker/failover/retry logic:
+
+if (
+  ctx.signal?.aborted ||
+  error instanceof PhaseCancelledError
+) {
+  if (error instanceof PhaseCancelledError) {
+    throw error;
+  }
+  throw new PhaseCancelledError(
+    phase.id,
+    `provider_catch_attempt_${attempt}`,
+    { cause: error },
+  );
+}
+
+before each failover:
+
+throwIfPhaseCancelled(
+  ctx.signal,
+  phase.id,
+  `before_failover_${fi}`,
+);
+
+after each failover result:
+
+throwIfPhaseCancelled(
+  ctx.signal,
+  phase.id,
+  `after_failover_${fi}`,
+);
+
+and inside failover catch:
+
+if (
+  ctx.signal?.aborted ||
+  fallbackError instanceof PhaseCancelledError
+) {
+  if (fallbackError instanceof PhaseCancelledError) {
+    throw fallbackError;
+  }
+  throw new PhaseCancelledError(
+    phase.id,
+    `failover_catch_${fallbackProvider}`,
+    { cause: fallbackError },
+  );
+}
+
+Change both retry backoffs to:
+
+await sleepMs(
+  backoffMs,
+  ctx.signal,
+  phase.id,
+);
+
+Finally, before validation/post-processing:
+
+throwIfPhaseCancelled(
+  ctx.signal,
+  phase.id,
+  "before_postprocessing_validation",
+);
+
+The result is:
+
+terminal abort
+→ no circuit failure
+→ no provider failover
+→ no rate-limit retry
+→ no retry floor
+→ no backoff
+→ no validation retry
+→ no next attempt
+
+⸻
+
+6. Phase 9b: distinguish timeout from terminal cancellation
+
+server/lib/runtime/executors/phase-9b-executor.ts needs its own repair because it has an independent retry mechanism.
+
+Add a typed external cancellation:
+
+class Phase9BExternalCancellationError extends Error {
+  constructor(reason?: unknown) {
+    super(
+      "Phase 9b externally cancelled",
+      { cause: reason },
+    );
+    this.name =
+      "Phase9BExternalCancellationError";
+  }
+}
+function throwIfPhase9BExternallyCancelled(
+  signal?: AbortSignal,
+): void {
+  if (!signal?.aborted) return;
+  throw new Phase9BExternalCancellationError(
+    signal.reason,
+  );
+}
+
+Add abortable backoff.
+
+Then separate:
+
+let timedOut = false;
+let externallyCancelled = false;
+
+Attempt timeout does:
+
+timeoutTimer = setTimeout(() => {
+  timedOut = true;
+  reject(
+    new Error(
+      `Phase 9b timed out after ${
+        PHASE_9B_TIMEOUT_MS / 1000
+      }s`,
+    ),
+  );
+  attemptAbort.abort(
+    new Error("phase_9b_attempt_timeout"),
+  );
+}, PHASE_9B_TIMEOUT_MS);
+
+External session cancellation does:
+
+const onExternalAbort = () => {
+  externallyCancelled = true;
+  const reason = externalSignal?.reason;
+  rejectExternalAbort?.(reason);
+  attemptAbort.abort(reason);
+};
+
+The catch starts with:
+
+if (
+  externallyCancelled ||
+  externalSignal?.aborted ||
+  err instanceof Phase9BExternalCancellationError
+) {
+  await logSessionEvent(
+    sessionId,
+    "phase_9b_cancelled_external",
+    {
+      sessionId,
+      attempt,
+      reason: ...,
+    },
+  ).catch(...);
+  // No evidence clear.
+  // No attempt_failed.
+  // No backoff.
+  // No retry.
+  throw ...;
+}
+
+Only an actual attempt timeout reaches:
+
+phase_9b_attempt_failed
+clearEvidenceBySession(...)
+waitForPhase9BBackoff(...)
+
+So the intended semantics become:
+
+120-second attempt timeout → retryable
+canonical/session cancellation → immediate terminal exit
+
+⸻
+
+7. Sequential runner: terminal cancellation must not look like runtime failure
+
+server/routes.ts now imports the shared registry and removes:
+
+const sessionAbortControllers =
+  new Map<number, AbortController>();
+
+Register the controller before phase execution:
+
+registerSessionAbortController(
+  sessionId,
+  sessionAbort,
+);
+
+and clean it owner-safely:
+
+clearSessionAbortController(
+  sessionId,
+  sessionAbort,
+);
+
+Propagate the actual reason into phase controllers:
+
+sessionAbort.signal.addEventListener(
+  "abort",
+  () =>
+    phaseAbort.abort(
+      sessionAbort.signal.reason,
+    ),
+  { once: true },
+);
+
+Add:
+
+let terminalLockStoppedExecution = false;
+
+If the current DB row is already terminal/locked:
+
+const currentAI =
+  (
+    current?.adaptiveIntelligence as
+      Record<string, unknown> | null
+  ) ?? {};
+if (
+  currentAI.terminalStateLocked === true ||
+  isCanonicalTerminalLockAbort(
+    sessionAbort.signal.reason,
+  )
+) {
+  terminalLockStoppedExecution = true;
+}
+
+If cancellation happens between phases or during an in-flight phase and the reason is the canonical lock:
+
+terminalLockStoppedExecution = true;
+
+and do not enter the normal timeout/admin/watchdog failure handling.
+
+After the phase loop:
+
+if (terminalLockStoppedExecution) {
+  console.log(
+    `[SEQ] Session ${sessionId}: canonical terminal lock stopped execution; skipping all post-loop failure/recovery work.`,
+  );
+  return;
+}
+
+This is essential.
+
+Without this guard, aborting execution at terminal lock could itself cause the sequential runner to misinterpret the successful cancellation as failure and start recovery/failure logic after finalization.
+
+⸻
+
+8. Direct phase-controller calls also get the terminal frontier
+
+At the start of server/lib/runtime/phase-controller.ts, import:
+
+import {
+  isTerminalSessionStatus,
+} from "../../../shared/session-state-machine";
+
+Immediately after loading the session:
+
+const pcSessionAI =
+  (
+    session.adaptiveIntelligence as
+      Record<string, unknown>
+  ) || {};
+if (pcSessionAI.terminalStateLocked === true) {
+  const isHardlocked =
+    session.status === "hardlocked" ||
+    session.status === "hardlocked_reviewable";
+  return {
+    success: false,
+    hardlocked: isHardlocked,
+    hardlockReason: isHardlocked
+      ? "Session is canonically terminal-locked. No further execution permitted."
+      : undefined,
+    sessionComplete: true,
+    nextPhaseIndex:
+      session.currentPhaseIndex,
+    message:
+      `Session is canonically terminal-locked (${session.status}). No further phase execution permitted.`,
+  };
+}
+
+Then replace the narrow:
+
+session.status === "completed"
+
+check with:
+
+if (isTerminalSessionStatus(session.status)) {
+  return {
+    success: false,
+    hardlocked: false,
+    sessionComplete: true,
+    nextPhaseIndex:
+      session.currentPhaseIndex,
+    message:
+      `Session is already terminal (${session.status}). No further phase execution permitted.`,
+  };
+}
+
+Keep finalizing as its separate condition because it is a lifecycle hold, not a completed terminal state.
+
+⸻
+
+9. Ghost watchdog: prove write ownership before refunding anything
+
+This is the race-safe part.
+
+Change TerminalTransitionResult in server/lib/runtime/session-state-transitions.ts from:
+
+export interface TerminalTransitionResult {
+  status: SessionStatus;
+}
+
+to:
+
+export type TerminalTransitionDisposition =
+  | "committed"
+  | "legacy_committed"
+  | "already_locked"
+  | "claim_denied"
+  | "session_missing";
+export interface TerminalTransitionResult {
+  status: SessionStatus;
+  /** True only when THIS invocation actually performed the terminal write. */
+  applied: boolean;
+  disposition:
+    TerminalTransitionDisposition;
+}
+interface TerminalWriteResult {
+  applied: boolean;
+  disposition:
+    TerminalTransitionDisposition;
+}
+
+Change v2RouteTerminal() to return TerminalWriteResult.
+
+Missing session:
+
+return {
+  applied: false,
+  disposition: "session_missing",
+};
+
+Already locked:
+
+return {
+  applied: false,
+  disposition: "already_locked",
+};
+
+Then inspect the actual persistTerminalOutcome() result:
+
+const persisted =
+  await persistTerminalOutcome(
+    storage,
+    aligned,
+  );
+if (persisted.skipped === true) {
+  return {
+    applied: false,
+    disposition: "claim_denied",
+  };
+}
+return {
+  applied: true,
+  disposition: "committed",
+};
+
+Every V2 transition now returns that disposition:
+
+const write =
+  await v2RouteTerminal(...);
+return {
+  status: SESSION_STATUS.FAILED,
+  ...write,
+};
+
+Legacy writers return:
+
+{
+  status: ...,
+  applied: true,
+  disposition: "legacy_committed",
+}
+
+This is backward-compatible for callers reading .status, while giving watchdogs a reliable ownership signal.
+
+⸻
+
+10. Ghost candidate query and stale-snapshot race
+
+In routes.ts, change the SQL candidate query to exclude locked sessions:
+
+const candidateSessions =
+  await db
+    .select()
+    .from(sessions)
+    .where(
+      and(
+        sql`status = 'in_progress'`,
+        sql`(${sessions.adaptiveIntelligence} ->> 'terminalStateLocked') IS DISTINCT FROM 'true'`,
+        gte(sessions.createdAt, minCreatedAt),
+        lte(sessions.createdAt, maxCreatedAt),
+      ),
+    );
+
+That is only the first defense.
+
+Inside the loop, re-read:
+
+const freshSession =
+  await storage
+    .getSession(s.id)
+    .catch(() => null);
+const freshAI =
+  (
+    freshSession?.adaptiveIntelligence as
+      Record<string, unknown> | null
+  ) ?? {};
+if (
+  !freshSession ||
+  freshSession.status !== "in_progress" ||
+  freshAI.terminalStateLocked === true
+) {
+  await storage.createAuditLog({
+    sessionId: s.id,
+    action: "ghost_candidate_stale_skipped",
+    details: {
+      queriedStatus: s.status,
+      freshStatus:
+        freshSession?.status ?? null,
+      terminalStateLocked:
+        freshAI.terminalStateLocked === true,
+      timestamp: now,
+    },
+  }).catch(...);
+  continue;
+}
+
+From there forward, use:
+
+const live = freshSession;
+
+not stale s.
+
+Then replace:
+
+await failSession(...)
+
+with:
+
+const ghostTransition =
+  await failSession(
+    s.id,
+    0,
+    "Routes terminal write (route_failed)",
+  );
+if (!ghostTransition.applied) {
+  await storage.createAuditLog({
+    sessionId: s.id,
+    action: "ghost_candidate_superseded",
+    details: {
+      reason: "execution_pipeline_stalled",
+      disposition:
+        ghostTransition.disposition,
+      timestamp: now,
+    },
+  }).catch(() => undefined);
+  continue;
+}
+
+Only after that guard may the watchdog emit:
+
+ghost_session_detected
+credit_restoration_initiated
+tryUnmarkSessionTokenUsed
+restoreRunCredits
+
+This is the key improvement over simply re-reading terminal state afterward.
+
+The watchdog now proves:
+
+My transition actually committed.
+
+rather than:
+
+“The session happens to be failed now.”
+
+Those are completely different things under a race.
+
+The same ownership guard is applied to both:
+
+no_input_recorded
+execution_pipeline_stalled
+
+ghost branches.
+
+⸻
+
+11. Watchdog/admin abort call sites use the shared registry
+
+Old code such as:
+
+const loopAbort =
+  sessionAbortControllers.get(s.id);
+if (loopAbort) {
+  loopAbort.abort();
+}
+
+becomes:
+
+abortSessionExecution(
+  s.id,
+  {
+    code:
+      "stuck_session_watchdog_escalation",
+    source:
+      "stuck_session_watchdog",
+  },
+);
+
+Admin force-fail becomes:
+
+abortSessionExecution(
+  sessionId,
+  {
+    code: "admin_force_fail",
+    source:
+      "admin_force_fail_endpoint",
+  },
+);
+
+So all execution cancellation flows through one registry, but only canonical-lock cancellation gets the special successful-finalization treatment in the sequential runner.
+
+⸻
+
+12. Regression coverage added
+
+The patch updates/adds:
+
+tests/unit/route-classifier.test.ts
+tests/unit/retry-manager-normalize.test.ts
+tests/unit/run-completion-hardening.test.ts
+tests/unit/session-execution-abort.test.ts
+tests/unit/publish-terminal-frontier-contract.test.ts
+
+The required contracts include:
+
+Contract	Required behavior
+Founder financing	decision_ethics_tradeoff, no PAR-primary override
+Founder distress	decision primary + PAR secondary
+Personal career CAR-01	still PAR
+Pure grief/personal crisis	still PAR
+Pre-aborted retry context	zero provider calls
+Abort during provider call	zero failover, zero validation, zero retry
+Abort during backoff	backoff interrupted, second attempt never starts
+AbortError	non-network/non-retryable
+Normal ETIMEDOUT	still retryable
+Shared controller cleanup	stale loop cannot delete newer controller
+Finalizer claim lost	no terminal lock acquisition, no execution abort
+Terminal lock ordering	DB lock before abort before audit
+Sequential loop cancellation	no failure/recovery after canonical lock
+Direct phase-controller re-entry	terminal lock/status blocks execution
+Ghost candidate terminalized after SELECT	skipped
+Ghost loses terminal claim race	no credit restoration
+Ghost legitimately wins	credit restoration still permitted
+Phase 9b attempt timeout	still retryable
+Phase 9b terminal cancellation	no evidence clear, no retry
+
+What this repair deliberately does not redesign
+
+Do not touch EXPO’s active-capability widening. The forensic evidence showed it was already additive.
+
+Do not convert provider timeouts into cancellation. PhaseTimeoutError remains retryable.
+
+Do not move canonical terminal locking into persistTerminalOutcome(). That would reintroduce the Writer-A/Writer-B ordering problem already repaired.
+
+Do not restore credits based merely on the final DB status. The new applied/disposition result is the authority.
+
+Do not let personalStakes, should I, I want, or I need become primary-route authority again.
+
+And this blocker patch is additive to the previously applied synthesis/DDC/CPA repair. It does not intentionally redesign those systems again.
+
+Required post-implementation release gate
+
+After these exact changes are on current HEAD, the release run should execute:
+
+npm run check
+npm test -- \
+  tests/unit/route-classifier.test.ts \
+  tests/unit/retry-manager-normalize.test.ts \
+  tests/unit/run-completion-hardening.test.ts \
+  tests/unit/session-execution-abort.test.ts \
+  tests/unit/publish-terminal-frontier-contract.test.ts \
+  tests/unit/output-defect-fixes-2331.test.ts \
+  tests/unit/finalization-claim-gate.test.ts \
+  tests/unit/ghost-watchdog-predicates.test.ts \
+  tests/unit/finalization-lease-heartbeat-watchdog.test.ts \
+  tests/unit/synthesis-skip-contract.test.ts \
+  tests/unit/ddc-sources-wiring.test.ts \
+  tests/unit/runtime/phase-artifact-advisory-recovery.test.ts
+
+Then the same production-like three-fixture pilot must show all of this simultaneously:
+
+3004-type:
+decision primary
+PAR secondary
+no route_effective_family_mismatch caused by PAR seizure
+real/proven synthesis semantics
+valid CPA ID
+valid current-generation DDC
+specific advisory reason if rescue is used
+zero phase/retry work after terminal lock
+zero ghost recovery after terminal lock
+zero incorrect credit restoration
+3005-type:
+correct governing primary
+research/psych secondary expertise preserved where relevant
+same synthesis + lifecycle invariants
+3006-type:
+PAR primary
+same synthesis + lifecycle invariants
+zero ghost detection after terminal lock
+zero phase_9b retry after terminal lock
+
+The patch itself is here again: Exact RESONANCE publish-blocker systemic repair⁠￼.
+
+I would not widen the repair beyond these files unless current-HEAD typecheck/tests expose an actual dependent break. This closes the remaining route-authority, terminal-execution, shared-retry, phase-9b, and ghost-write-ownership holes without undoing the repairs already made elsewhere.

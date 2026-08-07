@@ -1,0 +1,494 @@
+This is the code-state report we needed. It changes the execution plan in one important way:
+
+Do not blindly apply the old 2,251-line patch with git apply. The current dirty tree already contains substantial D-1–D-7 work and the live CPA-V1 ownership is different from the source context that patch was generated against. The repair now has to be merged against this exact state.
+
+And this report proves #2762 is not implemented yet. Several pieces are partially present, but the actual systemic blockers are still live.
+
+B-1 is confirmed live: route authority is still wrong
+
+The personal-stakes promotion itself is fixed. Good.
+
+But the second PAR takeover path is untouched:
+
+PERSONAL_RELATIONSHIP_CAREER_RX
+
+still includes:
+
+should I
+ought I
+I want
+I need
+I feel
+I don't know
+coworker
+colleague
+boss
+manager
+mentor
+
+That is still primary-route authority by grammar.
+
+The current block must be replaced by the narrower corporate/personal distinction from #2762. Also bump:
+
+ROUTE_FAMILY_CLASSIFIER_VERSION = "1.5.0";
+
+and add the corporate financing signals to decision_ethics_tradeoff.
+
+The key replacement is:
+
+const PERSONAL_LIFE_CAREER_CONTEXT_RX =
+  /\b(my\s+(partner|boyfriend|girlfriend|husband|wife|ex|friend|best\s+friend|relationship|marriage|family|mom|dad|parent|sibling|brother|sister|kids?|children)|my\s+(?:[\w$,.%'-]+\s+){0,6}(career|job|salary)|quit(?:ting)?\s+(my|the)\s+job|(?:leave|leaving)\s+(my|the)\s+(job|career)|career\s+change|change\s+careers?|job\s+offer|take\s+a\s+sabbatical|travel\s+the\s+world|start\s+(my\s+own|a)\s+business|break\s*up|divorce|separation|relationship\s+(problem|conflict|issue)|family\s+(conflict|problem|crisis))\b/i;
+const BUSINESS_ENTITY_RX =
+  /\b(my|our|the)\s+(company|startup|business|firm|organization|org)\b|\b(co[\s-]?founder|board|management\s+team)\b/i;
+const BUSINESS_OPERATOR_DECISION_RX =
+  /\b(outside\s+investment|bootstrapp(?:ed|ing)|investors?|fundrais(?:e|es|ing)|capital|funding|valuation|equity|ARR|MRR|annual\s+recurring\s+revenue|monthly\s+recurring\s+revenue|runway|revenue|customers?|employees?|hire|hiring|layoffs?|term\s+sheet|board|product\s+strategy|pricing|pivot|acquisition|vendor|contract|client|competitor|market\s+share|go[\s/]no[\s-]?go|shut\s+down|wind\s+down)\b/i;
+const DIRECT_CORPORATE_FINANCING_RX =
+  /\b(outside\s+investment|stay\s+bootstrapped|remain\s+bootstrapped|investor(?:s)?\s+(?:is|are|was|were)?\s*(?:offering|offered|proposing)|raise\s+(?:outside\s+)?(?:capital|funding)|fundrais(?:e|es|ing)|venture\s+capital|seed\s+round|series\s+[a-z]|\d+(?:\.\d+)?%\s+(?:of\s+)?equity|pre[\s-]?money\s+valuation|post[\s-]?money\s+valuation)\b/i;
+const hasBusinessStrategicPrimaryContext =
+  DIRECT_CORPORATE_FINANCING_RX.test(input) ||
+  (
+    BUSINESS_ENTITY_RX.test(input) &&
+    BUSINESS_OPERATOR_DECISION_RX.test(input)
+  );
+if (
+  bestFamily === "decision_ethics_tradeoff" &&
+  bestScore <= 0.60 &&
+  !hasBusinessStrategicPrimaryContext &&
+  (
+    !ETHICS_GENUINE_VOCAB_RX.test(input) ||
+    SOCIAL_PRESSURE_CAREER_ETHICS_RX.test(input)
+  ) &&
+  PERSONAL_LIFE_CAREER_CONTEXT_RX.test(input)
+) {
+  hintApplied = "PERSONAL_LIFE_CAREER_OVERRIDE";
+  const prevScore = bestScore;
+  const personalRouteScore =
+    scores.personal_advisory_reflection.score;
+  bestFamily = "personal_advisory_reflection";
+  bestScore = Math.max(
+    personalRouteScore,
+    ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01,
+  );
+  scores.personal_advisory_reflection.matchedSignals.push(
+    `precedence_personal_life_over_decision(ethics=${prevScore.toFixed(3)},personal=${personalRouteScore.toFixed(3)})`,
+  );
+}
+
+Your existing personal_stakes_secondary_context(...) change remains exactly as-is.
+
+B-2 is confirmed live in the shared retry system
+
+This is not a theory anymore.
+
+AbortError is explicitly classified as:
+
+isNetworkError = true
+
+and therefore:
+
+isRetryable = true
+
+That must change in providers/index.ts:
+
+const isAbortError =
+  typeof e["name"] === "string" &&
+  e["name"] === "AbortError";
+const isNetworkError =
+  !isAbortError &&
+  (
+    lower.includes("econnrefused") ||
+    lower.includes("etimedout") ||
+    lower.includes("enotfound") ||
+    lower.includes("econnreset") ||
+    lower.includes("fetch failed") ||
+    lower.includes("network") ||
+    lower.includes("timed out") ||
+    e["code"] === "ECONNREFUSED" ||
+    e["code"] === "ETIMEDOUT" ||
+    e["code"] === "ENOTFOUND"
+  );
+const isRetryable =
+  !isAbortError &&
+  !isCreditsExhausted &&
+  !isAuthFailure &&
+  (
+    isRateLimited ||
+    isNetworkError ||
+    (
+      typeof httpStatus === "number" &&
+      httpStatus >= 500 &&
+      httpStatus < 600
+    ) ||
+    lower.includes("api error 5")
+  );
+
+Real PhaseTimeoutError remains retryable because that is a different error type.
+
+retry-manager.ts also still needs the full repair: PhaseCancelledError, the throwIfPhaseCancelled() checks, signal-aware backoff, and reason propagation.
+
+The upstream propagation change is specifically:
+
+if (upstreamSignal.aborted) {
+  timeoutController.abort(upstreamSignal.reason);
+} else {
+  const onUpstreamAbort = () => {
+    timeoutController.abort(upstreamSignal.reason);
+  };
+  upstreamSignal.addEventListener(
+    "abort",
+    onUpstreamAbort,
+    { once: true },
+  );
+}
+
+The current bare:
+
+timeoutController.abort();
+
+destroys the reason identifying the canonical terminal lock.
+
+The retry catch must short-circuit before circuit breaker/failover/retry accounting:
+
+if (
+  ctx.signal?.aborted ||
+  error instanceof PhaseCancelledError
+) {
+  if (error instanceof PhaseCancelledError) {
+    throw error;
+  }
+  throw new PhaseCancelledError(
+    phase.id,
+    `provider_catch_attempt_${attempt}`,
+    { cause: error },
+  );
+}
+
+And both:
+
+await sleepMs(backoffMs);
+
+must become abortable.
+
+Phase 9b is only partially fixed
+
+The important external-cancellation branch is now correct: it does not clear evidence or retry.
+
+But the backoff is still alive after cancellation.
+
+That last part must become:
+
+async function waitForPhase9BBackoff(
+  ms: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted) {
+    throw new Phase9BExternalCancellationError(
+      signal.reason,
+    );
+  }
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Phase9BExternalCancellationError(
+          signal?.reason,
+        ),
+      );
+    };
+    signal?.addEventListener(
+      "abort",
+      onAbort,
+      { once: true },
+    );
+  });
+}
+
+and the retry path calls:
+
+await waitForPhase9BBackoff(
+  1000 * (attempt + 1),
+  externalSignal,
+);
+
+Your current timedOut versus externallyAborted separation stays.
+
+B-3 is also definitively live
+
+The first two ghost branches currently do:
+
+await failSession(...);
+// refund anyway
+
+That is exactly wrong under concurrent finalization.
+
+TerminalTransitionResult needs an additive ownership result. Because current HEAD already has skipped and lockedIdempotent, do not remove them. Preserve compatibility and add the new fields:
+
+export type TerminalTransitionDisposition =
+  | "committed"
+  | "legacy_committed"
+  | "already_locked"
+  | "claim_denied"
+  | "session_missing";
+export interface TerminalTransitionResult {
+  status: SessionStatus;
+  applied: boolean;
+  disposition: TerminalTransitionDisposition;
+  // Preserve current compatibility fields.
+  skipped?: true;
+  lockedIdempotent?: true;
+}
+
+Then v2RouteTerminal() returns:
+
+// session missing
+{
+  applied: false,
+  disposition: "session_missing",
+  skipped: true,
+}
+// already terminal locked
+{
+  applied: false,
+  disposition: "already_locked",
+  lockedIdempotent: compatible ? true : undefined,
+  ...(compatible ? {} : { skipped: true as const }),
+}
+// finalization claim lost
+{
+  applied: false,
+  disposition: "claim_denied",
+  skipped: true,
+}
+
+and only after its persistTerminalOutcome() actually writes:
+
+{
+  applied: true,
+  disposition: "committed",
+}
+
+Legacy paths return:
+
+{
+  status: ...,
+  applied: true,
+  disposition: "legacy_committed",
+}
+
+Then both currently unsafe ghost paths become:
+
+const ghostTransition = await failSession(
+  s.id,
+  0,
+  "Routes terminal write (route_failed)",
+);
+if (!ghostTransition.applied) {
+  await storage.createAuditLog({
+    sessionId: s.id,
+    action: "ghost_candidate_superseded",
+    details: {
+      reason: "no_input_recorded",
+      disposition: ghostTransition.disposition,
+      timestamp: now,
+    },
+  }).catch(() => undefined);
+  continue;
+}
+
+and identically for execution_pipeline_stalled.
+
+Only below that guard may token unmarking or credit restoration occur.
+
+The mid_run_stalled fix is still not race-safe
+
+This is important: the dirty code’s new post-write check is better than before, but it still does not prove ownership.
+
+This:
+
+status !== "in_progress" &&
+terminalStateLocked === true &&
+publicationState === ...
+
+proves only:
+
+someone terminalized the session.
+
+It does not prove:
+
+this watchdog invocation terminalized the session.
+
+That branch uses:
+
+writeCanonicalTerminalStatus(...)
+
+instead of failSession(), and your dump does not contain that function’s return contract.
+
+So I am not going to invent its exact patch.
+
+I just attempted a read-only Replit extraction for the full function body and the surrounding caller, along with the remaining execution-controller code. Replit is still occupied, so the request was not accepted.
+
+That is one of the last exact code pieces still needed.
+
+The terminal frontier is not wired in finalization-gate.ts
+
+This is also confirmed.
+
+At present, CPA has a dirty-tree abort in:
+
+persistCanonicalPublicationDecision()
+
+but the non-CPA terminal lock paths in finalization-gate.ts still do:
+
+DB lock
+→ audit
+
+with no execution cancellation.
+
+The exact merge here needs to respect CPA-V1 ownership.
+
+For non-CPA terminal writers, the required order is:
+
+successful terminalStateLocked DB write
+→ abortSessionExecution(...)
+→ canonical_terminal_lock_acquired audit
+
+For the CPA-V1 path, do not add a second lock/abort in finalization-gate.ts; persistCanonicalPublicationDecision() already owns that lock path in the dirty tree.
+
+So the generic old patch must be adapted to current code rather than pasted wholesale.
+
+The routes abort calls are still semantically incomplete
+
+These two current calls:
+
+loopAbort.abort();
+existingAbort.abort();
+
+need to use the shared broadcaster instead.
+
+Stuck watchdog:
+
+abortSessionExecution(
+  s.id,
+  {
+    code: "stuck_session_watchdog_escalation",
+    source: "stuck_session_watchdog",
+  },
+);
+
+Admin:
+
+abortSessionExecution(
+  sessionId,
+  {
+    code: "admin_force_fail",
+    source: "admin_force_fail_endpoint",
+  },
+);
+
+That matters especially if the shared registry contains more than one execution controller for a session.
+
+phase-controller.ts is still missing its direct terminal guard
+
+Confirmed.
+
+After loading the live session:
+
+const pcSessionAI =
+  (
+    session.adaptiveIntelligence as
+      Record<string, unknown>
+  ) || {};
+if (pcSessionAI.terminalStateLocked === true) {
+  const isHardlocked =
+    session.status === "hardlocked" ||
+    session.status === "hardlocked_reviewable";
+  return {
+    success: false,
+    hardlocked: isHardlocked,
+    hardlockReason: isHardlocked
+      ? "Session is canonically terminal-locked. No further execution permitted."
+      : undefined,
+    sessionComplete: true,
+    nextPhaseIndex: session.currentPhaseIndex,
+    message:
+      `Session is canonically terminal-locked (${session.status}). No further phase execution permitted.`,
+  };
+}
+
+And the old single-status check should use:
+
+isTerminalSessionStatus(session.status)
+
+with finalizing handled separately.
+
+The audit exposed two additional synthesis/CPA holes
+
+These are outside B-1/B-2/B-3, but they are real and directly contradict the D-2 repair.
+
+First:
+
+const synthesisStatus =
+  asNonEmptyString(ai.synthesisStatus) ??
+  asNonEmptyString(ai.synthesisFinalStatus) ??
+  (synthesized ? "completed" : null);
+
+still says:
+
+body exists ⇒ synthesis completed.
+
+That is the exact inference we were trying to eliminate.
+
+It must not do that.
+
+At minimum:
+
+const synthesisStatus =
+  asNonEmptyString(ai.synthesisStatus) ??
+  asNonEmptyString(ai.synthesisFinalStatus) ??
+  null;
+
+If backward compatibility is required, completion must require the same trusted metadata predicate already used in phase-controller:
+
+const trustedLegacyCompletion =
+  typeof synthesized === "string" &&
+  synthesized.trim().length >= 150 &&
+  typeof ai.synthesisFinishedAt === "string" &&
+  Number.isFinite(Number(ai.synthesisMs)) &&
+  Number(ai.synthesisOutputChars) >= 150;
+
+Only then may missing explicit status become "completed".
+
+Second, the current reason-aware code ends with:
+
+return "not_required";
+
+for every unknown skipped_with_reason.
+
+That recreates the same overly broad behavior for any new skip reason.
+
+The end of that branch should fail closed:
+
+return "failed";
+
+Explicit allowlist reasons remain "not_required":
+
+par_prompt_grounded_advisory_generated
+no_phase_outputs...
+all_phases_timed_out...
+
+Everything else must not silently become “synthesis wasn’t needed.”
+
+⸻
+
+So the current state is much clearer now:
+
+D-1–D-7 are partially applied. #2762 itself is largely not applied. And the audit exposed the two remaining CPA synthesis-state loopholes above.
+
+I would not apply the old patch mechanically now. The current code has enough divergence—especially CPA-V1 ownership—that the correct implementation is a conflict-aware merge of these invariants into the dirty tree.
+
+The only code I still need before I can close the remaining exact gaps without guessing is the live writeCanonicalTerminalStatus() contract, the full current session-execution-abort.ts, the advanceSession() wrapper, and the surrounding hardlock/fast-fail refund paths. I attempted to fetch those read-only; Replit is still busy and did not accept the query. Once those bodies are available, the remaining pieces can be specified exactly rather than inferred.

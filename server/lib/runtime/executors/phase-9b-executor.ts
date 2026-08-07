@@ -1390,63 +1390,144 @@ function yieldToEventLoop(): Promise<void> {
   return new Promise(resolve => setImmediate(resolve));
 }
 
+/** Thrown when phase 9b receives an external cancellation signal (canonical terminal lock). */
+class Phase9BExternalCancellationError extends Error {
+  constructor(reason?: unknown) {
+    super(`Phase 9b externally cancelled: ${String(reason ?? "no reason")}`);
+    this.name = "Phase9BExternalCancellationError";
+  }
+}
+
+/** Interruptible backoff for phase 9b retries. Rejects immediately on external abort. */
+async function waitForPhase9BBackoff(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw new Phase9BExternalCancellationError(signal.reason);
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    if (!signal) return;
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Phase9BExternalCancellationError(signal.reason));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export async function executePhase9B(input: Phase9BInput & { signal?: AbortSignal }): Promise<Phase9BResult> {
   const { sessionId, signal: externalSignal } = input;
 
   for (let attempt = 0; attempt <= PHASE_9B_MAX_RETRIES; attempt++) {
-    if (externalSignal?.aborted) throw new Error("Phase 9b aborted by signal");
+    // Check external cancellation before each attempt — covers canonical terminal
+    // lock acquired between the previous attempt's failure and this retry start.
+    if (externalSignal?.aborted) {
+      throw new Phase9BExternalCancellationError(externalSignal.reason);
+    }
 
     const attemptAbort = new AbortController();
-    const combinedSignal = attemptAbort.signal;
+    let timedOut = false;
+    let externallyAborted = false;
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
 
+    // Mirror external abort into attemptAbort so executePhase9BInternal sees it.
+    const onExternalAbort = () => {
+      externallyAborted = true;
+      attemptAbort.abort(externalSignal?.reason);
+    };
     if (externalSignal) {
-      const onExternalAbort = () => attemptAbort.abort();
       externalSignal.addEventListener("abort", onExternalAbort, { once: true });
     }
 
     try {
       if (attempt > 0) {
         await logSessionEvent(sessionId, "phase_9b_retry", { sessionId, attempt });
+        // Re-check after the await — external abort may have fired during the log write.
+        if (externalSignal?.aborted || externallyAborted) {
+          throw new Phase9BExternalCancellationError(externalSignal?.reason);
+        }
         await storage.clearEvidenceBySession(sessionId);
       }
 
-      let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
-      try {
-        const result = await Promise.race([
-          executePhase9BInternal(sessionId, combinedSignal),
-          new Promise<never>((_, reject) => {
-            timeoutTimer = setTimeout(() => {
-              attemptAbort.abort();
-              reject(new Error(`Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`));
-            }, PHASE_9B_TIMEOUT_MS);
-            combinedSignal.addEventListener("abort", () => { if (timeoutTimer) clearTimeout(timeoutTimer); reject(new Error("Phase 9b aborted by signal")); }, { once: true });
-          }),
-        ]);
-        return result;
-      } finally {
-        if (timeoutTimer) clearTimeout(timeoutTimer);
-      }
+      // Race three outcomes:
+      //  1. The phase completes normally → return result
+      //  2. Per-attempt 120s timeout fires → retryable
+      //  3. External/canonical-terminal abort fires → never retry
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutTimer = setTimeout(() => {
+          timedOut = true;
+          attemptAbort.abort();
+          reject(new Error(`Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`));
+        }, PHASE_9B_TIMEOUT_MS);
+      });
+
+      const externalAbortPromise = new Promise<never>((_, reject) => {
+        if (!externalSignal) return;
+        if (externalSignal.aborted) {
+          externallyAborted = true;
+          reject(new Error("Phase 9b externally cancelled"));
+          return;
+        }
+        externalSignal.addEventListener(
+          "abort",
+          () => {
+            externallyAborted = true;
+            reject(new Error("Phase 9b externally cancelled"));
+          },
+          { once: true },
+        );
+      });
+
+      const result = await Promise.race([
+        executePhase9BInternal(sessionId, attemptAbort.signal),
+        timeoutPromise,
+        externalAbortPromise,
+      ]);
+      return result;
     } catch (err: unknown) {
       attemptAbort.abort();
       const errMsg = err instanceof Error ? err.message : String(err);
 
-      const isAbort = externalSignal?.aborted || errMsg.includes("aborted");
-      if (isAbort && externalSignal?.aborted) throw err;
-
-      await logSessionEvent(sessionId, "phase_9b_attempt_failed", {
-        sessionId,
-        attempt,
-        error: errMsg,
-        maxRetries: PHASE_9B_MAX_RETRIES,
-      });
-
-      if (attempt >= PHASE_9B_MAX_RETRIES) {
-        try { await storage.clearEvidenceBySession(sessionId); } catch (e: unknown) { console.warn(`[phase-9b] clearEvidenceBySession failed for session ${sessionId} (pre-throw):`, (e instanceof Error ? e.message : String(e))); }
+      // External/canonical-terminal abort: do NOT retry, do NOT clear evidence.
+      // The session is being terminated by the finalization gate — evidence must
+      // survive for CPA's phaseOut_ scan to build an advisory candidate.
+      if (externallyAborted || externalSignal?.aborted) {
+        await logSessionEvent(sessionId, "phase_9b_cancelled_external", {
+          sessionId,
+          attempt,
+          reason: String(externalSignal?.reason ?? errMsg).slice(0, 300),
+        }).catch(() => {});
         throw err;
       }
 
-      try { await storage.clearEvidenceBySession(sessionId); } catch (e: unknown) { console.warn(`[phase-9b] clearEvidenceBySession failed for session ${sessionId} (retry):`, (e instanceof Error ? e.message : String(e))); }
-      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+      // Timeout or internal error: retryable.
+      const normalizedError = timedOut
+        ? `Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`
+        : errMsg;
+      await logSessionEvent(sessionId, "phase_9b_attempt_failed", {
+        sessionId,
+        attempt,
+        error: normalizedError,
+        timedOut,
+        maxRetries: PHASE_9B_MAX_RETRIES,
+      }).catch(() => {});
+
+      if (attempt >= PHASE_9B_MAX_RETRIES) {
+        try { await storage.clearEvidenceBySession(sessionId); } catch (e: unknown) {
+          console.warn(`[phase-9b] clearEvidenceBySession failed for session ${sessionId} (pre-throw):`, (e instanceof Error ? e.message : String(e)));
+        }
+        throw err;
+      }
+
+      try { await storage.clearEvidenceBySession(sessionId); } catch (e: unknown) {
+        console.warn(`[phase-9b] clearEvidenceBySession failed for session ${sessionId} (retry):`, (e instanceof Error ? e.message : String(e)));
+      }
+
+      const backoffMs = 1000 * (attempt + 1);
+      // Interruptible backoff: if an external abort fires during the wait, stop immediately.
+      await waitForPhase9BBackoff(backoffMs, externalSignal ?? undefined);
+    } finally {
+      if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
+      if (externalSignal) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
     }
   }
 

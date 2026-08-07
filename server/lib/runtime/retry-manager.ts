@@ -40,6 +40,7 @@ import {
   fastPathToValidationResult,
   type FastPathResult,
 } from "./validator-fastpath";
+import { isCanonicalTerminalLockAbort } from "./session-execution-abort";
 
 // Task #2219 — the per-call ceiling is the SSOT base of the timeout hierarchy
 // (provider call < phase budget < coalescer eviction < watchdog). Derive it so
@@ -143,8 +144,52 @@ export function isQuotaExhaustedError(error: unknown): boolean {
   );
 }
 
-function sleepMs(ms: number): Promise<void> {
-  return new Promise<void>(resolve => setTimeout(resolve, ms));
+/** Thrown when a phase is cancelled because the canonical terminal lock was acquired. */
+export class PhaseCancelledError extends Error {
+  readonly phaseId: string;
+  readonly cancelSource: string;
+  constructor(phaseId: string, cancelSource: string, options?: ErrorOptions) {
+    super(`Phase ${phaseId} cancelled by ${cancelSource}`, options);
+    this.name = "PhaseCancelledError";
+    this.phaseId = phaseId;
+    this.cancelSource = cancelSource;
+  }
+}
+
+export function throwIfPhaseCancelled(signal: AbortSignal | undefined, phaseId: string, source: string): void {
+  if (signal?.aborted && isCanonicalTerminalLockAbort(signal.reason)) {
+    throw new PhaseCancelledError(phaseId, source);
+  }
+}
+
+/** Signal-aware sleep: rejects with PhaseCancelledError on canonical-terminal-lock abort. */
+function sleepMs(ms: number, signal?: AbortSignal): Promise<void> {
+  if (!signal) return new Promise<void>(resolve => setTimeout(resolve, ms));
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      const reason = signal.reason;
+      if (isCanonicalTerminalLockAbort(reason)) {
+        reject(new PhaseCancelledError("sleep", "sleep_aborted_before_start"));
+      } else {
+        reject(reason instanceof Error ? reason : new Error(String(reason)));
+      }
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      const reason = signal.reason;
+      if (isCanonicalTerminalLockAbort(reason)) {
+        reject(new PhaseCancelledError("sleep", "sleep_aborted_during_wait"));
+      } else {
+        reject(reason instanceof Error ? reason : new Error(String(reason)));
+      }
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function _circuitKey(provider: string, model: string): string {
@@ -256,9 +301,11 @@ export function withCallTimeout<T>(
       if (upstreamSignal.aborted) {
         // Already cancelled before we started — abort immediately so the
         // provider call (which starts below) sees a pre-aborted signal.
-        timeoutController.abort();
+        // Propagate the upstream reason so PhaseCancelledError can be
+        // reconstructed from the composed signal downstream.
+        timeoutController.abort(upstreamSignal.reason);
       } else {
-        const onUpstreamAbort = () => { timeoutController.abort(); };
+        const onUpstreamAbort = () => { timeoutController.abort(upstreamSignal.reason); };
         upstreamSignal.addEventListener("abort", onUpstreamAbort, { once: true });
         detachUpstream = () => upstreamSignal.removeEventListener("abort", onUpstreamAbort);
       }
@@ -1247,6 +1294,16 @@ export async function executeWithRetry(
       }
       finishReasonForValidation = lastFinishReason;
     } catch (error: unknown) {
+      // Canonical terminal lock abort or phase cancellation: stop immediately.
+      // Do NOT apply circuit-breaker recording, failover, or backoff — the session
+      // is being terminated and the phase result is irrelevant.
+      if (
+        error instanceof PhaseCancelledError ||
+        (ctx.signal?.aborted && isCanonicalTerminalLockAbort(ctx.signal.reason))
+      ) {
+        if (error instanceof PhaseCancelledError) throw error;
+        throw new PhaseCancelledError(phase.id, "provider_catch_abort", { cause: error });
+      }
       const errorMessage = error instanceof Error ? error.message : String(error);
       // Task #2172 — Record circuit failure for persistent non-transient provider errors.
       // Ordinary rate-limit errors and credit exhaustion are handled by their own
@@ -1737,7 +1794,7 @@ export async function executeWithRetry(
               managedKeyRateLimited: ctx.managedKeyRateLimitedThisSession ?? false,
             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
             if (_timingAcc) _timingAcc.backoffMs += backoffMs; // Task #2699
-            await sleepMs(backoffMs);
+            await sleepMs(backoffMs, ctx.signal);
           }
         }
       } else {
@@ -1822,7 +1879,7 @@ export async function executeWithRetry(
               isRateLimit: isRateLimitError(error),
             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
             if (_timingAcc) _timingAcc.backoffMs += backoffMs; // Task #2699
-            await sleepMs(backoffMs);
+            await sleepMs(backoffMs, ctx.signal);
           }
         }
         if (error instanceof PhaseTimeoutError) {

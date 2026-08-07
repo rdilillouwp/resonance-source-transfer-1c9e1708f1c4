@@ -193,6 +193,27 @@ export async function evaluateDecisionInevitability(
     };
   }
 
+  const _INEVITABILITY_SCHEMA = {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "dominant_constraint_identifiable",
+      "non_recoverable_downside",
+      "time_sensitive",
+      "no_competing_factor_outranks",
+      "dominant_constraint_summary",
+      "reason",
+    ],
+    properties: {
+      dominant_constraint_identifiable: { type: "boolean" },
+      non_recoverable_downside: { type: "boolean" },
+      time_sensitive: { type: "boolean" },
+      no_competing_factor_outranks: { type: "boolean" },
+      dominant_constraint_summary: { type: "string" },
+      reason: { type: "string" },
+    },
+  } as const;
+
   try {
     const result = await callModel({
       provider: "openai",
@@ -203,36 +224,48 @@ export async function evaluateDecisionInevitability(
       ],
       maxTokens: 400,
       skipInspection: true,
+      structuredOutputSchema: {
+        name: "inevitability_evaluation",
+        description: "Structured inevitability evaluation result",
+        schema: _INEVITABILITY_SCHEMA,
+      },
     });
 
-    let cleanedOutput = result.output.replace(/```json\n?|```/g, "").trim();
-    const firstBrace = cleanedOutput.indexOf("{");
-    if (firstBrace === -1) throw new Error("No JSON object found in LLM output");
-    let depth = 0;
-    let endPos = -1;
-    let inString = false;
-    let escape = false;
-    for (let i = firstBrace; i < cleanedOutput.length; i++) {
-      const ch = cleanedOutput[i];
-      if (escape) { escape = false; continue; }
-      if (ch === "\\") { escape = true; continue; }
-      if (ch === '"') { inString = !inString; continue; }
-      if (inString) continue;
-      if (ch === "{") depth++;
-      else if (ch === "}") { depth--; if (depth === 0) { endPos = i; break; } }
-    }
-    if (endPos > firstBrace) {
-      cleanedOutput = cleanedOutput.substring(firstBrace, endPos + 1);
-    }
-    cleanedOutput = cleanedOutput.replace(/,\s*}/g, "}").replace(/,\s*]/g, "]");
+    // Try direct JSON parse first — structured output returns clean JSON.
+    // Fall back to bracket-scanning extraction for providers that do not honour
+    // structuredOutputSchema and return prose-wrapped JSON instead.
     let parsed: Record<string, unknown>;
     try {
-      parsed = JSON.parse(cleanedOutput) as Record<string, unknown>;
-    } catch (jsonErr: unknown) {
-      const jsonErrMsg = jsonErr instanceof Error ? jsonErr.message : String(jsonErr);
-      const posMatch = jsonErrMsg.match(/position (\d+)/);
-      console.error(`[INEVITABILITY-EVALUATOR] JSON parse failed (pos ${posMatch?.[1] || '?'}), raw length=${cleanedOutput.length}, snippet: ${cleanedOutput.substring(0, 200)}...`);
-      throw jsonErr;
+      parsed = JSON.parse(result.output.trim()) as Record<string, unknown>;
+    } catch {
+      let cleanedOutput = result.output.replace(/```json\n?|```/g, "").trim();
+      const firstBrace = cleanedOutput.indexOf("{");
+      if (firstBrace === -1) throw new Error("No JSON object found in LLM output");
+      let depth = 0;
+      let endPos = -1;
+      let inString = false;
+      let escape = false;
+      for (let i = firstBrace; i < cleanedOutput.length; i++) {
+        const ch = cleanedOutput[i];
+        if (escape) { escape = false; continue; }
+        if (ch === "\\") { escape = true; continue; }
+        if (ch === '"') { inString = !inString; continue; }
+        if (inString) continue;
+        if (ch === "{") depth++;
+        else if (ch === "}") { depth--; if (depth === 0) { endPos = i; break; } }
+      }
+      if (endPos > firstBrace) {
+        cleanedOutput = cleanedOutput.substring(firstBrace, endPos + 1);
+      }
+      cleanedOutput = cleanedOutput.replace(/,\s*}/g, "}").replace(/,\s*]/g, "]");
+      try {
+        parsed = JSON.parse(cleanedOutput) as Record<string, unknown>;
+      } catch (jsonErr: unknown) {
+        const jsonErrMsg = jsonErr instanceof Error ? jsonErr.message : String(jsonErr);
+        const posMatch = jsonErrMsg.match(/position (\d+)/);
+        console.error(`[INEVITABILITY-EVALUATOR] JSON parse failed (pos ${posMatch?.[1] || '?'}), raw length=${cleanedOutput.length}, snippet: ${cleanedOutput.substring(0, 200)}...`);
+        throw jsonErr;
+      }
     }
 
     const criteria = {

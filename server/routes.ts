@@ -8,6 +8,7 @@ import {
   degradeSession,
   hardlockSession,
   markSessionCompleted,
+  withholdSession,
 } from "./lib/runtime/session-state-transitions";
 import { renderOgCardSvg } from "./lib/share-og-tags";
 import {
@@ -592,7 +593,11 @@ ALL_PHASE_IDS.forEach((id) => {
 });
 
 const activeSequentialLoops = new Set<number>();
-const sessionAbortControllers = new Map<number, AbortController>();
+import {
+  registerSessionAbortController,
+  clearSessionAbortController,
+  abortSessionExecution,
+} from "./lib/runtime/session-execution-abort";
 
 const PHASE_TIMEOUT_MS = parseInt(process.env.PHASE_TIMEOUT_MS || "600000", 10);
 
@@ -807,7 +812,7 @@ async function runSequentialLoop(
   }
   activeSequentialLoops.add(sessionId);
   const sessionAbort = new AbortController();
-  sessionAbortControllers.set(sessionId, sessionAbort);
+  registerSessionAbortController(sessionId, sessionAbort);
 
   const versionCheckSession = await storage.getSession(sessionId);
   const executionVersion = versionCheckSession?.executionVersion || "legacy";
@@ -2772,7 +2777,7 @@ async function runSequentialLoop(
     console.error(`[SEQ] Session ${sessionId} loop terminated — original error: ${errMsg}`);
   } finally {
     activeSequentialLoops.delete(sessionId);
-    sessionAbortControllers.delete(sessionId);
+    clearSessionAbortController(sessionId, sessionAbort);
   }
 }
 
@@ -4662,8 +4667,10 @@ export async function registerRoutes(
             const escalationThreshold = 30 * 60 * 1000;
             if (stuckDuration > escalationThreshold) {
               console.warn(`[WATCHDOG] Session ${s.id} has active loop but stuck for ${Math.round(stuckDuration / 60000)}min — force-failing`);
-              const loopAbort = sessionAbortControllers.get(s.id);
-              if (loopAbort) loopAbort.abort();
+              abortSessionExecution(s.id, {
+                code: "stuck_session_watchdog_escalation",
+                source: "stuck_session_watchdog",
+              });
               await ensureCanonicalTerminalClosure({
                 sessionId: s.id,
                 reason: "watchdog_timeout",
@@ -5291,10 +5298,40 @@ export async function registerRoutes(
           sql`status = 'in_progress'`,
           gte(sessions.createdAt, minCreatedAt),
           lte(sessions.createdAt, maxCreatedAt),
+          // D-5: exclude sessions that already have a durable terminal lock.
+          // CPA writes terminalStateLocked=true to adaptive_intelligence BEFORE
+          // setting the terminal status row, so there is a brief window where the
+          // row is still in_progress but the session is already locked. The watchdog
+          // must not overwrite credits or write ghost_session_detected for these.
+          sql`(adaptive_intelligence ->> 'terminalStateLocked') IS DISTINCT FROM 'true'`,
         ));
 
       for (const s of candidateSessions) {
         const sessionAge = now - new Date(s.createdAt).getTime();
+
+        // D-5: Re-read the session before any classification or mutation.
+        // The candidate list was built before this loop iteration started; CPA may
+        // have acquired a terminal lock between the query and now (the two-phase
+        // write: AI blob terminalStateLocked → status update). Skip the candidate
+        // if the fresh row is no longer in_progress or already has the terminal lock.
+        const _freshGhostRow = await storage.getSession(s.id).catch(() => null);
+        if (!_freshGhostRow) continue;
+        const _freshGhostAI = (_freshGhostRow.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        if (
+          _freshGhostRow.status !== "in_progress" ||
+          _freshGhostAI.terminalStateLocked === true
+        ) {
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "ghost_candidate_stale_skipped",
+            details: {
+              queriedStatus: s.status,
+              freshStatus: _freshGhostRow.status ?? null,
+              terminalStateLocked: _freshGhostAI.terminalStateLocked === true,
+            },
+          }).catch(() => {});
+          continue;
+        }
 
         if (s.status === "in_progress") {
           // Task #751: read sessions.has_user_input column instead of paginated audit-log scan.
@@ -5321,7 +5358,7 @@ export async function registerRoutes(
               console.log(`[GHOST-WATCHDOG] Session ${s.id}: Skipping no_input_recorded — deliveryState=processing (actively finalizing, not a ghost).`);
             } else {
             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
-            await failSession(s.id, 0, "Routes terminal write (route_failed)");
+            const _ghostNoInputTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
             await storage.createAuditLog({
               sessionId: s.id,
               action: "ghost_session_detected",
@@ -5333,7 +5370,19 @@ export async function registerRoutes(
                 detectedAt: now,
               },
             });
-            if (s.userSessionId) {
+            if (!_ghostNoInputTransition.applied) {
+              // Another writer (finalization-gate, CPA) raced and wrote a terminal state
+              // before this watchdog invocation — do NOT restore credits.
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "ghost_candidate_superseded",
+                details: {
+                  reason: "no_input_recorded",
+                  disposition: _ghostNoInputTransition.disposition,
+                  timestamp: now,
+                },
+              }).catch(() => undefined);
+            } else if (s.userSessionId) {
               const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
               // Task #2502: write a durable pre-attempt audit row before credit restoration so
               // any partial failure (e.g. DB drop after the terminal write but before both
@@ -5364,7 +5413,7 @@ export async function registerRoutes(
                   storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                 });
               }
-            }
+            } // end else if (s.userSessionId)
             } // end else (deliveryState !== "processing")
           }
         }
@@ -5392,7 +5441,7 @@ export async function registerRoutes(
             });
             if (stallKind === "execution_pipeline_stalled") {
               console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
-              await failSession(s.id, 0, "Routes terminal write (route_failed)");
+              const _ghostPipelineTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "ghost_session_detected",
@@ -5404,7 +5453,18 @@ export async function registerRoutes(
                   detectedAt: now,
                 },
               });
-              if (s.userSessionId) {
+              if (!_ghostPipelineTransition.applied) {
+                // Another writer raced and wrote a terminal state before this watchdog — do NOT restore credits.
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "ghost_candidate_superseded",
+                  details: {
+                    reason: "execution_pipeline_stalled",
+                    disposition: _ghostPipelineTransition.disposition,
+                    timestamp: now,
+                  },
+                }).catch(() => undefined);
+              } else if (s.userSessionId) {
                 const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
                 // Task #2502: write a durable pre-attempt audit row before credit restoration so
                 // any partial failure (e.g. DB drop after the terminal write but before both
@@ -5433,7 +5493,7 @@ export async function registerRoutes(
                     storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                   });
                 }
-              }
+              } // end else if (s.userSessionId)
             }
 
             // Task #1516: mid_run_stalled detection — distinct from execution_pipeline_stalled.
@@ -5462,17 +5522,19 @@ export async function registerRoutes(
                   `heartbeat age ${Math.round((_heartbeatAgeMs ?? 0) / 1000)}s — ` +
                   `marking withheld (mid_run_stalled)`,
                 );
-                const { writeCanonicalTerminalStatus: _midRunWrite } = await import("./lib/runtime/four-layer-contract");
-                await _midRunWrite({
-                  sessionId: s.id,
-                  reason: "hard_withhold",
-                  inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: false },
-                  storage,
-                }).catch((writeErr: unknown) => {
+                // B-3 fix: route through withholdSession so we get an ownership proof
+                // (applied: boolean) rather than a post-write re-read that only proves
+                // "someone terminated", not "this watchdog invocation terminated".
+                const _midRunTransition = await withholdSession(
+                  s.id,
+                  s.currentPhaseIndex ?? 0,
+                  "mid_run_stalled_ghost_watchdog",
+                ).catch((writeErr: unknown) => {
                   console.error(
-                    `[GHOST-WATCHDOG] Session ${s.id}: mid_run_stalled canonical write failed — session may remain stuck:`,
+                    `[GHOST-WATCHDOG] Session ${s.id}: mid_run_stalled withholdSession failed — session may remain stuck:`,
                     writeErr instanceof Error ? writeErr.message : String(writeErr),
                   );
+                  return null;
                 });
                 // Task #2500 — explicitly release any throttle slots held by this session
                 // so queued work can be admitted immediately rather than waiting for the
@@ -5496,6 +5558,21 @@ export async function registerRoutes(
                     detectedAt: now,
                   },
                 });
+                // B-3 fix: gate credit restoration on ownership proof from the write itself,
+                // not a post-write re-read that only proves "someone terminated".
+                if (_midRunTransition === null || !_midRunTransition.applied) {
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "ghost_candidate_superseded",
+                    details: {
+                      stage: "ghost_session_mid_run_stalled",
+                      disposition: _midRunTransition?.disposition ?? "write_error",
+                      timestamp: now,
+                    },
+                  }).catch(() => undefined);
+                  continue;
+                }
+
                 if (s.userSessionId) {
                   const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
                   // Task #2501: write a durable pre-attempt audit row before credit restoration so
@@ -6626,10 +6703,10 @@ export async function registerRoutes(
         });
       }
 
-      const existingAbort = sessionAbortControllers.get(sessionId);
-      if (existingAbort) {
-        existingAbort.abort();
-      }
+      abortSessionExecution(sessionId, {
+        code: "admin_force_fail",
+        source: "admin_force_fail_endpoint",
+      });
 
       // Task #2725: Force-fail on legacy sessions (and any session without a canonical
       // publication decision record) must bypass two blockers that cause the write to

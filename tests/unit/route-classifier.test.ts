@@ -1281,10 +1281,10 @@ describe("Task #1972 — VALID_FAMILIES export from llm-route-classifier", () =>
   });
 });
 
-describe("Task #1972 — classifier version is 1.4.0 after new fields", () => {
-  it("classifierVersion is 1.4.0", () => {
+describe("Task #1972 — classifier version is 1.5.0 after new fields", () => {
+  it("classifierVersion is 1.5.0", () => {
     const result = classifyRouteFamily("How do I write a recursive function in Python?");
-    expect(result.classifierVersion).toBe("1.4.0");
+    expect(result.classifierVersion).toBe("1.5.0");
   });
 });
 
