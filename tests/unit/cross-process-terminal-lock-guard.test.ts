@@ -65,6 +65,7 @@ vi.mock("../../server/storage", () => ({
     createPhaseExecution: vi.fn().mockResolvedValue({ id: 1 }),
     updatePhaseExecution: vi.fn().mockResolvedValue(undefined),
     touchSessionHeartbeat: vi.fn().mockResolvedValue(undefined),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
     getGoalValidationResult: vi.fn().mockResolvedValue(null),
     getUserSessionById: vi.fn().mockResolvedValue(null),
     updateSessionCurrentPhase: vi.fn().mockResolvedValue(undefined),
@@ -234,7 +235,24 @@ vi.mock("../../server/lib/runtime/session-tracker", () => ({
   decrementActiveSessions: vi.fn(),
 }));
 
-// ── 13. Other dependencies referenced by phase-controller imports ──────────────
+// ── 13. terminal-outcome legacy-fallback + feature-flag ───────────────────────
+// legacyWriteSessionStatusColumns calls storage.updateSessionStatus which is not
+// in the storage mock.  Mocking the entire module prevents the post-phase status
+// write from throwing inside advanceSessionInner and triggering the phase-loop
+// safety net before the second group iteration can fire.
+
+vi.mock("../../server/lib/runtime/terminal-outcome/legacy-fallback", () => ({
+  legacyWriteSessionStatusColumns: vi.fn().mockResolvedValue(undefined),
+  legacyWriteFinalizationStatusColumns: vi.fn().mockResolvedValue(undefined),
+  legacyWritePublicationStateColumns: vi.fn().mockResolvedValue(undefined),
+  legacyWritePhaseProgressStatus: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../server/lib/runtime/terminal-outcome/feature-flag", () => ({
+  legacyTerminalWriteShouldBypass: vi.fn().mockReturnValue(false),
+}));
+
+// ── 14. Other dependencies referenced by phase-controller imports ──────────────
 
 vi.mock("../../server/lib/runtime/finalization-gate", () => ({
   applyFinalizationGate: vi.fn().mockResolvedValue({ finalStatus: "certified", outputStatus: "certified" }),
@@ -247,7 +265,7 @@ vi.mock("../../server/lib/runtime/intelligence-pipeline-trigger", () => ({
 }));
 
 vi.mock("../../server/lib/runtime/runtime-layer-classifier", () => ({
-  classifySessionLayers: vi.fn().mockReturnValue([]),
+  classifySessionLayers: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("../../server/lib/memory-gate", () => ({
@@ -312,6 +330,7 @@ import {
   runSessionToCompletion,
 } from "../../server/lib/runtime/phase-controller";
 import { _resetForTests } from "../../server/lib/runtime/session-execution-abort";
+import { computeParallelGroups } from "../../server/lib/runtime/phase-dependency-map";
 
 // ── Shared fixtures ────────────────────────────────────────────────────────────
 
@@ -424,24 +443,51 @@ describe("cross-process terminal lock — G1: advanceSession entry guard", () =>
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// G2: runSessionToCompletion between-group poll
+// G2: runSessionToCompletion between-group status-poll guard
+//
+// Tests the getCachedSession check at runSessionToCompletionInner ~L11238:
+//
+//   const currentSession = await getCachedSession(sessionId);
+//   if (!currentSession || currentSession.status === "hardlocked" || ... "completed" ...) {
+//     break;
+//   }
+//
+// When another process writes the canonical terminal state between groups,
+// `getCachedSession` returns a completed/terminal session and the loop breaks
+// before executePhase is dispatched for the next group.
+//
+// Two singleton groups are required so the between-group poll position exists.
+// The global mock returns a single 2-phase group (parallel path); it is
+// overridden here to produce [["phase_1"], ["phase_2"]].
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe("cross-process terminal lock — G2: between-group DB poll (runSessionToCompletion)", () => {
-  it("exits the group loop without calling executePhase when storage.getSession returns terminalStateLocked=true", async () => {
-    // Arrange — initial session read (getCachedSession): clean, no lock yet.
-    // This starts the group loop (basePhaseIndex=0, preflight passes).
+describe("cross-process terminal lock — G2: group-loop terminal-status poll (runSessionToCompletion)", () => {
+  beforeEach(() => {
+    vi.mocked(computeParallelGroups).mockReturnValue([["phase_1"], ["phase_2"]]);
+  });
+
+  afterEach(() => {
+    // Restore the global default so other describe blocks are unaffected.
+    vi.mocked(computeParallelGroups).mockReturnValue([["phase_1", "phase_2"]]);
+  });
+
+  it("breaks the group loop after the first group when getCachedSession returns a terminal status at the second group's poll", async () => {
+    // Arrange: all getCachedSession reads start clean so the loop and phase_1
+    // can proceed normally (G1 guard passes, executePhase is reached).
     getCachedSessionStub.mockResolvedValue(buildSession(false));
 
-    // Arrange — between-group DB poll (storage.getSession — unconditional fresh read):
-    // Returns terminalStateLocked=true, simulating another process having
-    // acquired the canonical terminal lock between the initial setup and the
-    // first group iteration.
-    storageGetSessionStub.mockResolvedValue(
-      buildSession(true, { status: "in_progress" }),
-    );
+    // After phase_1's executePhase returns, flip getCachedSession to return
+    // status="completed", simulating another process writing the canonical terminal
+    // state while group 1 was executing.  The second group's between-group poll
+    // (~L11238: getCachedSession → completed → break) fires before phase_2 is
+    // dispatched.  The post-loop completed fast-path then returns finalized=true.
+    executePhaseStub.mockImplementationOnce(async () => {
+      getCachedSessionStub.mockResolvedValue(buildSession(false, { status: "completed" }));
+      return { status: "passed", output: "phase_1 output" };
+    });
 
-    // Act.
+    // Act: no broad catch — phase_1 completes cleanly (legacy-fallback mocked above)
+    // and the completed fast-path returns without errors.
     const result = await runSessionToCompletion(
       SESSION_ID,
       MOCK_PROTOCOL as Parameters<typeof runSessionToCompletion>[1],
@@ -450,31 +496,33 @@ describe("cross-process terminal lock — G2: between-group DB poll (runSessionT
       ["phase_1", "phase_2"],
     );
 
-    // Assert: no phase was dispatched before the guard fired.
-    // (Finalization still runs after the loop breaks — result.finalized may be
-    // true. The critical invariant is that zero provider calls were made.)
-    expect(executePhaseStub).not.toHaveBeenCalled();
+    // Assert — loop-level observable: the between-group poll broke before dispatching
+    // phase_2.  Only phase_1's event appears; finalization fast-pathed via "completed".
+    expect(result.finalized).toBe(true);
+    expect(result.phaseEvents).toHaveLength(1);
+    expect(result.phaseEvents[0]).toMatchObject({ phaseId: "phase_1", status: "passed" });
+
+    // Critical invariant: executePhase was called exactly once (phase_1), never for
+    // phase_2 because the second group's getCachedSession returned "completed".
+    expect(executePhaseStub).toHaveBeenCalledTimes(1);
   });
 
-  it("dispatches phase work when storage.getSession reports no lock contention", async () => {
-    // Arrange: both the initial read and the between-group poll return a clean
-    // session. executePhase is set to pass so the call can complete.
+  it("dispatches executePhase when getCachedSession reports no terminal status", async () => {
+    // Arrange: getCachedSession always returns a clean in_progress session.
+    // executePhase is set to pass so the first group can proceed.
     getCachedSessionStub.mockResolvedValue(buildSession(false));
-    storageGetSessionStub.mockResolvedValue(buildSession(false));
     executePhaseStub.mockResolvedValue({ status: "passed", output: "phase output" });
 
-    // Act.
+    // Act: downstream post-phase storage calls may throw on minimal stubs — ignore.
+    // The critical assertion is that executePhase WAS reached (guard did not fire).
     await runSessionToCompletion(
       SESSION_ID,
       MOCK_PROTOCOL as Parameters<typeof runSessionToCompletion>[1],
       "test input",
       "openai",
       ["phase_1", "phase_2"],
-    ).catch(() => {
-      // Downstream finalization may throw on minimal stubs — ignore.
-    });
+    ).catch(() => { /* post-phase stubs incomplete — only the call count matters */ });
 
-    // The group loop must have reached at least one phase dispatch.
     expect(executePhaseStub).toHaveBeenCalled();
   });
 });
