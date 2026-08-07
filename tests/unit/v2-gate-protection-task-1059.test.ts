@@ -60,6 +60,9 @@ vi.mock("../../server/storage", () => ({
     updateSessionFinalizationStatus: vi.fn().mockResolvedValue(undefined),
     touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
     updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
+    updateSessionRuntimeLayers: vi.fn().mockResolvedValue(undefined),
+    updateSessionDisplayMode: vi.fn().mockResolvedValue(undefined),
+    writeOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
   },
 }));
 vi.mock("../../server/db", () => ({ db: {} }));

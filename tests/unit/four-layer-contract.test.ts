@@ -20,6 +20,9 @@ vi.mock("../../server/storage", () => ({
     getSession: vi.fn().mockResolvedValue(undefined),
     touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
     updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
+    updateSessionRuntimeLayers: vi.fn().mockResolvedValue(undefined),
+    updateSessionDisplayMode: vi.fn().mockResolvedValue(undefined),
+    writeOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
   },
 }));
 import { storage as mockedStorage } from "../../server/storage";

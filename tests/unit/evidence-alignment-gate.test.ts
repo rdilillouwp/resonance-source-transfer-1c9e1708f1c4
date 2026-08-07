@@ -40,6 +40,9 @@ vi.mock("../../server/storage", () => ({
   reclaimStaleFinalization: vi.fn(async () => 0),
   touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
   updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
+  updateSessionRuntimeLayers: vi.fn().mockResolvedValue(undefined),
+  updateSessionDisplayMode: vi.fn().mockResolvedValue(undefined),
+  writeOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
     },
 }));
 
