@@ -4,6 +4,66 @@ This is operational reference. It does not authorize deployment or production mu
 
 ---
 
+## Watchdog Claim-Skip Fix — Sentinel Baseline (2026-07-29)
+
+The claim-skip fix (`v2RouteTerminal` returning `skipped:true` instead of `void`) shipped to production on **2026-07-29**.
+
+### What to monitor
+
+**Signal 1 — WATCHDOG_CANONICAL_FAILURE_CLOSURE audit rows should accumulate**
+
+```sql
+SELECT
+  COUNT(*) AS total_lifetime,
+  COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days') AS last_7d,
+  COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours') AS last_24h,
+  MIN(created_at) AS first_seen,
+  MAX(created_at) AS last_seen
+FROM audit_logs
+WHERE action = 'WATCHDOG_CANONICAL_FAILURE_CLOSURE';
+```
+
+**Confirmed baseline (measured 2026-08-07):**
+- Total lifetime: **29** rows
+- First seen: **2026-07-29** (deploy date — 0 before the fix)
+- Last 7 days: **13**
+- Last 24 hours: **0** (all known stuck sessions resolved; new events expected only from genuinely failed new sessions)
+
+**Signal 2 — `failed_recoverable` sessions must trend toward 0**
+
+```sql
+SELECT status, COUNT(*) AS cnt
+FROM sessions
+WHERE status IN ('failed_recoverable', 'in_progress')
+GROUP BY status;
+```
+
+**Confirmed baseline (measured 2026-08-07):**
+- `failed_recoverable`: **0**
+- `in_progress`: **0**
+
+**Signal 3 — No new high-retry cycling sessions**
+
+```sql
+SELECT status, baseline_retry_count, COUNT(*) AS cnt
+FROM sessions
+WHERE baseline_retry_count >= 3
+  AND updated_at >= NOW() - INTERVAL '7 days'
+GROUP BY status, baseline_retry_count
+ORDER BY baseline_retry_count DESC;
+```
+
+**Confirmed baseline (measured 2026-08-07):**
+- No sessions with `baseline_retry_count >= 3` observed since fix deployed (max = 0).
+
+### Regression threshold
+
+If `failed_recoverable` count rises above **5 concurrent sessions** in any 1-hour window, investigate watchdog conditions B–F in `server/routes.ts` (~lines 4906–5135) and `v2RouteTerminal` in `server/lib/runtime/session-state-transitions.ts` for a regression.
+
+If `WATCHDOG_CANONICAL_FAILURE_CLOSURE` rows stop accumulating entirely for more than **48 hours** while new sessions are being created, the audit-log emit path may have regressed (not the fix itself).
+
+---
+
 ## Production Deployment Checklist
 
 After every production deployment, run publication invariant check to detect terminal sessions with null publication_state.
