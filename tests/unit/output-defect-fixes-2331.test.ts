@@ -344,6 +344,50 @@ describe("Fix 2a — Phase A4: _detectRepetitiveLoop", () => {
     expect(start).toBeGreaterThan(0);
     expect(start).toBeLessThanOrEqual(clean.length);
   });
+
+  // ── Positive detection: new algorithm must catch genuine LLM repetition ──
+  //
+  // Task #2763 replaced the 28-char sliding-window detector with analyzeRepetition().
+  // These tests confirm the new algorithm detects actual loop bodies — without them
+  // a gap in analyzeRepetition would let genuine LLM artifacts pass through unguarded.
+
+  it("two distinct paragraph blocks each appearing twice returns true (exact_duplicate_blocks criterion)", () => {
+    // Simulates an LLM artifact where the model replays the same two advisory
+    // paragraphs in an A→B→A→B pattern.  Both normalized blocks are ≥120 chars,
+    // both appear ≥2 times, and duplicateChars / qualifyingChars ≈ 0.50 ≥ 0.28.
+    const BLOCK_A =
+      "You should immediately review your financial position and consult with a qualified " +
+      "financial advisor who can assess your specific risk tolerance and portfolio allocation strategy.";
+    const BLOCK_B =
+      "The market conditions you described suggest that a conservative approach is warranted " +
+      "given the current economic climate and your stated risk preferences and investment timeline.";
+    // A→B→A→B — classic LLM paragraph-level loop artifact
+    const loopBody = [BLOCK_A, BLOCK_B, BLOCK_A, BLOCK_B].join("\n\n");
+    expect(_detectRepetitiveLoopForTest(loopBody)).toBe(true);
+  });
+
+  it("three distinct paragraph blocks each appearing twice returns true (template_section_loop criterion)", () => {
+    // Simulates an LLM template-cloning artifact: three advisory sections are
+    // copy-pasted verbatim in a different order (A→B→C→A→B→C pattern).
+    // repeatedSectionCount = 3 (≥3) and mechanicalDuplicateRatio ≈ 0.50 (≥0.35)
+    // satisfies hasTemplateLoop; hasExactBlockLoop also fires (3≥2, ratio≥0.28).
+    const BLOCK_A =
+      "You should immediately review your financial position and consult with a qualified " +
+      "financial advisor who can assess your specific risk tolerance and portfolio allocation strategy.";
+    const BLOCK_B =
+      "The market conditions you described suggest that a conservative approach is warranted " +
+      "given the current economic climate and your stated risk preferences and investment timeline.";
+    const BLOCK_C =
+      "Before making any final decision you should weigh the opportunity cost of inaction " +
+      "against the downside risk of moving too quickly given your current obligations and liquidity.";
+    // Each block is ≥120 chars after normalization (required for the block filter)
+    expect(BLOCK_A.length).toBeGreaterThanOrEqual(120);
+    expect(BLOCK_B.length).toBeGreaterThanOrEqual(120);
+    expect(BLOCK_C.length).toBeGreaterThanOrEqual(120);
+    // A→B→C→A→B→C — classic LLM template-cloning artifact across six paragraphs
+    const loopBody = [BLOCK_A, BLOCK_B, BLOCK_C, BLOCK_A, BLOCK_B, BLOCK_C].join("\n\n");
+    expect(_detectRepetitiveLoopForTest(loopBody)).toBe(true);
+  });
 });
 
 // ─── Fix 2a: Phase A5 — truncation artifact detection ───────────────────────
