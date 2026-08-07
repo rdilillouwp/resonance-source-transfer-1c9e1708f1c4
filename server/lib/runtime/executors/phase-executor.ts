@@ -44,6 +44,7 @@ function stripMusicVocabularyFromPrompt(prompt: string): string {
   return result;
 }
 import { computeCanonicalStepHash, computeCanonicalStepHashLegacy, computeLogicalPhaseHash, hashText, hashStructuredData, genesisHash, CURRENT_PROOF_VERSION, PROOF_VERSION_LOGICAL_PHASE, PROOF_VERSION_PROVIDER_AWARE } from "../proof/step-hash";
+import { isCanonicalTerminalLockAbort } from "../session-execution-abort";
 import { CURRENT_EXECUTION_VERSION, CURRENT_PROTOCOL_VERSION, isLegacySession } from "../types";
 
 export function computeStepHash(previousStepHash: string, phaseId: string, phaseInput: string, phaseOutput: string, timestamp: number): string {
@@ -782,6 +783,27 @@ export async function executePhase(
   }
 
   await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, proofVersion, result.provider, result.infrastructureRetries);
+
+  // Task #2768 — If the session execution was aborted by a cross-process
+  // canonical terminal lock (another instance won the lock and terminated this
+  // session while this LLM call was still in flight), the phase may have
+  // completed its model call just after the between-group abort check in
+  // retry-manager.ts. The result is harmless for correctness because
+  // createAuditLogIfGenerationMatches guards against stale writes, but it
+  // produces noisy phase_passed audit rows in admin diagnostics. Suppress
+  // the write when the abort was triggered by a lock-detection; the winning
+  // process will write its own clean phase_passed rows.
+  if (
+    result.status === "passed" &&
+    ctx.signal?.aborted &&
+    isCanonicalTerminalLockAbort(ctx.signal.reason)
+  ) {
+    console.warn(
+      `[PHASE-EXECUTOR] Session ${ctx.sessionId}: phase ${result.phaseId} completed after ` +
+      `cross-process terminal lock — suppressing phase_passed audit write (noise reduction)`,
+    );
+    return result;
+  }
 
   // Task #2359 (rev): capturedGeneration is now threaded directly into
   // logPhaseExecution. For phase_passed writes logPhaseExecution uses
