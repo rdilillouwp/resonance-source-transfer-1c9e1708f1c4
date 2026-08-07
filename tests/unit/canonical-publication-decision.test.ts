@@ -30,12 +30,17 @@
 //                                → (withheld,  certified, withheld)   [no substantive]
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   resolveCanonicalPublication,
   type CanonicalPublicationInputs,
 } from "../../server/lib/runtime/output/canonical-publication-decision";
+import { buildTerminalDecisionEvidenceFromSession } from "../../server/lib/runtime/terminal-outcome/canonical-publication-decision";
 import type { ExecutionCoverage } from "../../server/lib/runtime/phase-classification";
+
+vi.mock("../../server/lib/runtime/audit-logger", () => ({
+  logSessionEvent: vi.fn().mockResolvedValue(undefined),
+}));
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -711,5 +716,62 @@ describe("fail-closed: lockedRouteFamily getter throws", () => {
     // lockedRouteFamily fell back to null — trust signals are otherwise clean
     // so publication still reaches certified (routing hints don't gate cert).
     expect(out?.decision.state).toBe("certified");
+  });
+});
+
+// ─── Task #2766 — synthesisStatus derivation: body-only must NOT imply "completed" ──
+//
+// Task #2763 replaced the body-presence inference (`synthesized ? "completed" : null`)
+// with a metadata-triplet check (synthesisFinishedAt + finite synthesisMs +
+// synthesisOutputChars ≥ 150). These two tests lock that fix against regression:
+//
+//   Case A (pre-D-2 scenario): a row has a synthesized_output body in the DB but
+//     NO explicit synthesisStatus stamp and NO completion metadata triplet.
+//     Body presence alone must yield synthesisStatus === null, never "completed".
+//
+//   Case B (backward-compat): a row has the full metadata triplet but no explicit
+//     status stamp. The triplet IS trusted — synthesisStatus === "completed".
+describe("Task #2766 — buildTerminalDecisionEvidenceFromSession: synthesisStatus derivation", () => {
+  it("Case A: body present with no status stamp and no metadata triplet → synthesisStatus is null", () => {
+    // Constructs the exact pre-D-2 scenario: a session row with a long body
+    // in synthesized_output but no synthesisStatus/synthesisFinalStatus stamp
+    // and no synthesisFinishedAt/synthesisMs/synthesisOutputChars triplet.
+    // A prior failed synthesis can leave a residual body — body presence alone
+    // must never be promoted to "completed".
+    const session = {
+      id: 99001,
+      synthesizedOutput: "A".repeat(300), // long body — clearly present
+      adaptiveIntelligence: {
+        synthesisStatus: null,
+        synthesisFinalStatus: null,
+        // triplet deliberately absent: no synthesisFinishedAt, synthesisMs, synthesisOutputChars
+      },
+    };
+
+    const evidence = buildTerminalDecisionEvidenceFromSession(session as unknown as Record<string, unknown>);
+
+    expect(evidence.synthesisStatus).toBeNull();
+  });
+
+  it("Case B: full metadata triplet present with no explicit status stamp → synthesisStatus is 'completed'", () => {
+    // The metadata triplet (synthesisFinishedAt + finite synthesisMs +
+    // synthesisOutputChars ≥ 150) is the legacy fallback for sessions that
+    // completed before an explicit synthesisStatus stamp was written.
+    // When all three are present, synthesisStatus must resolve to "completed".
+    const session = {
+      id: 99002,
+      synthesizedOutput: "A".repeat(300),
+      adaptiveIntelligence: {
+        synthesisStatus: null,       // no explicit stamp
+        synthesisFinalStatus: null,  // no explicit stamp
+        synthesisFinishedAt: "2026-08-07T00:00:00.000Z", // non-empty timestamp
+        synthesisMs: 4200,           // finite, non-negative
+        synthesisOutputChars: 300,   // ≥ 150 — meaningful output was produced
+      },
+    };
+
+    const evidence = buildTerminalDecisionEvidenceFromSession(session as unknown as Record<string, unknown>);
+
+    expect(evidence.synthesisStatus).toBe("completed");
   });
 });
