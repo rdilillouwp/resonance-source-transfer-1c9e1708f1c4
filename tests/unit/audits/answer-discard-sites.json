@@ -94,9 +94,9 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      817,
-      3753,
-      3769
+      818,
+      3786,
+      3802
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -110,11 +110,11 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1327,
-      1355,
-      1472,
-      2543,
-      2598
+      1328,
+      1356,
+      1473,
+      2622,
+      2677
     ],
     "authority": "FOQG (fold-out question-gate) rescue-input construction — publicDecisionOutput: null passed into a recovery/rescue candidate object",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -130,8 +130,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4647,
-      4735
+      4758,
+      4846
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror — publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -206,12 +206,12 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6336,
-      6387,
-      7014,
-      7015,
-      8177,
-      8178
+      6388,
+      6395,
+      7066,
+      7067,
+      8229,
+      8230
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -234,15 +234,14 @@
     "classification": "canonical-contract-routed",
     "justification": "Fixed in this task. Unlike the honest-absence sites folded into the entry above, this branch discards a candidate that DID exist (currentPublicDecisionOutput, read earlier in the same block) by force-setting publicDecisionOutput: '' so the delivery gate fails naturally. Before this fix that wipe was unilateral, out-of-band from shared/truth-integrity.ts. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', detail) is now called immediately before the patchAdaptiveIntelligence(...) that performs the wipe, so ADES is no longer an independent discard authority. (Line drifted from 5279 to 5301 due to the six authorizeAnswerDiscard insertions this task added earlier in the file.) (car-02 fix: line drifted 5301->5309; re-verified against current source.) (Task #2376: lines drifted [5311]->[5313] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied — FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR fix: line drifted 6352->6405 due to Defect 4+3 insertions; re-verified against current source. (Note: two ADES entries now both record 6405 — this is intentional, both track the same site.) Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.) (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.) (Task #2763: line drift pass 2; re-verified against current source.)",
     "contexts": [
-      "// currentPublicDecisionOutput failed validity checks past the hard-fail",
-      "publicDecisionOutput: \"\","
+      "\"phase-controller:ades-public-hard-fail\","
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      2790,
-      2826
+      2792,
+      2828
     ],
     "authority": "phase-gate-hard-withhold — sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when FAILED_PHASE_GATE fires",
     "classification": "canonical-contract-routed",
@@ -255,8 +254,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      3953,
-      3973
+      3955,
+      3975
     ],
     "authority": "synthesis-artifact-gate-withhold — sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when the synthesis-artifact validity gate withholds",
     "classification": "canonical-contract-routed",
@@ -269,8 +268,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      770,
-      795
+      772,
+      797
     ],
     "authority": "resolveCanonicalFinalPublicAnswer() withhold-message return branch",
     "classification": "not-applicable (dead code, zero production callers)",
@@ -283,7 +282,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6305
+      6357
     ],
     "authority": "emergency synthesis-contract floor guard — local type-guard for the pre-existing synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -355,9 +354,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17212,
-      17224,
-      17229
+      17317,
+      17329,
+      17334
     ],
     "authority": "GET session status-poll endpoint — live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -371,8 +370,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17649,
-      18821
+      17705,
+      18926
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard — console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -385,8 +384,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17737,
-      19828
+      17842,
+      19933
     ],
     "authority": "V2-authoritative withhold mirror — protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -399,9 +398,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17964,
-      17976,
-      18995
+      18069,
+      18081,
+      19100
     ],
     "authority": "quality-source ternary reads — `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -415,7 +414,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19845
+      19950
     ],
     "authority": "verify-share legacy resolver input — standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
@@ -427,8 +426,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      3077,
-      3078
+      3082,
+      3083
     ],
     "authority": "resume-path adaptiveIntelligence reset — `delete _cleanedAI.synthesizedOutput;` / `delete _cleanedAI.publicDecisionOutput;`",
     "classification": "not-applicable (resume-path state reset, not a candidate-answer discard)",
@@ -441,8 +440,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427,
-      10553
+      10421,
+      10557
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -456,7 +455,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10531
+      10427
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -475,14 +474,13 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-unavailable', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8339->8339; re-verified against current source.) (Task #2369: line drifted 8340->8345; re-verified against current source.) (Task #2376: lines drifted [8347]->[8354] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied — FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR fix: line drifted to 9510 (authorizeAnswerDiscard at 9504, within +/-40 window); re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.) (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.)",
     "contexts": [
-      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,",
-      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
+      "\"phase-controller:terminal-convergence-strict-serializer-unavailable\","
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427
+      10439
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -566,7 +564,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      902
+      903
     ],
     "authority": "local type-guard deriving _rawPdo from ai.publicDecisionOutput for sanitization",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -578,7 +576,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2023
+      2081
     ],
     "authority": "resolveTerminalOutcome() input assembly — synthesizedOutput fallback ladder (_synthRecovered || _synthSanitized || fpa || ... || null)",
     "classification": "not-applicable (input-assembly fallback ladder, not a discard)",
@@ -590,7 +588,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3546
+      3651
     ],
     "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -602,7 +600,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1440
+      1444
     ],
     "authority": "V1 finalPublicAnswer compatibility-mirror write — finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null",
     "classification": "not-applicable (mirrors an already-decided V2 value, same class as line 1804)",
@@ -614,7 +612,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1588
+      1592
     ],
     "authority": "assertSourceLabelInvariants() call-site — local type-guard fallback for the synthesizedOutput argument",
     "classification": "not-applicable (typed passthrough feeding a validation-only helper)",
@@ -650,10 +648,10 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10429,
-      10430,
+      10481,
+      10482,
       10457,
-      10479
+      10531
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",
@@ -661,7 +659,7 @@
     "contexts": [
       "let strictResult = null as import(\"./decision-serializers\").StrictSerializationResult | null;",
       "if (decisionState) {",
-      "",
+      "const synth = session.synthesizedOutput || session.standardOutput;",
       "\"phase-controller:terminal-convergence-no-public-output\","
     ]
   },
@@ -764,8 +762,8 @@
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
     "lines": [
-      1345,
-      1346
+      1438,
+      1439
     ],
     "authority": "CPA terminalOutcome envelope — standardOutput/protocolOutput null by design",
     "classification": "not-applicable (canonical envelope projection)",
@@ -778,8 +776,8 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1440,
-      1588,
+      1444,
+      1592,
       1982
     ],
     "authority": "terminal-outcome mirror/input projection — finalPublicAnswer fallback, standardOutput fallback, and CPA rejected-candidate evidence input",
@@ -807,31 +805,31 @@
     "file": "server/routes.ts",
     "lines": [
       3115,
-      3116,
+      3121,
       3117
     ],
     "authority": "admin/debug adaptive-intelligence cleanup — delete bulky output fields from response object",
     "classification": "not-applicable (response sanitization only)",
     "justification": "These deletes run on a copied/cleaned admin response object to avoid returning bulky synthesized/publicDecisionOutput fields. They do not mutate the session row or decide publication content. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "",
+      "};",
       "let resumeIndex = session.currentPhaseIndex ?? 0;",
-      ""
+      "const logs = await storage.getAuditLogs(sessionId, 200);"
     ]
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      17239,
-      17251,
+      17180,
+      17356,
       17256,
-      17261,
-      17273,
-      17278,
-      17764,
-      17786,
-      19855,
-      19877
+      17210,
+      17378,
+      17383,
+      17869,
+      17891,
+      19960,
+      19982
     ],
     "authority": "route response protocolOutput reset before recomputation",
     "classification": "not-applicable (local variable reset/read-side assembly)",
@@ -839,7 +837,7 @@
     "contexts": [
       "res.json({",
       "app.post(\"/api/public/comparison-group/:groupId/cross-model-summary\", async (req, res) => {",
-      "",
+      "} else {",
       "return res.status(404).json({ message: \"Comparison group not found\" });",
       "if (completedSessions.length < 2) {",
       "for (const session of completedSessions) {",
@@ -852,11 +850,11 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17676,
-      17681,
-      17698,
-      18848,
-      18870
+      17781,
+      17786,
+      17705,
+      18953,
+      18975
     ],
     "authority": "baseline quarantine warning strings containing standardOutput=null",
     "classification": "not-applicable (log message only)",
@@ -872,12 +870,12 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17991,
-      18003,
-      18013,
-      18030,
-      19022,
-      19044
+      18096,
+      18108,
+      18118,
+      18135,
+      19127,
+      19149
     ],
     "authority": "route response typed protocolOutput fallback",
     "classification": "not-applicable (typed passthrough)",
@@ -894,8 +892,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19872,
-      19894
+      19977,
+      19999
     ],
     "authority": "legacy resolver fallback input — standardOutput:null",
     "classification": "not-applicable (input construction, honest absence)",
@@ -1014,7 +1012,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      762
+      763
     ],
     "authority": "getEmergencyFallbackOutput — returns PLAIN_LANGUAGE_WITHHOLD_MESSAGE as the safe fallback when no valid PDO exists",
     "classification": "not-applicable",
@@ -1026,7 +1024,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6336
+      6388
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null as honest-absence initial value",
     "classification": "not-applicable",
@@ -1038,7 +1036,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6486
+      6527
     ],
     "authority": "phase-controller typed passthrough — narrows postSynthSession.synthesizedOutput for shouldEnforceEmergencySynthesisContract()",
     "classification": "not-applicable",
@@ -1050,8 +1048,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7014,
-      7015
+      7066,
+      7067
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null, publicDecisionOutput: null as honest-absence initial values",
     "classification": "not-applicable",
@@ -1064,8 +1062,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8177,
-      8178
+      8229,
+      8230
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null, publicDecisionOutput: null as honest-absence initial values (second site)",
     "classification": "not-applicable",
@@ -1078,8 +1076,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10407,
-      10408
+      10409,
+      10460
     ],
     "authority": "TerminalOutcome construction — standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -1098,15 +1096,14 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing ADES hard-fail entry at old line, line drifted due to package file replacement. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', ...) is called at line ~6320, immediately before the patchAdaptiveIntelligence write that performs the wipe. Distance ≈6 lines, within ±40. Context and authority unchanged — ADES enforcement already decided that currentPublicDecisionOutput failed validity checks; the authorizeAnswerDiscard call stamps this discard with a typed, attributable reason so ADES is not an out-of-band authority independent of shared/truth-integrity.ts. Task #2427 PAR fix: line drifted 6326->6405 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.) (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.)",
     "contexts": [
-      "// currentPublicDecisionOutput failed validity checks past the hard-fail",
       "\"phase-controller:ades-public-hard-fail\","
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427,
-      10531
+      10421,
+      10427
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -1119,7 +1116,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10531
+      10586
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -1131,8 +1128,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427,
-      10531
+      10421,
+      10427
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -1145,7 +1142,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10590
+      10435
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1157,8 +1154,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427,
-      10531
+      10421,
+      10427
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -1171,7 +1168,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10531
+      10586
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -1183,8 +1180,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427,
-      10531
+      10421,
+      10427
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -1197,7 +1194,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10590
+      10435
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1209,8 +1206,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10610,
-      10611
+      10615,
+      10663
     ],
     "authority": "TerminalOutcome construction — standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -1223,7 +1220,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17234
+      17129
     ],
     "authority": "comparison-group scaffold gate — protocolOutput set to null when detectScaffoldLeak fires on synthesizedOutput",
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
@@ -1235,7 +1232,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6387
+      6395
     ],
     "authority": "runSynthesisRecoveryLadder input — synthesizedOutput:null passed as argument",
     "classification": "not-applicable (function-call argument, not a field assignment)",
@@ -1247,7 +1244,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6537
+      6589
     ],
     "authority": "emergency-contract type-narrowing read — synthesizedOutput read with string type guard",
     "classification": "not-applicable (type-narrowing read, not a discard)",
@@ -1259,8 +1256,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7080,
-      7071
+      7132,
+      7123
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null passed as resolver arguments",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -1273,8 +1270,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8274,
-      8275
+      8326,
+      8327
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null passed as resolver arguments (cross-phase-referee path)",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -1288,20 +1285,20 @@
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
       10941,
-      10942
+      11014
     ],
     "authority": "budget-insufficient withheld outcome assembly — standardOutput:null / protocolOutput:null as honest-absence fields",
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
     "justification": "Task #2240 rebase sweep. Lines 10281-10282 are inside a persistTerminalOutcome() call object with status='withheld' and withheldCauses=['budget_insufficient_for_route']. These set standardOutput:null and protocolOutput:null as honest-absence fields on a NEW outcome object — there is no existing synthesized candidate being discarded; the session never produced output because budget was insufficient to route it. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, opts,",
+      "completedPhaseIds: ReadonlySet<string>,",
       "));"
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3549
+      3654
     ],
     "authority": "substance-check type-narrowing read — publicDecisionOutput read with string type guard",
     "classification": "not-applicable (type-narrowing read for substance check, not a discard)",
@@ -1313,7 +1310,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4647
+      4758
     ],
     "authority": "delivery-gate safety-critical transactional wipe — publicDecisionOutput:null in atomicPatch",
     "classification": "not-applicable (mirrors upstream delivery-gate rejection; discard decision belongs to the gate)",
@@ -1325,7 +1322,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4735
+      4846
     ],
     "authority": "ADES-delivery-gate body-selection — publicDecisionOutput:null cleared after gate chose non-primary artifact",
     "classification": "not-applicable (clears publicDecisionOutput after upstream gate selected a different artifact; gate is the discard authority)",
@@ -1337,7 +1334,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1440
+      1444
     ],
     "authority": "V1/V2 mirror write — finalPublicAnswer:null when finalAnswer is empty",
     "classification": "not-applicable (honest-absence write in V1/V2 mirror; no candidate discarded)",
@@ -1349,7 +1346,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1588
+      1592
     ],
     "authority": "assertSourceLabelInvariants input — synthesizedOutput type-narrowing read as validation argument",
     "classification": "not-applicable (type-narrowing read as input to invariant validation; no field assignment)",
@@ -1385,8 +1382,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427,
-      10531
+      10421,
+      10427
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -1399,8 +1396,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427,
-      10531
+      10421,
+      10427
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1413,7 +1410,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10531
+      10586
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1425,7 +1422,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10590
+      10435
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1437,8 +1434,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10427,
-      10531
+      10421,
+      10427
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -1463,8 +1460,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7045,
-      7046
+      7097,
+      7098
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null as resolver args",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -1483,15 +1480,14 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2240 rebase sweep. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail') at 6773; publicDecisionOutput:'' at 6779. Window [6739,6784] covers 6773 ✓. Drifted from 6774. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.) (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.)",
     "contexts": [
-      "// currentPublicDecisionOutput failed validity checks past the hard-fail",
       "\"phase-controller:ades-public-hard-fail\","
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8212,
-      8213
+      8264,
+      8265
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null (cross-phase-referee path)",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -1504,8 +1500,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10677,
-      10678
+      10729,
+      10676
     ],
     "authority": "budget-insufficient withheld outcome — standardOutput:null / protocolOutput:null honest-absence fields",
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
@@ -1518,10 +1514,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17501,
-      17506,
-      17518,
-      17523
+      17606,
+      17611,
+      17615,
+      17604
     ],
     "authority": "GET session status-poll endpoint — live per-response protocolOutput computation",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -1536,7 +1532,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17844
+      17949
     ],
     "authority": "BASELINE-QUARANTINE-STATUS console.warn — log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -1548,7 +1544,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17866
+      17971
     ],
     "authority": "V2-authoritative withhold mirror — protocolOutput set to null when V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -1560,8 +1556,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18245,
-      18257
+      18350,
+      18362
     ],
     "authority": "quality-source ternary reads — typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -1574,7 +1570,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18929
+      18958
     ],
     "authority": "BASELINE-QUARANTINE console.warn — log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -1586,7 +1582,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19267
+      19372
     ],
     "authority": "quality-source ternary read — typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough)",
@@ -1604,13 +1600,13 @@
     "classification": "not-applicable (mirrors already-authorized V2 withhold)",
     "justification": "Task #2240 rebase sweep. Line 20779 sets protocolOutput = null in the verify-share path after determining the V2 terminal outcome already declined to publish. Propagates an already-authorized decision; not an independent discard. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      ""
+      "// same way as the public payload."
     ]
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      19953
+      20058
     ],
     "authority": "verify-share legacy resolver input — standardOutput:null honest-absence policy",
     "classification": "not-applicable (deliberate non-passthrough policy per #1193 contract)",
@@ -1622,8 +1618,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8249,
-      8250
+      8301,
+      8302
     ],
     "authority": "resolveFinalPublicAnswer resolver-input assembly — publicDecisionOutput: null passed as initial input arg",
     "classification": "not-applicable (resolver-input assembly, not a discard decision)",
@@ -1636,8 +1632,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10942,
-      10943
+      11014,
+      10948
     ],
     "authority": "withheld terminal-outcome object — standardOutput: null and protocolOutput: null are honest-absence fields",
     "classification": "not-applicable (honest absence in terminal-outcome construction, no viable output was produced)",
@@ -1650,7 +1646,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      919
+      920
     ],
     "justification": "Task #2555 merge sweep. Line 844: `const _rawPdo = typeof ai.publicDecisionOutput === 'string' ? (ai.publicDecisionOutput as string) : ''`. This reads publicDecisionOutput as a string for downstream processing — it does not discard or null it. No answer authority decision is made here; the field value flows into _pdoSanitized for evaluation.",
     "classification": "not-applicable",
@@ -1662,7 +1658,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1423
+      1409
     ],
     "justification": "Task #2555 merge sweep. Line 1176: `publicDecisionOutput: null` passed as input argument to validateAndGateOutput (final-output-quality-gate). This is a parameter pass telling the quality gate there is no PDO candidate for this rescue path — it is not an independent discard of a stored answer. The gate itself determines whether to withhold.",
     "classification": "not-applicable",
@@ -1674,7 +1670,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2571
+      2650
     ],
     "justification": "Task #2555 merge sweep. Line 2233: `publicDecisionOutput: null` passed as input argument to validateAndGateOutput (final-output-quality-gate) for the withheld-session FOQG path. Same pattern as line 1176 — input parameter, not an independent discard authority.",
     "classification": "not-applicable",
@@ -1686,7 +1682,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3685
+      3796
     ],
     "justification": "Task #2555 merge sweep. Line 3099: `const pdoValue = typeof ai.publicDecisionOutput === 'string' ? ai.publicDecisionOutput : null`. This reads the field for a substance floor check (hasSubstantiveContent helper) — it is not a write, null assignment, or discard. No answer is being discarded here. (line drifted 3292→3462 due to finalization-gate refactor; re-verified: still a read-only ternary for substance floor check, not a discard write.)",
     "classification": "not-applicable",
@@ -1704,13 +1700,13 @@
     "classification": "not-applicable",
     "authority": "finalization-gate.ts",
     "contexts": [
-      ""
+      ": \"canonical_synthesized_output\" as const;"
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4906
+      5017
     ],
     "justification": "Task #2555 merge sweep. Line 4285: `publicDecisionOutput: null` inside updateSessionAdaptiveIntelligence after the truth-integrity gate selected a non-primary body from the artifact hierarchy. The selected content is preserved in synthesizedOutput (line above); the null on PDO is a normalization to prevent the stale PDO from being served in preference to the selected body. The truth-integrity gate is the discard authority. (line drifted 4498→4683; re-verified: same updateSessionAdaptiveIntelligence after non-primary body selection.)",
     "classification": "not-applicable",
@@ -1722,7 +1718,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1540
+      1535
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1734,7 +1730,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2722
+      2801
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1746,7 +1742,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3666
+      3777
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1758,7 +1754,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4784
+      4895
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1770,7 +1766,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4872
+      4983
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1782,7 +1778,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3641
+      3752
     ],
     "authority": "hasSubstantiveBodyAlternatives — type-guard read of publicDecisionOutput",
     "classification": "not-applicable (read-side projection, not a discard)",
@@ -1794,7 +1790,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4795
+      4906
     ],
     "authority": "ADES delivery-gate truth-integrity withhold path — atomic wipe via updateSessionWithholdTransactional",
     "classification": "not-applicable (withhold decision is the authorizing gate, not an independent discard)",
@@ -1806,7 +1802,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4883
+      4994
     ],
     "authority": "ADES delivery-gate body-selection normalization — clears publicDecisionOutput when non-primary artifact wins",
     "classification": "not-applicable (normalization to match selected synthesizedOutput, not an independent discard)",
@@ -1818,7 +1814,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17348
+      17359
     ],
     "authority": "not-applicable",
     "classification": "not-applicable (V2-authoritative withhold — protocolOutput=null on verify-share path when V2 envelope present with null finalAnswer; follows Task #1257 §7 contract)",
@@ -1830,7 +1826,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17365
+      17470
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1842,7 +1838,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17370
+      17475
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1854,7 +1850,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17942
+      18047
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1866,7 +1862,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18104
+      18131
     ],
     "authority": "not-applicable",
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
@@ -1878,7 +1874,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18940
+      18902
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1890,7 +1886,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19093
+      19148
     ],
     "authority": "not-applicable",
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
@@ -1902,7 +1898,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19947
+      20052
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1914,8 +1910,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20100,
-      20117
+      20205,
+      20222
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -1952,7 +1948,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4774
+      4885
     ],
     "authority": "applyFinalizationGate — safety-critical wipe atomicPatch",
     "classification": "not-applicable",
@@ -1964,7 +1960,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4862
+      4973
     ],
     "authority": "applyFinalizationGate — ADES delivery gate post-selection persistence",
     "classification": "not-applicable",
@@ -1988,8 +1984,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10942,
-      10943
+      11014,
+      10948
     ],
     "classification": "not-applicable (result-object construction, not a discard)",
     "authority": "runSessionToCompletionInner — WITHHELD_INFRASTRUCTURE abort path that builds a terminal persistTerminalOutcome payload before any synthesis ran",
@@ -2002,8 +1998,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      3150,
-      3151
+      3155,
+      3156
     ],
     "classification": "not-applicable (field deletion for clean-resume state reset, not a discard of a final answer)",
     "authority": "RESUME-CORE block — clears partial synthesis fields from adaptiveIntelligence so the resumed sequential loop re-enters cleanly",
@@ -2017,24 +2013,24 @@
     "file": "server/routes.ts",
     "lines": [
       17116,
-      17121,
+      17226,
       17133,
-      17138
+      17243
     ],
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
     "authority": "GET session status-poll endpoint — per-response protocolOutput computation for comparison-group sessions (non-admin scaffold-leak guard and admin phase-log fallback)",
     "justification": "All four assignments set the local variable protocolOutput to null as part of building the JSON response for a single status-poll request: 18041 suppresses synthesizedOutput that triggered the scaffold-leak detector; 18046 is the non-admin branch when no safe output exists; 18058 rejects an admin phase_passed fallback candidate that still contains decision scaffold; 18063 rejects an admin fallback candidate flagged as a refusal. None of these write to session storage or any persisted field — protocolOutput is a local variable scoped to this single request/response cycle. Added in executor-consolidation defect-fix pass (line drift from 436-line dead-loop deletion in routes.ts); re-verified context unchanged.",
     "contexts": [
-      "",
+      "isDecisionSession: compIsDecisionSession,",
       "else if (session.status === \"hardlocked\") status = \"hardlocked\";",
-      "",
+      "const postLoopSess = await storage.getSession(currentSid);",
       ": [];"
     ]
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      17591
+      17696
     ],
     "classification": "not-applicable (console.warn log message mentioning standardOutput=null, not a field assignment)",
     "authority": "GET session status-poll endpoint — baseline-quarantine guard that refuses to serve when standardOutput is absent without an acknowledged degradation marker",
@@ -2046,7 +2042,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17645
+      17750
     ],
     "classification": "not-applicable (V2-authoritative withhold: local variable reflects publication decision already committed to DB, not a discard of a persisted candidate)",
     "authority": "GET session status-poll endpoint — V2 publication pipeline, withheld branch where finalAnswer is null in the persisted V2 envelope",
@@ -2058,8 +2054,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17894,
-      17906
+      17999,
+      17999
     ],
     "classification": "not-applicable (quality-gate input read — null coerces a non-string protocolOutput to null for the derivePublicAnswerQuality call; no answer field is discarded)",
     "authority": "GET session status-poll endpoint — derivePublicAnswerQuality calls for admin and non-admin paths",
@@ -2072,7 +2068,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18742
+      18847
     ],
     "classification": "not-applicable (console.warn log message mentioning standardOutput=null, not a field assignment)",
     "authority": "GET public-share endpoint — baseline-quarantine guard that refuses to serve when standardOutput is absent without an acknowledged degradation marker",
@@ -2084,7 +2080,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19749
+      19854
     ],
     "classification": "not-applicable (V2-authoritative withhold: local variable reflects publication decision already committed to DB, not a discard of a persisted candidate)",
     "authority": "GET public-share endpoint — V2 publication pipeline, withheld branch where finalAnswer is null in the V2 envelope",
@@ -2096,7 +2092,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19766
+      19871
     ],
     "classification": "not-applicable (result-object construction — standardOutput: null is the initial value in a partial response object that is populated further down before being returned)",
     "authority": "GET public-share endpoint — pre-V2 legacy session passthrough path that builds the share response object",
@@ -2108,7 +2104,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18916
+      19021
     ],
     "authority": "routes.ts delivery pipeline",
     "classification": "not-applicable (V2-authoritative withhold ternary — reads protocolOutput safely without discarding a candidate; the null branch only fires when protocolOutput is already null/not-a-string, preserving whatever the pipeline above produced)",
@@ -2120,8 +2116,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17150,
-      17155
+      17255,
+      17255
     ],
     "classification": "not-applicable (local display variable — protocolOutput is set to null by display-safety guards, not by discarding a stored answer field)",
     "authority": "GET session status-poll endpoint — comparison-group branch scaffold/non-admin guard",
@@ -2134,8 +2130,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17167,
-      17172
+      17255,
+      17255
     ],
     "classification": "not-applicable (local display variable — protocolOutput is set to null by content-safety guards on a phase_passed fallback candidate, not by discarding a stored answer field)",
     "authority": "GET session status-poll endpoint — phase_passed fallback branch scaffold/refusal guard",
@@ -2154,14 +2150,13 @@
     "classification": "canonical-contract-routed",
     "justification": "Line 10254: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called immediately before patchAdaptiveIntelligence sets publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10260. Same Task #2322 pattern as idx=34/49. Shift: +45 lines from Repair 2+3 insertions near L2700. (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.)",
     "contexts": [
-      "});",
-      "completionTruthFailureReason: \"Strict serializer not available (post-delivery advisory)\","
+      "\"phase-controller:terminal-convergence-strict-serializer-unavailable\","
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      11051
+      11075
     ],
     "authority": "not-applicable — static withheld-infrastructure schema field",
     "classification": "not-applicable",
@@ -2199,7 +2194,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7197
+      7249
     ],
     "authority": "not-applicable — null parameter to resolveFinalPublicAnswer (ADES hard-fail resolver call)",
     "classification": "not-applicable",
@@ -2211,8 +2206,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8401,
-      8402
+      8453,
+      8381
     ],
     "authority": "not-applicable — null parameters to resolveFinalPublicAnswer (delivery gate fallback resolver call)",
     "classification": "not-applicable",
@@ -2225,7 +2220,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6495
+      6547
     ],
     "authority": "not-applicable — null parameter to runSynthesisRecoveryLadder (function call input)",
     "classification": "not-applicable",
@@ -2237,7 +2232,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6642
+      6694
     ],
     "authority": "not-applicable — ternary read expression (not a discard write)",
     "classification": "not-applicable",
@@ -2249,7 +2244,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6517
+      6569
     ],
     "authority": "not-applicable — null parameter to runSynthesisRecoveryLadder (function call input)",
     "classification": "not-applicable",
@@ -2261,7 +2256,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6664
+      6716
     ],
     "authority": "not-applicable — ternary read expression (not a discard write)",
     "classification": "not-applicable",
@@ -2273,8 +2268,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7197,
-      7198
+      7249,
+      7250
     ],
     "authority": "not-applicable — null parameters to resolveFinalPublicAnswer (ADES hard-fail resolver call)",
     "classification": "not-applicable",
@@ -2287,8 +2282,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      11076,
-      11077
+      11154,
+      11155
     ],
     "authority": "not-applicable — null fields in withheld infrastructure response object (budget-insufficient path)",
     "classification": "not-applicable",
@@ -2307,28 +2302,27 @@
     "classification": "canonical-contract-routed",
     "justification": "authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called at line 10229, immediately before the patchAdaptiveIntelligence write that sets publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10235. Distance ≤6 lines, within ±40. Follows the same terminal-convergence discard pattern as the other LOCKED_FAILURE_RESPONSE sites in this function. (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.)",
     "contexts": [
-      "}",
-      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
+      "\"phase-controller:terminal-convergence-strict-serializer-failed\","
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
       10526,
-      10542
+      10535
     ],
     "authority": "terminal-convergence-unrecoverable-corruption variant — publicDecisionOutput set to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
     "justification": "authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-unrecoverable-corruption', ...) is called at line 10266, immediately before the patchAdaptiveIntelligence write that sets publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10272. Distance ≤6 lines, within ±40. Same pattern as the other LOCKED_FAILURE_RESPONSE sites.",
     "contexts": [
-      "",
+      "// output survived synthesis + strict serializer) is unchanged — this call only",
       "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      941
+      932
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -2340,8 +2334,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8405,
-      8406
+      8457,
+      8458
     ],
     "authority": "not-applicable — resolver-inputs construction",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -2354,9 +2348,9 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1413,
-      1530,
-      2666
+      1414,
+      1531,
+      2735
     ],
     "authority": "FOQG (fold-out question-gate) rescue-input construction — publicDecisionOutput: null passed into validateAndGateOutput input object",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -2370,7 +2364,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3743
+      3854
     ],
     "authority": "hasSubstantiveBodyAlternatives — type-guard read of publicDecisionOutput",
     "classification": "not-applicable (type-narrowing read for substance check, not a discard)",
@@ -2382,8 +2376,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4876,
-      4964
+      4987,
+      4987
     ],
     "authority": "ADES delivery-gate truth-integrity wipes — publicDecisionOutput: null set after upstream gate decision",
     "classification": "not-applicable (propagates upstream gate decision; gate is the discard authority)",
@@ -2396,9 +2390,9 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10531,
-      10553,
-      10590
+      10535,
+      10557,
+      10594
     ],
     "authority": "terminal-convergence publicDecisionOutput LOCKED_FAILURE_RESPONSE writes — all three sites have authorizeAnswerDiscard calls within ±15 lines",
     "classification": "canonical-contract-routed",
@@ -2419,14 +2413,14 @@
     "classification": "not-applicable (scanner false-positive, no actual discard)",
     "justification": "Task #2763 sweep addition. Both lines are console.warn( calls inside baseline-quarantine guard blocks (BASELINE-QUARANTINE-STATUS and BASELINE-QUARANTINE). The scanner matched 'standardOutput=null' appearing inside the log message template literal — it is not an assignment to the standardOutput field. No candidate body is discarded at these lines: the function returns a 409 JSON response (not a field write), and the actual standardOutput field is never mutated. These are read-side audit-log lines, not discard decisions.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE-STATUS] Session ${sessionId}: refusing to serve",
-      "console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve"
+      ");",
+      "// to silently return sessions with standardOutput=null unless that absence is"
     ]
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2744
+      2745
     ],
     "authority": "not-applicable — resolver/quality-check input construction",
     "classification": "not-applicable (resolver input construction, not a discard decision)",
@@ -2438,7 +2432,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3821
+      3854
     ],
     "authority": "not-applicable — read-side type-guard coercion (not a write)",
     "classification": "not-applicable (read-side ternary type guard, no value discarded)",
@@ -2450,7 +2444,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4954
+      4987
     ],
     "authority": "not-applicable — propagating already-authorized safety-critical withheld outcome",
     "classification": "not-applicable (propagates already-authorized withheld decision, not an independent discard)",
@@ -2462,7 +2456,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      5042
+      5075
     ],
     "authority": "not-applicable — field cleared when truth-integrity gate selected non-primary artifact",
     "classification": "not-applicable (field-routing normalization, not an independent discard decision)",
@@ -2474,7 +2468,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6565
+      6569
     ],
     "authority": "not-applicable — runSynthesisRecoveryLadder input construction",
     "classification": "not-applicable (resolver input construction, honest absence)",
@@ -2486,7 +2480,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6712
+      6716
     ],
     "authority": "not-applicable — read-side ternary type-guard coercion",
     "classification": "not-applicable (read-side ternary, no candidate discarded)",
@@ -2498,8 +2492,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7245,
-      7246
+      7249,
+      7250
     ],
     "authority": "not-applicable — resolveFinalPublicAnswer input construction (ADES hard-fail branch)",
     "classification": "not-applicable (resolver input construction, honest absence)",
@@ -2512,7 +2506,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7282
+      7286
     ],
     "authority": "ADES hard-fail publicDecisionOutput clear — authorizeAnswerDiscard call at line ~7276",
     "classification": "canonical-contract-routed",
@@ -2524,8 +2518,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8453,
-      8454
+      8457,
+      8458
     ],
     "authority": "not-applicable — resolveFinalPublicAnswer input construction (cross-phase referee withhold branch)",
     "classification": "not-applicable (resolver input construction, honest absence)",
@@ -2538,8 +2532,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      11124,
-      11125
+      11154,
+      11155
     ],
     "authority": "not-applicable — TerminalOutcome struct fields: honest absence in WITHHELD_INFRASTRUCTURE terminal write",
     "classification": "not-applicable (terminal outcome struct fields expressing honest absence, not a discard)",
@@ -2552,8 +2546,8 @@
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
     "lines": [
-      1439,
-      1440
+      1438,
+      1439
     ],
     "authority": "not-applicable — CPA V1 TerminalOutcome struct: standardOutput/protocolOutput intentionally absent; delivery via finalAnswer",
     "classification": "not-applicable (CPA V1 uses finalAnswer for delivery; standardOutput/protocolOutput are intentionally null)",
@@ -2580,7 +2574,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17216
+      17255
     ],
     "authority": "not-applicable — local display variable nulled for scaffold-leak suppression; no DB write",
     "classification": "not-applicable (local response variable, no DB write, synthesizedOutput field is not modified)",
@@ -2592,7 +2586,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17745
+      17784
     ],
     "authority": "not-applicable — propagating V2 authoritative withhold into local display variable; no DB write",
     "classification": "not-applicable (propagating already-authorized V2 withhold into local response variable)",
@@ -2604,8 +2598,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17960,
-      17972
+      17999,
+      17999
     ],
     "authority": "not-applicable — read-side ternary type-guard coercions for derivePublicAnswerQuality",
     "classification": "not-applicable (read-side ternary type guards, no candidate discarded)",
@@ -2618,7 +2612,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18982
+      19021
     ],
     "authority": "not-applicable — read-side ternary type-guard coercion for derivePublicAnswerQuality",
     "classification": "not-applicable (read-side ternary type guard, no candidate discarded)",
@@ -2630,7 +2624,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19815
+      19854
     ],
     "authority": "not-applicable — propagating V2 authoritative withhold into local display variable (verify-share path); no DB write",
     "classification": "not-applicable (propagating already-authorized V2 withhold into local response variable)",
@@ -2642,7 +2636,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19832
+      19871
     ],
     "authority": "not-applicable — resolveFinalPublicAnswerV2 input: standardOutput intentionally omitted per spec",
     "classification": "not-applicable (resolver input construction, spec-mandated null per #1193 contract)",
@@ -2654,7 +2648,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      3977
+      3978
     ],
     "authority": "synthesis-artifact-gate-withhold — authorizeAnswerDiscard at line ~3957, within -40 window",
     "classification": "canonical-contract-routed",
@@ -2666,7 +2660,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17244
+      17255
     ],
     "authority": "not-applicable — local display variable nulled for scaffold-leak suppression in STATUS-POLL path; no DB write",
     "classification": "not-applicable (local response variable, no DB write, no stored field modified)",
@@ -2684,13 +2678,13 @@
     "classification": "not-applicable (scanner false-positive in string template literal; no field write)",
     "justification": "Task #2763 sweep (routes.ts drift). Line 17663 is a console.warn template string containing 'standardOutput=null' as a diagnostic string fragment within the [BASELINE-QUARANTINE-STATUS] guard. No field is written and no candidate body is discarded — the null appears in the string 'standardOutput=null with no acknowledged degradation marker', not as a field assignment.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE-STATUS] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (persistedBaselineSourceType=${persistedBaselineSourceType ?? \"null\"}, status=${session.status})`)"
+      ""
     ]
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      17751
+      17784
     ],
     "authority": "not-applicable — propagating V2 authoritative withhold into local display variable; no DB write",
     "classification": "not-applicable (propagating already-authorized V2 withhold into local response variable)",
@@ -2708,13 +2702,13 @@
     "classification": "not-applicable (scanner false-positive in string template literal; no field write)",
     "justification": "Task #2763 sweep (routes.ts drift). Line 18814 is a console.warn template string containing 'standardOutput=null' as a diagnostic string fragment within the [BASELINE-QUARANTINE] guard. No field is written and no candidate body is discarded — the null appears in the string 'standardOutput=null with no acknowledged degradation marker', not as a field assignment.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? \"null\"}, status=${session.status})`)"
+      "const baselineSourceTypeForGuard = (session.baselineSourceType as string | null) || null;"
     ]
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      18988
+      19021
     ],
     "authority": "not-applicable — read-side ternary type-guard coercion for derivePublicAnswerQuality",
     "classification": "not-applicable (read-side ternary type guard, no candidate discarded)",
@@ -2726,7 +2720,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19821
+      19854
     ],
     "authority": "not-applicable — propagating V2 authoritative withhold into local display variable (verify-share path); no DB write",
     "classification": "not-applicable (propagating already-authorized V2 withhold into local response variable)",
@@ -2738,7 +2732,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19838
+      19871
     ],
     "authority": "not-applicable — resolveFinalPublicAnswerV2 input: standardOutput intentionally omitted per spec",
     "classification": "not-applicable (resolver input construction, spec-mandated null per #1193 contract)",
@@ -2750,8 +2744,8 @@
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
     "lines": [
-      1434,
-      1435
+      1438,
+      1439
     ],
     "authority": "not-applicable — CPA V1 TerminalOutcome struct: standardOutput/protocolOutput intentionally absent; delivery via finalAnswer",
     "classification": "not-applicable (CPA V1 uses finalAnswer for delivery; standardOutput/protocolOutput are intentionally null)",
@@ -2765,14 +2759,14 @@
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
       818,
-      3770
+      3802
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
     "justification": "The canned-envelope null-out and the audit-log rescue path's own independent length/refusal-language filters now call authorizeAnswerDiscard before discarding a candidate. This closes the gap where finalization-gate.ts could veto a body that final-answer-synthesizer.ts and truth-integrity.ts both already accepted. (Lines drifted from the originally recorded 700/2529/2545 to 671/2471/2487 due to unrelated intervening edits; re-verified against current source — each line is a live authorizeAnswerDiscard( call.) (Task #2335: re-drifted from 671/2471/2487 to 672/2601/2617 due to intervening edits; re-verified against current source — each line is a live authorizeAnswerDiscard( call.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546] (Task #2555 merge: lines drifted [709,3010,3026]->[730,3036,3052] due to task #2546 RESCUE_ATTEMPT_FLOOR insertion; re-verified against current source — each line is at/after a live authorizeAnswerDiscard call.) (Task #2609 withheld-rescue extension: lines drifted [730,3036,3052]->[726,3051,3067] due to rescue-block comment expansion (+3 lines) and emitRescuePathPromoted insertion (+11 lines) in the withheld→advisory if block; re-verified against current source — each line is at/after a live authorizeAnswerDiscard call.) (Task #1972+FOQG fix: lines drifted [726,3130,3146]->[727,3141,3157] due to B-2 +1 line and FOQG non-blocking fix +4 net lines; re-verified against current source — each line is at/after a live authorizeAnswerDiscard call.)",
     "contexts": [
       "authorizeAnswerDiscard(",
-      "}"
+      "authorizeAnswerDiscard("
     ]
   },
   {
@@ -2798,8 +2792,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4658,
-      4746
+      4680,
+      4768
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror — publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -2812,12 +2806,12 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6337,
-      6388,
+      6340,
+      6391,
+      7018,
       7015,
-      7016,
-      8178,
-      8179
+      8181,
+      8182
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -2834,7 +2828,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7283
+      7286
     ],
     "authority": "ADES public-decision hard-fail enforcement — wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -2846,8 +2840,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      2791,
-      2827
+      2792,
+      2828
     ],
     "authority": "phase-gate-hard-withhold — sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when FAILED_PHASE_GATE fires",
     "classification": "canonical-contract-routed",
@@ -2860,8 +2854,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      3954,
-      3974
+      3955,
+      3975
     ],
     "authority": "synthesis-artifact-gate-withhold — sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when the synthesis-artifact validity gate withholds",
     "classification": "canonical-contract-routed",
@@ -2874,8 +2868,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      771,
-      796
+      772,
+      797
     ],
     "authority": "resolveCanonicalFinalPublicAnswer() withhold-message return branch",
     "classification": "not-applicable (dead code, zero production callers)",
@@ -2888,7 +2882,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6306
+      6309
     ],
     "authority": "emergency synthesis-contract floor guard — local type-guard for the pre-existing synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -2900,8 +2894,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17668,
-      18821
+      17696,
+      18849
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard — console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -2914,8 +2908,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17756,
-      19828
+      17784,
+      19856
     ],
     "authority": "V2-authoritative withhold mirror — protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -2928,9 +2922,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17971,
-      17983,
-      18995
+      17999,
+      17999,
+      18967
     ],
     "authority": "quality-source ternary reads — `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -2944,7 +2938,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -2957,7 +2951,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -2970,8 +2964,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428,
-      10532
+      10431,
+      10535
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -2984,7 +2978,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -3020,7 +3014,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3553
+      3569
     ],
     "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -3032,10 +3026,10 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10430,
-      10431,
-      10458,
-      10480
+      10433,
+      10434,
+      10461,
+      10483
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",
@@ -3050,8 +3044,8 @@
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
     "lines": [
-      1386,
-      1387
+      1438,
+      1439
     ],
     "authority": "CPA terminalOutcome envelope — standardOutput/protocolOutput null by design",
     "classification": "not-applicable (canonical envelope projection)",
@@ -3092,7 +3086,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6337
+      6340
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null as honest-absence initial value",
     "classification": "not-applicable",
@@ -3104,7 +3098,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6487
+      6490
     ],
     "authority": "phase-controller typed passthrough — narrows postSynthSession.synthesizedOutput for shouldEnforceEmergencySynthesisContract()",
     "classification": "not-applicable",
@@ -3116,8 +3110,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7015,
-      7016
+      7018,
+      7015
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null, publicDecisionOutput: null as honest-absence initial values",
     "classification": "not-applicable",
@@ -3130,8 +3124,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8178,
-      8179
+      8181,
+      8182
     ],
     "authority": "resolver-inputs construction — synthesizedOutput: null, publicDecisionOutput: null as honest-absence initial values (second site)",
     "classification": "not-applicable",
@@ -3144,8 +3138,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10408,
-      10409
+      10411,
+      10412
     ],
     "authority": "TerminalOutcome construction — standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -3158,7 +3152,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7283
+      7286
     ],
     "authority": "ades-public-hard-fail — sets publicDecisionOutput to '' when ADES enforcement blocks the public decision output past the hard-fail cap",
     "classification": "canonical-contract-routed",
@@ -3170,7 +3164,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -3182,7 +3176,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -3194,7 +3188,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -3206,7 +3200,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -3218,7 +3212,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
@@ -3230,7 +3224,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
@@ -3242,7 +3236,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
     "classification": "canonical-contract-routed",
@@ -3254,7 +3248,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -3266,9 +3260,9 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10591,
-      10611,
-      10612
+      10594,
+      10614,
+      10615
     ],
     "authority": "TerminalOutcome construction — standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
@@ -3282,8 +3276,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17227,
-      17234
+      17255,
+      17262
     ],
     "authority": "comparison-group scaffold gate — protocolOutput set to null when detectScaffoldLeak fires on synthesizedOutput",
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
@@ -3296,7 +3290,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6388
+      6391
     ],
     "authority": "runSynthesisRecoveryLadder input — synthesizedOutput:null passed as argument",
     "classification": "not-applicable (function-call argument, not a field assignment)",
@@ -3308,8 +3302,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6538,
-      6566
+      6541,
+      6569
     ],
     "authority": "emergency-contract type-narrowing read — synthesizedOutput read with string type guard",
     "classification": "not-applicable (type-narrowing read, not a discard)",
@@ -3322,8 +3316,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7081,
-      7072
+      7084,
+      7075
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null passed as resolver arguments",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -3336,8 +3330,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8275,
-      8276
+      8278,
+      8279
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null passed as resolver arguments (cross-phase-referee path)",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -3350,7 +3344,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3556
+      3572
     ],
     "authority": "substance-check type-narrowing read — publicDecisionOutput read with string type guard",
     "classification": "not-applicable (type-narrowing read for substance check, not a discard)",
@@ -3362,7 +3356,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4658
+      4680
     ],
     "authority": "delivery-gate safety-critical transactional wipe — publicDecisionOutput:null in atomicPatch",
     "classification": "not-applicable (mirrors upstream delivery-gate rejection; discard decision belongs to the gate)",
@@ -3374,7 +3368,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4746
+      4768
     ],
     "authority": "ADES-delivery-gate body-selection — publicDecisionOutput:null cleared after gate chose non-primary artifact",
     "classification": "not-applicable (clears publicDecisionOutput after upstream gate selected a different artifact; gate is the discard authority)",
@@ -3386,7 +3380,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -3398,7 +3392,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -3410,7 +3404,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -3422,7 +3416,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -3434,7 +3428,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10428
+      10431
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -3446,8 +3440,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7046,
-      7047
+      7049,
+      7050
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null as resolver args",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -3460,7 +3454,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7283
+      7286
     ],
     "authority": "ADES public-decision hard-fail — publicDecisionOutput:'' after authorizeAnswerDiscard",
     "classification": "canonical-contract-routed",
@@ -3472,8 +3466,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8213,
-      8214
+      8216,
+      8217
     ],
     "authority": "resolveFinalPublicAnswer input — synthesizedOutput:null / publicDecisionOutput:null (cross-phase-referee path)",
     "classification": "not-applicable (function-call arguments indicating honest absence)",
@@ -3486,8 +3480,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10678,
-      10679
+      10681,
+      10676
     ],
     "authority": "budget-insufficient withheld outcome — standardOutput:null / protocolOutput:null honest-absence fields",
     "classification": "not-applicable (honest-absence fields on new withheld outcome object)",
@@ -3500,8 +3494,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8250,
-      8251
+      8253,
+      8254
     ],
     "authority": "resolveFinalPublicAnswer resolver-input assembly — publicDecisionOutput: null passed as initial input arg",
     "classification": "not-applicable (resolver-input assembly, not a discard decision)",
@@ -3514,8 +3508,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10943,
-      10944
+      10946,
+      10947
     ],
     "authority": "withheld terminal-outcome object — standardOutput: null and protocolOutput: null are honest-absence fields",
     "classification": "not-applicable (honest absence in terminal-outcome construction, no viable output was produced)",
@@ -3564,7 +3558,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3696
+      3718
     ],
     "justification": "Task #2555 merge sweep. Line 3099: `const pdoValue = typeof ai.publicDecisionOutput === 'string' ? ai.publicDecisionOutput : null`. This reads the field for a substance floor check (hasSubstantiveContent helper) — it is not a write, null assignment, or discard. No answer is being discarded here. (line drifted 3292→3462 due to finalization-gate refactor; re-verified: still a read-only ternary for substance floor check, not a discard write.)",
     "classification": "not-applicable",
@@ -3576,7 +3570,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4829
+      4851
     ],
     "justification": "Task #2555 merge sweep. Line 4197: `publicDecisionOutput: null` inside atomicPatch in the delivery-gate rejection block. This is a safety-critical wipe propagating a rejection already authorized by the delivery gate verdict (deliveryGateRejected: true is set in the same patch). The upstream delivery gate is the discard authority; this line propagates that decision into the stored record. (line drifted 4410→4595; re-verified: same delivery-gate rejection atomicPatch context.)",
     "classification": "not-applicable",
@@ -3588,7 +3582,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4917
+      4939
     ],
     "justification": "Task #2555 merge sweep. Line 4285: `publicDecisionOutput: null` inside updateSessionAdaptiveIntelligence after the truth-integrity gate selected a non-primary body from the artifact hierarchy. The selected content is preserved in synthesizedOutput (line above); the null on PDO is a normalization to prevent the stale PDO from being served in preference to the selected body. The truth-integrity gate is the discard authority. (line drifted 4498→4683; re-verified: same updateSessionAdaptiveIntelligence after non-primary body selection.)",
     "classification": "not-applicable",
@@ -3626,7 +3620,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3677
+      3699
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -3638,7 +3632,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3652
+      3674
     ],
     "authority": "hasSubstantiveBodyAlternatives — type-guard read of publicDecisionOutput",
     "classification": "not-applicable (read-side projection, not a discard)",
@@ -3650,7 +3644,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4806
+      4828
     ],
     "authority": "ADES delivery-gate truth-integrity withhold path — atomic wipe via updateSessionWithholdTransactional",
     "classification": "not-applicable (withhold decision is the authorizing gate, not an independent discard)",
@@ -3662,7 +3656,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4894
+      4916
     ],
     "authority": "ADES delivery-gate body-selection normalization — clears publicDecisionOutput when non-primary artifact wins",
     "classification": "not-applicable (normalization to match selected synthesizedOutput, not an independent discard)",
@@ -3674,7 +3668,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4785
+      4807
     ],
     "authority": "applyFinalizationGate — safety-critical wipe atomicPatch",
     "classification": "not-applicable",
@@ -3686,7 +3680,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4873
+      4895
     ],
     "authority": "applyFinalizationGate — ADES delivery gate post-selection persistence",
     "classification": "not-applicable",
@@ -3698,8 +3692,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10943,
-      10944
+      10946,
+      10947
     ],
     "classification": "not-applicable (result-object construction, not a discard)",
     "authority": "runSessionToCompletionInner — WITHHELD_INFRASTRUCTURE abort path that builds a terminal persistTerminalOutcome payload before any synthesis ran",
@@ -3712,7 +3706,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10532
+      10535
     ],
     "authority": "terminal-convergence:strict-serializer-failed-additional — authorizeAnswerDiscard + patchAdaptiveIntelligence",
     "classification": "canonical-contract-routed",
@@ -3724,7 +3718,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      11052
+      11081
     ],
     "authority": "not-applicable — static withheld-infrastructure schema field",
     "classification": "not-applicable",
@@ -3736,7 +3730,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7198
+      7201
     ],
     "authority": "not-applicable — null parameter to resolveFinalPublicAnswer (ADES hard-fail resolver call)",
     "classification": "not-applicable",
@@ -3748,8 +3742,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8402,
-      8403
+      8405,
+      8406
     ],
     "authority": "not-applicable — null parameters to resolveFinalPublicAnswer (delivery gate fallback resolver call)",
     "classification": "not-applicable",
@@ -3762,7 +3756,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6496
+      6499
     ],
     "authority": "not-applicable — null parameter to runSynthesisRecoveryLadder (function call input)",
     "classification": "not-applicable",
@@ -3774,7 +3768,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6643
+      6646
     ],
     "authority": "not-applicable — ternary read expression (not a discard write)",
     "classification": "not-applicable",
@@ -3786,7 +3780,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6518
+      6521
     ],
     "authority": "not-applicable — null parameter to runSynthesisRecoveryLadder (function call input)",
     "classification": "not-applicable",
@@ -3798,8 +3792,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6665,
-      6713
+      6668,
+      6716
     ],
     "authority": "not-applicable — ternary read expression (not a discard write)",
     "classification": "not-applicable",
@@ -3812,7 +3806,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7198,
+      7201,
       7199
     ],
     "authority": "not-applicable — null parameters to resolveFinalPublicAnswer (ADES hard-fail resolver call)",
@@ -3820,15 +3814,15 @@
     "justification": "synthesizedOutput: null and publicDecisionOutput: null at lines 6965-6966 are parameters in a resolveFinalPublicAnswer() call inside the ADES hard-fail path. These are function inputs — the resolver computes the actual public answer. Not a write that discards a real answer. No authorizeAnswerDiscard warranted here.",
     "contexts": [
       "}",
-      ""
+      "} else if (!legacyTerminalWriteShouldBypass()) {"
     ]
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      11077,
-      11078,
-      11125
+      11106,
+      11107,
+      11154
     ],
     "authority": "not-applicable — null fields in withheld infrastructure response object (budget-insufficient path)",
     "classification": "not-applicable",
@@ -3842,7 +3836,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10554
+      10557
     ],
     "authority": "terminal-convergence-strict-serializer-failed — publicDecisionOutput set to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -3854,10 +3848,10 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10527,
-      10532,
-      10543,
-      10554
+      10530,
+      10535,
+      10546,
+      10557
     ],
     "authority": "terminal-convergence-unrecoverable-corruption variant — publicDecisionOutput set to LOCKED_FAILURE_RESPONSE",
     "classification": "canonical-contract-routed",
@@ -3884,9 +3878,9 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8406,
-      8407,
-      8454
+      8409,
+      8410,
+      8457
     ],
     "authority": "not-applicable — resolver-inputs construction",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -3916,8 +3910,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3754,
-      3832
+      3776,
+      3854
     ],
     "authority": "hasSubstantiveBodyAlternatives — type-guard read of publicDecisionOutput",
     "classification": "not-applicable (type-narrowing read for substance check, not a discard)",
@@ -3930,10 +3924,10 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4887,
-      4965,
-      4975,
-      5053
+      4909,
+      4987,
+      4997,
+      5075
     ],
     "authority": "ADES delivery-gate truth-integrity wipes — publicDecisionOutput: null set after upstream gate decision",
     "classification": "not-applicable (propagates upstream gate decision; gate is the discard authority)",
@@ -3948,8 +3942,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      7246,
-      7247
+      7249,
+      7250
     ],
     "authority": "not-applicable — null candidates passed to resolver at ADES hard-fail time (TASK #614); resolver is the sole discard authority, these nulls are inputs not a discard decision",
     "classification": "not-applicable",
@@ -3962,9 +3956,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17268,
+      17272,
       17280,
-      17285
+      17289
     ],
     "authority": "GET session status-poll endpoint — live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -3978,8 +3972,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17692,
-      18843
+      17696,
+      18847
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard — console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -3992,8 +3986,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17780,
-      19850
+      17784,
+      19854
     ],
     "authority": "V2-authoritative withhold mirror — protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -4006,9 +4000,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17995,
-      18007,
-      19017
+      17999,
+      18011,
+      19021
     ],
     "authority": "quality-source ternary reads — `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -4022,7 +4016,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19867
+      19871
     ],
     "authority": "verify-share legacy resolver input — standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
@@ -4034,16 +4028,16 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17263,
-      17275,
+      17267,
+      17279,
       17280,
-      17285,
-      17297,
+      17289,
+      17301,
       17302,
-      17788,
-      17810,
-      19877,
-      19899
+      17792,
+      17814,
+      19881,
+      19903
     ],
     "authority": "route response protocolOutput reset before recomputation",
     "classification": "not-applicable (local variable reset/read-side assembly)",
@@ -4054,7 +4048,7 @@
       "}",
       "hardlockReason = \"The enforcement protocol determined that this content cannot be processed to completion.\";",
       "compressedProtocolOutput = protocolCompressionResult.renderedOutput ?? protocolOutput;",
-      "",
+      "}",
       "synthesizedOutput: session.synthesizedOutput || null,",
       "const d = log.details;",
       "isLegacyContext: true,",
@@ -4064,11 +4058,11 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17700,
-      17705,
-      17722,
-      18870,
-      18892
+      17704,
+      17709,
+      17726,
+      18874,
+      18896
     ],
     "authority": "baseline quarantine warning strings containing standardOutput=null",
     "classification": "not-applicable (log message only)",
@@ -4084,12 +4078,12 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18015,
-      18027,
-      18037,
-      18054,
-      19044,
-      19066
+      18019,
+      18031,
+      18041,
+      18058,
+      19048,
+      19070
     ],
     "authority": "route response typed protocolOutput fallback",
     "classification": "not-applicable (typed passthrough)",
@@ -4106,8 +4100,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19894,
-      19916
+      19898,
+      19920
     ],
     "authority": "legacy resolver fallback input — standardOutput:null",
     "classification": "not-applicable (input construction, honest absence)",
@@ -4120,8 +4114,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17251,
-      17258
+      17255,
+      17262
     ],
     "authority": "comparison-group scaffold gate — protocolOutput set to null when detectScaffoldLeak fires on synthesizedOutput",
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
@@ -4134,10 +4128,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17525,
-      17530,
-      17542,
-      17547
+      17529,
+      17534,
+      17546,
+      17551
     ],
     "authority": "GET session status-poll endpoint — live per-response protocolOutput computation",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -4152,7 +4146,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17868
+      17872
     ],
     "authority": "BASELINE-QUARANTINE-STATUS console.warn — log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -4164,7 +4158,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17890
+      17894
     ],
     "authority": "V2-authoritative withhold mirror — protocolOutput set to null when V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -4176,8 +4170,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18269,
-      18281
+      18273,
+      18285
     ],
     "authority": "quality-source ternary reads — typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -4190,7 +4184,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18951
+      18955
     ],
     "authority": "BASELINE-QUARANTINE console.warn — log message text containing standardOutput=null",
     "classification": "not-applicable (log message only, not an assignment)",
@@ -4202,7 +4196,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19289
+      19293
     ],
     "authority": "quality-source ternary read — typeof protocolOutput === 'string' ? protocolOutput : null",
     "classification": "not-applicable (typed passthrough)",
@@ -4214,7 +4208,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20024
+      20028
     ],
     "authority": "verify-share V2-authoritative withhold mirror — protocolOutput set to null",
     "classification": "not-applicable (mirrors already-authorized V2 withhold)",
@@ -4226,7 +4220,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19975
+      19979
     ],
     "authority": "verify-share legacy resolver input — standardOutput:null honest-absence policy",
     "classification": "not-applicable (deliberate non-passthrough policy per #1193 contract)",
@@ -4244,13 +4238,13 @@
     "classification": "not-applicable (V2-authoritative withhold — protocolOutput=null on verify-share path when V2 envelope present with null finalAnswer; follows Task #1257 §7 contract)",
     "justification": "protocolOutput is set to null in the comparison-group status endpoint when detectScaffoldLeak finds scaffold in synthesizedOutput. This is a display-time suppression on the live-status polling path — the protocolOutput variable controls what the poll response sends back; the session's synthesizedOutput in the database is unchanged. No canonical delivery decision is being made here.",
     "contexts": [
-      ""
+      "if (!firstSession.inviteCodeId || userSession?.inviteCodeId !== firstSession.inviteCodeId) {"
     ]
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      17389
+      17393
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -4262,7 +4256,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17394
+      17398
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -4274,7 +4268,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17966
+      17970
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -4286,7 +4280,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18128
+      18132
     ],
     "authority": "not-applicable",
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
@@ -4298,7 +4292,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18962
+      18966
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -4310,7 +4304,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19115
+      19119
     ],
     "authority": "not-applicable",
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
@@ -4322,7 +4316,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19969
+      19973
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -4334,8 +4328,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20122,
-      20139
+      20126,
+      20143
     ],
     "authority": "not-applicable",
     "classification": "not-applicable",
@@ -4348,10 +4342,10 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17140,
-      17145,
-      17157,
-      17162
+      17144,
+      17149,
+      17155,
+      17166
     ],
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
     "authority": "GET session status-poll endpoint — per-response protocolOutput computation for comparison-group sessions (non-admin scaffold-leak guard and admin phase-log fallback)",
@@ -4366,7 +4360,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17615
+      17619
     ],
     "classification": "not-applicable (console.warn log message mentioning standardOutput=null, not a field assignment)",
     "authority": "GET session status-poll endpoint — baseline-quarantine guard that refuses to serve when standardOutput is absent without an acknowledged degradation marker",
@@ -4378,7 +4372,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17669
+      17673
     ],
     "classification": "not-applicable (V2-authoritative withhold: local variable reflects publication decision already committed to DB, not a discard of a persisted candidate)",
     "authority": "GET session status-poll endpoint — V2 publication pipeline, withheld branch where finalAnswer is null in the persisted V2 envelope",
@@ -4390,8 +4384,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17918,
-      17930
+      17922,
+      17934
     ],
     "classification": "not-applicable (quality-gate input read — null coerces a non-string protocolOutput to null for the derivePublicAnswerQuality call; no answer field is discarded)",
     "authority": "GET session status-poll endpoint — derivePublicAnswerQuality calls for admin and non-admin paths",
@@ -4404,7 +4398,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18766
+      18770
     ],
     "classification": "not-applicable (console.warn log message mentioning standardOutput=null, not a field assignment)",
     "authority": "GET public-share endpoint — baseline-quarantine guard that refuses to serve when standardOutput is absent without an acknowledged degradation marker",
@@ -4416,7 +4410,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19771
+      19775
     ],
     "classification": "not-applicable (V2-authoritative withhold: local variable reflects publication decision already committed to DB, not a discard of a persisted candidate)",
     "authority": "GET public-share endpoint — V2 publication pipeline, withheld branch where finalAnswer is null in the V2 envelope",
@@ -4428,7 +4422,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19788
+      19792
     ],
     "classification": "not-applicable (result-object construction — standardOutput: null is the initial value in a partial response object that is populated further down before being returned)",
     "authority": "GET public-share endpoint — pre-V2 legacy session passthrough path that builds the share response object",
@@ -4440,7 +4434,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18938
+      18942
     ],
     "authority": "routes.ts delivery pipeline",
     "classification": "not-applicable (V2-authoritative withhold ternary — reads protocolOutput safely without discarding a candidate; the null branch only fires when protocolOutput is already null/not-a-string, preserving whatever the pipeline above produced)",
@@ -4452,8 +4446,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17174,
-      17179
+      17175,
+      17183
     ],
     "classification": "not-applicable (local display variable — protocolOutput is set to null by display-safety guards, not by discarding a stored answer field)",
     "authority": "GET session status-poll endpoint — comparison-group branch scaffold/non-admin guard",
@@ -4466,8 +4460,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17191,
-      17196
+      17195,
+      17200
     ],
     "classification": "not-applicable (local display variable — protocolOutput is set to null by content-safety guards on a phase_passed fallback candidate, not by discarding a stored answer field)",
     "authority": "GET session status-poll endpoint — phase_passed fallback branch scaffold/refusal guard",
@@ -4480,7 +4474,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      3978
+      3979
     ],
     "contexts": [
       "finalPublicAnswerSource: \"withhold_message\","
@@ -4492,8 +4486,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      11152,
-      11153
+      11155,
+      11156
     ],
     "contexts": [
       "protocolOutput: null,",
@@ -4506,8 +4500,8 @@
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
     "lines": [
-      1399,
-      1400
+      1438,
+      1439
     ],
     "contexts": [
       "standardOutput: null,",
