@@ -53,6 +53,8 @@ vi.mock("../../server/storage", () => ({
     updateSessionStandardOutput: (...args: unknown[]) => updateSessionStandardOutputMock(...args),
     updateSessionStandardError: (...args: unknown[]) => updateSessionStandardErrorMock(...args),
     createAuditLog: (...args: unknown[]) => createAuditLogMock(...args),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

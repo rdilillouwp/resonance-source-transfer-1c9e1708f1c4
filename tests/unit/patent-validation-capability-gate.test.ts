@@ -7,6 +7,8 @@ vi.mock("../../server/storage", () => ({
   storage: {
     getUserSessionByToken: (...a: unknown[]) => getUserSessionByToken(...a),
     getInviteCodeById: (...a: unknown[]) => getInviteCodeById(...a),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

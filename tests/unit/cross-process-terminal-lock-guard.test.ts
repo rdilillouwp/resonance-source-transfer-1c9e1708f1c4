@@ -80,6 +80,7 @@ vi.mock("../../server/storage", () => ({
     incrementSessionPhaseGateFailCount: vi.fn().mockResolvedValue(0),
     persistTerminalTruthAtomic: vi.fn().mockResolvedValue({ ok: true }),
     refreshFinalizationLeaseOwned: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

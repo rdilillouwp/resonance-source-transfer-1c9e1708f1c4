@@ -38,6 +38,8 @@ vi.mock("../../server/storage", () => ({
     getSourceDocument: (...args: unknown[]) => getSourceDocumentMock(...args),
     getChunksBySourceDocument: (...args: unknown[]) =>
       getChunksBySourceDocumentMock(...args),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

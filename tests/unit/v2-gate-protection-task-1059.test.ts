@@ -58,6 +58,8 @@ vi.mock("../../server/storage", () => ({
     }),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
     updateSessionFinalizationStatus: vi.fn().mockResolvedValue(undefined),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 vi.mock("../../server/db", () => ({ db: {} }));

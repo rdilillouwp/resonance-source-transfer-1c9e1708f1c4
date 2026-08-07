@@ -33,6 +33,8 @@ vi.mock("../../server/storage", () => ({
     refreshFinalizationLeaseOwned: vi.fn(async () => ({ refreshed: true, heartbeatAt: new Date().toISOString(), heartbeatSequence: 1 })),
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
     getSession: vi.fn(async () => null),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

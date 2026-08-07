@@ -75,6 +75,8 @@ vi.mock("../../server/storage", () => ({
     getActivePublicationRecord: mockGetActive,
     createPublicationRecord: mockCreate,
     deactivatePublicationRecord: mockDeactivate,
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

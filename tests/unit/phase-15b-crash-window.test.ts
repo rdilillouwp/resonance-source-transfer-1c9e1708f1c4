@@ -44,6 +44,8 @@ vi.mock("../../server/storage", () => ({
     getBehavioralResonanceScore: (...args: unknown[]) => behavioralScoreMock(...args),
     createBehavioralResonanceScore: (...args: unknown[]) => createBehavioralScoreMock(...args),
     updateBehavioralResonanceScore: (...args: unknown[]) => updateBehavioralScoreMock(...args),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

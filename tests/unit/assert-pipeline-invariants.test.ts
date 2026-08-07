@@ -24,6 +24,8 @@ vi.mock("../../server/storage", () => ({
     reclaimStaleFinalization: vi.fn(async () => 0),
     getSession: vi.fn(async () => null),
     createAuditLog: vi.fn(async () => {}),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

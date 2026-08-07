@@ -30,6 +30,8 @@ vi.mock("../../server/storage", () => ({
   storage: {
     getSession: vi.fn(),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

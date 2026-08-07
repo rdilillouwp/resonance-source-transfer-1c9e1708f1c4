@@ -44,6 +44,8 @@ vi.mock("../../server/storage", () => {
           row.evaluatedAt = at;
         }
       },
+      touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+      updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
     },
   };
 });

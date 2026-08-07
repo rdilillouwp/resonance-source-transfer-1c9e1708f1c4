@@ -32,6 +32,8 @@ vi.mock("../../server/storage", () => ({
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
     reclaimStaleFinalization: vi.fn(async () => 0),
     getSession: vi.fn(async () => null),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

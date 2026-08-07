@@ -43,6 +43,8 @@ const {
     updateParseRun: vi.fn(),
     createApiBillingEvent: vi.fn(),
     addApiCredits: vi.fn(),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   };
   return { mockStorage, mockPoolClient, mockPool };
 });

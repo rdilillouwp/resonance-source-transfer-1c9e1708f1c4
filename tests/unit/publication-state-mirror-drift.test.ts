@@ -125,6 +125,8 @@ vi.mock("../../server/storage", () => {
       async createAuditLog(_data: any) {
         calls.push({ fn: "createAuditLog", args: [_data] });
       },
+        touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+        updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
     },
   };
 });

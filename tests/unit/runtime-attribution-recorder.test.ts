@@ -30,6 +30,8 @@ vi.mock("../../server/storage", () => ({
   storage: {
     createRuntimeAttributionRecord: createSpy,
     getAuditLogs: getAuditSpy,
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

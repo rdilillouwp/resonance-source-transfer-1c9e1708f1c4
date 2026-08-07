@@ -4,6 +4,8 @@ const storageMocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   getAuditLogs: vi.fn(),
   getSymbolExtractionsBySession: vi.fn(),
+  touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+  updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("../../server/storage", () => ({

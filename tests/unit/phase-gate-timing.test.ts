@@ -70,6 +70,8 @@ vi.mock("../../server/storage", () => ({
     getSessionPublicationStatus: vi.fn().mockResolvedValue(null),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
     updateSessionWebGrounding: vi.fn().mockResolvedValue(undefined),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
   ADAPTIVE_INTELLIGENCE_NARROW_FIELDS: new Set(["deliveryState", "lockedRouteFamily"]),
 }));

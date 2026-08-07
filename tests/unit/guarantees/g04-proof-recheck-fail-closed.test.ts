@@ -23,6 +23,8 @@ vi.mock("../../../server/storage", () => ({
   storage: {
     getSession: vi.fn(),
     getPhaseExecutions: vi.fn(),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

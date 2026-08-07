@@ -11,6 +11,8 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 vi.mock("../../server/storage", () => ({
   storage: {
     updateSessionStatus: vi.fn().mockResolvedValue(undefined),
+    touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+    updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 vi.mock("../../server/db", () => ({

@@ -21,6 +21,8 @@ vi.mock("../../server/lib/email-service", () => ({
 }));
 vi.mock("../../server/storage", () => ({
   storage: { createAuditLog: vi.fn().mockResolvedValue({}) },
+  touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
+  updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
 }));
 
 const { archiveOldGeminiReceiptBodies: archiveMock, vacuumAuditLogs: vacuumMock } = await import(
