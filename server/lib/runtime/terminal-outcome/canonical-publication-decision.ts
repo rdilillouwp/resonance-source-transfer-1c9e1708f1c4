@@ -993,6 +993,52 @@ export function resolveRcpSynthState(
   // this function was designed to close.
   return evidenceSynthesisState ?? "not_scheduled";
 }
+
+/**
+ * Maps a `synthesisSkippedReason` string to its canonical SynthesisState.
+ *
+ * This is the SINGLE authoritative allowlist of safe skip reasons.  Any
+ * reason string that is NOT listed here produces `"failed"` (fail-closed),
+ * which keeps the rescue path active.  A developer adding a new skip reason
+ * to the runtime MUST also add it to this function so that:
+ *   a) it receives the correct state instead of `"failed"`, and
+ *   b) the unit test in tests/unit/synthesis-skip-contract.test.ts passes.
+ *
+ * The `ai` blob is required only for the `"synthesized_output_already_present"`
+ * case, which must consult the trusted-completion-metadata predicate.  Pass an
+ * empty object `{}` in tests that do not exercise that branch.
+ *
+ * @param reason - the raw value of `ai.synthesisSkippedReason` (already `String()`-coerced)
+ * @param ai     - the full adaptive_intelligence JSONB blob for the session
+ */
+export function mapSynthesisSkipReasonToState(
+  reason: string,
+  ai: Record<string, unknown>,
+): SynthesisState {
+  // ── Known-safe skip reasons ───────────────────────────────────────────────
+  if (reason === "par_prompt_grounded_advisory_generated") return "not_required";
+
+  if (reason.startsWith("no_phase_outputs") || reason.startsWith("all_phases_timed_out")) {
+    return "not_required";
+  }
+
+  // Backward-compatibility for rows written before the synthesis re-entry
+  // repair: "synthesized_output_already_present" means a body was present
+  // but the completion-metadata check was not applied.  Recover from metadata.
+  if (reason === "synthesized_output_already_present") {
+    // Use the same centralized predicate as the synthesisStatus fallback
+    // (Task #2763) — ensures consistent rejection of null/empty metadata.
+    return _isTrustedCompletionMetadata(ai) ? "completed" : "failed";
+  }
+
+  if (reason.startsWith("synthesis_threw_before_completion")) return "failed";
+
+  // ── Task #2763 — Loophole 2 fix: fail-closed for any unrecognized reason ──
+  // An unknown skip reason must NOT silently become "not_required" (synthesis
+  // wasn't needed), which would bypass the rescue path.  New skip reasons
+  // added in the future are unsafe until they are explicitly listed above.
+  return "failed";
+}
 export function buildTerminalDecisionEvidenceFromSession(
   session: SessionLike,
   options?: {
@@ -1296,29 +1342,8 @@ export function buildTerminalDecisionEvidenceFromSession(
       if (s === "running") return "running";
       if (s === "scheduled") return "scheduled";
       if (s === "skipped_with_reason") {
-        // Reason-aware mapping: not all skip reasons mean "not required".
-        // A synthesis that was skipped because it had genuinely completed
-        // earlier (proven by metadata) must be treated as "completed" so CPA
-        // selects the correct publication path, not the rescue path.
         const reason = String(ai.synthesisSkippedReason ?? "");
-        if (reason === "par_prompt_grounded_advisory_generated") return "not_required";
-        if (reason.startsWith("no_phase_outputs") || reason.startsWith("all_phases_timed_out")) {
-          return "not_required";
-        }
-        // Backward-compatibility for rows written before the synthesis re-entry
-        // repair: "synthesized_output_already_present" means a body was present
-        // but the completion-metadata check was not applied. Recover from metadata.
-        if (reason === "synthesized_output_already_present") {
-          // Use the same centralized predicate as the synthesisStatus fallback
-          // (Task #2763) — ensures consistent rejection of null/empty metadata.
-          return _isTrustedCompletionMetadata(ai) ? "completed" : "failed";
-        }
-        if (reason.startsWith("synthesis_threw_before_completion")) return "failed";
-        // Task #2763 — Loophole 2 fix: fail-closed for any unrecognized skip reason.
-        // An unknown skip reason must NOT silently become "not_required" (synthesis
-        // wasn't needed), which would bypass the rescue path. New skip reasons added
-        // in the future are unsafe until they are explicitly listed above.
-        return "failed";
+        return mapSynthesisSkipReasonToState(reason, ai);
       }
       return undefined;
     })(),

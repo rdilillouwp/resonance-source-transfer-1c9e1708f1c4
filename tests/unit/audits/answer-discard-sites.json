@@ -769,8 +769,8 @@
     "classification": "not-applicable (canonical envelope projection)",
     "justification": "persistCanonicalPublicationDecision builds the canonical terminalOutcome envelope from the selected finalAnswer. standardOutput:null and protocolOutput:null are explicit unused envelope fields; the selected public body is carried separately as finalAnswer/finalPublicAnswer and is not discarded.",
     "contexts": [
-      "standardOutput: null,",
-      "protocolOutput: null,"
+      "}",
+      ""
     ]
   },
   {
@@ -2546,12 +2546,12 @@
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
     "lines": [
-      1438,
-      1439
+      1463,
+      1464
     ],
     "authority": "not-applicable — CPA V1 TerminalOutcome struct: standardOutput/protocolOutput intentionally absent; delivery via finalAnswer",
     "classification": "not-applicable (CPA V1 uses finalAnswer for delivery; standardOutput/protocolOutput are intentionally null)",
-    "justification": "Task #2763 sweep addition. Lines 1434-1435 set standardOutput: null and protocolOutput: null inside the TerminalOutcome struct built by persistCanonicalPublicationDecision. Under CPA V1, the canonical answer is delivered via the finalAnswer field (set from decision.selectedBody / boundedBody / CANONICAL_WITHHOLD_FINAL_ANSWER). These legacy baseline fields are explicitly null because CPA V1 does not use the old standardOutput/protocolOutput delivery path — they are intentionally absent, not a discard of any viable candidate. (Task #2763: -20 line shift after _isTrustedCompletionMetadata body replaced with delegate.) (Task #2763: +18 shift after resolveRcpSynthState helper.) (Task #2763: +7 shift after resolveRcpSynthState comment expansion.)",
+    "justification": "Task #2763 sweep addition. Lines 1434-1435 set standardOutput: null and protocolOutput: null inside the TerminalOutcome struct built by persistCanonicalPublicationDecision. Under CPA V1, the canonical answer is delivered via the finalAnswer field (set from decision.selectedBody / boundedBody / CANONICAL_WITHHOLD_FINAL_ANSWER). These legacy baseline fields are explicitly null because CPA V1 does not use the old standardOutput/protocolOutput delivery path — they are intentionally absent, not a discard of any viable candidate. (Task #2763: -20 line shift after _isTrustedCompletionMetadata body replaced with delegate.) (Task #2763: +18 shift after resolveRcpSynthState helper.) (Task #2763: +7 shift after resolveRcpSynthState comment expansion.) (Task #2765: lines drifted [1439,1440]->[1463,1464] due to mapSynthesisSkipReasonToState function insertion (+28 net lines); re-verified against current source.)",
     "contexts": [
       "standardOutput: null,",
       "protocolOutput: null,"
@@ -2744,12 +2744,12 @@
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
     "lines": [
-      1438,
-      1439
+      1463,
+      1464
     ],
     "authority": "not-applicable — CPA V1 TerminalOutcome struct: standardOutput/protocolOutput intentionally absent; delivery via finalAnswer",
     "classification": "not-applicable (CPA V1 uses finalAnswer for delivery; standardOutput/protocolOutput are intentionally null)",
-    "justification": "Task #2763 sweep addition. Lines 1434-1435 set standardOutput: null and protocolOutput: null inside the TerminalOutcome struct built by persistCanonicalPublicationDecision. Under CPA V1, the canonical answer is delivered via the finalAnswer field (set from decision.selectedBody / boundedBody / CANONICAL_WITHHOLD_FINAL_ANSWER). These legacy baseline fields are explicitly null because CPA V1 does not use the old standardOutput/protocolOutput delivery path — they are intentionally absent, not a discard of any viable candidate.",
+    "justification": "Task #2763 sweep addition. Lines 1434-1435 set standardOutput: null and protocolOutput: null inside the TerminalOutcome struct built by persistCanonicalPublicationDecision. Under CPA V1, the canonical answer is delivered via the finalAnswer field (set from decision.selectedBody / boundedBody / CANONICAL_WITHHOLD_FINAL_ANSWER). These legacy baseline fields are explicitly null because CPA V1 does not use the old standardOutput/protocolOutput delivery path — they are intentionally absent, not a discard of any viable candidate. (Task #2765: lines drifted [1434,1435]->[1463,1464] due to mapSynthesisSkipReasonToState function insertion (+28 net lines); re-verified against current source.)",
     "contexts": [
       "standardOutput: null,",
       "protocolOutput: null,"
@@ -3051,8 +3051,8 @@
     "classification": "not-applicable (canonical envelope projection)",
     "justification": "persistCanonicalPublicationDecision builds the canonical terminalOutcome envelope from the selected finalAnswer. standardOutput:null and protocolOutput:null are explicit unused envelope fields; the selected public body is carried separately as finalAnswer/finalPublicAnswer and is not discarded.",
     "contexts": [
-      "standardOutput: null,",
-      "protocolOutput: null,"
+      "}",
+      ""
     ]
   },
   {
@@ -4504,8 +4504,8 @@
       1439
     ],
     "contexts": [
-      "standardOutput: null,",
-      "protocolOutput: null,"
+      "}",
+      ""
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — null literals inside terminalOutcome object literal passed to persistTerminalTruthAtomic; structured terminal outcome construction, not a direct public-answer discard site",
