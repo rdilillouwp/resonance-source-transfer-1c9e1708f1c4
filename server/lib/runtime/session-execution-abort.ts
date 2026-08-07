@@ -127,6 +127,10 @@ export function clearSessionAbortController(
  *
  * Accepts either a structured reason object or a plain string for backward
  * compatibility with callers that pass string reasons directly.
+ *
+ * INVARIANT: must be called only AFTER persistTerminalTruthAtomic resolves.
+ * Aborting before durable persistence cancels live execution without a terminal
+ * outcome, leaving the session stuck if the write subsequently fails.
  */
 export function abortSessionExecution(
   sessionId: number,

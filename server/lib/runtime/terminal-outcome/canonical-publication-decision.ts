@@ -73,6 +73,7 @@ import {
 } from "../terminalization-eligibility";
 import { stripUserSourcedInferredLabels } from "../output/banned-language-filter";
 import { abortSessionExecution } from "../session-execution-abort";
+import { isTrustedSynthesisCompletionMetadata } from "../synthesis-completion-guard";
 
 // ── Publication class ─────────────────────────────────────────────────────────
 
@@ -948,6 +949,50 @@ function canonicalStatusTuple(decision: CanonicalPublicationDecision): {
   }
 }
 
+/**
+ * Task #2763 — Trusted completion metadata predicate (single authoritative copy).
+ *
+ * Returns true ONLY when ALL of the following conditions hold, proving that a
+ * prior synthesis genuinely completed and left a valid body in the database:
+ *   1. synthesisFinishedAt is a non-empty, non-whitespace string (real timestamp).
+ *   2. synthesisMs is a non-null, non-empty, finite, non-negative number
+ *      (a real measured duration — rejects null/undefined/"" which all coerce to 0).
+ *   3. synthesisOutputChars is a finite number >= 150 (meaningful output was produced).
+ *
+ * Body presence alone is explicitly NOT sufficient. A failed synthesis can leave
+ * a non-empty body in the DB; only the triplet proves genuine completion.
+ *
+ * @internal Only call from buildTerminalDecisionEvidenceFromSession.
+ */
+/** Delegates to the canonical shared predicate (synthesis-completion-guard.ts). */
+function _isTrustedCompletionMetadata(ai: Record<string, unknown>): boolean {
+  return isTrustedSynthesisCompletionMetadata(ai);
+}
+
+/**
+ * Resolves the effective synthesisState for runCanonicalPublicationForSession's
+ * override block (Task #2493 / Task #2763).
+ *
+ * Exported for unit testing only — all three conditions (hasSynthesizedOutput,
+ * synthesisAttempted, metadataTrusted) must be true to override to "completed".
+ * Body presence + synthesisAttempted alone is NOT sufficient (Task #2763 fix).
+ */
+export function resolveRcpSynthState(
+  hasSynthesizedOutput: boolean,
+  synthesisAttempted: boolean,
+  metadataTrusted: boolean,
+  evidenceSynthesisState: SynthesisState | null | undefined,
+): SynthesisState {
+  // Only the three-way AND may produce "completed". synthesisAttempted alone
+  // is NOT sufficient — a failed/partial attempt can stamp synthesisAttempted=true
+  // without completing, leaving a body residue or no body at all.
+  if (hasSynthesizedOutput && synthesisAttempted && metadataTrusted) return "completed";
+  // When evidenceSynthesisState is absent, fall back to "not_scheduled" — not to
+  // "completed". Allowing synthesisAttempted=true alone to become "completed" in
+  // the fallback arm reintroduces the same body-presence impersonation loophole
+  // this function was designed to close.
+  return evidenceSynthesisState ?? "not_scheduled";
+}
 export function buildTerminalDecisionEvidenceFromSession(
   session: SessionLike,
   options?: {
@@ -1171,17 +1216,16 @@ export function buildTerminalDecisionEvidenceFromSession(
         .map((c) => c.artifactId),
     ]),
   ];
-  // Task #2764 — Do NOT infer synthesisStatus="completed" from body presence
-  // alone. A synthesizedOutput with no accompanying synthesisStatus stamp
-  // (synthesisFinishedAt, synthesisMs) is a body without verified metadata —
-  // treating it as "completed" lets a partially-written row bypass synthesis
-  // gates that expect the full trusted-completion triplet. Leave it null so
-  // downstream gates treat the session as synthesis-pending rather than
-  // synthesis-confirmed.
+  // Task #2763 — Loophole 1 fix: body presence alone must NOT imply "completed".
+  // A prior failed synthesis can leave a body in the DB and is indistinguishable
+  // from a genuine completion without an explicit status stamp. Only trust the
+  // metadata triplet via _isTrustedCompletionMetadata (non-empty timestamp,
+  // non-null/non-empty finite non-negative synthesisMs, chars ≥ 150) as a legacy
+  // fallback — never body presence alone.
   const synthesisStatus =
     asNonEmptyString(ai.synthesisStatus) ??
     asNonEmptyString(ai.synthesisFinalStatus) ??
-    null;
+    (_isTrustedCompletionMetadata(ai) ? "completed" : null);
   const providerAvailable =
     ai.providerAvailable === false ||
     ai.providerUnavailable === true ||
@@ -1265,20 +1309,15 @@ export function buildTerminalDecisionEvidenceFromSession(
         // repair: "synthesized_output_already_present" means a body was present
         // but the completion-metadata check was not applied. Recover from metadata.
         if (reason === "synthesized_output_already_present") {
-          const completionWasPreviouslyProven =
-            typeof ai.synthesisFinishedAt === "string" &&
-            Number.isFinite(Number(ai.synthesisMs)) &&
-            Number(ai.synthesisOutputChars) >= 150;
-          return completionWasPreviouslyProven ? "completed" : "failed";
+          // Use the same centralized predicate as the synthesisStatus fallback
+          // (Task #2763) — ensures consistent rejection of null/empty metadata.
+          return _isTrustedCompletionMetadata(ai) ? "completed" : "failed";
         }
         if (reason.startsWith("synthesis_threw_before_completion")) return "failed";
-        // Task #2764 — Unknown skip reasons must fail closed.
-        // Mapping an unrecognized reason to "not_required" would allow a new
-        // or unknown skipped-reason (which may denote failed/incomplete synthesis)
-        // to bypass the synthesis-required path. Only explicitly reviewed reasons
-        // above are allowlisted as "not_required". Anything unrecognized is treated
-        // as "failed" so the session routes through the synthesis-required checks
-        // rather than silently skipping them.
+        // Task #2763 — Loophole 2 fix: fail-closed for any unrecognized skip reason.
+        // An unknown skip reason must NOT silently become "not_required" (synthesis
+        // wasn't needed), which would bypass the rescue path. New skip reasons added
+        // in the future are unsafe until they are explicitly listed above.
         return "failed";
       }
       return undefined;
@@ -1545,16 +1584,34 @@ export async function runCanonicalPublicationForSession(
     // Any synthesisState value other than "completed" in that combination
     // is stale or incorrect and must be overridden.
     //
-    // Fallback for cases where synthesisAttempted was not stamped: if
-    // synthesized_output is present, infer synthesis completed.
+    // Task #2763 — Loophole 1 downstream fix: body presence alone must NOT imply
+    // "completed" at this site. The fallback that previously inferred completion
+    // from body presence without synthesisAttempted contradicts the D-2 repair.
+    // Only override to "completed" when synthesisAttempted===true is also true
+    // (the strong case). Without synthesisAttempted, use evidence.synthesisState
+    // which already applies the trusted metadata-triplet check (synthesisFinishedAt
+    // + finite synthesisMs + synthesisOutputChars ≥ 150) from evidence assembly.
     const _rcpHasSynthesizedOutput = evidence.candidateInventory.some(
       (c) => c.source === "synthesized_output" && c.bodyLength > 0,
     );
-    const _rcpSynthState: SynthesisState = _rcpHasSynthesizedOutput
-      ? "completed"
-      : evidence.synthesisState ??
-        (evidence.synthesisAttempted === true ? "completed" : "not_scheduled");
-    if (_rcpHasSynthesizedOutput && evidence.synthesisState !== "completed") {
+    // Task #2763 — require the full metadata triplet (synthesisFinishedAt non-empty,
+    // synthesisMs finite ≥0, synthesisOutputChars ≥150) in addition to
+    // synthesisAttempted + body.  Without all three, a partial/failed synthesis
+    // that happened to stamp synthesisAttempted=true and leave residue would bypass
+    // the fix and still receive the "completed" inference here.
+    const _rcpSessionAI =
+      ((session as unknown as Record<string, unknown> | null)?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const _rcpMetadataTrusted = _isTrustedCompletionMetadata(_rcpSessionAI);
+    const _rcpSynthState: SynthesisState = resolveRcpSynthState(
+      _rcpHasSynthesizedOutput,
+      evidence.synthesisAttempted === true,
+      _rcpMetadataTrusted,
+      evidence.synthesisState,
+    );
+    // Only emit the override audit event when the strong-case override actually
+    // fired (synthesisAttempted===true AND body present AND metadata trusted AND
+    // state was not already "completed").
+    if (_rcpHasSynthesizedOutput && evidence.synthesisAttempted === true && _rcpMetadataTrusted && evidence.synthesisState !== "completed") {
       // Emit a recovery audit event so this inference is observable.
       logSessionEvent(sessionId, "synthesis_completed_inferred_from_synthesized_output", {
         site: "runCanonicalPublicationForSession",

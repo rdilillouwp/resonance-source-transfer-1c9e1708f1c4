@@ -33,6 +33,7 @@ import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-re
 import { evaluateTerminalizationEligibility } from "./terminalization-eligibility";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { authorizeAnswerDiscard } from "../../../shared/truth-integrity";
+import { isTrustedSynthesisCompletionMetadata } from "./synthesis-completion-guard";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
@@ -4634,14 +4635,16 @@ Return ONLY the question text, nothing else.`,
       const _priorSynthAI =
         (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const _priorSynthStatus = _priorSynthAI.synthesisStatus;
+      // Strict triplet check via shared predicate (synthesis-completion-guard.ts).
+      // Body presence alone is NOT proof — a failed synthesis can leave residue.
+      // synthesisStatus must be "succeeded"/"completed" AND the full metadata
+      // triplet (synthesisFinishedAt non-empty, synthesisMs finite ≥0, chars ≥150)
+      // must pass the null/whitespace guards in isTrustedSynthesisCompletionMetadata.
       const _priorSynthesisWasCompleted =
         typeof _priorSynthOut === "string" &&
         _priorSynthOut.trim().length >= 150 &&
         (_priorSynthStatus === "succeeded" || _priorSynthStatus === "completed") &&
-        typeof _priorSynthAI.synthesisFinishedAt === "string" &&
-        Number.isFinite(Number(_priorSynthAI.synthesisMs)) &&
-        Number(_priorSynthAI.synthesisMs) >= 0 &&
-        Number(_priorSynthAI.synthesisOutputChars) >= 150;
+        isTrustedSynthesisCompletionMetadata(_priorSynthAI);
       if (_priorSynthesisWasCompleted) {
         _synthSkippedMinimalContext = true;
         console.log(

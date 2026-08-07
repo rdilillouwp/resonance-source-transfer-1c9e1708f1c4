@@ -4667,16 +4667,18 @@ export async function registerRoutes(
             const escalationThreshold = 30 * 60 * 1000;
             if (stuckDuration > escalationThreshold) {
               console.warn(`[WATCHDOG] Session ${s.id} has active loop but stuck for ${Math.round(stuckDuration / 60000)}min — force-failing`);
-              abortSessionExecution(s.id, {
-                code: "stuck_session_watchdog_escalation",
-                source: "stuck_session_watchdog",
-              });
+              // INVARIANT: abort ONLY after the durable terminal closure write succeeds.
+              // Aborting before persistence cancels live execution without a terminal
+              // outcome, leaving the session stuck if the write subsequently fails.
               await ensureCanonicalTerminalClosure({
                 sessionId: s.id,
                 reason: "watchdog_timeout",
                 source: "stuck_session_watchdog_escalation",
                 phaseIndex: s.currentPhaseIndex ?? 0,
               }).catch(closureErr => console.error(`[WATCHDOG] ensureCanonicalTerminalClosure failed for session ${s.id} (escalation):`, closureErr));
+              // Broadcast abort to all active runners for this session now that
+              // the terminal outcome is durably persisted.
+              abortSessionExecution(s.id, { code: "stuck_session_watchdog_escalation", source: "stuck_session_watchdog" });
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "stuck_session_escalated_fail",
@@ -6727,11 +6729,6 @@ export async function registerRoutes(
         });
       }
 
-      abortSessionExecution(sessionId, {
-        code: "admin_force_fail",
-        source: "admin_force_fail_endpoint",
-      });
-
       // Task #2725: Force-fail on legacy sessions (and any session without a canonical
       // publication decision record) must bypass two blockers that cause the write to
       // silently no-op or throw:
@@ -6767,6 +6764,9 @@ export async function registerRoutes(
           boundedBody: null,
           decidedAt: new Date().toISOString(),
         };
+        // persistCanonicalPublicationDecision internally calls abortSessionExecution
+        // after the durable write succeeds (via the canonical terminal lock). We do
+        // NOT pre-abort here to honour the invariant: abort only after persistence.
         await persistCanonicalPublicationDecision(storage, adminFailDecision, {
           sessionId,
           routeFamily: session.routeFamily ?? null,
@@ -6775,6 +6775,10 @@ export async function registerRoutes(
       } else {
         await failSession(sessionId, session.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
         durablelyTerminated = true;
+        // Legacy path: CPA is not enabled so abortSessionExecution is not called
+        // inside failSession.  Broadcast abort to all active runners now that the
+        // terminal outcome is durably persisted.
+        abortSessionExecution(sessionId, { code: "admin_force_fail", source: "admin_force_fail_endpoint" });
       }
 
       await storage.createAuditLog({
