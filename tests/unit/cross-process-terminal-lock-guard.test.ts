@@ -5,7 +5,7 @@
  * from the DB, the phase execution loop exits early without invoking any
  * provider call (executePhase).
  *
- * Two guards are tested (both introduced by Task #2764):
+ * Three guards are tested:
  *
  *   G1 — advanceSession entry guard (phase-controller.ts ~L12212):
  *        getCachedSession() returns terminalStateLocked=true inside the lock →
@@ -15,7 +15,14 @@
  *        storage.getSession() returns terminalStateLocked=true in the between-group
  *        DB poll → the group loop breaks before executePhase is dispatched.
  *
- * Both tests use storage mocks consistent with the existing vitest suite layout
+ *   G3 — advanceSessionInner inner guard (phase-controller.ts ~L12208):
+ *        getCachedSession() returns terminalStateLocked=false at the advanceSession
+ *        entry read, then terminalStateLocked=true at the advanceSessionInner read
+ *        (simulating the narrow race window between the entry check and the inner
+ *        function reading the snapshot) → advanceSessionInner returns
+ *        sessionComplete=true before executePhase is reached.
+ *
+ * All tests use storage mocks consistent with the existing vitest suite layout
  * (same pattern as phase-controller-retrieval-per-phase.test.ts).
  *
  * _resetForTests() from session-execution-abort is called in beforeEach/afterEach
@@ -468,6 +475,63 @@ describe("cross-process terminal lock — G2: between-group DB poll (runSessionT
     });
 
     // The group loop must have reached at least one phase dispatch.
+    expect(executePhaseStub).toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// G3: advanceSessionInner inner guard (mid-race)
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("cross-process terminal lock — G3: advanceSessionInner inner guard (mid-race)", () => {
+  it("returns sessionComplete=true without calling executePhase when terminalStateLocked=true is discovered inside advanceSessionInner after a clean entry check", async () => {
+    // Arrange: simulate the narrow race window where the canonical terminal lock
+    // is acquired by another process BETWEEN the advanceSession entry read and
+    // the snapshot read inside advanceSessionInner.
+    //
+    // Call sequence:
+    //   1. advanceSession (line ~12112): getCachedSession → unlocked (entry guard passes)
+    //   2. advanceSessionInner (line ~12158): getCachedSession → LOCKED (inner guard fires)
+    //
+    // mockResolvedValueOnce chains return the values in order, one per call.
+    getCachedSessionStub
+      .mockResolvedValueOnce(buildSession(false)) // entry read — no lock yet
+      .mockResolvedValueOnce(buildSession(true));  // inner read — lock acquired mid-race
+
+    // Act: call the exported advanceSession.
+    const result = await advanceSession(
+      SESSION_ID,
+      MOCK_PROTOCOL as Parameters<typeof advanceSession>[1],
+      "test input",
+      "openai",
+    );
+
+    // Assert: the inner guard returned sessionComplete=true.
+    expect(result.sessionComplete).toBe(true);
+    expect(result.success).toBe(false);
+
+    // Critical assertion: no provider call was dispatched despite the clean entry check.
+    expect(executePhaseStub).not.toHaveBeenCalled();
+  });
+
+  it("proceeds to executePhase when neither entry nor inner read is locked", async () => {
+    // Arrange: both reads return a clean session — inner guard must not fire.
+    getCachedSessionStub
+      .mockResolvedValueOnce(buildSession(false)) // entry read
+      .mockResolvedValueOnce(buildSession(false)); // inner read
+    executePhaseStub.mockResolvedValue({ status: "passed", output: "phase output" });
+
+    // Act.
+    await advanceSession(
+      SESSION_ID,
+      MOCK_PROTOCOL as Parameters<typeof advanceSession>[1],
+      "test input",
+      "openai",
+    ).catch(() => {
+      // Downstream code may throw on minimal stubs — ignore; call count is what matters.
+    });
+
+    // The inner guard must not have fired, so executePhase must have been reached.
     expect(executePhaseStub).toHaveBeenCalled();
   });
 });
