@@ -247,40 +247,98 @@ describe("(b) Gate-lock structural audit — all three finalization-gate lock si
     }
   });
 
-  it("Fix 4 — HARDLOCK path lock (spread conditional): guard exists in production source", () => {
-    // The guard is: ...(featureFlags.canonicalPublicationAuthorityV1 ? {} : { terminalStateLocked: true, ... })
-    // Find the ternary conditional guarding the HARDLOCK lock.
-    const ternaryPattern = /featureFlags\.canonicalPublicationAuthorityV1\s*\?\s*\{\s*\}\s*:/;
-    const ternaryLines = lines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => ternaryPattern.test(e.src));
-
-    expect(ternaryLines.length).toBeGreaterThanOrEqual(2); // at least Fix 4 + Fix 5
-
-    // At least one ternary guard covers the HARDLOCK section.
-    // The HARDLOCK path is identified by "terminalState: "HARDLOCK"" within 40 lines before.
-    const hardlockPattern = /terminalState.*HARDLOCK/;
-    const hardlockLineNums = lines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => hardlockPattern.test(e.src))
-      .map((e) => e.line);
-
-    const ternaryLineNums = ternaryLines.map((e) => e.line);
-    const hasGuardAfterHardlock = hardlockLineNums.some((hlLine) =>
-      ternaryLineNums.some((tLine) => tLine > hlLine && tLine - hlLine <= 40),
+  it("Fix 4 — HARDLOCK path lock routes through CPA-V1 guarded canonical lock chokepoint", () => {
+    const lockHelperStart = lines.findIndex((line) =>
+      line.includes("async function acquireCanonicalTerminalLock("),
     );
-    expect(hasGuardAfterHardlock).toBe(true);
+
+    expect(lockHelperStart).toBeGreaterThanOrEqual(0);
+
+    const lockHelperBody = lines
+      .slice(lockHelperStart, lockHelperStart + 40)
+      .join("\n");
+
+    expect(lockHelperBody).toContain(
+      "if (!featureFlags.canonicalPublicationAuthorityV1) {",
+    );
+
+    expect(lockHelperBody).toContain(
+      "terminalStateLocked: true",
+    );
+
+    expect(lockHelperBody).toContain(
+      'terminalLockAuthority: "canonical_finalization_gate"',
+    );
+
+    const hardlockMarkerLine = lines.findIndex((line) =>
+      line.includes(
+        'producingGate: "persistCanonicalTerminalState_legacy_hardlock"',
+      ),
+    );
+
+    expect(hardlockMarkerLine).toBeGreaterThanOrEqual(0);
+
+    const hardlockCallWindow = lines
+      .slice(
+        Math.max(0, hardlockMarkerLine - 25),
+        hardlockMarkerLine + 6,
+      )
+      .join("\n");
+
+    expect(hardlockCallWindow).toContain(
+      "await acquireCanonicalTerminalLock(",
+    );
+
+    expect(hardlockCallWindow).toContain(
+      'terminalState: "HARDLOCK"',
+    );
   });
 
-  it("Fix 5 — legacy success path lock (spread conditional): guard exists in production source", () => {
-    // Same ternary pattern as Fix 4 — verified to exist at a second location.
-    const ternaryPattern = /featureFlags\.canonicalPublicationAuthorityV1\s*\?\s*\{\s*\}\s*:/;
-    const ternaryLines = lines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => ternaryPattern.test(e.src));
+  it("Fix 5 — legacy success path lock routes through CPA-V1 guarded canonical lock chokepoint", () => {
+    const lockHelperStart = lines.findIndex((line) =>
+      line.includes("async function acquireCanonicalTerminalLock("),
+    );
 
-    // We need at least two occurrences (one for HARDLOCK path, one for legacy success path).
-    expect(ternaryLines.length).toBeGreaterThanOrEqual(2);
+    expect(lockHelperStart).toBeGreaterThanOrEqual(0);
+
+    const lockHelperBody = lines
+      .slice(lockHelperStart, lockHelperStart + 40)
+      .join("\n");
+
+    expect(lockHelperBody).toContain(
+      "if (!featureFlags.canonicalPublicationAuthorityV1) {",
+    );
+
+    expect(lockHelperBody).toContain(
+      "terminalStateLocked: true",
+    );
+
+    expect(lockHelperBody).toContain(
+      'terminalLockAuthority: "canonical_finalization_gate"',
+    );
+
+    const legacySuccessMarkerLine = lines.findIndex((line) =>
+      line.includes(
+        'producingGate: "persistCanonicalTerminalState_legacy_success"',
+      ),
+    );
+
+    expect(legacySuccessMarkerLine).toBeGreaterThanOrEqual(0);
+
+    const legacySuccessCallWindow = lines
+      .slice(
+        Math.max(0, legacySuccessMarkerLine - 25),
+        legacySuccessMarkerLine + 6,
+      )
+      .join("\n");
+
+    expect(legacySuccessCallWindow).toContain(
+      "await acquireCanonicalTerminalLock(",
+    );
+
+    expect(legacySuccessCallWindow).toContain(
+      "terminalState: derivedTerminal",
+    );
   });
 
   it("ALL canonical_finalization_gate code lock writes in finalization-gate.ts are inside a CPA-V1 guard", () => {
