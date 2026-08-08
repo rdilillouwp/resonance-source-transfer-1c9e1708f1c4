@@ -5382,15 +5382,8 @@ export async function registerRoutes(
         const freshSession = await storage.getSession(s.id).catch(() => null);
         if (!freshSession) continue;
         const freshAI = (freshSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-        // Also skip when finalizationClaimedBy is set: the finalization-gate holds an active
-        // claim and is in the two-phase write (AI blob → status update). Terminating here
-        // would race with the gate's own terminal write.
-        const _hasActiveFinalizationClaim = typeof freshAI.finalizationClaimedBy === "string" && freshAI.finalizationClaimedBy.length > 0;
-        if (
-          freshSession.status !== "in_progress" ||
-          freshAI.terminalStateLocked === true ||
-          _hasActiveFinalizationClaim
-        ) {
+        // Guard 2: skip if the fresh row is no longer in_progress or already has the terminal lock.
+        if (freshSession.status !== "in_progress" || freshAI.terminalStateLocked === true) {
           await storage.createAuditLog({
             sessionId: s.id,
             action: "ghost_candidate_stale_skipped",
@@ -5398,17 +5391,39 @@ export async function registerRoutes(
               queriedStatus: s.status,
               freshStatus: freshSession.status ?? null,
               terminalStateLocked: freshAI.terminalStateLocked === true,
-              hasActiveFinalizationClaim: _hasActiveFinalizationClaim,
-              activeExecutionControllerCount: getSessionAbortControllerCount(s.id),
             },
           }).catch(() => {});
           continue;
         }
 
-        // Active execution guard: skip sessions that have a live abort controller registered
-        // in this process. An active controller means the session is currently executing
-        // phases in this very process — classifying it as a ghost would race with the
-        // in-flight phase and potentially terminate an active session.
+        // Guard 2b (D-5): skip when finalizationClaimedBy is set on the sessions row — the
+        // finalization-gate (or another process) holds an active claim and is in the two-phase
+        // write (DB claim → status update). Terminating here would race with the gate's own
+        // terminal write. Reads the sessions column directly (not adaptiveIntelligence JSONB)
+        // because finalization_claimed_by is a first-class column written by tryClaimFinalization.
+        // Emits a distinct event so monitoring can separate this case from the general stale-
+        // candidate path (ghost_candidate_stale_skipped).
+        const _finalizationClaimedBy = typeof freshSession.finalizationClaimedBy === "string" && freshSession.finalizationClaimedBy.trim().length > 0
+          ? freshSession.finalizationClaimedBy
+          : null;
+        if (_finalizationClaimedBy !== null) {
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "ghost_finalization_claimed_by_different",
+            details: {
+              finalizationClaimedBy: _finalizationClaimedBy,
+              sessionAgeMs: sessionAge,
+              status: s.status,
+              detectedAt: now,
+            },
+          }).catch(() => {});
+          continue;
+        }
+
+        // Guard 2c — active execution guard: skip sessions that have a live abort controller
+        // registered in this process. An active controller means the session is currently
+        // executing phases in this very process — classifying it as a ghost would race with
+        // the in-flight phase and potentially terminate an active session.
         // This guard fires BEFORE all classification branches (no_input_recorded,
         // execution_pipeline_stalled, mid_run_stalled) so all paths are protected.
         const _activeControllerCount = getSessionAbortControllerCount(s.id);
