@@ -1,0 +1,268 @@
+Yes. All three corrections are valid, and I would not apply the previous payload without changing them first.
+
+There is one additional correction to your Issue 2: the safest fix is not to put abortSessionExecution() inside the s.userSessionId block. A successfully terminalized ghost session may have no userSessionId, and execution still needs to be aborted. The correct fix is to move both the abort and ghost_session_detected to immediately after the ghostTransition.applied guard.
+
+Correction 1 — use s.userSessionId, not live.userSessionId
+
+Confirmed. In all three replacement blocks, every occurrence of:
+
+live.userSessionId
+
+must be:
+
+s.userSessionId
+
+So the opening of each credit block is:
+
+if (s.userSessionId) {
+  const userSess = await storage
+    .getUserSessionById(s.userSessionId)
+    .catch(() => null);
+
+The existing live.reasoningEscalationOptIn reference should not automatically be changed if live is actually defined elsewhere for the fresh session object; only the userSessionId references identified here are wrong. If there is no live identifier anywhere in that branch, then reasoningEscalationOptIn must also use the actual fresh-row variable already in scope. Do not invent a variable.
+
+⸻
+
+Correction 2 — reorder each ghost branch
+
+Your finding is more important than just the abort insertion point.
+
+The current order is effectively:
+
+ghost_session_detected
+if (!ghostTransition.applied) {
+  ...
+  continue;
+}
+
+That means a watchdog that lost the terminal-write race can still claim it detected/created a ghost outcome.
+
+That should be corrected.
+
+For all three branches, the exact structural order must become:
+
+const ghostTransition = await ...terminal writer...;
+if (!ghostTransition.applied) {
+  await storage
+    .createAuditLog({
+      sessionId: s.id,
+      action: "ghost_candidate_superseded",
+      details: {
+        reason: "<EXACT_BRANCH_REASON>",
+        disposition:
+          ghostTransition.disposition,
+      },
+    })
+    .catch(() => undefined);
+  continue;
+}
+abortSessionExecution(s.id, {
+  code: "WATCHDOG_GHOST_TERMINATION",
+  source: "ghost-watchdog",
+});
+await storage.createAuditLog({
+  sessionId: s.id,
+  action: "ghost_session_detected",
+  // KEEP THE BRANCH'S EXISTING details OBJECT
+  // UNCHANGED HERE.
+  details: {
+    ...
+  },
+});
+
+Then the credit/refund block follows:
+
+if (s.userSessionId) {
+  ...
+}
+
+So the final order is:
+
+terminal write attempt
+↓
+applied=false → superseded audit → continue
+↓
+applied=true
+↓
+broadcast execution abort
+↓
+ghost_session_detected
+↓
+credit/token restoration logic
+
+Why this is better than inserting inside s.userSessionId
+
+Because terminal execution shutdown must not depend on whether the session has a billable user-session record.
+
+A ghost could be:
+
+applied=true
+userSessionId=null
+
+and still have execution that needs terminating.
+
+Exact branch reasons
+
+Use:
+
+reason: "no_input_recorded"
+
+for the first branch.
+
+Use:
+
+reason: "execution_pipeline_stalled"
+
+for the second.
+
+Use:
+
+reason: "mid_run_stalled"
+
+for the third.
+
+And remove the existing earlier ghost_session_detected calls from their pre-applied positions. Do not leave duplicates.
+
+⸻
+
+Correction 3 — A7 mock must mutate currentAiBlob
+
+Confirmed.
+
+The base storage mock must simulate the actual persistence semantics because CPA performs subsequent LIVE_AI reads.
+
+Replace the proposed no-op:
+
+updateSessionAdaptiveIntelligenceField:
+  vi.fn().mockResolvedValue(undefined),
+
+with:
+
+updateSessionAdaptiveIntelligenceField:
+  vi.fn().mockImplementation(
+    async (
+      _id: number,
+      field: string,
+      value: unknown,
+    ) => {
+      if (opts.updateAiError) {
+        throw opts.updateAiError;
+      }
+      currentAiBlob = {
+        ...currentAiBlob,
+        [field]: value,
+      };
+    },
+  ),
+
+That is the correct base behavior.
+
+It allows the production sequence to work in the test exactly as it works against JSONB:
+
+atomic DDC field write
+↓
+getSession(LIVE_AI)
+↓
+DDC visible
+↓
+post-write verification succeeds
+↓
+pre-commit re-read
+↓
+DDC still visible
+
+A7-2
+
+Its deliberate failure override remains field-specific:
+
+vi
+  .mocked(
+    storage.updateSessionAdaptiveIntelligenceField,
+  )
+  .mockImplementation(
+    async (
+      _sessionId,
+      field,
+      _value,
+    ) => {
+      if (
+        field ===
+        "durableDeliveryCandidate"
+      ) {
+        throw new Error(
+          "forced DDC write failure",
+        );
+      }
+    },
+  );
+
+That test should not mutate currentAiBlob for the rejected DDC write.
+
+A7-9
+
+For the pre-commit wipe test, the override must first model the successful atomic write and then arrange for the later read to observe the wipe.
+
+So its override should begin with:
+
+vi
+  .mocked(
+    storage.updateSessionAdaptiveIntelligenceField,
+  )
+  .mockImplementation(
+    async (
+      _sessionId,
+      field,
+      value,
+    ) => {
+      currentAiBlob = {
+        ...currentAiBlob,
+        [field]: value,
+      };
+      if (
+        field !==
+        "durableDeliveryCandidate"
+      ) {
+        return;
+      }
+      // Insert the EXISTING A7-9 mechanism here that
+      // causes the later pre-commit LIVE_AI read to see
+      // durableDeliveryCandidate as missing.
+    },
+  );
+
+The order matters: A7-9 is supposed to prove:
+
+DDC write succeeded
+↓
+post-write verification succeeded
+↓
+DDC disappears before final CPA commit
+↓
+pre-commit hard requirement catches it
+↓
+terminal publication rejected
+
+It must not accidentally become another “DDC never persisted” test.
+
+⸻
+
+One resulting change to my previous payload
+
+For Edit 4, replace my earlier instruction:
+
+insert abortSessionExecution inside the applied=true user-session branch
+
+with this exact rule:
+
+In every ghost branch, move the existing ghost_session_detected audit to after the ghostTransition.applied guard. Immediately after the guard succeeds, call abortSessionExecution(...). Then emit ghost_session_detected. Only after those two operations enter any s.userSessionId accounting/refund logic.
+
+That simultaneously fixes:
+
+* abort coverage for sessions without userSessionId;
+* false ghost_session_detected events from losing watchdog writers;
+* execution shutdown ordering;
+* accounting occurring only after actual ghost ownership.
+
+Everything else from the previous pre-publish closure payload remains unchanged.
+
+Confirmed: proceed with these corrections baked in.

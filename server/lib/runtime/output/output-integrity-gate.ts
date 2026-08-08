@@ -138,12 +138,32 @@ export function checkOutputIntegrityGate(
     };
   }
 
+  // Check (a): empty or null output — enforced in ALL modes, including when synthesis
+  // was intentionally skipped. Placed before synthesisStatus-based bypasses so that
+  // a skipped_with_reason session with empty output cannot slip through the gate.
+  if (outputLen === 0) {
+    const detail = `Session ${sessionId}: synthesized output is empty (outputLen=0)`;
+    console.warn(`[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_OUTPUT_COLLAPSE reason=empty_output outputLen=0`);
+    return {
+      passed: false,
+      breach: true,
+      breachType: "BREACH_OUTPUT_COLLAPSE",
+      breachDetail: detail,
+      outputLen,
+      baselineLen,
+      absoluteMinChars: ABSOLUTE_MIN_CHARS,
+      relativeMinRatio: RELATIVE_MIN_RATIO,
+      gateBypassReason: null,
+    };
+  }
+
   // Gate bypass — synthesisStatus-based exemptions.
   // Bypass ordering (Task #1358 / Task #1364):
   //   1. publicationState = withheld|failed → bypass (above)
   //   2. synthesisStatus = "skipped_with_reason" → bypass: synthesis was
   //      intentionally skipped and a reason was explicitly recorded by the
-  //      phase-controller. Applies to ALL terminal states.
+  //      phase-controller. Applies to ALL terminal states with non-empty output
+  //      (empty output is caught unconditionally by check (a) above).
   //   3. synthesisStatus = "not_reached" → bypass: synthesis was never started
   //      (emergency assembly path). The TERMINALIZATION_GUARD fail-closes these
   //      sessions to failed/failed before the gate runs in production (triggering
@@ -175,23 +195,6 @@ export function checkOutputIntegrityGate(
       breach: true,
       breachType: "BREACH_OUTPUT_COLLAPSE",
       breachDetail: `Session ${sessionId}: synthesis was never reached; output is uninitialized`,
-      outputLen,
-      baselineLen,
-      absoluteMinChars: ABSOLUTE_MIN_CHARS,
-      relativeMinRatio: RELATIVE_MIN_RATIO,
-      gateBypassReason: null,
-    };
-  }
-
-  // Check (a): empty or null output — enforced in ALL modes.
-  if (outputLen === 0) {
-    const detail = `Session ${sessionId}: synthesized output is empty (outputLen=0)`;
-    console.warn(`[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_OUTPUT_COLLAPSE reason=empty_output outputLen=0`);
-    return {
-      passed: false,
-      breach: true,
-      breachType: "BREACH_OUTPUT_COLLAPSE",
-      breachDetail: detail,
       outputLen,
       baselineLen,
       absoluteMinChars: ABSOLUTE_MIN_CHARS,

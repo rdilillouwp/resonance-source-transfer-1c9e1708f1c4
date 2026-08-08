@@ -110,10 +110,22 @@ function makePhaseRescueDecision(opts: {
 } = {}): CanonicalPublicationDecision {
   const evidence = makeAdvisoryEvidence() as ReturnType<typeof makeAdvisoryEvidence> & { dvcNotCertified?: boolean };
   if (opts.dvcNotCertified) evidence.dvcNotCertified = true;
+  const artifactId = opts.artifactId ?? "phaseOut:phase_19";
+  // selectedArtifactSource governs whether the ADVISORY_VERIFIED_PHASE_RESCUE
+  // override fires at lines 1493-1497 of persistCanonicalPublicationDecision:
+  //   "phase_output" → override fires → DDC block runs (A7-1 through A7-6, A7-9)
+  //   "synthesis"    → override does not fire (UUID artifactId test in A7-7)
+  //   null           → override does not fire (dvcNotCertified sessions in A7-7:
+  //                    DVC rejection occurs after synthesis, not phase rescue)
+  const selectedArtifactSource: "phase_output" | "synthesis" | null =
+    opts.dvcNotCertified
+      ? null  // DVC rejection → no phase-artifact rescue → DDC block must not run
+      : artifactId.startsWith("phaseOut:") ? "phase_output" : "synthesis";
   return {
     publicationClass: "substantive",
     publicationState: "advisory",
-    selectedArtifactId: opts.artifactId ?? "phaseOut:phase_19",
+    selectedArtifactId: artifactId,
+    selectedArtifactSource,
     selectedBody: opts.body ?? PHASE_ADVISORY_BODY,
     reasonCode: "SAFE_SUBSTANTIVE_CANDIDATE",
     terminalStatus: "completed_with_errors",
@@ -197,6 +209,17 @@ function makeStorage(opts: {
     },
   );
 
+  // updateSessionAdaptiveIntelligenceField is the per-field setter used by the
+  // DDC write path (Correction 3: must update currentAiBlob so that LIVE_AI
+  // reads at CPA steps 7 and 9 reflect the persisted DDC).
+  const updateSessionAdaptiveIntelligenceField = vi.fn().mockImplementation(
+    async (_id: number, field: string, value: unknown) => {
+      if (opts.updateAiError) throw opts.updateAiError;
+      currentAiBlob = { ...currentAiBlob, [field]: value };
+      updateAiCalls.push({ [field]: value });
+    },
+  );
+
   const createAuditLog = vi.fn().mockImplementation(
     async (entry: { action: string; details?: Record<string, unknown> | null }) => {
       if (opts.createAuditLogError) throw opts.createAuditLogError;
@@ -212,6 +235,7 @@ function makeStorage(opts: {
   return {
     getSession,
     updateSessionAdaptiveIntelligence,
+    updateSessionAdaptiveIntelligenceField,
     createAuditLog,
     persistTerminalTruthAtomic,
     auditLogs,
@@ -366,8 +390,9 @@ describe("A7-3 — retry idempotency: same generation + same body hash skips dup
       { sessionId: SESSION_ID },
     );
 
-    // Idempotent: no duplicate write
+    // Idempotent: no duplicate write on either setter
     expect(storage.updateSessionAdaptiveIntelligence).not.toHaveBeenCalled();
+    expect(storage.updateSessionAdaptiveIntelligenceField).not.toHaveBeenCalled();
     // But terminal lock still fires
     expect(storage.persistTerminalTruthAtomic).toHaveBeenCalledOnce();
   });
@@ -553,6 +578,7 @@ describe("A7-7 — non-applicability: ADVISORY_DVC_NOT_CERTIFIED skips phase_art
     );
 
     expect(storage.updateSessionAdaptiveIntelligence).not.toHaveBeenCalled();
+    expect(storage.updateSessionAdaptiveIntelligenceField).not.toHaveBeenCalled();
     expect(storage.persistTerminalTruthAtomic).toHaveBeenCalledOnce();
   });
 
@@ -575,6 +601,7 @@ describe("A7-7 — non-applicability: ADVISORY_DVC_NOT_CERTIFIED skips phase_art
     );
 
     expect(storage.updateSessionAdaptiveIntelligence).not.toHaveBeenCalled();
+    expect(storage.updateSessionAdaptiveIntelligenceField).not.toHaveBeenCalled();
     expect(storage.persistTerminalTruthAtomic).toHaveBeenCalledOnce();
   });
 });

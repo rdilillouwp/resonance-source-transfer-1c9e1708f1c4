@@ -5467,18 +5467,6 @@ export async function registerRoutes(
             } else {
             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
             const ghostTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
-            await storage.createAuditLog({
-              sessionId: s.id,
-              action: "ghost_session_detected",
-              details: {
-                reason: "no_input_recorded",
-                sessionAgeMs: sessionAge,
-                status: s.status,
-                phaseRoute: s.phaseRoute,
-                detectedAt: now,
-                terminalWriteOwned: ghostTransition.applied,
-              },
-            });
             if (!ghostTransition.applied) {
               // Another writer (finalization-gate, CPA) raced and wrote a terminal state
               // before this watchdog invocation — do NOT restore credits.
@@ -5491,38 +5479,80 @@ export async function registerRoutes(
                   timestamp: now,
                 },
               }).catch(() => undefined);
-            } else if (s.userSessionId) {
+              continue;
+            }
+            // Broadcast abort to any in-flight execution for this session. Idempotent —
+            // safe if the terminal lock already broadcast an abort via another path.
+            // Must not depend on userSessionId: a ghost may have execution to cancel
+            // even when no billing record is attached.
+            abortSessionExecution(s.id, { code: "WATCHDOG_GHOST_TERMINATION", source: "ghost-watchdog" });
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "ghost_session_detected",
+              details: {
+                reason: "no_input_recorded",
+                sessionAgeMs: sessionAge,
+                status: s.status,
+                phaseRoute: s.phaseRoute,
+                detectedAt: now,
+              },
+            });
+            if (s.userSessionId) {
               const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
-              // Task #2502: write a durable pre-attempt audit row before credit restoration so
-              // any partial failure (e.g. DB drop after the terminal write but before both
-              // restore calls complete) is observable in the audit log, not only on failure.
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "credit_restoration_initiated",
-                details: {
-                  stage: "ghost_session_no_input_recorded",
-                  hasToken: !!userSess?.sessionToken,
-                  hasInviteCode: !!userSess?.inviteCodeId,
-                  extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
-                },
-              }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
-              if (userSess?.sessionToken) {
-                await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
-                  console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=no_input_recorded):`, err);
-                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                });
-              }
-              if (userSess?.inviteCodeId) {
+              let unmarkFailed = false;
+              const wasMarked = userSess?.sessionToken
+                ? await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
+                    unmarkFailed = true;
+                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=no_input_recorded):`, err);
+                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                    return false;
+                  })
+                : false;
+              if (!wasMarked) {
+                if (!unmarkFailed && userSess?.sessionToken) {
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "ghost_credit_restoration_suppressed",
+                    details: {
+                      stage: "ghost_session_no_input_recorded",
+                      reason: "session_token_already_unmarked",
+                      userSessionId: userSess.id,
+                      accountId: userSess.accountId ?? null,
+                      inviteCodeId: userSess.inviteCodeId ?? null,
+                    },
+                  }).catch(() => undefined);
+                }
+              } else {
+                // Task #2502: write a durable pre-attempt audit row before credit restoration so
+                // any partial failure (e.g. DB drop after the terminal write but before both
+                // restore calls complete) is observable in the audit log, not only on failure.
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "credit_restoration_initiated",
+                  details: {
+                    stage: "ghost_session_no_input_recorded",
+                    hasToken: !!userSess?.sessionToken,
+                    hasInviteCode: !!userSess?.inviteCodeId,
+                    extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
+                  },
+                }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
                 // Task #2268: s.reasoningEscalationOptIn is the DB-persisted per-run choice
                 // for THIS session (this watchdog spans multiple sessions/handlers, so it
                 // must read the column rather than rely on a request-scoped closure var).
                 const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
-                await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
-                  console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=no_input_recorded):`, err);
-                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                });
+                if (userSess?.accountId) {
+                  await storage.addAccountRunBalance(userSess.accountId, 1 + ghostExtraCost).catch(err => {
+                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — addAccountRunBalance (stage=no_input_recorded):`, err);
+                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                  });
+                } else if (userSess?.inviteCodeId) {
+                  await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
+                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=no_input_recorded):`, err);
+                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                  });
+                }
               }
-            } // end else if (s.userSessionId)
+            } // end if (s.userSessionId)
             } // end else (deliveryState !== "processing")
           }
         }
@@ -5551,18 +5581,6 @@ export async function registerRoutes(
             if (stallKind === "execution_pipeline_stalled") {
               console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
               const ghostTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "ghost_session_detected",
-                details: {
-                  reason: "execution_pipeline_stalled",
-                  sessionAgeMs: sessionAge,
-                  hasSessionInput: true,
-                  phaseExecutionCount: 0,
-                  detectedAt: now,
-                  terminalWriteOwned: ghostTransition.applied,
-                },
-              });
               if (!ghostTransition.applied) {
                 // Another writer raced and wrote a terminal state before this watchdog — do NOT restore credits.
                 await storage.createAuditLog({
@@ -5574,36 +5592,74 @@ export async function registerRoutes(
                     timestamp: now,
                   },
                 }).catch(() => undefined);
-              } else if (s.userSessionId) {
+                continue;
+              }
+              abortSessionExecution(s.id, { code: "WATCHDOG_GHOST_TERMINATION", source: "ghost-watchdog" });
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "ghost_session_detected",
+                details: {
+                  reason: "execution_pipeline_stalled",
+                  sessionAgeMs: sessionAge,
+                  hasSessionInput: true,
+                  phaseExecutionCount: 0,
+                  detectedAt: now,
+                },
+              });
+              if (s.userSessionId) {
                 const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
-                // Task #2502: write a durable pre-attempt audit row before credit restoration so
-                // any partial failure (e.g. DB drop after the terminal write but before both
-                // restore calls complete) is observable in the audit log, not only on failure.
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "credit_restoration_initiated",
-                  details: {
-                    stage: "ghost_session_execution_pipeline_stalled",
-                    hasToken: !!userSess?.sessionToken,
-                    hasInviteCode: !!userSess?.inviteCodeId,
-                    extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
-                  },
-                }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
-                if (userSess?.sessionToken) {
-                  await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
-                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_stalled):`, err);
-                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                  });
-                }
-                if (userSess?.inviteCodeId) {
+                let unmarkFailed = false;
+                const wasMarked = userSess?.sessionToken
+                  ? await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
+                      unmarkFailed = true;
+                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_stalled):`, err);
+                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                      return false;
+                    })
+                  : false;
+                if (!wasMarked) {
+                  if (!unmarkFailed && userSess?.sessionToken) {
+                    await storage.createAuditLog({
+                      sessionId: s.id,
+                      action: "ghost_credit_restoration_suppressed",
+                      details: {
+                        stage: "ghost_session_execution_pipeline_stalled",
+                        reason: "session_token_already_unmarked",
+                        userSessionId: userSess.id,
+                        accountId: userSess.accountId ?? null,
+                        inviteCodeId: userSess.inviteCodeId ?? null,
+                      },
+                    }).catch(() => undefined);
+                  }
+                } else {
+                  // Task #2502: write a durable pre-attempt audit row before credit restoration so
+                  // any partial failure (e.g. DB drop after the terminal write but before both
+                  // restore calls complete) is observable in the audit log, not only on failure.
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "credit_restoration_initiated",
+                    details: {
+                      stage: "ghost_session_execution_pipeline_stalled",
+                      hasToken: !!userSess?.sessionToken,
+                      hasInviteCode: !!userSess?.inviteCodeId,
+                      extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
+                    },
+                  }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
                   // Task #2268: see comment above — read the persisted column, not a closure var.
                   const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
-                  await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
-                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_stalled):`, err);
-                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                  });
+                  if (userSess?.accountId) {
+                    await storage.addAccountRunBalance(userSess.accountId, 1 + ghostExtraCost).catch(err => {
+                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — addAccountRunBalance (stage=execution_pipeline_stalled):`, err);
+                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                    });
+                  } else if (userSess?.inviteCodeId) {
+                    await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
+                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_stalled):`, err);
+                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                    });
+                  }
                 }
-              } // end else if (s.userSessionId)
+              } // end if (s.userSessionId)
             }
 
             // Task #1516: mid_run_stalled detection — distinct from execution_pipeline_stalled.
@@ -5655,20 +5711,7 @@ export async function registerRoutes(
                     `[GHOST-WATCHDOG] Session ${s.id}: Released ${_slotsReleased} throttle slot(s) after mid_run_stalled termination`,
                   );
                 }
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "ghost_session_detected",
-                  details: {
-                    reason: "mid_run_stalled",
-                    sessionAgeMs: sessionAge,
-                    hasSessionInput: true,
-                    phaseExecutionCount: phaseExecs.length,
-                    routePhaseCount: _routePhaseCount,
-                    heartbeatAgeMs: _heartbeatAgeMs,
-                    detectedAt: now,
-                  },
-                });
-                // B-3 fix: gate credit restoration on ownership proof from the write itself,
+                // B-3 fix: gate all post-termination logic on ownership proof from the write itself,
                 // not a post-write re-read that only proves "someone terminated".
                 if (_midRunTransition === null || !_midRunTransition.applied) {
                   await storage.createAuditLog({
@@ -5682,45 +5725,78 @@ export async function registerRoutes(
                   }).catch(() => undefined);
                   continue;
                 }
+                abortSessionExecution(s.id, { code: "WATCHDOG_GHOST_TERMINATION", source: "ghost-watchdog" });
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "ghost_session_detected",
+                  details: {
+                    reason: "mid_run_stalled",
+                    sessionAgeMs: sessionAge,
+                    hasSessionInput: true,
+                    phaseExecutionCount: phaseExecs.length,
+                    routePhaseCount: _routePhaseCount,
+                    heartbeatAgeMs: _heartbeatAgeMs,
+                    detectedAt: now,
+                  },
+                });
 
                 if (s.userSessionId) {
                   // Ownership proof: _midRunTransition.applied is true only when THIS
                   // watchdog iteration's withholdSession() call won the terminal lock
-                  // write race. The check at line 5597 (above) already ensures we only
-                  // reach here when applied=true. The previous D-5 post-write DB re-read
-                  // that inferred ownership from published DB state has been removed:
-                  // reading the session after the write cannot distinguish "this watchdog
-                  // terminated it" from "finalization-gate raced and terminated it first",
-                  // and the resulting _watchdogActuallyTerminated logic could incorrectly
-                  // suppress credit restoration on legitimate ghost terminations.
-                  // Direct ownership from withholdSession().applied is the correct signal.
+                  // write race. Direct ownership from withholdSession().applied is the
+                  // correct signal — a post-write DB re-read cannot distinguish this
+                  // watchdog from a finalization-gate that raced and terminated first.
                   const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
-                  // Task #2501: write a durable pre-attempt audit row before credit restoration so
-                  // any partial failure (e.g. DB drop after the terminal write but before both
-                  // restore calls complete) is observable in the audit log, not only on failure.
-                  await storage.createAuditLog({
-                    sessionId: s.id,
-                    action: "credit_restoration_initiated",
-                    details: {
-                      stage: "ghost_session_mid_run_stalled",
-                      hasToken: !!userSess?.sessionToken,
-                      hasInviteCode: !!userSess?.inviteCodeId,
-                      extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
-                    },
-                  }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
-                  if (userSess?.sessionToken) {
-                    await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
-                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=mid_run_stalled):`, err);
-                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                    });
-                  }
-                  if (userSess?.inviteCodeId) {
+                  let unmarkFailed = false;
+                  const wasMarked = userSess?.sessionToken
+                    ? await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
+                        unmarkFailed = true;
+                        console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=mid_run_stalled):`, err);
+                        storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                        return false;
+                      })
+                    : false;
+                  if (!wasMarked) {
+                    if (!unmarkFailed && userSess?.sessionToken) {
+                      await storage.createAuditLog({
+                        sessionId: s.id,
+                        action: "ghost_credit_restoration_suppressed",
+                        details: {
+                          stage: "ghost_session_mid_run_stalled",
+                          reason: "session_token_already_unmarked",
+                          userSessionId: userSess.id,
+                          accountId: userSess.accountId ?? null,
+                          inviteCodeId: userSess.inviteCodeId ?? null,
+                        },
+                      }).catch(() => undefined);
+                    }
+                  } else {
+                    // Task #2501: write a durable pre-attempt audit row before credit restoration so
+                    // any partial failure (e.g. DB drop after the terminal write but before both
+                    // restore calls complete) is observable in the audit log, not only on failure.
+                    await storage.createAuditLog({
+                      sessionId: s.id,
+                      action: "credit_restoration_initiated",
+                      details: {
+                        stage: "ghost_session_mid_run_stalled",
+                        hasToken: !!userSess?.sessionToken,
+                        hasInviteCode: !!userSess?.inviteCodeId,
+                        extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
+                      },
+                    }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
                     // Task #2268: read the persisted column for this session's extra cost, not a closure var.
                     const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
-                    await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
-                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=mid_run_stalled):`, err);
-                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                    });
+                    if (userSess?.accountId) {
+                      await storage.addAccountRunBalance(userSess.accountId, 1 + ghostExtraCost).catch(err => {
+                        console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — addAccountRunBalance (stage=mid_run_stalled):`, err);
+                        storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                      });
+                    } else if (userSess?.inviteCodeId) {
+                      await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
+                        console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=mid_run_stalled):`, err);
+                        storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                      });
+                    }
                   }
                 }
               }
@@ -14973,31 +15049,36 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const authAccount = await getAuthenticatedAccount(req);
 
       const restoreRunDebit = async (stage: string = "routing_failure", deliveryState: string = "no_artifact") => {
-        if (runToken && !isAdminSession) {
-          const sessionIdForLog = _sessionRef?.id ?? null;
-          await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => {
-            console.error(`[PUBLIC-RUN] credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=${stage}, deliveryState=${deliveryState}):`, err);
+        if (!runToken || isAdminSession) {
+          return;
+        }
+        const sessionIdForLog = _sessionRef?.id ?? null;
+        const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => {
+          console.error(`[PUBLIC-RUN] credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=${stage}, deliveryState=${deliveryState}):`, err);
+          if (sessionIdForLog) {
+            storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "tryUnmarkSessionTokenUsed", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
+          }
+          return false;
+        });
+        if (!wasMarked) {
+          return;
+        }
+        if (runUserSession?.accountId) {
+          // Task #2268: restore the combined base + escalation-extra amount that was
+          // deducted above (escalationExtraCost is in scope for this whole handler).
+          await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => {
+            console.error(`[PUBLIC-RUN] credit_restoration_failed — addAccountRunBalance (stage=${stage}, deliveryState=${deliveryState}):`, err);
             if (sessionIdForLog) {
-              storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "tryUnmarkSessionTokenUsed", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
+              storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "addAccountRunBalance", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
             }
           });
-          if (runUserSession?.accountId) {
-            // Task #2268: restore the combined base + escalation-extra amount that was
-            // deducted above (escalationExtraCost is in scope for this whole handler).
-            await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => {
-              console.error(`[PUBLIC-RUN] credit_restoration_failed — addAccountRunBalance (stage=${stage}, deliveryState=${deliveryState}):`, err);
-              if (sessionIdForLog) {
-                storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "addAccountRunBalance", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
-              }
-            });
-          } else if (runUserSession?.inviteCodeId) {
-            await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => {
-              console.error(`[PUBLIC-RUN] credit_restoration_failed — restoreRunCredits (stage=${stage}, deliveryState=${deliveryState}):`, err);
-              if (sessionIdForLog) {
-                storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "restoreRunCredits", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
-              }
-            });
-          }
+        } else if (runUserSession?.inviteCodeId) {
+          await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => {
+            console.error(`[PUBLIC-RUN] credit_restoration_failed — restoreRunCredits (stage=${stage}, deliveryState=${deliveryState}):`, err);
+            if (sessionIdForLog) {
+              storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "restoreRunCredits", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
+            }
+          });
         }
       };
 

@@ -220,6 +220,112 @@ describe("getSessionAbortControllerCount — registry behavior", () => {
   });
 });
 
+// ─── D. Credit restoration double-refund guard ────────────────────────────────
+
+describe("D1 — wasMarked gate: routes.ts ghost branches gate credits on tryUnmarkSessionTokenUsed return value", () => {
+  const routesSource = readSource("server/routes.ts");
+
+  it("wasMarked variable appears in the no_input_recorded ghost branch credit path", () => {
+    // The wasMarked guard must be present so a token that was already unmarked
+    // by a concurrent writer does not produce a second credit restore.
+    // Anchor: 'reason: "no_input_recorded"' appears inside ghost_candidate_superseded
+    // at the start of the no_input_recorded branch, well before wasMarked and addAccountRunBalance.
+    const noInputIdx = routesSource.indexOf('"no_input_recorded"');
+    expect(noInputIdx).toBeGreaterThanOrEqual(0);
+    // Scan a generous window that covers the ghost audit + credit-restore section.
+    const segment = routesSource.slice(noInputIdx, noInputIdx + 7000);
+    expect(segment).toContain("wasMarked");
+  });
+
+  it("wasMarked variable appears in the execution_pipeline_stalled ghost branch credit path", () => {
+    // Anchor on the first occurrence of the execution_pipeline_stalled reason field,
+    // which lives inside the ghost_candidate_superseded audit for that branch.
+    const stallIdx = routesSource.indexOf('"execution_pipeline_stalled"');
+    expect(stallIdx).toBeGreaterThanOrEqual(0);
+    const segment = routesSource.slice(stallIdx, stallIdx + 7000);
+    expect(segment).toContain("wasMarked");
+  });
+
+  it("wasMarked variable appears in the mid_run_stalled ghost branch credit path", () => {
+    // Anchor on the first occurrence of the mid_run_stalled reason field,
+    // which lives inside the ghost_session_detected audit for that branch.
+    const midRunIdx = routesSource.indexOf('"mid_run_stalled"');
+    expect(midRunIdx).toBeGreaterThanOrEqual(0);
+    const segment = routesSource.slice(midRunIdx, midRunIdx + 7000);
+    expect(segment).toContain("wasMarked");
+  });
+
+  it("addAccountRunBalance is present in the no_input_recorded ghost branch credit path", () => {
+    // Account-based credit restoration — if userSess has accountId, credits go through
+    // addAccountRunBalance, not restoreRunCredits, to prevent double-restore.
+    const noInputIdx = routesSource.indexOf('"no_input_recorded"');
+    const segment = routesSource.slice(noInputIdx, noInputIdx + 7000);
+    expect(segment).toContain("addAccountRunBalance");
+  });
+
+  it("addAccountRunBalance is present in the execution_pipeline_stalled ghost branch credit path", () => {
+    const stallIdx = routesSource.indexOf('"execution_pipeline_stalled"');
+    const segment = routesSource.slice(stallIdx, stallIdx + 7000);
+    expect(segment).toContain("addAccountRunBalance");
+  });
+
+  it("addAccountRunBalance is present in the mid_run_stalled ghost branch credit path", () => {
+    const midRunIdx = routesSource.indexOf('"mid_run_stalled"');
+    const segment = routesSource.slice(midRunIdx, midRunIdx + 7000);
+    expect(segment).toContain("addAccountRunBalance");
+  });
+});
+
+describe("D2 — WATCHDOG_GHOST_TERMINATION abort code: abort broadcast added to all three ghost branches", () => {
+  const routesSource = readSource("server/routes.ts");
+  const abortSource = readSource("server/lib/runtime/session-execution-abort.ts");
+
+  it("WATCHDOG_GHOST_TERMINATION is a registered abort code in session-execution-abort.ts", () => {
+    expect(abortSource).toContain("WATCHDOG_GHOST_TERMINATION");
+  });
+
+  it("abortSessionExecution with WATCHDOG_GHOST_TERMINATION appears after the applied guard in the no_input_recorded branch", () => {
+    const noInputIdx = routesSource.indexOf("no_input_recorded");
+    const segment = routesSource.slice(noInputIdx, noInputIdx + 5000);
+    // ghost_candidate_superseded + continue must appear before abortSessionExecution
+    const supersededIdx = segment.indexOf("ghost_candidate_superseded");
+    const abortIdx = segment.indexOf("WATCHDOG_GHOST_TERMINATION");
+    expect(supersededIdx).toBeGreaterThanOrEqual(0);
+    expect(abortIdx).toBeGreaterThanOrEqual(0);
+    expect(abortIdx).toBeGreaterThan(supersededIdx);
+  });
+
+  it("abortSessionExecution with WATCHDOG_GHOST_TERMINATION appears after the applied guard in the execution_pipeline_stalled branch", () => {
+    const stallIdx = routesSource.indexOf("execution_pipeline_stalled");
+    const segment = routesSource.slice(stallIdx, stallIdx + 5000);
+    const supersededIdx = segment.indexOf("ghost_candidate_superseded");
+    const abortIdx = segment.indexOf("WATCHDOG_GHOST_TERMINATION");
+    expect(supersededIdx).toBeGreaterThanOrEqual(0);
+    expect(abortIdx).toBeGreaterThanOrEqual(0);
+    expect(abortIdx).toBeGreaterThan(supersededIdx);
+  });
+
+  it("abortSessionExecution with WATCHDOG_GHOST_TERMINATION appears after the applied guard in the mid_run_stalled branch", () => {
+    const midRunIdx = routesSource.indexOf("mid_run_stalled_ghost_watchdog");
+    const segment = routesSource.slice(midRunIdx, midRunIdx + 6000);
+    const supersededIdx = segment.indexOf("ghost_candidate_superseded");
+    const abortIdx = segment.indexOf("WATCHDOG_GHOST_TERMINATION");
+    expect(supersededIdx).toBeGreaterThanOrEqual(0);
+    expect(abortIdx).toBeGreaterThanOrEqual(0);
+    expect(abortIdx).toBeGreaterThan(supersededIdx);
+  });
+
+  it("ghost_session_detected audit fires after abortSessionExecution in the no_input_recorded branch", () => {
+    const noInputIdx = routesSource.indexOf("no_input_recorded");
+    const segment = routesSource.slice(noInputIdx, noInputIdx + 5000);
+    const abortIdx = segment.indexOf("WATCHDOG_GHOST_TERMINATION");
+    const ghostDetectedIdx = segment.indexOf("ghost_session_detected");
+    expect(abortIdx).toBeGreaterThanOrEqual(0);
+    expect(ghostDetectedIdx).toBeGreaterThanOrEqual(0);
+    expect(ghostDetectedIdx).toBeGreaterThan(abortIdx);
+  });
+});
+
 // ─── C. Guard 2b logic — pure predicate simulation ───────────────────────────
 
 describe("Guard 2b predicate — finalizationClaimedBy presence check", () => {

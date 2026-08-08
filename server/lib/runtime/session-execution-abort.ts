@@ -37,7 +37,8 @@
 export type SessionExecutionAbortCode =
   | "canonical_terminal_lock_acquired"
   | "stuck_session_watchdog_escalation"
-  | "admin_force_fail";
+  | "admin_force_fail"
+  | "WATCHDOG_GHOST_TERMINATION";
 
 export interface SessionExecutionAbortReason {
   code: SessionExecutionAbortCode;

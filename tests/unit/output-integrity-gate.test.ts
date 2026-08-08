@@ -71,6 +71,25 @@ describe("checkOutputIntegrityGate", () => {
     expect(result.gateBypassReason).toBe("synthesis_skipped_with_reason");
   });
 
+  // ── Breach condition (j): skipped_with_reason + empty output — NOT bypassed ─
+
+  it("(j1) breaches when synthesisStatus=skipped_with_reason but output is empty", () => {
+    // The skipped_with_reason bypass only applies when there IS a non-empty
+    // output to deliver. An empty output must be caught unconditionally by
+    // check (a) regardless of synthesisStatus.
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: "",
+      baselineOutput: str(5000),
+      publicationState: "certified",
+      synthesisStatus: "skipped_with_reason",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBe(null);
+  });
+
   // ── Breach condition (a): empty output ─────────────────────────────────
 
   it("(a1) breaches when synthesizedOutput is null", () => {

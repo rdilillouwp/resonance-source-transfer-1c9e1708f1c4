@@ -73,7 +73,7 @@ import {
   TERMINALIZATION_ELIGIBILITY_VERSION,
 } from "../terminalization-eligibility";
 import { stripUserSourcedInferredLabels } from "../output/banned-language-filter";
-import { hasTrustedCompletedSynthesis } from "../synthesis-state";
+import { hasTrustedCompletedSynthesis, hasTrustedSynthesisStarted } from "../synthesis-state";
 import { abortSessionExecution } from "../session-execution-abort";
 import {
   buildDurableDeliveryCandidate,
@@ -219,6 +219,15 @@ export interface TerminalDecisionEvidence {
    * Preferred over synthesisStatus (string) for eligibility-gate decisions.
    */
   synthesisState?: import("../terminalization-eligibility").SynthesisState;
+  /**
+   * True when synthesis has BOTH ai.synthesisAttempted===true AND ai.synthesisStartedAt
+   * set (i.e. hasTrustedSynthesisStarted). Computed at evidence-assembly time from the
+   * raw AI blob where `ai` is in scope; used by _synthTerminatedAbnormally in
+   * decideCanonicalPublication to avoid relying on the weaker synthesisAttempted flag
+   * alone (which can be stamped true even by a failed/partial synthesis attempt that
+   * never produced synthesisStartedAt).
+   */
+  synthesisStartedAtTrusted?: boolean;
   /**
    * Ordered ledger of candidates that were rejected, with reasons.
    * Enables the fallback path to distinguish "synthesis ran + output rejected"
@@ -523,8 +532,12 @@ export function decideCanonicalPublication(
   // NOTE: synthesis.status === "completed" with no candidates is NOT a runtime
   // failure — the model ran and returned something the knowledge-gap detector
   // flagged. That case proceeds to Step 7 (genuine_knowledge_gap) instead.
+  // Use synthesisStartedAtTrusted (computed at evidence-assembly time from the raw AI
+  // blob where `ai` was in scope) so we test the stronger condition — BOTH
+  // synthesisAttempted===true AND synthesisStartedAt present — rather than just
+  // synthesisAttempted alone which can be stamped by a failed/partial call.
   const _synthTerminatedAbnormally =
-    evidence.synthesisAttempted &&
+    (evidence.synthesisStartedAtTrusted ?? evidence.synthesisAttempted) &&
     evidence.synthesisStatus !== "completed" &&
     evidence.candidateInventory.length === 0 &&
     evidence.verifiedPhaseArtifactIds.length === 0;
@@ -1326,6 +1339,10 @@ export function buildTerminalDecisionEvidenceFromSession(
     // (runtime_failure) could not fire and the session fell through to
     // TERMINALIZATION_EVIDENCE_INCOMPLETE / NO_APPLICABLE_PUBLICATION_PATH.
     synthesisAttempted: ai.synthesisAttempted === true,
+    // hasTrustedSynthesisStarted requires BOTH synthesisAttempted===true AND synthesisStartedAt
+    // to be present. Computed here where `ai` is in scope so decideCanonicalPublication's
+    // _synthTerminatedAbnormally predicate does not need access to the raw AI blob.
+    synthesisStartedAtTrusted: hasTrustedSynthesisStarted(ai),
     synthesisRequired,
     synthesisStatus,
     providerAvailable,

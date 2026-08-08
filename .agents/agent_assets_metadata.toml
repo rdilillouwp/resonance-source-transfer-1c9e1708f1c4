@@ -4317,3 +4317,17 @@ uri = "file://forensic-audit-20260805.md"
 type = "text"
 title = "forensic-audit-20260805.md"
 description = "Full forensic audit — sections 1–12 plus Section 13 (F1–F7 pending fix suggestions)."
+
+[[outputs]]
+id = "VKOMg7XHL2TthnMVU_kTL"
+uri = "file://resonance-pre-publish-readiness-audit.zip"
+type = "unspecified"
+title = "RESONANCE Pre-Publish Readiness Audit Report"
+description = "Full audit report against HEAD f8e53ffaa — executive verdict, all P0/P1/P2 findings with code-grounded evidence, test/typecheck/structural-proof results, smoke reconciliation, deployment assumptions, repair recommendations, and publish checklist."
+
+[[outputs]]
+id = "41ePN7vmwMg0A3olUxI26"
+uri = "file://resonance-pre-publish-readiness-audit.md"
+type = "text"
+title = "RESONANCE Pre-Publish Readiness Audit Report"
+description = "Full audit report — executive verdict, P0/P1/P2 findings, test results, repair recommendations, publish checklist."
