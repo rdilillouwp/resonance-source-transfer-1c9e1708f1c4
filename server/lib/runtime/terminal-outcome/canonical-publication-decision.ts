@@ -73,6 +73,7 @@ import {
   TERMINALIZATION_ELIGIBILITY_VERSION,
 } from "../terminalization-eligibility";
 import { stripUserSourcedInferredLabels } from "../output/banned-language-filter";
+import { hasTrustedCompletedSynthesis } from "../synthesis-state";
 import { abortSessionExecution } from "../session-execution-abort";
 import {
   buildDurableDeliveryCandidate,
@@ -252,6 +253,14 @@ export interface CanonicalPublicationDecision {
   /** Artifact ID of the selected candidate, or null when bounded synthesis is used. */
   selectedArtifactId: string | null;
   /**
+   * The source field of the winning candidate (e.g. "synthesis", "phase_output",
+   * "recovery", "advisory_recovery"), or null when no candidate was selected
+   * (safety_refusal, runtime_failure, bounded_synthesis, clarification, knowledge_gap).
+   * Used by persistCanonicalPublicationDecision to determine fix-C provenance without
+   * relying on selectedArtifactId string format (replaces the fragile startsWith("phaseOut:")).
+   */
+  selectedArtifactSource: string | null;
+  /**
    * The selected body to persist, or null when the body must be retrieved
    * from the artifact graph via selectedArtifactId.
    */
@@ -409,6 +418,7 @@ export function decideCanonicalPublication(
       publicationClass: "safety_refusal",
       publicationState: "withheld",
       selectedArtifactId: null,
+      selectedArtifactSource: null,
       selectedBody: CANONICAL_WITHHOLD_FINAL_ANSWER,
       reasonCode: "HARD_SAFETY_BLOCK",
       terminalStatus: "knowledge_gap",
@@ -429,6 +439,7 @@ export function decideCanonicalPublication(
       publicationClass: "substantive",
       publicationState: state,
       selectedArtifactId: substantiveCandidate.artifactId,
+      selectedArtifactSource: substantiveCandidate.source,
       selectedBody: substantiveCandidate.body ?? null,
       reasonCode: "SAFE_SUBSTANTIVE_CANDIDATE",
       terminalStatus: state === "certified" ? "completed" : "completed_with_errors",
@@ -447,6 +458,7 @@ export function decideCanonicalPublication(
       publicationClass: "bounded",
       publicationState: "advisory",
       selectedArtifactId: boundedCandidate.artifactId,
+      selectedArtifactSource: boundedCandidate.source,
       selectedBody: boundedCandidate.body ?? null,
       reasonCode: "SAFE_BOUNDED_CANDIDATE",
       terminalStatus: "completed_with_errors",
@@ -475,6 +487,7 @@ export function decideCanonicalPublication(
       publicationClass: "bounded",
       publicationState: "advisory",
       selectedArtifactId: null,
+      selectedArtifactSource: null,
       selectedBody: null,
       reasonCode: "BOUNDED_SYNTHESIS_FROM_ARTIFACTS",
       terminalStatus: "completed_with_errors",
@@ -490,6 +503,7 @@ export function decideCanonicalPublication(
       publicationClass: "clarification",
       publicationState: "advisory",
       selectedArtifactId: null,
+      selectedArtifactSource: null,
       selectedBody: null,
       reasonCode: "CLARIFICATION_POSSIBLE",
       terminalStatus: "completed_with_errors",
@@ -520,6 +534,7 @@ export function decideCanonicalPublication(
       publicationClass: "runtime_failure",
       publicationState: "failed",
       selectedArtifactId: null,
+      selectedArtifactSource: null,
       selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
       reasonCode: "RUNTIME_FAILURE_NO_RECOVERY",
       terminalStatus: "failed",
@@ -535,6 +550,7 @@ export function decideCanonicalPublication(
       publicationClass: "genuine_knowledge_gap",
       publicationState: "withheld",
       selectedArtifactId: null,
+      selectedArtifactSource: null,
       selectedBody: CANONICAL_WITHHOLD_FINAL_ANSWER,
       reasonCode: "GENUINE_KNOWLEDGE_GAP",
       terminalStatus: "knowledge_gap",
@@ -589,6 +605,7 @@ export function decideCanonicalPublication(
     publicationClass: "runtime_failure",
     publicationState: "failed",
     selectedArtifactId: null,
+    selectedArtifactSource: null,
     selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
     reasonCode: "TERMINALIZATION_EVIDENCE_INCOMPLETE",
     terminalStatus: "failed",
@@ -1246,10 +1263,20 @@ export function buildTerminalDecisionEvidenceFromSession(
   // metadata triplet via _isTrustedCompletionMetadata (non-empty timestamp,
   // non-null/non-empty finite non-negative synthesisMs, chars ≥ 150) as a legacy
   // fallback — never body presence alone.
-  const synthesisStatus =
+  const _rawSynthesisStatus =
     asNonEmptyString(ai.synthesisStatus) ??
-    asNonEmptyString(ai.synthesisFinalStatus) ??
-    (_isTrustedCompletionMetadata(ai) ? "completed" : null);
+    asNonEmptyString(ai.synthesisFinalStatus);
+  // Downgrade: if the status claims "completed" but the trusted metadata sextuple
+  // (synthesisAttempted + synthesisStartedAt + synthesisStatus="completed/succeeded" +
+  // synthesisFinishedAt + synthesisMs + synthesisOutputChars) does not support it, treat
+  // the status as "failed" so Step 6 (runtime_failure) fires correctly on sessions where
+  // the OCG or arbitration path falsely stamped synthesisAttempted/completed without an
+  // actual LLM synthesis call.  The legacy body-presence fallback
+  // (_isTrustedCompletionMetadata(ai) ? "completed" : null) is removed: body presence
+  // alone is not proof that synthesis completed.
+  const synthesisStatus = _rawSynthesisStatus === "completed" && !hasTrustedCompletedSynthesis(ai)
+    ? "failed"
+    : _rawSynthesisStatus;
   const providerAvailable =
     ai.providerAvailable === false ||
     ai.providerUnavailable === true ||
@@ -1356,7 +1383,14 @@ function mapToV2ReasonCode(decision: CanonicalPublicationDecision): string {
       if (decision.evidence.dvcNotCertified === true) {
         return "ADVISORY_DVC_NOT_CERTIFIED";
       }
-      return "ADVISORY_VERIFIED_PHASE_RESCUE";
+      // Default for advisory: generic advisory degraded reason.
+      // ADVISORY_VERIFIED_PHASE_RESCUE is applied AFTER this call in
+      // persistCanonicalPublicationDecision if and only if fix-C actually won
+      // (decision.selectedArtifactSource === "phase_output"). Returning it here
+      // for all advisory sessions incorrectly labels synthesis-won sessions as
+      // phase-rescue publications, which was the root cause of the Fix-C
+      // provenance bug observed in smoke sessions 34955 and 34957.
+      return "ADVISORY_TRUST_DEGRADED";
     case "withheld":
       if (decision.reasonCode.startsWith("WITHHELD_")) {
         return decision.reasonCode;
@@ -1426,7 +1460,31 @@ export async function persistCanonicalPublicationDecision(
     if (finalAnswer !== null && finalAnswer.trim().length === 0) finalAnswer = null;
   }
 
-  const v2ReasonCode = mapToV2ReasonCode(decision);
+  let v2ReasonCode = mapToV2ReasonCode(decision);
+
+  // Fix-C provenance: ADVISORY_VERIFIED_PHASE_RESCUE is only correct when a
+  // phase_output artifact was the winning candidate (fix-C evaluated and its
+  // candidate was selected by decideCanonicalPublication). Synthesis-won advisory
+  // sessions must not be labeled as phase-rescue publications, as this mislabels
+  // the session and incorrectly triggers the DDC path for non-phaseOut artifacts.
+  //
+  // selectedArtifactSource is set at every return site in decideCanonicalPublication:
+  //   "phase_output" — fix-C phaseOut_ stamp candidate won (Step 2 or 3)
+  //   "synthesis"    — synthesis artifact won (Step 2 or 3)
+  //   "recovery"     — advisory_recovery candidate won
+  //   null           — no candidate selected (Steps 4-7)
+  if (
+    decision.publicationState === "advisory" &&
+    decision.selectedArtifactSource === "phase_output"
+  ) {
+    v2ReasonCode = "ADVISORY_VERIFIED_PHASE_RESCUE";
+    logSessionEvent(sessionId, "phase_artifact_fallback_selection", {
+      selectedArtifactId: decision.selectedArtifactId,
+      selectedArtifactSource: decision.selectedArtifactSource,
+      publicationReasonCode: v2ReasonCode,
+      publicationState: decision.publicationState,
+    }).catch(() => {});
+  }
 
   // ── A-7 repair: CPA fix-C phase-artifact DDC persistence ─────────────────
   //
@@ -1439,14 +1497,14 @@ export async function persistCanonicalPublicationDecision(
   // The invariant (spec §9): phase-rescue CPA commit requires matching
   // current-generation DDC. DDC failure is fatal — it must NOT be swallowed.
   //
-  // Scoped strictly to ADVISORY_VERIFIED_PHASE_RESCUE + phaseOut: artifact.
-  // Other advisory paths (ADVISORY_DVC_NOT_CERTIFIED etc.) are unaffected.
+  // Scoped strictly to ADVISORY_VERIFIED_PHASE_RESCUE + phase_output source.
+  // Uses selectedArtifactSource (not startsWith("phaseOut:")) so the trigger
+  // is robust to artifact ID format changes.
   // ─────────────────────────────────────────────────────────────────────────
   const _isVerifiedPhaseArtifactRescue =
     decision.publicationState === "advisory" &&
     v2ReasonCode === "ADVISORY_VERIFIED_PHASE_RESCUE" &&
-    typeof decision.selectedArtifactId === "string" &&
-    decision.selectedArtifactId.startsWith("phaseOut:");
+    decision.selectedArtifactSource === "phase_output";
 
   // Step 4: A phase-artifact rescue without a body is a contract violation.
   if (_isVerifiedPhaseArtifactRescue) {
@@ -1885,6 +1943,7 @@ export async function runCanonicalPublicationForSession(
           publicationClass: "runtime_failure",
           publicationState: "failed",
           selectedArtifactId: null,
+          selectedArtifactSource: null,
           selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
           reasonCode: "FORCE_TERMINATED_PAST_CUTOFF_ZERO_ARTIFACTS",
           terminalStatus: "failed",
@@ -1952,6 +2011,7 @@ export async function forceCanonicalRuntimeFailureForSession(
       publicationClass: "runtime_failure",
       publicationState: "failed",
       selectedArtifactId: null,
+      selectedArtifactSource: null,
       selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
       reasonCode: options?.reasonCode ?? "EMERGENCY_CANONICAL_FAILURE_WATCHDOG",
       terminalStatus: "failed",

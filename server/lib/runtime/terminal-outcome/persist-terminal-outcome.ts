@@ -1921,17 +1921,14 @@ export async function persistTerminalOutcome(
             repairFailedAssertions: repairGateResult.failedAssertions,
           },
         };
-        // Task #2445 — durable synthesis-state stamp.
-        // Ensures ai.synthesisAttempted is durably readable by
-        // evaluateTerminalizationEligibility on any future re-entry.
-        // Fire-and-forget: failure here is logged but does not abort OCG handling.
-        storage.updateSessionAdaptiveIntelligence(outcome.sessionId, {
-          synthesisAttempted: true,
-          synthesisStatus: "completed",
-        }).catch((e: unknown) => console.error(
-          `[SYNTHESIS-STAMP][OCG] session=${outcome.sessionId}: ` +
-          `durable synthesis stamp write failed: ${e instanceof Error ? e.message : String(e)}`,
-        ));
+        // NOTE: The Task #2445 synthesisAttempted/synthesisStatus fire-and-forget stamp
+        // that previously lived here has been removed. It unconditionally wrote
+        // synthesisAttempted=true + synthesisStatus="completed" on the OCG path even
+        // when no LLM synthesis call had started (e.g. ghost-killed sessions where the
+        // OCG ran on a canned body). The honest stamping now happens in phase-controller
+        // at two explicit boundaries: a "running" pre-stamp before the synthesis LLM call,
+        // and a "completed" completion stamp after it finishes. The OCG path must not
+        // overwrite those with false claims.
         // ── Defense in depth: protocol-output recovery candidate ─────────────
         // Check whether protocolOutput (the persisted raw synthesis body passed
         // to this finalizer) is an alternative recovery source distinct from
@@ -2007,12 +2004,26 @@ export async function persistTerminalOutcome(
           baseEvidence.verifiedPhaseArtifactIds.length > 0 ||
           baseEvidence.quantitativeArtifactIds.length > 0 ||
           baseEvidence.decisionArtifactIds.length > 0;
+        // Read actual synthesis state from the session AI blob for honest CPA evidence.
+        // Do NOT hardcode synthesisAttempted=true/synthesisStatus="completed" here —
+        // the OCG runs because the output contract gate rejected the synthesis output,
+        // not because synthesis successfully completed. If synthesis genuinely completed,
+        // phase-controller stamped the six-field completion tuple on the AI blob.
+        const _ocgSessRead = await storage.getSession(outcome.sessionId).catch(() => null);
+        const _ocgAI = (_ocgSessRead?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        const _ocgSynthesisAttempted = _ocgAI.synthesisAttempted === true;
+        const _ocgSynthesisStatus = typeof _ocgAI.synthesisStatus === "string" ? _ocgAI.synthesisStatus : null;
+        const _ocgSynthesisState: import("../terminalization-eligibility").SynthesisState =
+          (_ocgSynthesisStatus === "completed" || _ocgSynthesisStatus === "succeeded") ? "completed"
+          : _ocgSynthesisStatus === "failed" ? "failed"
+          : _ocgSynthesisStatus === "running" ? "running"
+          : "not_scheduled";
         const evidence = buildTerminalDecisionEvidence({
           ...baseEvidence,
           sessionId: outcome.sessionId,
           candidateInventory: baseEvidence.candidateInventory,
-          synthesisAttempted: true,
-          synthesisStatus: "completed",
+          synthesisAttempted: _ocgSynthesisAttempted,
+          synthesisStatus: _ocgSynthesisStatus,
           providerAvailable: true,
           hardSafetyBlock: false,
           missingCriticalInputs: [],
@@ -2026,6 +2037,7 @@ export async function persistTerminalOutcome(
           publicationClass: "genuine_knowledge_gap" as const,
           publicationState: "withheld" as const,
           selectedArtifactId: null,
+          selectedArtifactSource: null as string | null,
           selectedBody: CANONICAL_WITHHOLD_FINAL_ANSWER,
           reasonCode: GATE_FAILURE_WITHHOLD_REASON,
           terminalStatus: "knowledge_gap" as const,
@@ -2035,10 +2047,8 @@ export async function persistTerminalOutcome(
         };
         // Task #2445 Finding #2 — gate every decideCanonicalPublication() call
         // through evaluateTerminalizationEligibility (single-authority).
-        // synthesisState="completed" and synthesisAttempted=true are explicit
-        // in the evidence built above. The check is always eligible when
-        // hasIndependentRecoveryEvidence is true (eligible artifacts present,
-        // synthesis completed), but the gate must fire for architectural consistency.
+        // synthesisAttempted and synthesisStatus are read from the actual session AI blob;
+        // synthesisState is derived from that honest value.
         // IIFE union: TypeScript infers typeof ocgWithholdDecision | CanonicalPublicationDecision
         // from both return branches, avoiding the narrow-literal assignment error.
         const decision = (() => {
@@ -2054,7 +2064,7 @@ export async function persistTerminalOutcome(
             canonicalEligibleArtifactIds: _ocgEligIds,
             rejectedArtifacts: [],
             synthesisRequired: true,
-            synthesisState: "completed",
+            synthesisState: _ocgSynthesisState,
             providerExhausted: false,
             userCancelled: false,
             hardSafetyBlocked: false,

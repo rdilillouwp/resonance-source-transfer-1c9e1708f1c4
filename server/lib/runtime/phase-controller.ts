@@ -4865,6 +4865,22 @@ Return ONLY the question text, nothing else.`,
 
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
       await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+      // Pre-synthesis durable stamp: written BEFORE the LLM call begins so any subsequent
+      // re-entry (watchdog, CPA arbitration, persist-terminal-outcome OCG path) can
+      // distinguish "synthesis never started" (no synthesisStartedAt) from "synthesis
+      // started but may not have completed" (synthesisAttempted+synthesisStartedAt present,
+      // synthesisFinishedAt absent). The OCG false-stamp (removed) previously claimed
+      // synthesisAttempted=true/completed on the OCG repair path without LLM synthesis
+      // having occurred. hasTrustedSynthesisStarted / hasTrustedCompletedSynthesis in
+      // synthesis-state.ts are the consumers of this contract.
+      const _synthesisStartedAt = new Date().toISOString();
+      await patchAdaptiveIntelligence(sessionId, {
+        synthesisAttempted: true,
+        synthesisStatus: "running",
+        synthesisStartedAt: _synthesisStartedAt,
+        synthesisFinishedAt: null,
+        synthesisSkippedReason: null,
+      });
       // synthesis_started is emitted immediately so the watchdog attributes this stage correctly
       // even if synthesis becomes silent before the first 30s heartbeat fires.
       storage.createAuditLog({

@@ -598,6 +598,7 @@ import {
   clearSessionAbortController,
   abortSessionExecution,
   isCanonicalTerminalLockAbort,
+  getSessionAbortControllerCount,
 } from "./lib/runtime/session-execution-abort";
 
 const PHASE_TIMEOUT_MS = parseInt(process.env.PHASE_TIMEOUT_MS || "600000", 10);
@@ -1204,10 +1205,42 @@ async function runSequentialLoop(
         },
       };
 
-      _seqFinalResult = await _seqRun(
-        sessionId, protocolDef, input, provider, routePhases,
-        resolvedApiKey, inputContentType, sessionAbort.signal, _seqOpts,
-      );
+      // Wrap in try/catch to classify PhaseCancelledError from a canonical terminal
+      // lock abort as lifecycle cancellation rather than an infrastructure failure.
+      // When the finalization-gate fires mid-execution, it calls abortSessionExecution
+      // which broadcasts the canonical-lock abort reason on sessionAbort.signal, causing
+      // in-flight phase LLM calls to throw PhaseCancelledError. That error is NOT an
+      // infrastructure failure — it is the expected lifecycle event when the finalization-
+      // gate wins the race. Classify it, flag terminalLockStoppedExecution, and break
+      // so the post-loop failure/recovery work (which assumes the session still needs
+      // terminal handling) is skipped.
+      try {
+        _seqFinalResult = await _seqRun(
+          sessionId, protocolDef, input, provider, routePhases,
+          resolvedApiKey, inputContentType, sessionAbort.signal, _seqOpts,
+        );
+      } catch (_seqRunErr: unknown) {
+        const { PhaseCancelledError: _PhaseCancelledError } = await import(
+          "./lib/runtime/retry-manager"
+        );
+        if (
+          _seqRunErr instanceof _PhaseCancelledError &&
+          isCanonicalTerminalLockAbort(sessionAbort.signal.reason)
+        ) {
+          await storage.createAuditLog({
+            sessionId,
+            action: "phase_execution_cancelled_terminal",
+            details: {
+              phaseId: (_seqRunErr as { phaseId?: string }).phaseId ?? undefined,
+              source: "sequential_runner_phase_cancelled",
+              timestamp: Date.now(),
+            },
+          }).catch(() => {});
+          terminalLockStoppedExecution = true;
+          break;
+        }
+        throw _seqRunErr;
+      }
 
       // B-2 fix: if canonical terminal lock fired during execution, flag it.
       // The finalization-gate already owns all post-terminal work; the
@@ -5349,9 +5382,14 @@ export async function registerRoutes(
         const freshSession = await storage.getSession(s.id).catch(() => null);
         if (!freshSession) continue;
         const freshAI = (freshSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        // Also skip when finalizationClaimedBy is set: the finalization-gate holds an active
+        // claim and is in the two-phase write (AI blob → status update). Terminating here
+        // would race with the gate's own terminal write.
+        const _hasActiveFinalizationClaim = typeof freshAI.finalizationClaimedBy === "string" && freshAI.finalizationClaimedBy.length > 0;
         if (
           freshSession.status !== "in_progress" ||
-          freshAI.terminalStateLocked === true
+          freshAI.terminalStateLocked === true ||
+          _hasActiveFinalizationClaim
         ) {
           await storage.createAuditLog({
             sessionId: s.id,
@@ -5360,6 +5398,29 @@ export async function registerRoutes(
               queriedStatus: s.status,
               freshStatus: freshSession.status ?? null,
               terminalStateLocked: freshAI.terminalStateLocked === true,
+              hasActiveFinalizationClaim: _hasActiveFinalizationClaim,
+              activeExecutionControllerCount: getSessionAbortControllerCount(s.id),
+            },
+          }).catch(() => {});
+          continue;
+        }
+
+        // Active execution guard: skip sessions that have a live abort controller registered
+        // in this process. An active controller means the session is currently executing
+        // phases in this very process — classifying it as a ghost would race with the
+        // in-flight phase and potentially terminate an active session.
+        // This guard fires BEFORE all classification branches (no_input_recorded,
+        // execution_pipeline_stalled, mid_run_stalled) so all paths are protected.
+        const _activeControllerCount = getSessionAbortControllerCount(s.id);
+        if (_activeControllerCount > 0) {
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "ghost_active_execution_skipped",
+            details: {
+              activeControllerCount: _activeControllerCount,
+              sessionAgeMs: sessionAge,
+              status: s.status,
+              detectedAt: now,
             },
           }).catch(() => {});
           continue;
@@ -5608,37 +5669,16 @@ export async function registerRoutes(
                 }
 
                 if (s.userSessionId) {
-                  // D-5: Post-write re-read to confirm the watchdog terminal write
-                  // actually landed before performing irreversible credit restoration.
-                  // If another path (finalization-gate, CPA) raced and wrote a
-                  // substantive terminal state first, the session is NOT a ghost —
-                  // credit restoration here would double-refund the credits.
-                  const _postWriteRow = await storage.getSession(s.id).catch(() => null);
-                  const _postWriteAI = (_postWriteRow?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-                  const _watchdogActuallyTerminated =
-                    !!_postWriteRow &&
-                    _postWriteRow.status !== "in_progress" &&
-                    _postWriteAI.terminalStateLocked === true &&
-                    (
-                      _postWriteRow.publicationState === "withheld" ||
-                      _postWriteRow.publicationState === "failed"
-                    );
-
-                  if (!_watchdogActuallyTerminated) {
-                    await storage.createAuditLog({
-                      sessionId: s.id,
-                      action: "ghost_credit_restoration_suppressed",
-                      details: {
-                        stage: "ghost_session_mid_run_stalled",
-                        reason: "post_write_reread_shows_session_not_watchdog_terminated",
-                        freshStatus: _postWriteRow?.status ?? null,
-                        terminalStateLocked: _postWriteAI.terminalStateLocked ?? null,
-                        publicationState: _postWriteRow?.publicationState ?? null,
-                      },
-                    }).catch(() => {});
-                    continue;
-                  }
-
+                  // Ownership proof: _midRunTransition.applied is true only when THIS
+                  // watchdog iteration's withholdSession() call won the terminal lock
+                  // write race. The check at line 5597 (above) already ensures we only
+                  // reach here when applied=true. The previous D-5 post-write DB re-read
+                  // that inferred ownership from published DB state has been removed:
+                  // reading the session after the write cannot distinguish "this watchdog
+                  // terminated it" from "finalization-gate raced and terminated it first",
+                  // and the resulting _watchdogActuallyTerminated logic could incorrectly
+                  // suppress credit restoration on legitimate ghost terminations.
+                  // Direct ownership from withholdSession().applied is the correct signal.
                   const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
                   // Task #2501: write a durable pre-attempt audit row before credit restoration so
                   // any partial failure (e.g. DB drop after the terminal write but before both
@@ -6802,6 +6842,7 @@ export async function registerRoutes(
           publicationClass: "runtime_failure",
           publicationState: "failed",
           selectedArtifactId: null,
+          selectedArtifactSource: null,
           selectedBody: FAILURE_ENVELOPE_FINAL_ANSWER,
           reasonCode: "RUNTIME_FAILURE",
           terminalStatus: "failed",
@@ -16446,6 +16487,31 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           //     to compute integrityScore + report-state derivations and
           //     never includes the raw blob in the response payload.
           // Admin-only consumers (e.g. /api/admin/*) may read this freely.
+          // Lifecycle cancellation classification: if the error is a PhaseCancelledError
+          // from a session where the terminal lock is already set, the finalization-gate
+          // (or ghost watchdog) owns the session. Classify as lifecycle cancellation and
+          // return early — do NOT run failSession or emit phase_loop_safety_net_infra_failure.
+          // This prevents the smoke-test false positive where a ghost-killed session's
+          // PhaseCancelledError was classified as an infrastructure failure.
+          {
+            const { PhaseCancelledError: _PhaseCancelledError } = await import(
+              "./lib/runtime/retry-manager"
+            );
+            const _cancCheckSession = await storage.getSession(session.id).catch(() => null);
+            const _cancAI = (_cancCheckSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+            if (err instanceof _PhaseCancelledError && _cancAI.terminalStateLocked === true) {
+              await storage.createAuditLog({
+                sessionId: session.id,
+                action: "phase_execution_cancelled_terminal",
+                details: {
+                  phaseId: (err as { phaseId?: string }).phaseId ?? undefined,
+                  source: "public_run_iife_catch",
+                  timestamp: Date.now(),
+                },
+              }).catch(() => {});
+              return; // finalization-gate owns the session — skip failSession path
+            }
+          }
           const { handlePhaseLoopFailure: _handlePhaseLoopFailure } = await import(
             "./lib/runtime/phase-loop-safety-net"
           );
