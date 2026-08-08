@@ -98,3 +98,6 @@ benchmarks/competitive/track2/t2a/*.json
 benchmarks/competitive/track2/t2d/*.json
 benchmarks/competitive/track2/t2b/*.json
 benchmarks/competitive/track2/rebench-1920-base/
+
+# Uploaded forensic/patch files (not part of product)
+attached_assets/

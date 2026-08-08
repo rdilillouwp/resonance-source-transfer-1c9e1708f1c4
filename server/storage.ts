@@ -2815,7 +2815,12 @@ export class DatabaseStorage implements IStorage {
     const result = await db.execute(sql`
       UPDATE sessions
       SET finalization_claimed_at = NULL,
-          finalization_claimed_by = NULL
+          finalization_claimed_by = NULL,
+          adaptive_intelligence = CASE
+            WHEN adaptive_intelligence -> 'finalizationLease' ->> 'claimId' = ${claimId}
+            THEN COALESCE(adaptive_intelligence, '{}'::jsonb) - 'finalizationLease'
+            ELSE adaptive_intelligence
+          END
       WHERE id = ${sessionId}
         AND finalization_claimed_by = ${claimId}
       RETURNING id
@@ -5201,6 +5206,7 @@ export class DatabaseStorage implements IStorage {
     // there is no silent legacy fallback once the flag is active.
     if (
       __ff.canonicalPublicationAuthorityV1 &&
+      payload.publicationState !== "failed" &&
       !payload.canonicalPublicationDecisionId &&
       payload.canonicalPublicationCompatibility !== "legacy_or_resumed_session"
     ) {
