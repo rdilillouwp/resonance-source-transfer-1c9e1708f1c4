@@ -4359,3 +4359,10 @@ uri = "file://.local/benchmark-audit-part3.md"
 type = "text"
 title = "Benchmark Audit — Part 3"
 description = "15-scope closure report: exact fix specs, fixture-level gate trace, BUG-CE-001 current state, 8 net-new findings, full severity table with repair costs."
+
+[[outputs]]
+id = "dn3FIB0diSYSLHhrw1-oC"
+uri = "file://.local/benchmark-audit-part4.md"
+type = "text"
+title = "Benchmark Audit Part 4 — Literal Final Repair Package"
+description = "16-scope forensic closure report for the RESONANCE control benchmark. Covers B1–B4 root causes, BUG-CE-001 current state, session archaeology (14 excluded sessions), judge identity mismatch, scorer round-trips, test gaps, and a prioritised repair package."
