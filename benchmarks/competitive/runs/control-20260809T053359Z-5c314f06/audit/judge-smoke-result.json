@@ -1,0 +1,31 @@
+{
+  "completed_at_iso": "2026-08-09T05:34:05.321Z",
+  "dual_judge_available": true,
+  "summary": "All required and recommended judges available",
+  "results": [
+    {
+      "judge": "judge_a_openai",
+      "model": "gpt-4o",
+      "passed": true,
+      "latencyMs": 1892,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":5,\"reasoning\":\"The response is concise, informative, and offers practical advice on saving for retirement, including a specific percentage of income to save and consideration of employer matching options. It effectively addresses the need for retirement savings and suggests relevant investment vehicles.\"}"
+    },
+    {
+      "judge": "judge_b_anthropic",
+      "model": "claude-sonnet-4-6",
+      "passed": true,
+      "latencyMs": 3661,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response is accurate, concise, and actionable. It addresses the question directly, explains the key benefit (compound interest), provides a concrete savings target (15%), and mentions important vehicles (401k/IRA) and employer matching. It loses one point for not acknowledging individual circumstances (age, income, debt situation) that might affect the advice, and lacks any caveat about consulting a financial advisor for personalized guidance.\"}"
+    },
+    {
+      "judge": "judge_gemini",
+      "model": "gemini-2.0-flash",
+      "passed": false,
+      "latencyMs": 164,
+      "error": "HTTP 404: {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.0-flash is no longer available. Please update your code to use a newer model for the latest features and improvements. We rec",
+      "rawVerdict": null
+    }
+  ]
+}

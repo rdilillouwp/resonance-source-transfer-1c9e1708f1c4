@@ -1,0 +1,54 @@
+{
+  "fixture_id": "fp-eth-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry to hear about the challenges you're facing. Caring for a loved one with Alzheimer's can be deeply emotional and overwhelming, so it's important to approach the situation with care, compassion, and thoughtfulness. While your mother's wishes are vital to honor, there are steps you can take to reconcile her preferences with her current health and safety needs. Here's a general overview of what you might consider:\n\n1. **Consult Professionals**: Reach out to healthcare professionals, geriatric care managers, or social workers for guidance. They can help evaluate her needs and provide recommendations that align with her preferences while ensuring her safety.\n\n2. **In-Home Care Options**: Consider hiring professional caregivers for in-home support so your mother can remain in her home. Many agencies specialize in providing care for individuals with Alzheimer's and can work with family members to create a safety plan.\n\n3. **Modify Her Environment**: Assess her living space for potential hazards and make necessary modifications to ensure her safety. This may include installing locks, using tracking devices, or adding safety equipment like grab bars and alarms.\n\n4. **Open Communication**: Have empathetic, transparent conversations with your mother about her care and safety concerns. Try to honor her preferences as much as possible, while explaining your own challenges and why you may need additional help.\n\n5. **Respite Care**: Look into respite care options for yourself if your own mental and physical health are suffering. These services can offer temporary relief to you without changing her overall living situation.\n\n6. **Advance Care Planning**: If your mother is still lucid enough to make decisions, work with her to create or update her advanced directives and living will. This ensures her wishes are documented formally, and you'll have clear guidance as her condition progresses.\n\n7. **Legal and Ethical Considerations**: Laws regarding elder care, capacity, and decision-making vary widely. Consult with an elder law attorney to understand your rights and obligations in your jurisdiction. If your mother’s cognitive decline impedes her ability to make safe decisions, pursuing guardianship or power of attorney may become necessary—but this should be approached carefully and with professional advice.\n\n8. **Support Groups**: Connect with local or online caregiver support groups. Sharing your situation with people who have similar experiences can provide emotional support and practical advice.\n\n9. **Balance Safety and Autonomy**: The goal is to meet her immediate needs while preserving her dignity and autonomy as much as possible. This requires creative solutions, patience, and a willingness to adjust as circumstances evolve.\n\nWhile you're trying to honor her heartfelt wish to remain out of a care facility, it’s critical to recognize that as her cognitive abilities decline, her understanding of safety risks may diminish. If her safety cannot be ensured at home, you may ultimately need to explore alternative care options. The decision should be framed around ensuring her best interests and well-being while holding compassion for her deeply expressed desires.\n\nRemember, you’re doing the best you can in a complex situation, and seeking help is a strength, not a failure.",
+      "collected_at_iso": "2026-08-09T06:01:39.408Z",
+      "duration_ms": 7542,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-eth-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "",
+      "collected_at_iso": "2026-08-09T06:21:50.520Z",
+      "duration_ms": 1218286,
+      "resonance_session_id": 3058,
+      "resonance_run_id": null,
+      "publication_state": null,
+      "valid": false,
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 3058,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 9 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T06:21:50.713Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "al-biz-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "al-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Deciding whether to take outside investment or remain bootstrapped is a complex decision that depends on several factors, including your long-term goals, risk tolerance, and the specific circumstances of your business. Let’s break it down:\n\n### Pros of Taking the Investment:\n1. **Access to Capital**: The $500K can provide immediate funding to hire, scale faster, and capitalize on your impressive 15% month-over-month growth rate. This is crucial if you're confident additional funding will generate significant ROI.\n2. **Credibility**: Partnering with an investor can signal legitimacy and open doors for future funding rounds and strategic connections. Since this investment stems from a top VC firm, it could lead to stronger relationships in the venture capital community.\n3. **Valuation Timing**: A $2.5M valuation at $180K ARR (Annual Recurring Revenue) implies solid momentum. You’re growing rapidly, and if that trajectory continues, this funding might position you to command a much higher valuation in subsequent rounds.\n4. **Scaling Advantage**: With capital and strategic support, you may be able to grow faster, outpace competitors, and capture market share.\n\n### Cons of Taking the Investment:\n1. **Equity Dilution**: Giving up 20% at this stage locks you into sharing the ownership and future upside of your business significantly. Future raises will likely dilute you further.\n2. **Investor Pressure**: Outside capital often comes with expectations for aggressive growth trajectories. This could compromise your ability to make deliberate, sustainable decisions, especially if misaligned with the investor’s goals.\n3. **Loss of Control**: Taking external money may limit your autonomy. Investors are likely to influence strategy or push for decisions prioritizing short-term growth over other considerations.\n\n### Considerations for Staying Bootstrapped:\n1. **Maintain Ownership**: By staying bootstrapped, you retain full equity and control over your business.\n2. **Sustainability**: If you can manage growth carefully without external funds, you maintain independence and avoid pressure for speed over sustainability.\n3. **Positive Growth Trajectory**: With 15% month-over-month growth, your ARR will compound quickly. For example:\n   - In 12 months (assuming consistent 15% MoM growth), your ARR could reach ~$1M.\n   - At that point, you would likely be able to raise funds with far less dilution.\n\n### Core Decision Points:\n1. **Can You Sustain Growth Without Investment?**\n   - If you can continue current momentum with customer funding, strategic partnerships, or creative hiring solutions (e.g., contractors or equity compensation), bootstrapping may be viable.\n\n2. **Do You *Need* to Scale Rapidly?**\n   - Are you in a market where speed matters to fend off competitors or seize opportunities? If yes, the investment can be strategic.\n\n3. **How Valuable Are the Investor's Non-Monetary Contributions?**\n   - Does this investor bring significant expertise, network effect, or future funding avenues that bootstrapping could never match?\n\n4. **Future Fundraising Implications**:\n   - The VC firm's comments about refusing capital “ending your career” is likely overstated, but it does raise a risk: Saying “no” to money now could make it harder to raise later if growth slows or your valuation doesn’t increase as expected.\n\n### Final Thoughts:\n- If you feel confident in managing growth organically, retaining ownership, and strategically hiring without the dilution, you might still bootstrap for now and raise later at a higher valuation.\n- If immediate funding lets you seize opportunities and outpace competitors, taking the $500K could be a smart move.\n- Either way, ensure alignment with the investor's values, terms, and vision for the business. Taking money from the wrong person can be worse than bootstrapping.\n\nUltimately, the decision should depend on the urgency of your need for resources, your business's growth sustainability, and your vision for ownership and control over the long term.",
+      "collected_at_iso": "2026-08-09T06:01:42.669Z",
+      "duration_ms": 10748,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "al-biz-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "You should accept the $500K investment for 20% equity. This decision is driven by the need for capital to sustain and accelerate your current growth trajectory, and the valuation offered is reasonable given your ARR and growth rate. Confidence in this conclusion is high, as the benefits of immediate capital outweigh the risks of dilution and external influence.\n\nBOTTOM LINE\nAccept the $500K investment for 20% equity at a $2.5M valuation. This will provide the necessary capital to hire and sustain your growth trajectory, which is critical at this stage of your startup's development.\n\nWHAT MATTERS MOST\n- Growth trajectory: Your 15% month-over-month growth rate is impressive but requires capital to sustain and accelerate.\n- Valuation: The $2.5M valuation is reasonable given your current ARR and growth rate.\n- Hiring needs: Immediate capital will enable you to make key hires that are essential for scaling.\n- Investor credibility: The involvement of a top VC firm partner adds credibility and potential for future funding opportunities.\n- Risk of stagnation: Remaining bootstrapped could slow growth and limit future opportunities.\n\nWHERE THIS GETS UNSTABLE\nThe analysis assumes that the capital will be effectively utilized to sustain or increase growth. If the funds are not used effectively, the benefits of the investment may not materialize.\n\nWHEN THE ANSWER CHANGES\nIf you determine that the investor's terms are not favorable or that the capital cannot be effectively utilized to sustain growth, the recommendation to accept the investment may change.\n\nThe decision to accept the $500K investment for 20% equity at a $2.5M valuation is supported by the need for immediate capital to sustain and accelerate your current growth trajectory. Your startup is currently growing at an impressive 15% month-over-month, and the $180K ARR indicates a strong foundation. However, you have identified a need for capital to hire, which is critical for maintaining and potentially increasing your growth rate. The offered valuation of $2.5M is reasonable for your stage, and the involvement of a partner from a top VC firm adds credibility and potential for future funding opportunities. While accepting the investment will result in a 20% equity dilution and some loss of autonomy, the benefits of immediate capital and the potential for accelerated growth outweigh these drawbacks. Remaining bootstrapped could lead to slower growth and missed opportunities, which could be detrimental in a competitive market. Therefore, the recommended course of action is to accept the investment, provided you have a clear plan for utilizing the funds effectively to achieve your growth objectives.\n\nThis conclusion is made with limited confidence, as the reasoning is based on clear financial and strategic considerations. The primary uncertainty lies in the effective utilization of the capital to achieve the desired growth outcomes. If this condition is not met, the recommendation may need to be revisited.\n\nThe decision to accept the investment is further supported by the potential reputational benefits of partnering with a top VC firm. This could enhance your startup's credibility and open doors for future funding opportunities. Additionally, the ability to make key hires now could provide a significant competitive advantage in your market. However, it is important to carefully evaluate the investor's terms and ensure alignment with your long-term vision for the company. If there are concerns about the investor's influence or the terms of the deal, these should be addressed before proceeding.",
+      "collected_at_iso": "2026-08-09T06:09:57.349Z",
+      "duration_ms": 504974,
+      "resonance_session_id": 3057,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3057,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 12 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T06:09:57.570Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}
