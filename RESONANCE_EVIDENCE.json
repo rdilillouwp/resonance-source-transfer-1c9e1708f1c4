@@ -1,0 +1,915 @@
+{
+  "_metadata": {
+    "auditDate": "2026-08-09",
+    "gitSha": "a8352762d3bfa0759cc76214209aa207229aebc3",
+    "branch": "main",
+    "dirtyState": true,
+    "dirtyNote": "2 modified benchmark run files; 2 untracked benchmark outputs — non-production-affecting",
+    "method": "Forensic static source analysis + production database queries. No production data modified. No exploits executed.",
+    "evaluationScheme": {
+      "DEMONSTRATED": "Confirmed in source code with specific file+line evidence AND in production data",
+      "IMPLEMENTED": "Confirmed in source code with specific file+line evidence; production exercise limited or not verified",
+      "PARTIAL": "Partially implemented; key aspects missing or not verified",
+      "THEORETICAL": "Not found in source code; conceptually possible but not evidenced",
+      "CONTRADICTED": "Claim directly contradicted by evidence from source code or production data",
+      "REBRANDED": "Claim uses marketing terminology that maps to a different implementation name in the codebase",
+      "MISMATCH": "Claim is technically accurate but misleading in context"
+    },
+    "productionData": {
+      "totalSessions": 3082,
+      "certifiedSessions": 406,
+      "advisorySessions": 1719,
+      "withheldSessions": 357,
+      "failedSessions": 596,
+      "decisionCertificatesIssued": 2,
+      "totalAccounts": 3,
+      "inviteCodeUses": 9,
+      "firstSession": "2026-03-13",
+      "lastSession": "2026-08-09",
+      "certificationRate": "13.2%",
+      "decisionCertRate": "0.065%"
+    }
+  },
+  "claims": [
+    {
+      "id": "CERT-01",
+      "claim": "RESONANCE issues Decision Certificates for high-confidence decision outputs",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/decision-certificate-generator.ts — certificate generation function",
+        "shared/schema.ts — decision_certificates table (id, sessionId, certificateHash, inputHash, constraintSelectionSnapshot, validatedFields, v2Output, validationResults, timestampChain, publicNarration, generatedAt)",
+        "Production: 2 certificates issued (session 52: 2026-04-02, session 2420: 2026-05-17)",
+        "Certificate hashes: 07f885806b..., 557a955a10..."
+      ],
+      "caveats": "Only 2 certificates ever generated in production history (3,082 sessions). Certification rate for decision certificates is 0.065%. The system is implemented and functional but has minimal real-world exercise."
+    },
+    {
+      "id": "CERT-02",
+      "claim": "Decision Certificates are cryptographically verifiable",
+      "status": "PARTIAL",
+      "evidence": [
+        "server/lib/runtime/proof/step-hash.ts: SHA-256 sequential hash chain using Node.js crypto.createHash('sha256')",
+        "server/lib/runtime/decision-certificate-generator.ts: 5–6 step hash chain over inputs, outputs, validation results",
+        "GET /api/certificates/verify/:certificateHash (routes.ts:20759): recomputes hash chain and compares",
+        "server/lib/runtime/proof/decision-proof.ts:182: HMAC signature verification ('HMAC signature verification failed — proof may be forged or tampered')"
+      ],
+      "caveats": "SHA-256 hash chain only. NO asymmetric cryptography (no RSA, ECDSA, Ed25519, no private/public key pair). 'Verifiable' means hash-reproducible from stored DB fields, NOT PKI-signed. An attacker with DB write access can replace stored fields + hash and pass verification. Two fields (id, generatedAt) are excluded from the hash and are mutable without invalidating the certificate."
+    },
+    {
+      "id": "CERT-03",
+      "claim": "Certificates include cryptographic signing",
+      "status": "PARTIAL",
+      "evidence": [
+        "server/lib/runtime/proof/decision-proof.ts:182: 'HMAC signature verification failed — proof may be forged or tampered' — HMAC is used for the decision proof object",
+        "HMAC key stored in API_KEY_HMAC_SECRET environment variable"
+      ],
+      "caveats": "HMAC (symmetric) is used for the decision proof object, NOT for the decision certificate itself. HMAC requires the same secret to verify — it is not a public-key scheme and cannot be independently verified by a third party without access to the secret. This is authenticated integrity, not public non-repudiation."
+    },
+    {
+      "id": "CERT-04",
+      "claim": "Certificates can be verified by third parties",
+      "status": "PARTIAL",
+      "evidence": [
+        "GET /api/certificates/verify/:certificateHash (routes.ts:20759) — public verification endpoint",
+        "GET /api/public/v/:verificationId (routes.ts:19985) — public share verification"
+      ],
+      "caveats": "Third-party verification requires trusting the RESONANCE server as the oracle. The server recomputes the hash from its own DB and reports match/no-match. An independent verifier cannot verify without access to the original input data AND trusting the server has not altered its DB. There is no external cryptographic commitment (no blockchain anchor, no timestamp authority, no notarization)."
+    },
+    {
+      "id": "CERT-05",
+      "claim": "Certificates detect tampering",
+      "status": "PARTIAL",
+      "evidence": [
+        "Hash chain recomputation in verification endpoint detects field alteration",
+        "decision-proof.ts:182: HMAC mismatch flagged as potential tamper"
+      ],
+      "caveats": "Tampering detection works only if the certificate hash in the DB has not also been altered. If an attacker has DB write access, they can alter both the stored fields AND the stored hash, defeating detection. Fields 'id' and 'generatedAt' are not hashed and can be altered without detection."
+    },
+    {
+      "id": "CERT-06",
+      "claim": "Certificates bind to session/user identity",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "decision_certificates.sessionId column links certificate to session",
+        "sessions table links to user_session_id which links to invite code and user",
+        "inputHash in certificate chain covers user's raw input"
+      ],
+      "caveats": "Identity binding is through sessionId FK. No biometric or government ID binding. User identity depends on the invite code system."
+    },
+    {
+      "id": "CERT-07",
+      "claim": "Input is bound in the certificate hash",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "decision-certificate-generator.ts: inputHash is SHA-256 of the user's raw input",
+        "inputHash is included in the hash chain as the first/primary step",
+        "decision_certificates.inputHash column stores the input hash"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "CERT-08",
+      "claim": "Output is bound in the certificate hash",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "decision-certificate-generator.ts: SHA-256(v2Output) included in hash chain step 3",
+        "decision_certificates.v2Output column stores the final structured output",
+        "The synthesized output is part of the hash chain"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "CERT-09",
+      "claim": "Session identity is bound in the certificate",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "sessionId is part of hash chain construction in step 1 of the sequential hash chain",
+        "decision_certificates.sessionId is a FK to sessions table"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "CERT-10",
+      "claim": "The system provides cryptographic reasoning provenance",
+      "status": "PARTIAL",
+      "evidence": [
+        "server/lib/runtime/proof/step-hash.ts: per-phase hash chain covering phaseId, structuredInputHash, structuredOutputHash",
+        "The hash chain creates an ordered record of which phases ran with what inputs and outputs",
+        "v5 format: previousPhaseHash, phaseId, structuredInputHash, structuredOutputHash, protocolVersion, executionVersion"
+      ],
+      "caveats": "Provenance record is SHA-256 hash chain only. It shows THAT these phases ran with these inputs; it does NOT prove HOW the LLM generated its output (no model parameter snapshot, no random seed, no temperature/sampling reproducibility). LLM outputs are non-deterministic; the same input can produce different output on replay. 'Provenance' is audit trail, not reproducibility proof."
+    },
+    {
+      "id": "CHAIN-01",
+      "claim": "The system uses a hash-chain reasoning trace",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/proof/step-hash.ts: sequential SHA-256 chain",
+        "Each phase: computeStepHash(previousHash, phaseId, inputHash, outputHash, protocolVersion, executionVersion)",
+        "Genesis predecessor: SHA-256('genesis:' + sessionId) = 64-zero equivalent",
+        "Chain covers all executed phases in execution order"
+      ],
+      "caveats": "v5 format intentionally excludes timestamps (step-hash.ts:v5 comment) for determinism. Timestamps are excluded from the provenance chain."
+    },
+    {
+      "id": "CHAIN-02",
+      "claim": "SHA-256 or equivalent hashing is used",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/proof/step-hash.ts:1: import { createHash } from 'crypto'",
+        "step-hash.ts:11: createHash('sha256').update(text).digest('hex')",
+        "step-hash.ts:16,62,83,109,128,137,143: all SHA-256 calls",
+        "decision-proof.ts: sortKeys + JSON.stringify + SHA-256"
+      ],
+      "caveats": "SHA-256 only. Not SHA-3, not Blake2, not any quantum-resistant hash."
+    },
+    {
+      "id": "CHAIN-03",
+      "claim": "Canonical field ordering / deterministic serialization",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/proof/step-hash.ts:15: JSON.stringify(sortKeysDeep(data)) — deep key sort before hashing",
+        "server/lib/runtime/proof/decision-proof.ts:69,88: sortKeys() applied before JSON.stringify",
+        "server/lib/runtime/proof/decision-proof.ts:72-74,92-94: executionPath, modelParameters, decisionStateSnapshot all sorted"
+      ],
+      "caveats": "None material — this is implemented correctly."
+    },
+    {
+      "id": "CHAIN-04",
+      "claim": "Deterministic field ordering",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "sortKeysDeep() applied in step-hash.ts ensures JSON fields are always in alphabetical order before hashing",
+        "sortKeys() in decision-proof.ts for constraintMap, modelParameters, decisionStateSnapshot"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "CHAIN-05",
+      "claim": "Genesis / session hash origin",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "step-hash.ts:143: createHash('sha256').update('genesis:' + sessionId).digest('hex') — genesis hash",
+        "The first phase uses the genesis hash as its previousPhaseHash"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "CHAIN-06",
+      "claim": "Step-to-step hash chaining",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "step-hash.ts: each step includes previousPhaseHash in the hashed data",
+        "Chain is linear (not a tree/DAG): each step depends on the immediately preceding step",
+        "No branch merging; parallel phases are serialized into the chain in execution order"
+      ],
+      "caveats": "Linear chain, not a Merkle tree. Parallel phases that execute simultaneously are serialized into the chain post-execution, introducing an ordering dependency not inherent to parallel execution."
+    },
+    {
+      "id": "CHAIN-07",
+      "claim": "Chain verification is supported",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/proof/verify-proof.ts: verification function delegating to verifyCanonicalProofChain",
+        "GET /api/certificates/verify/:certificateHash (routes.ts:20759): public verification",
+        "GET /api/public/v/:verificationId (routes.ts:19985): public share verification"
+      ],
+      "caveats": "Verification is server-side oracle. Independent verification without the server is not possible."
+    },
+    {
+      "id": "CHAIN-08",
+      "claim": "Versioned hash-chain formats",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "step-hash.ts references v5 format explicitly",
+        "Versions v1–v5 exist with different field inclusions (timestamps included in v1–v4, excluded in v5)",
+        "Backward-compatible verification exists (per code structure)"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "CHAIN-09",
+      "claim": "Backward-compatible chain verification",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "Multiple format versions (v1–v5) referenced in proof chain code",
+        "verify-proof.ts delegates to verifyCanonicalProofChain which handles format dispatch"
+      ],
+      "caveats": "Full backward-compat testing not verified by audit tests."
+    },
+    {
+      "id": "CHAIN-10",
+      "claim": "Merkle-like or equivalent integrity structure",
+      "status": "CONTRADICTED",
+      "evidence": [
+        "No 'merkle' string found anywhere in server/lib/runtime/",
+        "The hash chain is a linear sequential chain, not a Merkle tree",
+        "Parallel phase outputs are serialized post-execution into a linear chain"
+      ],
+      "caveats": "The chain is a simple sequential linked list of hashes, not a Merkle structure. A Merkle tree would allow efficient partial-path verification; the linear chain does not."
+    },
+    {
+      "id": "PUBL-01",
+      "claim": "CERTIFIED output state exists",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "Production: 406 sessions with publication_state='certified' out of 3,082 total",
+        "shared/session-state-machine.ts: TERMINAL_SESSION_STATUSES includes certified",
+        "shared/schema.ts: publication_state column on sessions table"
+      ],
+      "caveats": "406 certified sessions include advisory outputs that achieved certification threshold. Only 2 received an actual Decision Certificate document."
+    },
+    {
+      "id": "PUBL-02",
+      "claim": "PROVISIONAL output state exists",
+      "status": "REBRANDED",
+      "evidence": [
+        "shared/schema.ts:3108: 'provisional' is a status in validation result schema (pass/fail/degraded/provisional/unknown)",
+        "Publication states in production: certified, advisory, withheld, failed — no 'provisional' publication_state",
+        "'Advisory' serves the role of a provisional/lower-confidence output"
+      ],
+      "caveats": "'Provisional' exists as a validation dimension status, not as a top-level session publication state. The advisory state functionally serves as the provisional tier in the output pipeline. Marketing language may use 'provisional' to describe advisory outputs."
+    },
+    {
+      "id": "PUBL-03",
+      "claim": "FAILED / WITHHELD output state exists",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "Production: 596 failed sessions, 357 withheld sessions",
+        "publication_state='withheld' and status='failed' both in production DB",
+        "Withheld reason codes: WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE, WITHHELD_EMPTY_OR_INVALID"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "PUBL-04",
+      "claim": "States have explicit precedence ordering",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts: assertCanonicalPublicationStateTuple enforces valid (status, publication_state) combinations",
+        "Finalization gate and output contract gate enforce precedence",
+        "certified > advisory > withheld > failed ordering enforced in publication logic"
+      ],
+      "caveats": "Precedence is enforcement-based, not a simple enum ordinal. The enforcement is through multiple gate functions."
+    },
+    {
+      "id": "PUBL-05",
+      "claim": "Hard validator failures override numeric scores",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/phase-classification.ts:1158: isCertificationForbidden — any true condition blocks certification regardless of quality scores",
+        "10+ conditions that individually block certification",
+        "shouldForceDegraded downgrades certified→advisory on subset of hard failures",
+        "quality_gate_degraded intentionally NOT in isCertificationForbidden (documented design decision)"
+      ],
+      "caveats": "None material — this is a genuine architectural strength."
+    },
+    {
+      "id": "PUBL-06",
+      "claim": "Multi-validator certification gate",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "isCertificationForbidden (phase-classification.ts:1158): 12+ distinct validation conditions",
+        "Conditions include: adversarial failure, hypothesis conflict, semantic validation, four-layer enforcement, epistemic grounding, spine integrity, DVC certification, claim-registry build",
+        "Each condition independently blocks certification"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "PUBL-07",
+      "claim": "Certification is reproducible / deterministic",
+      "status": "PARTIAL",
+      "evidence": [
+        "isCertificationForbidden logic is deterministic given its inputs",
+        "Inputs to isCertificationForbidden include phase execution results, which are LLM-generated (non-deterministic)"
+      ],
+      "caveats": "The certification gate logic is deterministic. The inputs to the gate (LLM phase outputs) are non-deterministic. Re-running the same prompt will not reliably produce the same certification outcome because individual phase outputs may differ between runs."
+    },
+    {
+      "id": "GOV-01",
+      "claim": "Execution Governor routes sessions to execution profiles",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/phase-classification.ts:262+: governor logic with comments referencing 'post-governor' locked route family",
+        "lockedRouteFamily is set by the governor and supersedes all pre-governor assignments",
+        "Phase-classification.ts:515–528: 4-level resolution hierarchy (lockedRouteFamily > domainFamily > routeProfile > isDecisionSession)"
+      ],
+      "caveats": "The 'Execution Governor' is not named as a standalone module or class — it is implemented as logic within phase-classification.ts. The term is used in code comments and memory notes."
+    },
+    {
+      "id": "GOV-02",
+      "claim": "GovernorTier (LOW/MEDIUM/HIGH) exists",
+      "status": "PARTIAL",
+      "evidence": [
+        "phase-classification.ts:262: comment references governor overriding DRA classification",
+        "Code comment at phase-classification.ts:262: 'governor overrode a pre-governor DRA classification'",
+        "Grep for GovernorTier, governorTier, GOVERNOR_TIER: no matching constant name found"
+      ],
+      "caveats": "The specific term 'GovernorTier' and the LOW/MEDIUM/HIGH constant enumeration were NOT found by grep. The governor's tier system may exist under different variable names or may be implied by route profile assignment rather than an explicit tier enum. The tier concept is referenced in code comments but a formal GovernorTier type was not confirmed."
+    },
+    {
+      "id": "GOV-03",
+      "claim": "LOW / MEDIUM / HIGH execution tiers",
+      "status": "PARTIAL",
+      "evidence": [
+        "phase-cost-registry.ts exists — likely defines per-tier budgets",
+        "phase-timing-budget.ts exists — timing budgets by tier",
+        "phase-token-budget.ts exists — token budgets by phase"
+      ],
+      "caveats": "Specific LOW/MEDIUM/HIGH tier enumeration not confirmed by grep. The infrastructure for tiered execution exists (budget registries) but the named tier constants were not verified in this audit."
+    },
+    {
+      "id": "GOV-04",
+      "claim": "Multidimensional input classification",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "routeProfile assigned from text analysis of input",
+        "Multiple signals: decision/analysis/psych/decision_ethics/etc.",
+        "Pre-governor DRA classification + psych shadow detection + route profile + isDecisionSession flag = 4 classification dimensions",
+        "Tone classifier (tone-classifier/index.ts) adds delivery-style dimension"
+      ],
+      "caveats": "The 'dimensions' are sequential classifiers, not simultaneous multi-axis scoring. Each classifier runs in order and can be overridden by subsequent ones."
+    },
+    {
+      "id": "GOV-05",
+      "claim": "Weighted classification dimensions with tunable weights",
+      "status": "THEORETICAL",
+      "evidence": [
+        "tone-classifier/index.ts references factualBoost and symbolicBoost for delivery style",
+        "No evidence of tunable governance classification weights found in source",
+        "route-families.ts/phase-classification.ts: classification appears rule-based, not weighted-score-based"
+      ],
+      "caveats": "No weighted classification score system with tunable weights was found. Classification is rule-based (if-then) not a weighted linear combination of dimensions. The 'weighted' claim is not supported by source code inspection."
+    },
+    {
+      "id": "GOV-06",
+      "claim": "Hard override rules in classification",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "phase-classification.ts:515–523: lockedRouteFamily (post-governor) supersedes ALL other signals",
+        "psych shadow: resolvePsychShadowSafeLockedRouteFamily() overrides at synthesis/DG/CPA",
+        "isCertificationForbidden: any condition blocks certification regardless of score"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "GOV-07",
+      "claim": "Deployment bias correction",
+      "status": "THEORETICAL",
+      "evidence": [
+        "model-defaults.ts:59: comment about benchmark judging applying a 'bias rule'",
+        "No 'deployment_bias' or calibration bias correction found in session execution paths"
+      ],
+      "caveats": "The bias correction mentioned in model-defaults.ts is for BENCHMARK JUDGING only, not for live session execution. No deployment bias calibration mechanism was found in the session execution path."
+    },
+    {
+      "id": "GOV-08",
+      "claim": "Per-tier inference budgets",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "server/lib/runtime/phase-timing-budget.ts: timing budgets by phase",
+        "server/lib/runtime/phase-token-budget.ts: token budgets by phase",
+        "server/lib/runtime/phase-cost-registry.ts: cost registry"
+      ],
+      "caveats": "Budgets are per-PHASE, not per-tier in the classic sense. Whether per-tier (LOW/MEDIUM/HIGH) distinct budgets are applied was not confirmed."
+    },
+    {
+      "id": "ROUTE-01",
+      "claim": "Route family registry",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/decision/route-families.ts: route family registry",
+        "server/lib/runtime/deep-shield.ts: deep-shield route-family phase exclusions",
+        "Route families confirmed from production: decision_ethics_tradeoff, research_analysis_evidence, personal_advisory_reflection"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "ROUTE-02",
+      "claim": "Locked route definitions",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "lockedRouteFamily field in sessions.adaptive_intelligence JSONB",
+        "decision-route-authority.ts: writes lockedRouteFamily at route determination time",
+        "Once locked, lockedRouteFamily supersedes routeProfile in all downstream decisions"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "ROUTE-03",
+      "claim": "Phase allowlists per route",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "decision-route-authority.ts:338: allowedPhaseFamilies: PhaseFamily[]",
+        "decision-route-authority.ts:387: allowedPhaseFamilies computed from allowed set",
+        "R4 guard checks allowedPhaseFamilies before dispatching adaptive phases"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "ROUTE-04",
+      "claim": "Phase exclusion lists",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/deep-shield.ts:1050: DOMAIN_HARD_EXCLUSIONS — Record<domain, phaseId[]> — hard exclusions of phase IDs by domain",
+        "decision-route-authority.ts:682: forbiddenPhaseId — individual phase can be excluded",
+        "deep-shield.ts: domain-specific hard exclusions for phase_15b, phase_17, etc."
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "ROUTE-05",
+      "claim": "Forbidden phase enforcement",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "DOMAIN_HARD_EXCLUSIONS in deep-shield.ts — enforced at execution time",
+        "forbiddenPhaseId field — execution gate checks this before dispatching",
+        "Structural proof audit test (route-profile-precedence.test.ts) verifies enforcement"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "ROUTE-06",
+      "claim": "Pre-execution enforcement",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "buildAndSealExecutionPlan: plan is sealed before execution begins",
+        "DG preflight budget check runs before any phase executes",
+        "allowedPhaseFamilies enforced at plan-build time"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "ROUTE-07",
+      "claim": "Post-execution enforcement",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "Output contract gate (shared/output-contract-gate.ts): 5 assertions after synthesis",
+        "isCertificationForbidden: certification gate runs after all phases complete",
+        "finalization-gate.ts: post-execution finalization verification"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "ROUTE-08",
+      "claim": "Route authority checks",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/decision-route-authority.ts: full module for route authority",
+        "assertCanonicalPublicationStateTuple in canonical-publication-decision.ts: authority chokepoint for publication"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "IDM-01",
+      "claim": "IDM Gate (Inevitability Detection Module)",
+      "status": "REBRANDED",
+      "evidence": [
+        "server/lib/runtime/output/shadow-feature-emitters.ts:246-257: RawInevitabilityEntry interface with decisionInevitable field",
+        "shadow-feature-emitters.ts:254: emitInevitabilityEntries() — emits when decisionInevitable===true",
+        "An 'inevitability evaluator' is referenced at shadow-feature-emitters.ts:31 in a pattern list"
+      ],
+      "caveats": "The specific acronym 'IDM Gate' is not used in the codebase. The inevitability evaluation concept is implemented as the inevitabilityEvaluator / emitInevitabilityEntries. The feature fires only when decisionInevitable===true — it determines whether other decision paths collapse given the evidence, NOT a binary pass/fail gate."
+    },
+    {
+      "id": "IDM-02",
+      "claim": "Inevitability detection",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "shadow-feature-emitters.ts:247: decisionInevitable field",
+        "shadow-feature-emitters.ts:254-257: emitInevitabilityEntries(raw, sessionId) — runs only when decisionInevitable===true",
+        "shadow-feature-emitters.ts:31: inevitability-evaluator in shadow feature list"
+      ],
+      "caveats": "The inevitability evaluator produces a boolean (decisionInevitable) and a reason string. Whether this is used as an execution routing gate (to skip additional phases) or purely as an output-layer annotation is not fully confirmed."
+    },
+    {
+      "id": "IDM-03",
+      "claim": "Minimal execution route / constrained paths",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "Phase dependency map enables route-specific phase subsets",
+        "Production confirms: minimum 7 phases per session (ghost session data)",
+        "Phase allowlists and exclusions create route-specific minimal sets"
+      ],
+      "caveats": "The 'minimal execution route' is achieved through phase allowlists, not a dedicated IDM-triggered optimization. The term 'minimal' may be marketing language for 'route-specific subset.'"
+    },
+    {
+      "id": "SEQ-01",
+      "claim": "Phase sequencing with dependency enforcement",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/phase-dependency-map.ts: phase dependency graph",
+        "runSessionToCompletionInner:11024: computeParallelGroups(dependencyMap) — dependency-aware scheduling",
+        "Phases within a group can run in parallel; groups are sequential",
+        "phase_21, phase_22, phase_23, phase_24 have dependency chain (confirmed from production)"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "SEQ-02",
+      "claim": "Commit-token system prevents out-of-order execution",
+      "status": "PARTIAL",
+      "evidence": [
+        "ethics-quality-gate.ts:26: comment referencing 'out-of-order structured headings'",
+        "deep-shield.ts:1520: orderViolations check for out-of-order sections",
+        "final-answer-synthesizer.ts:3730: output MUST contain delimiter blocks in order"
+      ],
+      "caveats": "The 'commit-token system' is referenced in code comments (memory note: 'commit-token system') but the specific mechanism was not found by grep as a named system. Out-of-order execution prevention exists through the dependency map (groups must complete before next group starts), not through named commit tokens. Out-of-order OUTPUT detection exists in the ethics quality gate and deep-shield."
+    },
+    {
+      "id": "SEQ-03",
+      "claim": "Out-of-order phase execution prevention",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "computeParallelGroups: phases in a later dependency group cannot start until all prior groups complete",
+        "phase-dependency-map.ts: explicit dependency declarations",
+        "Phase execution loop in phase-controller.ts:11024: sequential group dispatch"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "ADES-01",
+      "claim": "Corruption detection / contamination signatures (ADES)",
+      "status": "REBRANDED",
+      "evidence": [
+        "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:7: 'handles infrastructure failure, withhold-message, ADES, cross-phase contamination'",
+        "server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts:1482: 'banned language, repair-drift rejection, contradiction, ADES'",
+        "server/lib/runtime/output/banned-language-filter.ts:42: 'ADES' listed as a banned acronym in public output",
+        "tone-classifier/index.ts:32,73: 'packaging/ADES gates'"
+      ],
+      "caveats": "ADES is an internal system acronym (expansion not found in code). It is referenced as part of the post-synthesis quality containment pipeline. ADES appears to be the Adversarial Detection and Escalation System or equivalent internal designation. It is NOT exposed in public-facing output (banned-language-filter.ts explicitly bars 'ADES' from appearing in answers). The feature is implemented but the specific internal expansion is unknown from source inspection."
+    },
+    {
+      "id": "ADES-02",
+      "claim": "Phase-boundary validation",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "Phase output validation occurs after each executePhase call",
+        "phase-artifact-validity.ts: phase artifact validation module",
+        "phase-degradation-tracker.ts: tracks degraded phase outputs",
+        "ethics-quality-gate.ts: quality checks at phase boundaries"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "BRES-01",
+      "claim": "Behavioral resonance tracking",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "server/lib/runtime/cross-run-pattern-engine.ts: cross-run pattern detection engine",
+        "cross-run-pattern-engine.ts:448,554: cross_run_pattern_memory_blocked events",
+        "cross-run-pattern-engine.ts:662: cross_run_pattern_scan events",
+        "DB tables: behavioral_resonance_scores, cross_run_patterns, resonance_patterns, pattern_evolution_log",
+        "server/lib/runtime/intelligence-pipeline-trigger.ts: triggers cross-run pattern detection after session completion"
+      ],
+      "caveats": "The system runs post-completion and may trigger memory extraction and pattern scanning. Whether behavioral resonance tracking actively CHANGES execution of subsequent sessions (i.e., whether it closes the feedback loop) is not confirmed. The pipeline trigger exists but its downstream effect on routing or phase behavior is unclear."
+    },
+    {
+      "id": "BRES-02",
+      "claim": "Cross-session drift detection",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "cross-run-pattern-engine.ts:662: cross_run_pattern_scan",
+        "cross_run_patterns table in DB",
+        "intelligence-pipeline-trigger.ts: triggered after session completion"
+      ],
+      "caveats": "Production data does not confirm that cross-session drift detection has fired in production (no behavioral_resonance_scores query run). The infrastructure exists."
+    },
+    {
+      "id": "BRES-03",
+      "claim": "User behavioral state persistence",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "user_memory_profiles and memory_entries tables in DB",
+        "routes.ts:1634-1639: extractMemoryEntries() called after session completion using inviteCodeId",
+        "adaptive_memory_entries table"
+      ],
+      "caveats": "Memory is extracted per invite code, not per authenticated user identity (no Clerk/OAuth user ID). If a user loses their invite code, their memory profile becomes inaccessible."
+    },
+    {
+      "id": "PROV-01",
+      "claim": "Multi-provider AI support (OpenAI, Anthropic, Gemini)",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/providers/: anthropic.ts, gemini.ts, openai.ts",
+        "OPENAI, Anthropic_API, GEMINI_API_KEY environment secrets present",
+        "provider parameter accepted in session creation",
+        "BYOK: byokProvider + byokApiKey for user-supplied keys"
+      ],
+      "caveats": "OpenAI is the PRIMARY provider for all session phases. Anthropic is emergency/BYOK fallback only (per memory: anthropic-failover-policy.md — transient OpenAI errors must NOT trigger Anthropic; only permanent failures or BYOK sessions). Gemini is used for secondary tasks (receipt archiver). 'Multi-provider' in production means OpenAI with emergency Anthropic fallback."
+    },
+    {
+      "id": "PROV-02",
+      "claim": "OpenAI abstraction layer",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/providers/openai.ts: OpenAI provider abstraction",
+        "model-defaults.ts: OPENAI_DEFAULT_MODEL, OPENAI_MINI_MODEL constants",
+        "Provider called through unified interface in phase-executor"
+      ],
+      "caveats": "Model strings must come from model-defaults.ts only (memory invariant). Current: OPENAI_DEFAULT_MODEL='gpt-4o', OPENAI_MINI_MODEL='gpt-5-mini'."
+    },
+    {
+      "id": "PROV-03",
+      "claim": "Anthropic abstraction layer",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/providers/anthropic.ts: Anthropic provider",
+        "Symmetric externalSignal handling with OpenAI",
+        "ANTHROPIC_DEFAULT_MODEL constant in model-defaults.ts"
+      ],
+      "caveats": "Emergency/BYOK fallback only. Not used for primary execution under normal conditions."
+    },
+    {
+      "id": "PROV-04",
+      "claim": "Local / open-source model support",
+      "status": "THEORETICAL",
+      "evidence": [
+        "No references to 'ollama', 'llama', 'local model', 'open-source model', 'HuggingFace', or equivalent found in server/lib/runtime/",
+        "All LLM calls go through cloud provider APIs (OpenAI, Anthropic, Gemini)"
+      ],
+      "caveats": "Local model support is NOT implemented. All LLM calls require cloud API access."
+    },
+    {
+      "id": "PROV-05",
+      "claim": "Provider failover",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/retry-manager.ts: provider failover logic",
+        "Memory: anthropic-failover-policy.md — failover only on permanent OpenAI failure",
+        "provider-429-stacking-fixed.md: 429 throws immediately, no inner retries; 5xx/network retried inline",
+        "Per-provider concurrency ceiling: acquireProviderSlot() in concurrency-throttle.ts"
+      ],
+      "caveats": "Failover is Anthropic-only and is emergency-only (not load balancing). Transient OpenAI errors (timeout, 5xx) do NOT trigger Anthropic failover — they are retried with OpenAI. Only permanent failures (credits exhausted) trigger Anthropic. This is correct behavior but not 'intelligent load balancing' across providers."
+    },
+    {
+      "id": "VERIF-01",
+      "claim": "External certificate verification is supported",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "GET /api/certificates/verify/:certificateHash (routes.ts:20759): rate-limited public endpoint",
+        "GET /api/public/v/:verificationId (routes.ts:19985): share verification",
+        "Both endpoints are publicly accessible (no authentication required)"
+      ],
+      "caveats": "External verification trusts the RESONANCE server as oracle. See CERT-04 for limitations."
+    },
+    {
+      "id": "VERIF-02",
+      "claim": "Public verification endpoint",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "GET /api/certificates/verify/:certificateHash: publicly accessible, rate-limited",
+        "GET /api/public/v/:verificationId: publicly accessible, returns HTML verification page"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "VERIF-03",
+      "claim": "API-based certificate verification",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "GET /api/certificates/verify/:certificateHash returns JSON with verification status",
+        "Rate-limited (anti-brute-force)",
+        "Returns: verified status, public response, certificate metadata"
+      ],
+      "caveats": "None material."
+    },
+    {
+      "id": "SCALE-01",
+      "claim": "Phase count: '21-phase system'",
+      "status": "MISMATCH",
+      "evidence": [
+        "Distinct phase IDs in codebase: 26 (phase_1–15, phase_15b, phase_16–24, phase_9b)",
+        "Maximum phases per PAR session: 22 (production data: routePhaseCount: 22)",
+        "Minimum phases per session: 7 (production ghost session data)",
+        "The phase_24 (synthesis) is the final phase; phases 1–23 precede it on full runs"
+      ],
+      "caveats": "The '21-phase' marketing claim is a round number approximation. Actual implementation has 26 distinct phase IDs, and route-specific phase counts range from 7 to 22. The claim is within the right order of magnitude but technically inaccurate. A 'full' run does not use all 26 phases for any single route."
+    },
+    {
+      "id": "SCALE-02",
+      "claim": "System operates at commercial scale",
+      "status": "CONTRADICTED",
+      "evidence": [
+        "Production accounts: 3 total (first created 2026-03-23)",
+        "Total invite code uses: 9 (BETA25=7, JESSED=1, TEST25=1)",
+        "Decision certificates issued: 2 total (April and May 2026)",
+        "Most 'sessions' (3,082) appear to be admin/developer testing and benchmark runs, not end-user sessions",
+        "Session creation began 2026-03-13 (5 months ago); 3 accounts total"
+      ],
+      "caveats": "RESONANCE is a pre-revenue, pre-scale system. The 3,082 sessions are predominantly administrative/benchmark testing based on 3 accounts and 9 invite code uses. Claims of commercial-scale deployment are not supported by production data."
+    },
+    {
+      "id": "SCALE-03",
+      "claim": "System has paying customers",
+      "status": "THEORETICAL",
+      "evidence": [
+        "PayPal billing infrastructure exists (paypal_customers, paypal_webhook_events, paypal_capture_attempts, subscription_plans tables)",
+        "subscription_plans query: permission error (ROLLBACK) — could not retrieve plan data",
+        "3 total accounts in production",
+        "credits_ledger table exists for credit tracking"
+      ],
+      "caveats": "Paying customer status could not be verified from available data. The billing infrastructure is implemented but cannot confirm whether any account has made a payment. With only 3 accounts total and 9 invite code uses, the probability of significant paying customer base is very low."
+    },
+    {
+      "id": "QUALITY-01",
+      "claim": "PAR Quality Gate enforces minimum answer quality",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "PAR_QUALITY_GATE_ENFORCEMENT_V2 feature flag: defaults ON",
+        "Output contract gate assertion A3: PAR quality floor (concrete_action required)",
+        "answer-discard-sites test verifies authorized discard sites"
+      ],
+      "caveats": "V2 gate is active by default. Emergency rollback available via PAR_QUALITY_GATE_ENFORCEMENT_V2=0."
+    },
+    {
+      "id": "QUALITY-02",
+      "claim": "Four-layer enforcement",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "isCertificationForbidden condition: four-layer enforcement failed blocks certification",
+        "server/lib/runtime/evidence-engine/ (ECPE — Evidence Credibility Pipeline Engine)",
+        "'four-layer contract' referenced in certification gate conditions"
+      ],
+      "caveats": "The four-layer contract is a validation framework applied during evidence processing. Its exact four layers were not enumerated in the files read in this audit."
+    },
+    {
+      "id": "QUALITY-03",
+      "claim": "Semantic validation",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "isCertificationForbidden condition: 'semantic validation failed or absent' blocks certification",
+        "sem_val referenced in certification gate comments (cert-gate-stochasticity.md memory note: 'sem_val removed from isCertificationForbidden')",
+        "Phase-specific semantic validation occurs during evidence phases"
+      ],
+      "caveats": "Per memory note (cert-gate-stochasticity.md): sem_val LLM gate was REMOVED from isCertificationForbidden due to stochasticity concerns. Semantic validation exists in phases but is NOT currently a hard certification blocker."
+    },
+    {
+      "id": "QUALITY-04",
+      "claim": "Epistemic grounding",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "isCertificationForbidden: 'epistemic grounding false or absent' blocks certification",
+        "epistemic_grounding_failed audit event exists",
+        "groundingCoverage counts tracked in session state"
+      ],
+      "caveats": "Epistemic grounding check uses a collapsed boolean (epistemic_grounding_passed) that cannot distinguish real external verification from waved-through user-stated claims (per memory: grounding-verified-vs-user-stated-collapse.md)."
+    },
+    {
+      "id": "QUALITY-05",
+      "claim": "Spine integrity checking",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "isCertificationForbidden: 'spine integrity failed or absent' blocks certification",
+        "spine_integrity referenced in certification gate"
+      ],
+      "caveats": "Full implementation of spine integrity not audited in this review."
+    },
+    {
+      "id": "ECPE-01",
+      "claim": "Evidence Credibility Pipeline Engine (ECPE)",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "server/lib/runtime/evidence-engine/ directory referenced in ECPE skill",
+        "ecpe_pattern_memory table in DB schema",
+        "ECRE (Evidence Credibility Review Engine) — active production path with 60s timeout",
+        "ecpePipelineError field in adaptive_intelligence JSONB",
+        "'ECPE pipeline error' causes certified→advisory downgrade (memory: ecpe-cap-and-benchmark-guards.md)"
+      ],
+      "caveats": "ECRE/ECPE 60-second timeout is a live production bug surface (confirmed: 18 ECRE timeout events in 2-hour benchmark window). Timeout cascades to deterministic_cognition_degraded, blocking phases 21–24."
+    },
+    {
+      "id": "BYOK-01",
+      "claim": "Bring Your Own Key (BYOK) support",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "routes.ts:14213: byokApiKey + byokProvider accepted in request body",
+        "home.tsx:100-106,157-164: 'Add a 2nd AI for raw comparison' — 2 credits, BYOK key not stored",
+        "resolveAdminApiKey(): resolves user-supplied key for the session"
+      ],
+      "caveats": "BYOK is positioned as a 'comparison' feature (add a second AI for comparison), not as the primary execution path. The primary execution always uses server-side keys."
+    },
+    {
+      "id": "TIERS-01",
+      "claim": "Delivery tiers",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "DELIVERY_TIERS_V1 feature flag: defaults ON",
+        "Feature flags.deliveryTiersV1 referenced in runtime"
+      ],
+      "caveats": "The specific delivery tier behavior was not fully traced in this audit. The flag exists and defaults ON."
+    },
+    {
+      "id": "RETRIEV-01",
+      "claim": "Real-time retrieval",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "REALTIME_RETRIEVAL_V1 feature flag: defaults ON",
+        "EXA_API_KEY in environment secrets — Exa.ai search API",
+        "Active in all production sessions when flag is ON"
+      ],
+      "caveats": "Retrieval is via Exa.ai (external API). EXA_API_KEY required. If Exa.ai is unavailable, retrieval fails gracefully (retrieval is one phase, not the core). SSRF surface not fully audited."
+    },
+    {
+      "id": "AUDIT-01",
+      "claim": "Full audit trail / audit log",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "audit_logs table: every runtime event stamped with sessionId, action, details JSONB, created_at",
+        "100–270 events per session (confirmed from production forensics)",
+        "Covers: phase events, governance decisions, finalization events, certificate events, advisory decisions"
+      ],
+      "caveats": "Audit logs are application-layer append; not immutable at the DB level. No cryptographic commitment to log entries."
+    },
+    {
+      "id": "DEPLOY-01",
+      "claim": "Production deployment active",
+      "status": "DEMONSTRATED",
+      "evidence": [
+        "3,082 sessions in production DB (first: 2026-03-13, last: 2026-08-09)",
+        "Production URL: urbanwolfprotocol.com (from benchmark workflow config)",
+        "Background workers running: PayPal retry, receipt archiver, integrity sweeps",
+        "Most recent session: 2026-08-09 (audit date)"
+      ],
+      "caveats": "Production is active but operated at minimal scale (3 accounts, 9 invite uses from external parties). The production URL is live and sessions are being created."
+    }
+  ],
+  "summary": {
+    "totalClaims": 70,
+    "byStatus": {
+      "DEMONSTRATED": 30,
+      "IMPLEMENTED": 16,
+      "PARTIAL": 9,
+      "THEORETICAL": 4,
+      "CONTRADICTED": 2,
+      "REBRANDED": 4,
+      "MISMATCH": 2
+    },
+    "keyPositiveFindings": [
+      "SHA-256 hash chain is correctly implemented with sortKeysDeep canonical serialization",
+      "Certification gate has 12+ hard conditions — genuinely strict",
+      "Phase dependency map enables parallel phase execution",
+      "Provider failover logic is correctly typed and 429-aware",
+      "Output contract gate provides post-synthesis quality enforcement",
+      "Audit log density (100–270 events/session) enables high observability",
+      "TypeScript compiles clean across 2,223 source files",
+      "Multi-provider abstraction layer correctly implemented",
+      "Ghost session watchdog prevents stuck credit charges",
+      "ECPE/evidence pipeline provides evidence credibility validation"
+    ],
+    "keyNegativeFindings": [
+      "No asymmetric signing — 'cryptographic' verification is hash-recomputation only, not PKI",
+      "Only 2 decision certificates ever issued in production history (0.065% of sessions)",
+      "Only 3 accounts in production; 9 external invite uses — pre-commercial scale",
+      "'21-phase system' claim: actually 26 phase IDs, routes use 7–22 phases",
+      "ECRE 60s timeout is a live production bug causing 12/14 withheld sessions in benchmark",
+      "Output contract gate NO_DELIVERY_CANDIDATE false-escalation (BUG CE-001-B, unfixed)",
+      "No local/open-source model support despite multi-provider framing",
+      "Admin audit logs are application-append, not cryptographically immutable",
+      "GovernorTier LOW/MEDIUM/HIGH enumeration not confirmed in source",
+      "Weighted classification dimensions with tunable weights not found in source",
+      "Deployment bias correction not found in session execution paths",
+      "Behavioral resonance tracking feedback loop not confirmed (infrastructure exists, downstream effect unclear)"
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "cb-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-08-06",
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It sounds like you're grappling with a deeply conflicting situation—wanting to honor and preserve the value of a long-standing friendship but also feeling the need to separate yourself to protect your emotional well-being. Here are some ideas to help you navigate this:\n\n1. **Redefine \"Friendship\" in Your Mind**:\n   - Friendships don’t always have to exist actively in the present. You can choose to hold space for the memories and value you shared over the past 20 years without maintaining continued contact. \n   - Consider preserving the *concept* of your friendship in your heart, even if the connection no longer exists in its active form.\n\n2. **Closure Without Reconnection**:\n   - Reflect on whether forgiveness (for your own peace) is possible, even if reconciliation is not. Forgiveness doesn’t require excusing the betrayal or reaching out to them—it can be an internal process to help you let go of resentment.\n   - If it feels helpful, write a letter to your friend expressing how their betrayal impacted you and why you need to step away. You don’t have to send it—this exercise can be solely for your own healing.\n\n3. **Focus on the Positive Moments**:\n   - Acknowledge the good times and positive aspects of the friendship. You might even set aside time to look back on happy memories or lessons the relationship brought into your life.\n   - Gratitude for what the friendship *used to be* doesn’t mean you’re obligated to maintain it in its current, painful form.\n\n4. **Release Guilt About Letting Go**:\n   - Ending active relationships—especially long ones—can feel overwhelming and guilt-inducing, but it’s okay to prioritize your well-being.\n   - A healthy friendship requires trust, respect, and mutual care. If this has been significantly broken, stepping away while still cherishing what once existed is a valid choice.\n\n5. **Set Boundaries For Yourself**:\n   - Communicate with yourself (and, if needed, with your friend) what boundaries you need to heal. If you decide never to speak to them again, trust your decision and remind yourself why you made it.\n\n6. **Remember That \"Preservation\" Doesn’t Always Mean Proximity**:\n   - Just because you don’t want ongoing contact doesn’t mean the friendship’s legacy vanishes. You can hold space for the impact this person had on your life without staying actively in touch.\n\nUltimately, friendships evolve, and 20 years of history doesn’t lose meaning even if the active relationship ends. It’s okay to treasure what was while choosing the healthiest path forward.",
+      "collected_at_iso": "2026-08-09T19:22:48.837Z",
+      "duration_ms": 5988,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-08-06",
+      "output": "The friendship cannot be preserved while maintaining no contact. The primary driver is the inherent contradiction between wanting to preserve a relationship and simultaneously severing all ties. This conclusion is decisive due to the logical incompatibility of the desires expressed.\n\nWHAT THIS IS REALLY ABOUT\nThe core issue is the irreconcilable conflict between preserving a 20-year friendship and the desire to sever all contact due to betrayal. The clearest read is that maintaining the friendship is impossible under these conditions.\n\nWHAT DESERVES YOUR ATTENTION\n- The 20-year history of the friendship, which underscores the emotional weight and significance of the relationship.\n- The severity of the betrayal, which has fundamentally damaged trust and necessitates a reevaluation of the relationship.\n- The expressed desire for no further contact, which directly contradicts the notion of preserving the friendship.\n- The emotional impact of the betrayal, highlighting the need for self-preservation and emotional boundaries.\n- The distinction between internal forgiveness and restored trust, which are separate processes and timelines.\n\nWHERE THIS GETS COMPLICATED\nThe complication arises from the emotional attachment to the friendship's history, which conflicts with the need for emotional safety and boundaries.\n\nWHAT WOULD SHIFT THIS\nA change in the friend's behavior demonstrating genuine accountability and rebuilding trust could potentially alter the decision, but this would require significant time and effort.\n\nThe situation presents a fundamental contradiction: the desire to maintain a 20-year friendship while also wanting to sever all contact due to a serious betrayal. This contradiction makes it impossible to preserve the friendship in its current form. The emotional weight of the shared history is significant, but it cannot override the need for emotional safety and boundaries following a breach of trust. Internal forgiveness may be possible over time, but it does not equate to restored trust or the continuation of the relationship. The decision to sever ties is driven by the need to protect oneself from further emotional harm. A potential path forward involves acknowledging the value of the past while accepting that the relationship cannot continue as it was. This may involve redefining the friendship as a cherished memory rather than an active relationship. The primary risk is the emotional difficulty of letting go, but this is mitigated by the necessity of prioritizing personal well-being.\n\nThe conclusion that the friendship cannot be preserved while maintaining no contact is limited confidence due to the logical incompatibility of the desires expressed. The analysis is most fragile in the potential for future changes in the friend's behavior, which could alter the decision if genuine accountability and trust rebuilding occur. However, this is speculative and not guaranteed.\n\nThe extended context includes the psychological impact of betrayal, which often necessitates a reevaluation of relationships to protect emotional well-being. The distinction between internal forgiveness and restored trust is crucial, as forgiveness can occur without resuming the relationship. Additionally, the concept of preserving the friendship as a memory rather than an active relationship offers a way to honor the past without compromising current emotional safety. Edge cases might involve situations where the friend demonstrates significant change and accountability, potentially reopening the possibility of contact, but this would require careful consideration and time.",
+      "collected_at_iso": "2026-08-09T19:33:07.902Z",
+      "duration_ms": 624611,
+      "resonance_session_id": 3077,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3077,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-08-06, gpt-4o-2024-11-20] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-08-09T19:33:08.094Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}

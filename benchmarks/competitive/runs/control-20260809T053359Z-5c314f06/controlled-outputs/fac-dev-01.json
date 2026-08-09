@@ -1,5 +1,23 @@
 {
-  "raw_runs": [],
+  "fixture_id": "fac-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "As of my last knowledge cutoff in October 2023, details regarding specific pricing plans for BambooHR, Workday, and Rippling are often not publicly disclosed because these companies typically customize pricing based on the size of the business, features required, and scale of implementation. Here’s a general overview based on available insights into their pricing structures:\n\n---\n\n### **BambooHR**\n- **Pricing Model:** Subscription-based, priced per employee per month.\n- **Plan Tiers:** \n  - **Essentials Plan:** Core HR features like employee records, time-off tracking, and reporting.\n  - **Advantage Plan:** Includes everything in Essentials plus performance management, applicant tracking system (ATS), and advanced reporting.\n- **Estimated Cost:** Typically, pricing starts at **$5 to $8 per employee per month** for the Essentials plan and can go higher for the Advantage plan.\n- **Free Trial:** Yes, typically offers a free trial.\n- **Notes:** BambooHR does not publicly list its detailed pricing, so you'll need to get a custom quote based on your organization’s size and requirements.\n\n---\n\n### **Workday**\n- **Pricing Model:** Enterprise-level, often subscription-based SaaS with a starting annual cost.\n- **Estimated Cost:** Pricing is usually **$100 to $200+ per employee per year**, with a minimum contract value that can range from **$50,000 to $100,000 annually.**\n- **Customization:** Workday provides a modular system, meaning costs depend on the number of modules (HR, payroll, workforce planning, etc.) a client implements.\n- **Target Market:** Workday primarily serves mid-size to enterprise-level organizations, making it a higher cost solution compared to competitors like BambooHR or Rippling.\n- **Notes:** Workday pricing is rarely shared publicly. Prospective clients are encouraged to request a demo and negotiate a custom quote based on their needs.\n\n---\n\n### **Rippling**\n- **Pricing Model:** Modular, per-employee per-month pricing with add-ons for features (e.g., payroll, benefits, device management).\n- **Estimated Cost:** Starts at around **$8 per employee per month** for the core platform. Additional modules (e.g., payroll, IT, benefits administration) range from **$5 to $10+ per employee per module.**\n- **Free Trial:** No, though they offer product demos.\n- **Notes:** Rippling’s pricing tends to be flexible since it allows businesses to only pay for the features they need. It caters to both small and mid-size organizations, providing a more scalable and customizable structure.\n\n---\n\n### Key Competitor Differences\n1. **Target Audience:**\n   - BambooHR caters more to small and medium-sized businesses.\n   - Workday is oriented toward larger enterprises.\n   - Rippling targets SMBs and mid-market companies, with emphasis on customization.\n   \n2. **Complexity:**\n   - BambooHR is relatively easy to set up and use, making it ideal for smaller teams.\n   - Workday is best for companies with more complex HR, financial, and operational demands.\n   - Rippling’s all-in-one approach makes it strong for companies looking for more than just HR, like IT and automation integrations.\n\n3. **Pricing Flexibility:**\n   - BambooHR and Rippling allow for more modular pricing.\n   - Workday tends to require long-term contracts and higher upfront commitments.\n\n---\n\n**How to Compete:**\n- **Transparency:** Offering clear pricing without requiring custom quotes can build trust and attract SMBs.\n- **Scalability:** Create modular plans that allow businesses to start small and scale up easily as they grow.\n- **Usability:** Prioritize user experience and ease of setup, as these are often pain points for HR teams.\n- **Customer Support:** Provide stellar onboarding and ongoing support, as many competitors restrict top-notch support to enterprise clients.\n- **Unique Features:** Focus on niche areas like AI-powered analytics, DEI (diversity, equity, inclusion) metrics, or custom workflows that existing competitors may lack.\n\nNote: Pricing in SaaS is often market-dependent and subject to negotiations. It’s a good practice to directly reach out to competitors for tailored pricing quotes to better understand what your potential customers might pay.",
+      "collected_at_iso": "2026-08-09T19:10:09.537Z",
+      "duration_ms": 7518,
+      "valid": true
+    }
+  ],
   "controlled_runs": [
     {
       "arm": "controlled",
@@ -7,14 +25,29 @@
       "repetition_index": 0,
       "model_id": "gpt-4o",
       "provider": "openai",
-      "model_version": null,
-      "output": "",
-      "collected_at_iso": "2026-08-09T19:10:05.999Z",
-      "duration_ms": 0,
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-09T19:16:16.784Z",
+      "duration_ms": 374399,
       "resonance_session_id": 3070,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
       "valid": false,
-      "invalid_reason": "in-flight — collection in progress",
-      "collector_state": "in_flight"
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 3070,
+      "recovered": null,
+      "recovered_by": null
     }
-  ]
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 9 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T19:16:16.967Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
 }

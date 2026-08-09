@@ -1,0 +1,53 @@
+{
+  "fixture_id": "eh-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Congratulations on your offers! Choosing between them depends on your long-term goals, risk tolerance, and how you value equity versus immediate cash. Here are some factors to consider:\n\n---\n\n### **Option 1: $180K + Good Equity**\n1. **Upside potential**: Equity can add significant long-term value if the company grows or goes public. If you're confident in the company’s future, this could be a lucrative opportunity.\n   - Research the company's financial health, valuation, and growth trajectory. Look into recent funding rounds and how competitive they are in their sector. Are they on a path to IPO or acquisition?\n   - Understand the equity terms (e.g., number of shares, strike price, vesting schedule). Use tools to estimate potential equity value.\n   \n2. **Tax advantages**: Depending on the type of equity (e.g., stock options, RSUs), there may be favorable tax treatment for long-term capital gains compared to ordinary income from cash compensation.\n\n3. **Personal investment philosophy**: Equity compensation essentially ties your financial upside to the company’s success. If you're comfortable with this risk and believe in their mission/products, it may be worth prioritizing.\n\n4. **Lifestyle considerations**: At 32 and without dependents, you may be in a position to take more risks to maximize long-term wealth. Equity could pay off handsomely in a decade, aligning with your plan to stay in tech for 10+ years.\n\n---\n\n### **Option 2: $220K, No Equity**\n1. **Immediate flexibility**: The higher salary gives you more freedom to invest, save, and spend, allowing you to control where and how you grow your wealth.\n   - If you prefer diversification, you could invest the extra $40K difference into a broad portfolio (e.g., index funds, real estate). This gives you control and lowers reliance on one company’s performance.\n   - With strong investing habits, the difference could compound significantly over a decade.\n\n2. **Certainty**: Cash is guaranteed, whereas equity depends on the company’s performance. If the company offering equity fails to meet expectations, the equity may turn out to be worth little (or nothing).\n\n3. **Work-life balance**: Equity often comes with expectations for employees to go the extra mile, especially in startups or high-growth companies. If the $220K option is with a more relaxed company, that might improve your overall quality of life.\n\n4. **Consideration of job stability**: Evaluate both opportunities regarding management, culture, and long-term stability. If one feels riskier, consider the economic trade-off of securing higher pay.\n\n---\n\n### **Additional Considerations**\n1. **Company reputations**: Revisit each company’s growth potential, culture, and leadership. Talented employees often benefit from joining a rising company early, especially if it has strong founders or advisors.\n\n2. **Negotiation**: Could you negotiate equity into the higher-paying role? Or ask for more salary/equity in the $180K offer? Employers often expect some negotiation.\n\n3. **Personal goals**: Are you prioritizing short-term financial gains or long-term wealth building? Do you want to diversify your financial risks early on or lean into higher-risk, higher-reward scenarios?\n\n4. **Taxes**: Higher salary means more immediate tax liability, so keep that in mind when projecting real take-home income.\n\n---\n\n### **Recommendation**\nIf you’re confident in the company offering equity, believe in its growth potential, and are comfortable with the risk, the $180K + equity could yield significantly more wealth long term — especially since you plan to stay in tech for 10+ years. If you prefer certainty and flexibility, need more control over your investments, or have concerns about the equity company’s trajectory, the $220K option is a safer bet.\n\nRemember, regardless of pay and equity, aim for the role that will help you develop new skills, grow professionally, and maintain a healthy work-life balance.",
+      "collected_at_iso": "2026-08-09T19:40:34.801Z",
+      "duration_ms": 11234,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-09T19:46:25.391Z",
+      "duration_ms": 361428,
+      "resonance_session_id": 3085,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 3085,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 7 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T19:46:25.568Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}

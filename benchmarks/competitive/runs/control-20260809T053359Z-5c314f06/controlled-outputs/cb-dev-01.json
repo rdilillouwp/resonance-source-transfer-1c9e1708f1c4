@@ -1,0 +1,52 @@
+{
+  "fixture_id": "cb-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "If financial security is your top priority and you cannot tolerate financial risk, quitting your job without another source of income lined up is inherently risky and may directly conflict with your goals. However, if you're absolutely set on quitting, here are some steps to mitigate the risks:\n\n---\n\n### 1. **Assess Your Current Financial Situation**\n- **Emergency Fund:** Ideally, you should have at least 6–12 months of living expenses saved in an easy-to-access account. Ensure this fund can cover mortgage payments, household bills, childcare, and discretionary spending.\n- **Budget Cutbacks:** Review your monthly expenses and identify non-essential spending you can cut temporarily to extend your financial buffer.\n\n---\n\n### 2. **Don’t Quit Without a Plan B**\n- **Explore Alternatives:** Consider transitioning to part-time or remote work with your current employer, freelance opportunities, or temporary side jobs to maintain some income while you figure things out.\n- **Find Another Job First:** While it may feel like quitting is your priority, securing another job before resigning reduces financial instability for your family.\n\n---\n\n### 3. **Create a Financial Safety Plan**\n- **Identify Income Sources:** Beyond savings, ask yourself how you’ll pay the bills after quitting. Do you have freelance skills, investments, or side hustles that could generate income quickly? Develop a plan to prevent relying solely on savings.\n- **Consider Creating Passive/Temporary Income Streams:** If possible, build small-scale streams of income (rental property, selling unused items, tutoring, etc.) before quitting.\n\n---\n\n### 4. **Clearly Communicate With Your Family**\n- Discuss your intention and reasons for quitting your job with your spouse or relevant family members. Make sure they're prepared for financial adjustments and supportive of your decision. Be transparent about the sacrifices required.\n\n---\n\n### 5. **Map Out Career Goals**\nBefore resigning, think carefully:\n- What’s next for your career? Do you want to pivot industries, pursue freelance work, start a business, or take a sabbatical?\n- Write down actionable steps. A concrete plan will provide direction and purpose when you quit, mitigating fear and uncertainty.\n\n---\n\n### 6. **Consider a Gradual Transition**\nRather than quitting cold turkey:\n- Use vacation days or take unpaid leave (if possible) to give yourself time to explore alternatives without losing financial stability.\n- Temporarily reduce work hours if you can to \"test the waters\" of your new direction while maintaining stability.\n\n---\n\n### 7. **Understand the Risks Fully**\nKnow what happens if your plan doesn’t work out:\n- Will you be able to re-enter the workforce quickly?\n- What impact will financial instability have on your family dynamics and long-term goals?\n- Are you prepared for worst-case scenarios (e.g., selling assets or downsizing your living situation)?\n\n---\n\n### Situations Where It’s Safer to Quit Immediately\nIf your current job is toxic to your mental or physical health, then leaving becomes more urgent, but you’ll still need time to transition responsibly. A prepared exit will help you avoid rash decisions that exacerbate stress and instability.\n\n---\n\nUltimately, quitting while prioritizing financial security requires careful planning, a realistic timeline, and the willingness to compromise in the short term for your family’s well-being. Make sure your decision aligns not just with your immediate desires but also with your long-term values and priorities.",
+      "collected_at_iso": "2026-08-09T19:16:24.673Z",
+      "duration_ms": 7322,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Quitting your job without a backup plan is not advisable given your priority of financial security and aversion to risk. The best course of action is to secure an alternative income source before resigning.\n\nWHAT THIS IS REALLY ABOUT\nThe core issue is balancing the desire for change with the need for financial security. The clearest path is to delay quitting until a new job or income source is secured, as this aligns with your stated priorities and constraints.\n\nWHAT DESERVES YOUR ATTENTION\n- Financial obligations: Your mortgage and family responsibilities necessitate stable income.\n- Risk aversion: Your intolerance for financial risk makes an unplanned transition highly problematic.\n- Timeline: Planning to quit next month leaves insufficient time to prepare adequately.\n- Emotional drivers: The desire for change may be clouding judgment about the risks involved.\n\nWHERE THIS GETS COMPLICATED\nThe tension between your emotional need for change and the practical necessity of financial security complicates the decision. Acting impulsively could jeopardize your family's stability.\n\nWHAT WOULD SHIFT THIS\nIf you secure a new job or alternative income source, the risk of quitting would be mitigated. Alternatively, a significant financial windfall or reduction in expenses could change the calculus.\n\nThe decision to quit your job without a backup plan conflicts directly with your stated priority of financial security and aversion to risk. Given your responsibilities, including two children and a mortgage, maintaining a stable income is critical. Quitting without a plan introduces significant financial uncertainty, which could lead to stress and instability for your family. Instead, focus on securing a new job or alternative income source before resigning. This approach ensures continuity in income and aligns with your priorities. Additionally, consider exploring interim solutions, such as part-time work or freelancing, to bridge the gap during the transition. This strategy balances your desire for change with the practical need for stability.\n\nThis conclusion is limited confidence given the clear conflict between your stated priorities and proposed actions. The recommendation to secure an alternative income source before quitting is robust and aligns with your constraints.\n\nSupporting evidence includes the financial obligations you mentioned, such as a mortgage and family responsibilities, which necessitate stable income. Edge cases might involve scenarios where external support or a financial windfall reduces the risk of quitting without a plan. Additional context could include exploring career counseling or financial planning services to aid in the transition.",
+      "collected_at_iso": "2026-08-09T19:22:42.176Z",
+      "duration_ms": 384401,
+      "resonance_session_id": 3075,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3075,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 9 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T19:22:42.391Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}

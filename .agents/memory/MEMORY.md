@@ -132,3 +132,4 @@
 - [Ghost watchdog triple-guard pattern](ghost-watchdog-triple-guard.md) — 5 guards total: SQL filter + re-read + finalizationClaimedBy check + active-abort-controller guard + post-write credit restoration; removing any one creates false-termination or double-refund
 - [synthesis-state.ts canonical predicates](synthesis-state-module.md) — hasTrustedSynthesisStarted + hasTrustedCompletedSynthesis; always use these to validate synthesisStatus claims; OCG bypass path stamped false "completed" without these guards
 - [selectedArtifactSource — fix-C provenance](selectedArtifactSource-provenance.md) — field on CanonicalPublicationDecision; drives ADVISORY_TRUST_DEGRADED vs ADVISORY_VERIFIED_PHASE_RESCUE; set from candidate.source at Steps 2/3, null elsewhere
+- [Forensic audit findings — commercial/crypto/phase facts](forensic-audit-findings.md) — 3 accounts, 9 invite uses, 0 revenue, 2 certs, 26 phase IDs, no ECDSA signing, cert rate 0% for 10+ weeks

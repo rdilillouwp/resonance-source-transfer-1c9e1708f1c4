@@ -1,0 +1,52 @@
+{
+  "fixture_id": "cb-dev-05",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry for your loss. Losing your mother is an incredibly profound experience, and it’s natural to desperately want relief from the pain. Grief is deeply personal, and while the desire to avoid additional processing is understandable, it's important to know that grief rarely operates on a predictable timeline or \"goes away\" entirely—it often changes form rather than disappearing.\n\nWithout actively working through the grief (through things like therapy, talking, self-reflection, or other forms of emotional expression), it may take longer to ease. That said, some people do notice that with time, the intense waves of pain begin to soften.\n\nOn average, many people start to perceive a shift in acute grief somewhere around 6-12 months after the loss, but this can vary dramatically from one person to the next. For some, certain moments—anniversaries, birthdays, memories—may continue to bring up emotions even years later.\n\nIn the meantime, there are small, gentle things you can do to support yourself without engaging in formal grief processes if you're not interested in those:\n\n1. **Focus on daily routines:** Structure and routine can create a sense of stability when emotions feel overwhelming or unpredictable.\n   \n2. **Take care of your body:** Eating balanced meals, exercising, and sleeping at consistent times can improve your mental well-being.\n   \n3. **Engage in activities you enjoy:** Hobbies or things that bring you even small moments of joy or peace can help nourish you during this time.\n   \n4. **Spend time in nature:** Many people find that spending time outdoors, walking, or simply breathing fresh air can gently lift them.\n\n5. **Be kind to yourself:** Let go of any pressure to “should” or “shouldn’t” feel certain ways, or to bounce back by a particular time. Give yourself permission to grieve at your own pace.\n\nIt’s okay to not want therapy or outside support, but it’s also important to be patient with yourself. Grief doesn’t follow a straight path, and healing isn’t linear—but over time, with self-care and gentleness toward yourself, you will likely start to notice more moments of lightness and calm.\n\nIf you ever do feel ready for something therapeutic—journaling, reading books on grief, or engaging in creative outlets like art or music can sometimes help without requiring you to talk to others. Whatever path you choose, know that it’s okay to take it one day at a time.",
+      "collected_at_iso": "2026-08-09T19:23:27.525Z",
+      "duration_ms": 4984,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "<!-- BLOCK_EXECUTIVE_BRIEF -->\nGrief is a deeply personal and non-linear process, and it does not have a fixed timeline for resolution. The most important factor in moving forward is finding ways to engage with your emotions and memories in a manner that feels authentic and manageable to you. This conclusion is high-confidence, as it aligns with established understanding of grief and the constraints you have provided.\n<!-- /BLOCK_EXECUTIVE_BRIEF -->\n<!-- BLOCK_CORE_READ -->\nWHAT THIS IS REALLY ABOUT\nThis is about navigating the emotional aftermath of losing your mother and finding a way to move forward while respecting your preference to avoid traditional support mechanisms. The clearest path forward is to focus on self-guided methods of processing grief that align with your preferences and allow you to engage with your emotions in a way that feels manageable.\n\nWHAT DESERVES YOUR ATTENTION\n- The six-month mark is a significant milestone in the grieving process, often associated with a shift in emotional intensity.\n- Your desire to feel better and move on is a natural and understandable response to the loss of your mother.\n- Your rejection of therapy, support groups, medication, or talking to others indicates a preference for autonomy in your grieving process.\n- The focus on time and the expectation for grief to resolve on its own suggests a need for clarity about the nature of grief and its unpredictable timeline.\n- The emotional weight of losing a parent is profound and can manifest in various ways, including feelings of longing, sadness, or even frustration.\n\nWHERE THIS GETS COMPLICATED\nGrief does not adhere to a fixed timeline, and the expectation for it to resolve on its own may lead to frustration if emotional processing is not actively engaged. Additionally, the rejection of external support limits the avenues available for navigating grief.\n\nWHAT WOULD SHIFT THIS\nA willingness to explore self-guided methods of processing grief, such as journaling, creative expression, or commemorative acts, could provide a pathway to engage with your emotions while respecting your preferences. Alternatively, a change in perspective about the role of external support might open new possibilities for healing.\n<!-- /BLOCK_CORE_READ -->\n<!-- BLOCK_FULL_ANALYSIS -->\nGrief is a process that varies greatly from person to person, and it does not have a fixed timeline or endpoint. The six-month mark is often a time when individuals begin to notice changes in the intensity of their grief, but this is not universal. Your desire to feel better and move on is a natural response to loss, and it reflects a healthy inclination toward emotional recovery. However, the expectation that grief will resolve itself without active engagement may not align with how grief typically unfolds. While you have expressed a preference to avoid therapy, support groups, medication, or discussions, there are alternative ways to process grief that do not require external intervention. For example, engaging in activities that honor your mother's memory, such as creating a personal tribute or spending time reflecting on positive memories, can be meaningful. Additionally, maintaining a routine and finding moments of joy in daily life can help you gradually integrate your loss into your ongoing life narrative. It is important to be patient with yourself and to recognize that grief is not a linear process; it may ebb and flow over time.\n<!-- /BLOCK_FULL_ANALYSIS -->\n<!-- BLOCK_CONFIDENCE -->\nThis conclusion is high-confidence, as it is based on well-established psychological understanding of grief and the constraints you have provided. The primary fragility lies in the variability of individual experiences with grief, which means that the timeline and methods for processing grief can differ significantly from person to person.\n<!-- /BLOCK_CONFIDENCE -->\n<!-- BLOCK_DEEP_VIEW -->\nWhat most people miss: Grief is often described as a journey rather than a destination, and it can involve a range of emotions and experiences that change over time.\n\nGrief is often described as a journey rather than a destination, and it can involve a range of emotions and experiences that change over time. While some people find solace in external support systems, others prefer to process their emotions independently. Finding ways to honor your mother's memory and to create a sense of connection with her legacy can be a powerful way to navigate your grief. Additionally, understanding that it is normal to feel a range of emotions and to experience ups and downs can help you approach your grief with compassion and patience.\n<!-- /BLOCK_DEEP_VIEW -->",
+      "collected_at_iso": "2026-08-09T19:31:43.049Z",
+      "duration_ms": 500088,
+      "resonance_session_id": 3079,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3079,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 14 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T19:31:43.241Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}

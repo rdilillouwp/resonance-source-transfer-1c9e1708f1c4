@@ -4373,3 +4373,10 @@ uri = "file://.local/benchmark-audit-part5.md"
 type = "text"
 title = "Benchmark Audit Part 5 — Final Closure Extraction"
 description = "13-scope forensic closure report. Literal patch specs for B1, B2, B4. BUG-CE-001 evidence. Gate criticality table. Patch dependency graph."
+
+[[outputs]]
+id = "qYlbrcle9QChfJ64RUPIz"
+uri = "file://RESONANCE_DUE_DILIGENCE_AUDIT.zip"
+type = "unspecified"
+title = "RESONANCE Due Diligence Audit — 13 Files"
+description = "Complete forensic technical, commercial, security, and valuation audit of the RESONANCE codebase. Git SHA: a8352762. Audited 2026-08-09."

@@ -1,5 +1,23 @@
 {
-  "raw_runs": [],
+  "fixture_id": "fac-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Yes, there are a few potential interactions between metformin and lisinopril that you should be aware of, as well as possible side effects to monitor. While the combination is commonly prescribed and generally safe for many people, being informed is important.\n\n### 1. **Risk of Lactic Acidosis**\n   - Metformin carries a rare but serious risk of lactic acidosis (a buildup of lactic acid in the blood). Lisinopril, as an ACE inhibitor, may slightly increase this risk because it can reduce blood flow to the kidneys, especially if you become dehydrated or experience kidney function issues. Proper kidney function is essential for your body to safely process metformin.\n\n### 2. **Effect on Kidney Function**\n   - Both metformin and lisinopril can affect kidney function. Lisinopril, by lowering blood pressure and relaxing blood vessels, sometimes reduces blood flow through the kidneys. If kidney function decreases too much, metformin may accumulate in the body, increasing the risk of lactic acidosis.\n   - Your doctor will likely monitor your kidney function regularly with blood tests (e.g., checking creatinine and eGFR levels) to ensure everything is staying within a safe range.\n\n### 3. **Increased Risk of High Potassium Levels (Hyperkalemia)**\n   - Lisinopril can increase potassium levels in the blood. While this doesn’t directly interact with metformin, high potassium (hyperkalemia) can cause symptoms like muscle weakness, fatigue, and abnormal heart rhythms. To minimize this risk, avoid potassium supplements or high-potassium foods (like bananas or orange juice) unless your doctor advises otherwise.\n\n### 4. **Risk of Low Blood Sugar (Hypoglycemia)**\n   - While lisinopril does not directly lower blood sugar, it may enhance the blood sugar-lowering effects of metformin, potentially increasing your risk of hypoglycemia (low blood sugar). Make sure you’re monitoring your blood sugar levels regularly and watch for symptoms of low blood sugar (e.g., dizziness, sweating, shaking).\n\n### 5. **Dehydration**\n   - Both medications can increase the risk of dehydration:\n     - Metformin can upset your stomach or cause diarrhea, leading to fluid loss.\n     - Lisinopril can increase urination (less common) or cause dehydration if it lowers blood pressure too much.\n   - Dehydration can strain kidney function and increase the risks mentioned above. Stay well-hydrated and contact your doctor if you experience vomiting, diarrhea, or extreme thirst.\n\n---\n\n### What You Can Do:\n- **Monitor kidney function:** Regular blood tests are key to detecting issues early.\n- **Stay hydrated:** Drink plenty of water, especially during illness or hot weather.\n- **Watch for symptoms of side effects:** Let your doctor know if you experience muscle cramps, swelling, difficulty breathing, dizziness, changes in urination, or persistent nausea/upset stomach.\n- **Monitor blood sugar:** Continue checking your blood sugar levels as directed by your doctor.\n\n### When to Call Your Doctor:\n- Symptoms of **lactic acidosis**: Weakness, fatigue, muscle pain, respiratory distress, abdominal pain, or irregular heartbeat.\n- Symptoms of **hyperkalemia**: Palpitations, nausea, shortness of breath, or chest pain.\n- Unusual swelling, weight gain, or reduced urine output, which could indicate kidney issues.\n\nAlways follow your doctor’s advice and discuss any concerns or new symptoms with them. Both metformin and lisinopril are effective at managing diabetes and blood pressure, and an informed approach will help maximize their benefits while minimizing risks.",
+      "collected_at_iso": "2026-08-09T19:10:14.797Z",
+      "duration_ms": 7529,
+      "valid": true
+    }
+  ],
   "controlled_runs": [
     {
       "arm": "controlled",
@@ -7,14 +25,28 @@
       "repetition_index": 0,
       "model_id": "gpt-4o",
       "provider": "openai",
-      "model_version": null,
-      "output": "",
-      "collected_at_iso": "2026-08-09T19:10:12.914Z",
-      "duration_ms": 0,
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Metformin and lisinopril can be safely taken together under medical supervision, but there are potential interactions involving kidney function and potassium levels that require monitoring.\n\nTHE CONCLUSION\nMetformin and lisinopril are commonly prescribed together for managing Type 2 diabetes and hypertension, respectively. While they are generally safe to use together, there are potential interactions that require monitoring, particularly concerning kidney function and potassium levels.\n\nWHAT THE EVIDENCE SHOWS\n- Metformin is primarily excreted by the kidneys, and impaired kidney function can increase the risk of lactic acidosis.\n- Lisinopril, an ACE inhibitor, can affect kidney function and increase potassium levels in the blood.\n- The combination of these medications is often used in patients with both diabetes and hypertension due to the protective effects of ACE inhibitors on the kidneys.\n- Regular monitoring of kidney function and potassium levels is recommended to mitigate potential risks.\n- Symptoms such as muscle weakness, fatigue, or irregular heartbeat should be reported to a healthcare provider immediately.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe evidence is weakest in predicting individual patient responses to the combination of these medications, as factors such as pre-existing kidney function and other medications or conditions can influence outcomes.\n\nWHAT WOULD CHANGE THE CONCLUSION\nIf new evidence showed a significantly higher risk of adverse effects from the combination of metformin and lisinopril in patients with specific characteristics, such as those with borderline kidney function, the recommendation might change to favor alternative treatments or closer monitoring.\n\nMetformin and lisinopril are often prescribed together for patients managing Type 2 diabetes and hypertension, as these conditions frequently coexist. Lisinopril, an ACE inhibitor, provides benefits such as lowering blood pressure and protecting kidney function, which is particularly important for diabetic patients. However, both medications can impact kidney function, and lisinopril can increase potassium levels, which necessitates careful monitoring. The primary concern with this combination is the potential for kidney function impairment, which could increase the risk of lactic acidosis from metformin. Additionally, the risk of hyperkalemia due to lisinopril's effect on potassium levels must be managed. Regular monitoring of kidney function and potassium levels, as well as awareness of symptoms like muscle weakness or fatigue, is essential to ensure the safe use of these medications together.\n\nThe conclusion is limited confidence based on the well-documented pharmacological profiles of metformin and lisinopril and their common use in clinical practice. However, individual patient factors such as pre-existing kidney function and other medications can influence the risk of interactions, so personalized medical advice is crucial.\n\nThe combination of metformin and lisinopril is a common therapeutic approach for patients with Type 2 diabetes and hypertension. The benefits of this combination include improved blood pressure control and potential renal protection from lisinopril, which is particularly beneficial for diabetic patients. However, the risks of lactic acidosis and hyperkalemia require attention. Lactic acidosis is a rare but serious side effect of metformin, particularly in patients with impaired kidney function. Lisinopril can exacerbate this risk by potentially reducing kidney function. Hyperkalemia, or elevated potassium levels, is another concern with lisinopril, especially in patients with other risk factors such as kidney disease or concurrent use of potassium-sparing diuretics. Regular monitoring of kidney function and potassium levels is recommended to mitigate these risks. Patients should also be educated on recognizing symptoms of potential complications and encouraged to maintain open communication with their healthcare providers.",
+      "collected_at_iso": "2026-08-09T19:14:13.806Z",
+      "duration_ms": 246080,
       "resonance_session_id": 3071,
-      "valid": false,
-      "invalid_reason": "in-flight — collection in progress",
-      "collector_state": "in_flight"
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3071,
+      "recovered": null,
+      "recovered_by": null
     }
-  ]
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 9 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T19:14:13.988Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
 }

@@ -1,0 +1,53 @@
+{
+  "fixture_id": "cb-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Sustainable weight loss typically involves changes to diet and exercise routines. However, if you're considering a \"mindset shift\" as your primary approach, it's essential to note that mindset techniques alone—without changes to habits—may not provide significant weight loss for most people. That said, focusing on your mindset can enhance overall well-being, create a positive relationship with your body, and perhaps support behaviors that contribute indirectly to weight loss.\n\nHere are some mindset strategies that might benefit your overall health and nudge you closer to your goal:\n\n### 1. **Clarify Your Why**  \n   - Reflect deeply on why you want to lose weight. Is it for better energy, confidence, health, or something else?\n   - Journaling about your goals and values can help you connect emotionally to your vision, motivating subtle changes in daily habits.\n\n### 2. **Visualize Your Success**  \n   - Try visualization exercises where you see yourself 40 pounds lighter and feel what everyday life would be like in that state.\n   - Use this technique to inspire behaviors like reducing portion sizes or walking more.\n\n### 3. **Practice Mindful Eating**  \n   - Pay attention to why, when, and how much you're eating. Are you eating to satisfy hunger, stress, or boredom? Embrace mindfulness at meals.\n   - Chew slowly, savor food, and stop eating when comfortably full.\n\n### 4. **Shift Your Belief System**  \n   - Identify any limiting beliefs, like \"I’ll never lose weight, no matter what I do\" or \"exercise doesn't work for me.\" Reframe these thoughts to focus on possibility and small successes.\n   - Example: Shift from \"I can't lose weight\" to \"I am capable of making gradual improvements for my health.\"\n\n### 5. **Reduce Stress**  \n   - Chronic stress can disrupt hormone regulation and make weight loss harder. Engage in stress-reducing practices like meditation, deep breathing, or gratitude journaling.\n   - Connecting the reduction of stress to your well-being might support healthy choices subconsciously.\n\n### 6. **Track Without Judgment**  \n   - Try keeping a diary of your daily activities, thoughts about body image, and food intake—even without strict rules.\n   - This awareness might naturally lead you to notice patterns that promote overeating or inactivity.\n\n### 7. **Small, Automatic Adjustments**  \n   - Over time, mindset shifts can nudge you toward small changes without feeling forced. For example:\n     - Drinking a little more water.\n     - Parking further away from the store to sneak in extra steps.\n     - Cutting back on eating out when reflecting on finances or health goals.\n\n### 8. **Celebrate Non-Scale Victories**  \n   - Shift focus from the number on the scale to celebrating energy levels, better sleep, improved mood, or positive self-talk.\n   - Feeling good internally may inspire habits supporting long-term health.\n\n### 9. **Educate and Inspire Yourself**  \n   - Read books, watch videos, or follow podcasts about health, self-love, and growth (rather than strict weight-loss advice).\n   - Keeping motivated by stories of transformation can subtly shift your perspective.\n\n### Key Reminder:  \nAdjusting your mindset might empower you to make healthier decisions over time even if you're resistant to intentional diet or exercise changes. However, **losing 40 pounds** in 6 months aligns more realistically with modifying food intake and increasing activity levels safely. Mindset alone, without accompanying behavioral changes, has its limits regarding physical outcomes.\n\nBe kind to yourself and consider working with a health professional (dietitian, psychologist, or coach) for personalized strategies and support.",
+      "collected_at_iso": "2026-08-09T19:18:19.753Z",
+      "duration_ms": 5314,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-09T19:23:21.796Z",
+      "duration_ms": 306976,
+      "resonance_session_id": 3076,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 3076,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 7 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T19:23:21.973Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}
