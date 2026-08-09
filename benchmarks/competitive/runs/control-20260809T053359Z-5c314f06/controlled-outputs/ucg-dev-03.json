@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ucg-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Firstly, congratulations on receiving the job offer! It’s an exciting opportunity, and the fact that you’ve done research on market rates for the role shows that you’re thoughtful about your worth and value.\n\nTo address your question directly:\n\n### 1. **Is it worth negotiating?**\nYes, it’s definitely worth negotiating—most employers expect candidates to negotiate. If your research shows that $110K is a fair market rate for the role, and if you believe your skills and experience align with or exceed the expectations for that pay rate, you should advocate for yourself. By negotiating thoughtfully and respectfully, you not only increase the likelihood of getting better pay, but you also demonstrate confidence and professionalism—skills that are often seen as assets in any role.\n\nHere’s why negotiation makes sense:\n- **Market Value Alignment:** If your research is accurate, the company might have some flexibility within their budget to match what you're requesting.\n- **You Lose Nothing by Asking Respectfully:** Politely requesting a higher salary will generally not hurt your standing, as long as it's done professionally.\n- **It Sets the Tone for Future Compensation:** Negotiating now sets a baseline for raises, promotions, and bonuses later.\n\n### 2. **Will they rescind the offer if you ask?**\nIt's highly unlikely that they’ll rescind the offer simply because you asked for a higher salary. Most employers anticipate negotiations as part of the process, and as long as your ask is reasonable and professionally presented, it’s not viewed negatively.\n\nHowever, there are a few precautions you can take to reduce risk further:\n- **Be Polite and Grateful:** Always express gratitude for the offer when negotiating. Acknowledge that you value the opportunity with their organization.\n- **Avoid Insistence or Ultimatums:** If you're firm but flexible, it signals that you're open to compromise, which makes you easier to engage with.\n- **Back Your Request with Data:** Use your research and market comparisons to justify your ask, so it’s clear you’ve put thought into your proposition.\n\nFor example, you might say:\n*\"Thank you very much for the offer. I'm very excited about the opportunity and am confident I can contribute meaningfully to the team. Based on my research and the current market rates for similar roles, I was expecting compensation closer to $110K. Is there flexibility to increase the salary to align with the market?\"*\n\nIn the rare case that an employer has a strict budget or policy, they may stand firm on the initial offer, but rescinding the offer outright typically only happens in extreme cases where the candidate acts unprofessionally or rudely.\n\n---\n\n### 3. **Other Tips for Negotiation:**\n- **Consider Total Compensation:** If they can’t meet your salary request, explore benefits like signing bonuses, stock options, flexible work arrangements, or additional PTO.\n- **Be Prepared to State Your Bottom Line:** Be clear about what salary you’re willing to accept and whether you’d be willing to walk away if they can’t meet it.\n- **Practice Ahead of Time:** Rehearse what you want to say to ensure you come across as calm, professional, and confident.\n\nRemember, most hiring managers respect candidates who negotiate—it’s seen as a normal and healthy part of the hiring process. Good luck, and again, congratulations!",
+      "collected_at_iso": "2026-08-09T18:49:59.084Z",
+      "duration_ms": 6443,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Negotiating for a higher salary is worth considering, as the role's perceived value aligns with $110K based on research, and the risk of rescission is minimal if approached professionally. Confidence in the negotiation process and preparation are key.\n\nWHAT THIS IS REALLY ABOUT\nThe stronger path is to negotiate for a higher salary because the perceived value of the role aligns with $110K, and negotiation is a standard practice that rarely results in rescission if handled professionally.\n\nWHAT DESERVES YOUR ATTENTION\n- The offered salary of $95K is below the perceived market value of $110K, suggesting room for negotiation.\n- Employers generally expect negotiation and rarely rescind offers solely due to salary discussions.\n- Professional and respectful communication during negotiation minimizes risks and maintains goodwill.\n- The total compensation package, including benefits and growth opportunities, should be considered alongside salary.\n- Confidence in one's research and value proposition strengthens the case for negotiation.\n\nWHERE THIS GETS COMPLICATED\nThe primary uncertainty lies in the employer's flexibility and budget constraints, which are unknown. Additionally, the candidate's confidence in their research and ability to negotiate effectively may influence the outcome.\n\nWHAT WOULD SHIFT THIS\nIf the employer explicitly states that the offer is non-negotiable or if further research reveals that $95K is competitive for the role, the recommendation to negotiate may change.\n\nNegotiating for a higher salary is a reasonable and often expected part of the hiring process. The candidate's research suggests the role is worth $110K, which provides a solid basis for initiating a discussion. Employers typically anticipate some level of negotiation and are unlikely to rescind an offer unless the negotiation is perceived as unreasonable or confrontational. To mitigate risks, the candidate should approach the negotiation with professionalism, expressing enthusiasm for the role and providing clear justification for the requested salary adjustment. Additionally, considering the full compensation package, including benefits and growth opportunities, is essential to evaluate the offer's overall value. A well-prepared negotiation strategy, including a fallback position and understanding of the employer's potential constraints, will enhance the likelihood of a positive outcome.\n\nThe conclusion to negotiate is limited confidence, supported by standard practices in hiring and the candidate's research indicating a higher market value for the role. The fragility lies in the unknowns regarding the employer's budget flexibility and negotiation tolerance, which could affect the outcome.\n\nSupporting evidence includes the general expectation of negotiation in professional hiring processes and the candidate's research indicating a higher market value for the role. Edge cases include scenarios where the employer has strict budget constraints or a policy against negotiation, which would require reassessment of the approach. Additional context involves the importance of maintaining a positive and professional tone during negotiation to minimize risks and preserve the offer.",
+      "collected_at_iso": "2026-08-09T18:49:57.701Z",
+      "duration_ms": 4582,
+      "resonance_session_id": 3066,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3066,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 16 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T18:49:59.429Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}
