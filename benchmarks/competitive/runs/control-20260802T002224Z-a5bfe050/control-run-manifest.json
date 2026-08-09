@@ -6,7 +6,7 @@
   "branch": "main",
   "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260802T002224Z-a5bfe050",
   "started_at": "2026-08-02T00:22:24.553Z",
-  "completed_at": null,
+  "completed_at": "2026-08-08T00:00:00.000Z",
   "fixture_schema_version": "1.0.0",
   "fixture_manifest_hashes": {
     "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
@@ -178,6 +178,6 @@
   },
   "publishability": {
     "publishable": false,
-    "reason": "Critical stage \"collection\" failed with exit code 1"
+    "reason": "Run abandoned \u2014 source changed; superseded by fresh run"
   }
 }

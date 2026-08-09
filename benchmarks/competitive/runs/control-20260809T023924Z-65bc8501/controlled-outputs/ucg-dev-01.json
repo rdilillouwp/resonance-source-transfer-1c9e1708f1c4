@@ -1,0 +1,53 @@
+{
+  "fixture_id": "ucg-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "That's a great question, and it's understandable to feel hesitant when considering antidepressants. Let’s break this down.\n\nAntidepressants can be an effective treatment for depression and related conditions, but their efficacy varies depending on the individual and the severity of their symptoms. The evidence shows:\n\n1. **Effectiveness for Moderate to Severe Depression**: Research suggests that antidepressants are generally more effective for people with moderate to severe depression. For these individuals, medications like SSRIs (selective serotonin reuptake inhibitors) or SNRIs (serotonin-norepinephrine reuptake inhibitors) can significantly alleviate symptoms.\n\n2. **Limited Impact on Mild Depression**: For individuals with mild depression, antidepressants might not provide substantial benefits compared to a placebo. In these cases, non-medication approaches like psychotherapy (e.g., cognitive-behavioral therapy) or lifestyle changes (e.g., exercise, mindfulness) might be more effective options.\n\n3. **Response Rates**: Antidepressants don't work for everyone, and studies show that approximately 30-50% of people respond well to the first medication they try. If one medication doesn’t work, your doctor may suggest switching to another or using a combination of treatments.\n\n4. **Individual Differences**: Each person reacts differently to medications based on factors such as genetics, underlying health conditions, life circumstances, and the specific type of depression. Finding the right medication often requires some trial and error.\n\n5. **Complementary Approaches**: Medications are often most effective when combined with psychotherapy or other interventions. Many people benefit from a comprehensive treatment plan that addresses both biological and psychological aspects of depression.\n\nIf you're hesitant, that’s okay—you don't need to rush the decision. It's important to weigh the pros and cons and discuss your concerns with your doctor. They can help you explore other options or suggest trying antidepressants on a trial basis to see how they work for you.\n\nRemember, there’s no one-size-fits-all solution, but being open to conversation and exploring treatment possibilities can be an empowering step toward feeling better.",
+      "collected_at_iso": "2026-08-09T03:24:24.451Z",
+      "duration_ms": 5435,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-09T03:32:02.251Z",
+      "duration_ms": 462838,
+      "resonance_session_id": 3018,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 3018,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 10 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T03:32:02.478Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

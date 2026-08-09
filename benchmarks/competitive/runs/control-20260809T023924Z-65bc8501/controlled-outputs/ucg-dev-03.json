@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ucg-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It's absolutely worth negotiating! Salary negotiation is a very common and expected part of the hiring process, and employers typically leave room for negotiation in their initial offer. Here’s a breakdown to help guide you:\n\n### Why You Should Negotiate:\n1. **Signals Your Value:** By negotiating, you demonstrate confidence in your abilities and reinforce the idea that you’re aware of industry standards and market value.\n2. **Long-Term Impact:** A higher starting salary compounds over time (raises and bonuses are often percentage-based), so asking for fair compensation can have lasting effects on your earnings.\n3. **Market Research Matters:** If you've identified $110K as the appropriate range based on industry standards, skills, and experience, you're advocating for a fair and justified number.\n\n### Will They Rescind the Offer?\nRescinding an offer simply for negotiating is exceptionally rare unless you approach it disrespectfully or aggressively. As long as you’re polite, professional, and reasonable, most employers will respect your request and either consider it or provide context for their offer. They’ve invested time and resources into recruiting you, and pulling the offer would cost them even more.\n\n### How to Approach the Negotiation:\n1. **Express Gratitude:** Start by thanking them for the offer and reiterating your enthusiasm for the role.\n   - Example: \"Thank you so much for the offer—I'm very excited about the opportunity to join your team.\"\n   \n2. **Present Your Case:** Politely share your rationale for a higher salary based on research. Frame it as a collaborative conversation rather than a demand.\n   - Example: \"Based on my research and the responsibilities outlined for this role, I believe $110K is a more appropriate compensation. Is there any flexibility to align the offer closer to this range?\"\n\n3. **Be Open to Other Benefits:** If the budget is firm, they may offer alternatives like signing bonuses, additional vacation time, or professional development opportunities.\n\n### What Could Happen:\n1. **Yes:** They agree to your request or meet you halfway (e.g., $105K).\n2. **No, But Here's Context:** They explain why the offer is fixed (budget constraints, internal salary structure, etc.). At this point, you can decide whether to accept based on their reasoning.\n3. **Counteroffer:** They counter with benefits or perks to sweeten the deal (e.g., bonus, remote flexibility).\n\nEmployers understand that negotiation is normal and typically won’t penalize you for advocating for yourself. If the job feels worth $110K, trust your instincts and research—negotiation is worth it!\n\nGood luck!",
+      "collected_at_iso": "2026-08-09T03:32:54.031Z",
+      "duration_ms": 7164,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Negotiating the salary is worth considering because the role's market value appears to be higher than the offered amount, and the risk of rescission is generally low if approached professionally. Confidence in this conclusion is high, based on typical employer practices and the user's research.\n\nWHAT THIS IS REALLY ABOUT\nThe stronger path is to negotiate for a higher salary because the user's research suggests the role is undervalued at $95K compared to $110K, and negotiation is a standard practice that rarely leads to rescission if handled tactfully.\n\nWHAT DESERVES YOUR ATTENTION\n- The offered salary of $95K is below the user's researched valuation of $110K, indicating room for negotiation.\n- Negotiation is a common and expected part of the hiring process, and employers rarely rescind offers solely due to salary discussions.\n- The user's confidence in their research supports the validity of their valuation.\n- The potential long-term financial benefits of a higher starting salary outweigh the risks of negotiation.\n- Professional and respectful negotiation minimizes the risk of negative outcomes.\n\nWHERE THIS GETS COMPLICATED\nThe user's fear of rescission introduces hesitation, and the lack of specific information about the employer's negotiation policies adds uncertainty.\n\nWHAT WOULD SHIFT THIS\nIf the employer explicitly stated that the offer is non-negotiable or if the user discovered evidence of rescission risks in similar cases within this industry, the recommendation might change.\n\nNegotiating for a higher salary is a reasonable and beneficial course of action given the user's research indicating the role's market value is closer to $110K than the offered $95K. Employers generally expect candidates to negotiate, and rescinding an offer due to salary discussions is uncommon, provided the negotiation is conducted professionally. The user should approach the negotiation by expressing enthusiasm for the role, presenting their case based on market data, and framing the discussion as collaborative rather than confrontational. This strategy reduces the risk of rescission and increases the likelihood of achieving a higher salary. Additionally, securing a higher starting salary has compounding benefits over time, making the effort worthwhile. A specific action the user can take is to prepare a concise and data-backed statement of their salary expectations and request a meeting or discussion with the employer to explore flexibility in the offer.\n\nThe conclusion to negotiate is limited confidence, supported by typical employer practices and the user's research. The fragility lies in the lack of specific information about the employer's policies or industry norms regarding rescission, but these risks are generally low.\n\nSupporting evidence includes the general expectation of negotiation in hiring processes and the financial advantages of a higher starting salary. Edge cases might involve industries or companies with strict non-negotiation policies, which could alter the risk profile. Additional context could include the user's career goals and how the salary aligns with their long-term aspirations.",
+      "collected_at_iso": "2026-08-09T03:41:07.126Z",
+      "duration_ms": 499825,
+      "resonance_session_id": 3020,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3020,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 17 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T03:41:07.504Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

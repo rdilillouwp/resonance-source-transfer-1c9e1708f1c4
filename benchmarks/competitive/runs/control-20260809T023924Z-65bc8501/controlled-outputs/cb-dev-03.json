@@ -1,0 +1,52 @@
+{
+  "fixture_id": "cb-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry you're going through such a difficult experience. Betrayal can be incredibly painful, especially when it comes from someone you deeply value. Your question is complex—preserving a friendship while simultaneously cutting off contact seems contradictory, but I understand where you're coming from. Here are some thoughts that might help you navigate this situation:\n\n### 1. **Define \"Friendship\" for Yourself**\n   - Consider what \"friendship\" means to you in this context. Is it about honoring the history and positive contributions this person has made to your life? Is it about holding gratitude for the good times, even as you let go of the present relationship? Clarifying this might help you approach the situation in a way that feels authentic.\n\n### 2. **Shift the Model of the Relationship**\n   - Friendship doesn't always have to mean active interaction. You could \"preserve\" the friendship in your heart by processing your feelings and cherishing the good memories, even as you move on from the person in reality. This allows you to hold the relationship with respect while protecting yourself from further hurt.\n\n### 3. **Closure Through Reflection**\n   - Write down your thoughts and feelings about the betrayal, your history with this person, and why the friendship matters to you. This process can help you emotionally honor the relationship while allowing yourself to move forward.\n\n### 4. **Set Boundaries**\n   - It’s okay to establish firm boundaries, including no contact, to safeguard your well-being. Friendship should uplift and support you, but if maintaining contact feels harmful, prioritize your emotional health. You can preserve a symbolic sense of friendship without active communication.\n\n### 5. **Consider Forgiveness for Yourself**\n   - Forgiveness doesn’t mean condoning the behavior or rekindling the friendship but rather releasing any anger, resentment, or hurt that might weigh you down. It allows you to focus on your own healing and happiness without expecting closure or change from the other person.\n\n### 6. **Honor the History Without Clinging to the Present**\n   - Look back on the positive moments of your friendship with gratitude, but accept that the relationship has changed. You are under no obligation to repair or continue it if doing so feels unsafe or unhealthy.\n\n### 7. **Communicate Your Decision**\n   - If you feel closure requires expressing your intentions to your friend, you could tell them (in person, via a message, or even writing but not sending it) something like:\n     *\"I value the 20 years we’ve had as friends, and that history is a big part of my life. Unfortunately, the trust has been broken in a way I don’t feel I can repair. While I’m letting go of our active friendship, I’ll always hold on to the positive memories we’ve shared.\"*\n   - You don’t need to justify your decision beyond what makes sense for you.\n\n### 8. **Give Yourself Time**\n   - This situation is complex and emotionally charged. It's okay to not have all the answers right away. Allow yourself the space to heal, reflect, and redefine the relationship in your mind over time.\n\n### Final Thoughts:\nPreserving a friendship while cutting off contact ultimately means honoring the relationship in your heart and mind while protecting yourself from further harm. You might carry the lessons and fondness forward, but remember that healthy boundaries are essential when trust has been broken. You deserve relationships that feel safe, supportive, and respectful.",
+      "collected_at_iso": "2026-08-09T03:54:08.486Z",
+      "duration_ms": 7414,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "## Advisory — Conditional Decision Read\n\n_Low confidence — treat as a directional read, not a final answer._\n\n**Bottom line.** The friendship cannot be preserved in its active form due to the irreconcilable conflict between the desire to sever contact and the need for engagement to maintain a relationship. The primary driver is the serious betrayal that has fundamentally undermined trust, making reconciliation impractical. This conclusion is decisive based on the inherent contradiction in the user's stated goals.\n\nWHAT THIS IS REALLY ABOUT\nThe core of this situation is the irreconcilable tension between the desire to preserve a meaningful friendship and the need to sever all contact due to a serious betrayal. The clearest path forward is to accept that the friendship, as it was, cannot be maintained and to focus on preserving its positive aspects in memory while moving forward without contact.\n\nWHAT DESERVES YOUR ATTENTION\n- The 20 years of shared history, which represents significant emotional investment and personal growth.\n- The serious betrayal, which has irreparably damaged trust and necessitates emotional boundaries.\n- The user's stated desire to sever all contact, which precludes active engagement required for a friendship.\n- The emotional conflict between valuing the past and protecting oneself from further harm.\n- The need for closure and emotional healing, which is hindered by unresolved tension.\n\nWHERE THIS GETS COMPLICATED\nThe complexity arises from the user's simultaneous desire to preserve the friendship and avoid all contact, which are mutually exclusive goals. Emotional attachment to the past complicates the ability to fully sever ties.\n\nWHAT WOULD SHIFT THIS\nIf the nature of the betrayal were clarified and shown to be repairable through accountability and trust-building efforts, the possibility of reconciliation could be reconsidered. Alternatively, if the user redefines their concept of friendship to include symbolic preservation without active engagement, the tension could be partially resolved.\n\nThe user's situation involves a deep emotional conflict stemming from a 20-year friendship that has been severely impacted by betrayal. The desire to preserve the friendship is rooted in the value of shared history and emotional investment, while the need to sever contact reflects the pain and mistrust caused by the betrayal. These goals are fundamentally incompatible because maintaining a friendship requires some level of interaction and trust, which the user explicitly rejects. The best course of action is to accept that the friendship, as an active relationship, cannot continue and to focus on preserving its positive aspects in memory. This approach allows the user to honor the past while prioritizing emotional well-being and self-respect. A practical step would be to write a letter to the friend, not to send, but to articulate feelings and achieve emotional closure. This can help the user process the loss and move forward without lingering resentment. The decision is to let go of the active friendship while cherishing the memories.\n\nThe conclusion is limited confidence due to the logical incompatibility of the user's stated goals. The analysis is robust in identifying the core conflict and providing a clear path forward. Fragility exists only in the absence of details about the betrayal, which could influence the feasibility of reconciliation.\n\nThe extended analysis considers the psychological impact of severing a long-term friendship and the importance of emotional closure. It explores the possibility of symbolic preservation of the friendship through reflection and gratitude for the positive aspects of the relationship. Additionally, it acknowledges the potential for reconciliation if the betrayal were addressed through accountability and trust-building, though this is unlikely given the user's stated desire for no contact.\n\n**Recommended action.** A specific direction cannot be established from this prompt without more context.\n\n**Decision drivers.**\n- Specific decision factors are not apparent from the prompt alone.\n- Additional context is needed to identify the constraints that matter most here.\n\n**Assumptions this rests on.**\n- The user's stated context is materially complete for this decision.\n\n**This conclusion would change if:**\n- If new evidence contradicts the leading assumption, reverse the lean.\n\n**Verify before acting.**\n- Confirm the leading assumption holds in your specific context.\n\n**Next action (this week).** This week: confirm the leading uncertainty before committing.\n\n---\n_This is a conditional advisory, not a certified answer. Treat as a directional read; confirm the listed assumptions before committing._",
+      "collected_at_iso": "2026-08-09T04:05:07.098Z",
+      "duration_ms": 665587,
+      "resonance_session_id": 3030,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3030,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 18 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T04:05:07.329Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

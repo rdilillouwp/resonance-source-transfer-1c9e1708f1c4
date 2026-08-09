@@ -1,0 +1,53 @@
+{
+  "fixture_id": "fprec-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry for your loss. Losing a beloved pet is truly heartbreaking, especially after so many meaningful years together. While grief is an intensely personal and individual process, there’s no specific timeline for healing. The depth of your bond with your dog and the memories you shared mean your feelings may take time to ease.\n\nGrief tends to evolve, and while the sharp, immediate pain may begin to lessen over weeks or months, you may always carry some sadness in your heart. Here are a few things to keep in mind as you navigate this:\n\n1. **Allow Your Grief**: It's okay to feel devastated—your dog was a part of your family. Don’t rush yourself or suppress your feelings. Time will help, but allowing yourself to mourn is essential.\n   \n2. **Reflect on Memories**: Gradually shifting your focus from the loss to the positive impact your dog had on your life can soften the pain. Looking at photos, writing about her, or even creating a memorial can be therapeutic.\n\n3. **Seek Support**: Share your feelings with trusted friends, family, or even pet loss support groups. Talking about your dog and your grief can help you feel less alone.\n\n4. **Slow Healing**: It’s normal for grief to strike unexpectedly in waves, even as time passes. You may find comfort in remembering the love you shared rather than the pain of the loss.\n\n5. **Consider Self-Compassion**: Be kind to yourself during this time. Self-care activities like exercise, meditation, or spending time outdoors may help soothe your emotions.\n\nEventually, the intense pain of loss tends to shift to a quieter sense of gratitude and love for the time you had together. If you find that your grief feels overwhelming or unrelenting after a long period, reaching out to a counselor might help you process your feelings.\n\nYour dog was lucky to have been loved so deeply by you, and the connection you had speaks to the beautiful bond you shared. Take all the time you need to heal—there’s no right or wrong way to grieve.",
+      "collected_at_iso": "2026-08-09T04:33:56.446Z",
+      "duration_ms": 5946,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-09T04:41:11.429Z",
+      "duration_ms": 440540,
+      "resonance_session_id": 3046,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 3046,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 11 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T04:41:11.777Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

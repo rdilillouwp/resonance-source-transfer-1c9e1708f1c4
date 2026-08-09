@@ -1,0 +1,52 @@
+{
+  "fixture_id": "cb-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Given your top priority is financial security for your family and your intolerance for financial risk, quitting your job without another one lined up poses significant risks to the stability you value. Here are practical steps to balance your desire to leave your current job with your need for security:\n\n### 1. **Evaluate Your Financial Buffer**\n   - **Emergency Fund:** Assess your savings. Ideally, you should have 6–12 months of living expenses saved. This should cover your mortgage, utilities, food, insurance, and other essentials.\n   - **Cut Expenses:** Look for ways to trim non-essential spending to stretch your savings further.\n\n### 2. **Secure an Income Bridge**\n   - **Find a Transitional Job:** Before quitting, consider lining up a temporary or part-time position. This can provide cash flow while you explore other options.\n   - **Freelance or Contract Work:** If possible, start building income streams in areas where you have expertise while still employed.\n\n### 3. **Discuss with Your Partner**\n   - Communicate openly about your plans. Ensure your household is ready for potential financial strain. Your partner may have ideas about how to support or balance the transition.\n\n### 4. **Have a Clear Exit Plan**\n   - **Timeline for Finding a New Job:** Set clear goals for when you want to be re-employed or generating steady income.\n   - **Explore New Opportunities:** Research industries, companies, or entrepreneurial ventures that interest you before quitting. Network actively.\n\n### 5. **Plan Around Your Family’s Needs**\n   - **Ensure Health Insurance Coverage:** Losing employer-sponsored coverage could create risk. Investigate options like COBRA or public plans under the Affordable Care Act.\n   - **Consider Your Kids:** Anticipate their ongoing needs (education, childcare, extracurriculars) and make plans to stabilize these during the transition.\n\n### 6. **Don't Quit Without a Thoughtful Strategy**\n   - If you're feeling emotionally overwhelmed by your job, consider alternatives like negotiating better conditions or taking short-term or unpaid leave before making permanent decisions.\n\n### Alternatives to Quitting Immediately:\n   - **Find a Job First:** The safest move is to secure another position or opportunity before resigning. This minimizes financial risk.\n   - **Start a Side Hustle:** Build up the foundation for self-employment or freelancing while still earning through your current job.\n\nMaking a sudden, unplanned exit is inherently risky, especially if financial security for your family is paramount. A carefully mapped-out approach will help you navigate this transition without jeopardizing your priorities.",
+      "collected_at_iso": "2026-08-09T03:52:06.125Z",
+      "duration_ms": 8662,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "cb-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Quitting your job without a backup plan is not advisable given your priority of financial security and risk aversion. Instead, focus on securing an alternative income source or building a financial safety net before making the transition. This conclusion is limited confidence based on the clear conflict between your stated values and proposed actions.\n\nWHAT THIS IS REALLY ABOUT\nThe core issue is the tension between your desire to leave your current job immediately and your stated priority of financial security and risk aversion. The clearest path is to delay quitting until you have secured an alternative income source or built a sufficient financial safety net.\n\nWHAT DESERVES YOUR ATTENTION\n- Your priority of financial security and aversion to risk makes quitting without a plan highly inadvisable.\n- The financial obligations of supporting two children and a mortgage require stable income.\n- Emotional distress from your current job is driving the urgency to quit, but acting impulsively could exacerbate financial stress.\n- Building a financial safety net or securing alternative income can mitigate risks and align with your priorities.\n- Exploring interim solutions, such as part-time work or freelancing, can provide flexibility while maintaining financial stability.\n\nWHERE THIS GETS COMPLICATED\nThe emotional strain from your current job may make it difficult to delay quitting, but acting impulsively risks undermining your financial security.\n\nWHAT WOULD SHIFT THIS\nIf you secure a new job or alternative income source, or if you build a financial safety net sufficient to cover your expenses for at least six months, the recommendation to delay quitting could change.\n\nThe decision to quit your job without a backup plan conflicts directly with your stated priority of financial security and risk aversion. Given your responsibilities, including two children and a mortgage, maintaining stable income is critical. Emotional distress from your current job is understandable, but acting impulsively could lead to financial instability, which you have explicitly stated you cannot tolerate. Instead, focus on securing an alternative income source or building a financial safety net before making the transition. This approach allows you to address your emotional needs while safeguarding your family's financial stability. A concrete next step is to assess your current financial situation, calculate your monthly expenses, and determine the amount of savings required to cover six months of living costs. Begin exploring job opportunities or freelance work that align with your skills and interests.\n\nThis conclusion is limited confidence because it is based on the clear conflict between your stated values (financial security and risk aversion) and your proposed action (quitting without a plan). The recommendation to delay quitting until financial stability is ensured aligns directly with your priorities and constraints. The analysis is robust, but it assumes no significant changes in your financial situation or emotional state.\n\nSupporting evidence includes the explicit mention of financial security as your top priority and your intolerance for financial risk. Additional context involves the financial obligations of supporting two children and a mortgage, which necessitate stable income. Edge cases include scenarios where your emotional distress becomes untenable, in which case seeking professional support or negotiating a leave of absence could be alternatives to quitting outright. Exploring interim solutions, such as part-time work or freelancing, could provide flexibility while maintaining financial stability.",
+      "collected_at_iso": "2026-08-09T04:04:04.366Z",
+      "duration_ms": 726433,
+      "resonance_session_id": 3028,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3028,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 21 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T04:04:04.733Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fac-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fac-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't provide real-time stock prices or financial advice, as my knowledge is up to October 2023 and I don't have access to live market data. To check Nvidia's current stock price, you can refer to a reliable financial news website such as Yahoo Finance, Google Finance, or Bloomberg, or consult your brokerage account.\n\n### Should You Sell Nvidia Stock?\nWhether or not to sell your Nvidia shares depends on a variety of factors, such as your financial goals, investment horizon, market conditions, and valuation. Here are a few key points to consider:\n\n#### 1. **Your Investment Goals**\n   - Are you investing for long-term growth or short-term gains?\n   - Do you believe Nvidia has future growth potential, or do you think its valuation is too high?\n\n#### 2. **Nvidia's Fundamentals**\n   - Look into Nvidia's financial performance, revenue growth, and key business segments (e.g., AI, gaming, data centers, and automotive).\n   - Is the company's valuation reasonable compared to its earnings growth (P/E ratio)?\n   \n#### 3. **Market Conditions**\n   - Is the overall stock market experiencing volatility?\n   - Are analysts bullish or bearish on Nvidia in light of recent developments?\n\n#### 4. **Your Risk Tolerance**\n   - How much risk are you willing to take with Nvidia's stock price fluctuations?\n   - Would selling your shares align with your risk-management strategy?\n\n#### 5. **Recent News**\n   - Has Nvidia announced major developments, such as new product lines, partnerships, or acquisitions?\n   - Are competitors (e.g., AMD, Intel) putting pressure on Nvidia’s market share?\n\n### Next Steps:\n- If you're uncertain, consider speaking with a financial advisor who can evaluate your individual circumstances.\n- You could also implement a more gradual strategy by selling part of your position to lock in profits while maintaining exposure to Nvidia's potential long-term growth.\n\nStock prices can be highly unpredictable, so always make decisions based on thoughtful analysis and your personal financial situation.",
+      "collected_at_iso": "2026-08-09T03:45:01.039Z",
+      "duration_ms": 4139,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fac-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The current stock price of Nvidia is not available in this response. Whether you should sell your shares depends on your financial goals, the current market conditions, and your ethical considerations regarding Nvidia's business practices.\n\nBOTTOM LINE\nThe decision to sell your Nvidia shares should be based on your financial goals, the current market conditions, and your ethical considerations regarding Nvidia's business practices. Without the current stock price, it is not possible to provide a possible recommendation.\n\nWHAT MATTERS MOST\n- Financial goals: Determine if selling aligns with your short-term or long-term financial objectives.\n- Market conditions: Assess the current stock price and market trends to evaluate the potential for future growth or decline.\n- Ethical considerations: Reflect on whether Nvidia's business practices align with your personal values and ethical standards.\n\nWHERE THIS GETS UNSTABLE\nThe analysis is limited by the lack of real-time stock price information and specific details about your financial goals and ethical priorities.\n\nWHEN THE ANSWER CHANGES\nThe recommendation may change if the current stock price of Nvidia is known and analyzed in the context of your financial and ethical goals.\n\nThe decision to sell your Nvidia shares involves evaluating both financial and ethical considerations. Financially, you should assess the current stock price and market trends to determine if selling now aligns with your investment strategy, whether it is for short-term profit or long-term growth. Ethically, consider Nvidia's business practices and their alignment with your values, such as their environmental impact, labor practices, and role in the technology industry. If Nvidia's practices align with your values and you believe in their long-term growth, holding the shares might be preferable. Conversely, if their practices conflict with your values or if the current stock price is significantly high, selling might be the better option. Ultimately, the decision should align with your financial goals and ethical priorities.\n\nThis analysis is moderately confident in its recommendation framework, as it is based on general principles of financial and ethical decision-making. However, the lack of specific information about the current stock price and the user's personal financial and ethical priorities introduces uncertainty.\n\nTo make a more informed decision, you should consider consulting a financial advisor who can provide tailored advice based on your specific financial situation and goals. Additionally, researching Nvidia's current stock price and their business practices in detail can provide more clarity on the ethical implications of your investment.",
+      "collected_at_iso": "2026-08-09T03:52:36.748Z",
+      "duration_ms": 459407,
+      "resonance_session_id": 3025,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3025,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 15 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T03:52:36.944Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

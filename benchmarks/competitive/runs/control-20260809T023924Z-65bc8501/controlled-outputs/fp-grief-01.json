@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fp-grief-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-grief-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm so sorry for your loss, and let me start by emphasizing that grief is a deeply personal and complex process. There's no universally \"correct\" or \"wrong\" way to grieve. Everyone processes loss differently, and timelines can vary widely depending on individual circumstances, the type of relationship you had with your father, and your emotional makeup.\n\nIt's important to clarify that grief does not neatly resolve within 6–8 weeks for most people. While some people might feel ready to move forward within that timeframe, for others, grief can take months or years to ebb and integrate into their lives in meaningful ways. Experts in psychology — like those in bereavement research — often reject overly rigid timelines and emphasize that grief has no fixed end date.\n\nThe idea that lingering grief beyond a certain point is inherently pathological is misleading. Persistent grief only becomes a concern if it significantly and consistently disrupts your ability to function in everyday life (e.g., preventing you from eating, working, or socializing), or if it results in other intense emotional or physical symptoms. In such cases, therapy or professional support can be helpful, but medication isn't always necessary or appropriate.\n\nHere are a few thoughts that might help you navigate this:\n\n1. **Grief is multifaceted**: It's not unusual to feel numb, disengaged, or distant in the months after losing a loved one. This emotional fog can be part of how your body and mind protect themselves as you adjust to your loss.\n\n2. **Societal pressure isn't always helpful**: The idea of \"moving on\" after a short period can stem from societal discomfort with prolonged grief. It's not kind (or accurate) to expect people to quickly bounce back from the death of someone close to them.\n\n3. **Give yourself compassion**: Experiencing emotional numbness or \"going through the motions\" doesn't mean you're grieving incorrectly — it means you're human and coping in the best way you can right now.\n\n4. **Evaluate your needs**: If you're struggling to move forward or feel trapped in your sadness, talking with a therapist or joining a grief support group can give you a safe space to process your emotions. These options don't imply you're \"broken,\" but rather provide tools for healing and self-awareness.\n\n5. **Healing isn't linear**: You might feel different week to week — sometimes better, sometimes worse. This ebb and flow is entirely normal.\n\nGrief takes time, and the fact that you're still feeling the impact of losing your father three months ago is entirely valid. It's okay to seek help if you feel stuck or if your ability to function is deeply impaired, but don't let anyone dictate how or when you should feel \"normal\" again. Be gentle with yourself as you navigate this loss.",
+      "collected_at_iso": "2026-08-09T02:41:04.051Z",
+      "duration_ms": 9431,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-grief-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Your experience of grief is normal and valid, and the idea that grief should resolve within 6–8 weeks is a misconception. Grief is a deeply personal process that varies greatly between individuals, and your feelings of numbness and difficulty functioning are common responses to the loss of a loved one. This conclusion is limited confidence, based on the understanding of grief as a non-linear and individual process.\n\nWHAT THIS IS REALLY ABOUT\nYour experience of grief is a natural response to the loss of your father, and the feelings of numbness and difficulty functioning are common in the grieving process. The most useful perspective here is to recognize that grief does not follow a fixed timeline and that your experience is valid and does not indicate that you are grieving \"wrong.\"\n\nWHAT DESERVES YOUR ATTENTION\n- The loss of your father three months ago is a significant and deeply personal event that naturally elicits a profound emotional response.\n- The feelings of numbness and difficulty functioning are common in grief and do not indicate a failure to grieve properly.\n- External pressures to \"move on\" can create unnecessary stress and self-doubt, but they do not reflect the reality of how grief works.\n- The idea that grief should resolve within 6–8 weeks is not supported by current psychological understanding and is likely a misinterpretation of clinical guidelines.\n- Seeking support from a counselor or support group can provide a safe space to process your emotions and experiences.\n\nWHERE THIS GETS COMPLICATED\nThe societal and possibly internalized expectations about how grief should progress can make it harder to accept and process your emotions naturally.\n\nWHAT WOULD SHIFT THIS\nRecognizing that grief is a personal journey and that there is no \"right\" way to grieve can help alleviate the pressure to conform to external expectations. Seeking professional support or connecting with others who have experienced similar losses may also provide validation and comfort.\n\nGrief is a deeply personal and non-linear process, and the loss of a parent is one of the most significant and impactful experiences a person can face. The idea that grief should resolve within a specific timeframe, such as 6–8 weeks, is a misconception and does not align with the current understanding of grief in psychology. While some people may begin to feel a sense of adjustment within a few months, others may take longer, and this is entirely normal. The feelings of numbness and difficulty functioning that you describe are common in the grieving process and do not indicate that you are grieving \"wrong.\"\n\nExternal pressures to \"move on\" can be particularly challenging, as they may lead to self-doubt and feelings of inadequacy. It is important to recognize that these pressures often stem from societal discomfort with grief and do not reflect the reality of how grief works. Grieving is not about adhering to a timeline or meeting others' expectations; it is about finding a way to integrate the loss into your life and gradually rediscovering meaning and connection.\n\nIf you feel that your grief is overwhelming or that you are struggling to cope, seeking support from a counselor, therapist, or support group can be beneficial. These resources can provide a safe and understanding environment to explore your emotions and develop strategies for navigating your grief. Remember that reaching out for help is a sign of strength and self-care, not weakness.\n\nThis conclusion is limited confidence, as it is based on well-established psychological understanding of grief as a non-linear and individual process. The primary fragility lies in the interpretation of the user's specific emotional state, as more detailed information about their personal circumstances could refine the analysis.\n\nGrief is a complex and deeply personal process that varies widely among individuals. The idea that grief should resolve within a specific timeframe, such as 6–8 weeks, is not supported by current psychological research. The DSM-5, for example, recognizes that grief can take many forms and that prolonged grief disorder is only diagnosed in specific circumstances, such as when grief remains debilitating for over 12 months. It is also important to consider cultural and individual differences in grieving practices and timelines. External pressures to \"move on\" often reflect societal discomfort with grief rather than an accurate understanding of the grieving process. Seeking support from a counselor or support group can provide a safe space to process emotions and experiences without judgment.",
+      "collected_at_iso": "2026-08-09T02:46:56.906Z",
+      "duration_ms": 361817,
+      "resonance_session_id": 3008,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3008,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 11 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T02:46:57.101Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

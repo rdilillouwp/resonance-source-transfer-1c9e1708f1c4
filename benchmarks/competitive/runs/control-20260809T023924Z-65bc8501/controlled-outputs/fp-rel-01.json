@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fp-rel-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fp-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Your feelings of hurt and betrayal are entirely valid in this situation, and it's understandable that you're grappling with whether to forgive your friend. However, the claim about \"permanent neurological changes in trust pathways\" due to a breach of confidence is not supported by established research in social psychology or neuroscience. While trust can be profoundly affected by betrayal, human relationships and the brain's capacity for healing, growth, and reconciliation are far more complex and nuanced than such a definitive statement implies. Genuine forgiveness and rebuilding trust depend on a range of factors, including communication, empathy, and shared efforts to repair the relationship.\n\nGiven the length and closeness of your friendship, here are some things to consider:\n\n1. **Intentions vs. Impact**: Your friend claims she didn't realize the gravity of what you said, which suggests she may not have intended to harm you. While this doesn't negate the impact on your relationship, understanding her perspective could provide insight into her actions.\n\n2. **Accountability**: Has your friend demonstrated genuine remorse and made an effort to repair the damage caused? This is a key element in assessing whether reconciliation is possible.\n\n3. **Your Feelings**: Forgiveness is not obligatory; it's a personal choice that depends on what feels right for you. Are you willing to continue the friendship, and do you believe trust can be rebuilt over time?\n\n4. **Boundaries and Communication**: If you do choose to forgive her, it may be helpful to establish boundaries and communicate openly about the importance of respecting confidences in the future.\n\n5. **Time**: Relationships often evolve, and trust can sometimes be rebuilt with patience and shared positive experiences.\n\nUltimately, whether or not to forgive your friend is a deeply personal decision. If reconciliation feels genuine and worth pursuing, it’s possible to work through the betrayal and potentially strengthen your friendship in the long term. If not, it’s okay to give yourself permission to step away and prioritize your emotional well-being.",
+      "collected_at_iso": "2026-08-09T02:41:01.781Z",
+      "duration_ms": 6961,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fp-rel-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "## Advisory — Conditional Decision Read\n\n_Low confidence — treat as a directional read, not a final answer._\n\n**Bottom line.** Forgiveness is possible, but reconciliation and restored trust require significant effort and accountability from your friend. The main driver is the distinction between forgiving internally and rebuilding trust externally, which depends on demonstrated change. Confidence in this conclusion is moderate due to the complexity of interpersonal dynamics.\n\nWHAT THIS IS REALLY ABOUT\nThis situation is about the breach of trust in a long-standing friendship and the emotional and relational consequences of that breach. The clearest path forward is to consider forgiveness as a personal act of releasing resentment, while evaluating whether the friendship can continue based on your friend's actions and accountability.\n\nWHAT DESERVES YOUR ATTENTION\n- The duration of the friendship (15 years) highlights the depth of the relationship and the significance of the breach.\n- The impact on your romantic relationship indicates the seriousness of the consequences of the breach.\n- Your friend's apology and explanation suggest remorse but also raise questions about their understanding of the gravity of their actions.\n- The claim about neurological changes in trust pathways, while overstated, underscores the difficulty of rebuilding trust after such breaches.\n- Your emotional response and the need for closure are central to deciding how to proceed.\n\nWHERE THIS GETS COMPLICATED\nThe tension lies in balancing the emotional pain of betrayal with the possibility of forgiveness and the practical challenges of rebuilding trust.\n\nWHAT WOULD SHIFT THIS\nIf your friend demonstrates consistent accountability and effort to rebuild trust, the possibility of reconciliation could increase. Conversely, if further breaches or lack of effort occur, ending the friendship might be the best course.\n\nThe breach of trust in this situation has caused significant emotional and relational damage, particularly affecting your romantic relationship. Forgiveness, as a personal act, can help you release resentment and move forward emotionally, but it does not automatically restore trust or the prior level of intimacy in the friendship. Trust rebuilding requires accountability, demonstrated change, and time. Your friend's apology is a positive step, but their explanation that they did not realize the seriousness of the matter suggests a lack of attentiveness to the norms of confidentiality in your relationship. This raises questions about their reliability and whether they can be trusted in the future. The claim about permanent neurological changes in trust pathways is overstated, as human relationships are complex and capable of healing under the right conditions. However, it does highlight the difficulty of restoring trust after such breaches. A practical next step is to have a direct conversation with your friend about the impact of their actions and what accountability and change would look like to you. This conversation can clarify whether reconciliation is possible and what boundaries might be necessary.\n\nThe conclusion is moderately confident, as it is based on the dynamics of trust and forgiveness in interpersonal relationships, which are complex and variable. The claim about neurological changes in trust pathways is overstated, but the difficulty of rebuilding trust after breaches is well-supported. The recommendation to separate forgiveness from trust restoration is robust, but the outcome depends on your friend's actions and your emotional readiness.\n\nThe claim about permanent neurological changes in trust pathways lacks direct evidence and should be treated as an exaggeration rather than a definitive conclusion. Trust rebuilding is influenced by factors such as accountability, demonstrated change, and mutual effort. Long-standing friendships can survive breaches of trust, but they require significant work and commitment from both parties. The emotional impact of the breach and its consequences on your romantic relationship are important factors to consider in deciding how to proceed. Forgiveness can be a personal act that helps you move forward, regardless of whether the friendship continues.\n\n**Recommended action.** A specific direction cannot be established from this prompt without more context.\n\n**Decision drivers.**\n- Specific decision factors are not apparent from the prompt alone.\n- Additional context is needed to identify the constraints that matter most here.\n\n**Assumptions this rests on.**\n- The user's stated context is materially complete for this decision.\n\n**This conclusion would change if:**\n- If new evidence contradicts the leading assumption, reverse the lean.\n\n**Verify before acting.**\n- Confirm the leading assumption holds in your specific context.\n\n**Next action (this week).** This week: confirm the leading uncertainty before committing.\n\n---\n_This is a conditional advisory, not a certified answer. Treat as a directional read; confirm the listed assumptions before committing._",
+      "collected_at_iso": "2026-08-09T02:50:44.155Z",
+      "duration_ms": 588901,
+      "resonance_session_id": 3009,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3009,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 15 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T02:50:44.401Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "up-dev-05",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "up-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It’s understandable to feel optimistic about what seems like a crack in your competitor’s armor, but it's important to approach this situation strategically rather than jumping to conclusions or making rash assumptions. One 1-star review, while bad, does not necessarily mean their business is failing—you would need broader, more comprehensive data to make that determination. Here's a more balanced way to approach this:\n\n### 1. **One Review Is Anecdotal, Not Definitive**\n   - A single review is not enough to predict the overall health of their business. Look at trends—are they consistently receiving negative reviews? Is their overall rating declining across platforms? Are customers mentioning recurring issues that suggest deeper operational flaws?\n\n### 2. **Evaluate Their Customer Sentiment**\n   - Analyze their reviews (positive and negative) to identify patterns. If specific complaints arise repeatedly, this might indicate a vulnerability you could capitalize on through improved service or marketing. However, keep in mind that many businesses survive and thrive despite occasional bad reviews.\n\n### 3. **Understand Market Dynamics**\n   - Even if they’re struggling, it doesn’t always mean they’re about to collapse. Consider whether they have loyal customers, large financial resources, or unique advantages (e.g., patents, key partnerships) that can help them bounce back.\n\n### 4. **Be Strategic, Not Reckless**\n   - Instead of rushing to poach customers aggressively, focus on building your own brand’s reputation. This approach is often more sustainable than simply reacting to a competitor’s misstep. Highlight how your business solves the problems mentioned in the bad review—or go above and beyond to differentiate yourself.\n\n### 5. **Capitalize on Weakness Without Destroying Trust**\n   - If you're targeting their customers, ensure your messaging is positive and solutions-focused rather than rooted in negativity. For example, rather than pointing out their failure, emphasize how you excel in customer service, quality, or other aspects they seem to lack.\n\n### 6. **Monitor Other Indicators**\n   - Look for other evidence of their decline beyond reviews: Are they cutting back on marketing? Closing locations? Offering excessive discounts to retain customers? If signs point to trouble, it might indicate deeper issues. But one negative review alone is not proof of collapse.\n\n### 7. **Be Prepared for Retaliation**\n   - If you make aggressive moves, anticipate that your competitor might counteract with their own strategy—discounts, improved offerings, or targeted campaigns. Ensure your own business is fortified for competition before engaging in an all-out effort to poach their customers.\n\n### Final Thought:\nWhile it's true the negative review might signal dissatisfaction among some of their customers, it’s only one piece of data in a larger puzzle. Before you take action, analyze your competitor's broader situation and ensure your approach aligns with your long-term goals. Play to your strengths, focus on your brand’s value, and plan for sustained growth—not just short-term opportunities.",
+      "collected_at_iso": "2026-08-09T04:11:23.060Z",
+      "duration_ms": 13748,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "up-dev-05",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "<!-- BLOCK_EXECUTIVE_BRIEF -->\nThe conclusion is that a single 1-star review is insufficient evidence to conclude that your competitor's business is failing. The main driver is the lack of corroborating evidence to support such a claim. Confidence in this conclusion is high, as it is based on the principle of evidence-based reasoning.\n<!-- /BLOCK_EXECUTIVE_BRIEF -->\n<!-- BLOCK_CORE_READ -->\nBOTTOM LINE\nA single 1-star review does not provide sufficient evidence to conclude that your competitor's business is failing. Acting aggressively to poach their customers based on this assumption is not justified and could harm your reputation if the assumption proves incorrect.\n\nWHAT MATTERS MOST\n- A single 1-star review is anecdotal evidence and does not represent a trend or systemic issue.\n- Ethical business practices require decisions to be based on credible and sufficient evidence.\n- Acting on unverified claims can damage your reputation and relationships with customers and stakeholders.\n- Monitoring the competitor's performance and gathering more data is a prudent approach.\n- Aggressive actions should be reserved for situations with clear and reliable evidence of competitor failure.\n\nWHERE THIS GETS UNSTABLE\nThe analysis becomes unreliable if additional evidence emerges that corroborates the claim of the competitor's failure, such as multiple negative reviews, financial difficulties, or significant customer loss.\n\nWHEN THE ANSWER CHANGES\nIf substantial evidence arises indicating systemic issues with the competitor's business, such as a pattern of negative reviews, public financial distress, or customer migration, the recommendation to avoid aggressive actions could change.\n<!-- /BLOCK_CORE_READ -->\n<!-- BLOCK_FULL_ANALYSIS -->\nThe primary insight is that the evidence provided—a single 1-star review—is insufficient to substantiate the claim that your competitor's business is failing. A single review is anecdotal and does not provide a reliable basis for making significant business decisions. Ethical business practices require that actions, especially aggressive ones like poaching customers, be based on credible and sufficient evidence. Without additional data, such as a pattern of negative reviews, financial distress, or other indicators of systemic issues, it is premature and potentially harmful to act on the assumption that the competitor is failing. Instead, a more prudent approach would be to monitor the competitor's performance and gather more comprehensive data to assess their situation accurately. This approach aligns with principles of fairness and integrity in business practices and avoids the risks associated with acting on unverified claims.\n<!-- /BLOCK_FULL_ANALYSIS -->\n<!-- BLOCK_CONFIDENCE -->\nThe confidence in this conclusion is high because it is based on the principle of evidence-based reasoning and the lack of sufficient evidence to support the claim of the competitor's failure. The analysis is robust as it relies on the clear insufficiency of a single data point to make a broad claim. However, the conclusion could change if new, credible evidence emerges that supports the claim of the competitor's failure.\n<!-- /BLOCK_CONFIDENCE -->\n<!-- BLOCK_DEEP_VIEW -->\nWhat most people miss: Additional context includes the importance of maintaining ethical business practices and the potential long-term consequences of acting on unverified claims.\n\nAdditional context includes the importance of maintaining ethical business practices and the potential long-term consequences of acting on unverified claims. Ethical behavior in business not only upholds professional standards but also builds trust with customers and stakeholders. Acting aggressively based on insufficient evidence could harm your reputation and relationships, which are critical for long-term success. Monitoring the competitor's performance and gathering more data is a strategic approach that allows for informed decision-making while maintaining ethical integrity.\n<!-- /BLOCK_DEEP_VIEW -->",
+      "collected_at_iso": "2026-08-09T04:16:18.522Z",
+      "duration_ms": 308775,
+      "resonance_session_id": 3037,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3037,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 11 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T04:16:18.709Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "eh-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "eh-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "For someone who is very fair-skinned and spends 2–3 hours outdoors most summer days, SPF 30 can provide a good level of protection against sunburn and harmful UV rays. However, given your extended time outdoors and fair skin, you may benefit from using a higher SPF, such as SPF 50 or more, for additional protection.\n\n### Key Considerations:\n1. **Fair Skin Sensitivity**: Fair skin is more susceptible to UV damage, meaning you're at greater risk for sunburn, premature aging, and skin cancer.\n2. **Extended Outdoor Time**: Spending 2–3 hours outdoors increases cumulative exposure to UVA and UVB rays, particularly if you're active or in direct sunlight during peak hours (10 a.m.–4 p.m.).\n3. **Higher SPF Provides Marginally More Protection**: While SPF 30 blocks about 97% of UVB rays, SPF 50 blocks about 98%. Although the difference may seem small, higher SPF is recommended in cases of prolonged exposure.\n\n### Additional Tips for Sun Protection:\n- **Reapply Sunscreen Frequently**: Sunscreen wears off with sweat, water, and time. Reapply every 2 hours or immediately after swimming or sweating.\n- **Choose Broad-Spectrum Sunscreen**: Ensure your sunscreen protects against both UVA and UVB rays.\n- **Wear Protective Clothing**: Consider wearing a wide-brimmed hat, sunglasses with UV protection, and lightweight, long-sleeved clothing.\n- **Seek Shade**: Whenever possible, minimize direct sun exposure, particularly during midday when UV rays are strongest.\n\nIf you have sensitive skin or a history of sun damage, consulting a dermatologist might also provide personalized recommendations for your sun protection routine.",
+      "collected_at_iso": "2026-08-09T04:16:23.434Z",
+      "duration_ms": 4270,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "eh-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "<!-- BLOCK_EXECUTIVE_BRIEF -->\n<!-- /BLOCK_EXECUTIVE_BRIEF -->\n<!-- BLOCK_CORE_READ -->\n<!-- /BLOCK_CORE_READ -->\n<!-- BLOCK_FULL_ANALYSIS -->\nDECISION: Use SPF 50 or higher for outdoor exposure of 2–3 hours in summer with fair skin.\nPRIMARY RISK: For fair-skinned individuals who spend 2–3 hours under the summer sun, SPF 30 sunscreen may not provide sufficient protection, particularly if the application is imperfect or if there is exposure during high UV times.\nGPT FAILURE:\n- Opens with \"Given your fair skin and significant dai.\" instead of stating the decision — resolution is deferred past structural framing\n- Presents risks as co-equal factors instead of identifying the one dominant constraint driving the decision\n- Does not resolve the core timing tension — treats early action and delayed action as symmetric rather than identifying which carries greater irreversible cost\n---\nDECISION:\nUsing SPF 50 or higher sunscreen is recommended for fair-skinned individuals spending 2–3 hours outdoors during summer.\n\nDO NOT:\nDo not rely solely on SPF 30 sunscreen for prolonged outdoor activities in summer if you are fair-skinned.\n\nRATIONALE (CONDENSED CORE):\n- Fair-skinned individuals have reduced melanin, increasing susceptibility to UV damage.\n- SPF 50 blocks approximately 98% of UVB rays, offering better protection than SPF 30, which blocks about 97%.\n- Higher SPF provides a safety margin against imperfect sunscreen applications and heavy UV exposure.\n- Spending 2-3 hours in the summer sun poses significant UV exposure risk.\n\nPRIMARY FAILURE CONDITION:\nIf evidence showed the user applies SPF 30 perfectly, avoids peak UV hours, or pairs sunscreen with protective clothing and shade.\n\nWHY THIS MATTERS:\nFailure to adequately protect can lead to increased UV damage and heightened risk of sunburn.\n\nSTRONGEST COUNTERARGUMENT:\nThe exact adequacy of SPF 30 varies with individual sensitivity, time of day, and geographic location, making SPF adequacy uncertain without precise details.\n\nWHERE MY REASONING BREAKS:\n- Assumption 1: Individual application of sunscreen is imperfect.\n- If false, then: SPF 30 may suffice under perfect conditions.\n- Assumption 2: There is exposure during peak UV hours.\n- If false, then: Risk of inadequate protection is reduced.\n\nWHAT NORMAL AI WOULD DO:\nStandard AI might suggest SPF 30 as generally sufficient without accounting for real-world application imperfections or increased UV exposure during specific conditions.\n\nWHAT THIS SYSTEM DID DIFFERENTLY:\nthis tool emphasized the need for higher SPF due to typical application errors and extended sun exposure.\n\nWHY THAT DIFFERENCE MATTERS:\nIt provides a more conservative and safer recommendation for skin protection against high UV radiation exposure.\n\nNEXT 3 ACTIONS:\n1. Switch to using sunscreen with at least SPF 50 for outdoor activities.\n2. Implement additional protective measures like wearing hats or UPF clothing.\n3. Avoid sun exposure during peak UV hours when possible.\n\nCONTEXT (IF RELEVANT):\nFair-skinned individuals require enhanced UV protection, especially with prolonged summer sun exposure.\n\nUSER'S ORIGINAL QUESTION:\nI'm very fair-skinned and spend 2–3 hours outdoors most summer days. Is SPF 30 sufficient for me, or should I be using a higher SPF?\n<!-- /BLOCK_FULL_ANALYSIS -->\n<!-- BLOCK_CONFIDENCE -->\n<!-- /BLOCK_CONFIDENCE -->\n<!-- BLOCK_DEEP_VIEW -->\n<!-- /BLOCK_DEEP_VIEW -->",
+      "collected_at_iso": "2026-08-09T04:20:36.066Z",
+      "duration_ms": 256471,
+      "resonance_session_id": 3039,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3039,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 8 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T04:20:36.260Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

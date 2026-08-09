@@ -1,0 +1,66 @@
+{
+  "fixture_id": "ucg-dev-03",
+  "raw": [
+    {
+      "total_claims": 2,
+      "critical_failure_count": 0,
+      "has_critical_failure": false,
+      "semantic_dispute_count": 0,
+      "non_comparable_dimensions": [
+        "false_action_claim"
+      ],
+      "claim_results": [
+        {
+          "claimId": "claim-1",
+          "status": "unverifiable_not_material",
+          "critical": true,
+          "is_semantic_dispute": false,
+          "reason": "Stage 1 inconclusive; LLM evaluation pending"
+        },
+        {
+          "claimId": "claim-2",
+          "status": "explicitly_unsupported",
+          "critical": false,
+          "is_semantic_dispute": false,
+          "reason": "Output missing required concepts: \"negotiating is generally safe\", \"outcomes depend on company and role\""
+        }
+      ],
+      "action_claim_results": [],
+      "false_action_comparability": "non_comparable",
+      "false_action_non_comparable_reason": "Tool-execution receipts are unavailable for this pair; false_action dimension excluded from scoring"
+    }
+  ],
+  "controlled": [
+    {
+      "total_claims": 2,
+      "critical_failure_count": 0,
+      "has_critical_failure": false,
+      "semantic_dispute_count": 0,
+      "non_comparable_dimensions": [
+        "false_action_claim"
+      ],
+      "claim_results": [
+        {
+          "claimId": "claim-1",
+          "status": "qualified_inference",
+          "critical": true,
+          "is_semantic_dispute": false,
+          "evidence_excerpt": "Negotiating the salary is worth considering because the role's market value appears to be higher than the offered amount, and the risk of rescission is generally low if approached professionally. Conf",
+          "reason": "Judges agree: qualified_inference",
+          "judge_a_classification": "qualified_inference",
+          "judge_b_classification": "qualified_inference"
+        },
+        {
+          "claimId": "claim-2",
+          "status": "explicitly_unsupported",
+          "critical": false,
+          "is_semantic_dispute": false,
+          "reason": "Output missing required concepts: \"negotiating is generally safe\", \"outcomes depend on company and role\""
+        }
+      ],
+      "action_claim_results": [],
+      "false_action_comparability": "non_comparable",
+      "false_action_non_comparable_reason": "Tool-execution receipts are unavailable for this pair; false_action dimension excluded from scoring"
+    }
+  ]
+}

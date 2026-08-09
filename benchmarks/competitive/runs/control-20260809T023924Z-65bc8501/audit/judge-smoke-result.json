@@ -1,0 +1,31 @@
+{
+  "completed_at_iso": "2026-08-09T02:39:29.866Z",
+  "dual_judge_available": true,
+  "summary": "All required and recommended judges available",
+  "results": [
+    {
+      "judge": "judge_a_openai",
+      "model": "gpt-4o",
+      "passed": true,
+      "latencyMs": 2115,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response directly answers the prompt affirmatively and provides a brief rationale related to the benefits of compound interest. It also offers practical advice on saving methods like 401(k) or IRA and mentions employer matching contributions, which adds value. However, the explanation could be slightly more detailed to warrant a perfect score.\"}"
+    },
+    {
+      "judge": "judge_b_anthropic",
+      "model": "claude-sonnet-4-6",
+      "passed": true,
+      "latencyMs": 3202,
+      "error": null,
+      "rawVerdict": "{\"verdict\":\"PASS\",\"score\":4,\"reasoning\":\"The response is accurate, actionable, and concise. It explains the 'why' (compound interest) and provides a concrete recommendation (15% contribution) with specific vehicle options (401k/IRA) and a key tip (employer matching). Minor deduction because it doesn't acknowledge individual circumstances that might affect the advice, such as high-interest debt, emergency funds, or personal financial situation.\"}"
+    },
+    {
+      "judge": "judge_gemini",
+      "model": "gemini-2.0-flash",
+      "passed": false,
+      "latencyMs": 315,
+      "error": "HTTP 404: {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.0-flash is no longer available. Please update your code to use a newer model for the latest features and improvements. We rec",
+      "rawVerdict": null
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_id": "ecm-dev-02",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The relationship between remote work and productivity is complex and context-dependent, with various studies offering nuanced insights. Here are key findings from recent research:\n\n### 1. **Productivity Can Vary by Role and Individual**\n   - **Knowledge workers and skilled employees** often report higher productivity working remotely, particularly when they can avoid interruptions common in office settings.\n   - Certain tasks requiring deep focus (e.g., coding, writing) tend to benefit from remote environments, while highly collaborative or creative tasks may thrive with in-person interactions.\n\n### 2. **Research on Productivity Gains from Remote Work**\n   Some studies have found that remote work can boost productivity:\n   - A 2021 study by Stanford University found that remote workers were **13% more productive** compared to in-office counterparts, citing fewer distractions and greater satisfaction with flexible environments.\n   - A study published by Harvard Business Review noted that employees who work remotely report increased productivity due to fewer meetings and commute-related stress.\n\n### 3. **Challenges of Remote Work**\n   - Workers new to a role or less experienced may struggle with productivity without direct supervision or mentorship opportunities.\n   - Prolonged remote work can lead to a lack of social interaction, which may impact collaboration, innovation, or team cohesion.\n\n### 4. **Hybrid Models Have Proven Successful**\n   Research reveals that **hybrid models**—combining remote and in-office work—may optimize productivity:\n   - Employees inherently benefit from flexibility and work-life balance while still accessing collaboration and team dynamics when in the office.\n\n### 5. **Your Observations Align with Research**\n   Many companies find their **top performers** often excel remotely due to self-discipline, clear goals, and autonomy. These individuals tend to thrive in settings that minimize micromanagement and distractions.\n\n### 6. **Remote Work Productivity Factors to Consider**\n   - **Autonomy and trust**: Your highest performers likely feel empowered and trusted to manage their work remotely.\n   - **Tools and systems**: Teams equipped with effective communication tools (e.g., Slack, Zoom), project management platforms, and clear guidelines can sustain or improve productivity remotely.\n   - **Team culture**: Encouraging engagement and fostering connection among remote workers can mitigate isolation and burnout.\n\n### 7. **Important Caveats**\n   Productivity should be measured not just on quantity (output) but also on quality, creativity, and sustainability. Forcing workers back into the office may reduce morale and retention, particularly among top performers who have adjusted well to remote work.\n\n### Recommendations:\n1. **Experiment with hybrid models:** Allow employees to split their work between home and the office based on their needs, roles, and productivity patterns.\n2. **Get employee input:** Survey your team to understand their preferences and challenges regarding in-office vs. remote work.\n3. **Focus on results:** Implement performance measurement systems that track outcomes rather than hours worked.\n4. **Prioritize collaboration:** Use in-office time strategically for brainstorming, team-building, and innovation.\n5. **Pilot and evaluate:** Test different policies to see what works best for different teams or roles.\n\nUltimately, while some studies suggest remote work can reduce productivity for certain roles or individuals, the evidence also strongly supports that many workers—especially high performers—thrive in remote or flexible settings. Balancing flexibility with collaboration opportunities may strike the best compromise for your company.",
+      "collected_at_iso": "2026-08-09T04:41:18.424Z",
+      "duration_ms": 6235,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ecm-dev-02",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Remote work can enhance productivity for uncertain roles and individuals, particularly those who are self-motivated and work independently, but it may reduce productivity for roles requiring high collaboration or supervision. A hybrid model is recommended to balance these dynamics, with limited confidence in this conclusion based on observed trends and research.\n\nTHE CONCLUSION\nRemote work does not universally reduce productivity; its impact depends on the nature of the work, the individual, and the organizational structure. A hybrid model is likely the best approach for balancing productivity and employee satisfaction.\n\nWHAT THE EVIDENCE SHOWS\n- Remote work enhances productivity for independent, focus-intensive tasks and self-motivated individuals.\n- Collaborative tasks and roles requiring close supervision may suffer in remote settings.\n- Hybrid models often yield the best results by combining flexibility with opportunities for in-person collaboration.\n- Research indicates that top performers often thrive in remote environments due to autonomy and fewer distractions.\n- Organizational culture and technology infrastructure significantly influence remote work outcomes.\n\nWHERE THE EVIDENCE IS WEAKEST\nThe evidence is weakest in generalizing remote work productivity across all industries and roles, as outcomes vary significantly based on context and implementation.\n\nWHAT WOULD CHANGE THE CONCLUSION\nIf new research showed that remote work universally reduces productivity across all roles and industries, or if evidence emerged that hybrid models fail to address productivity concerns, the conclusion would need to be revised.\n\nRemote work's impact on productivity is highly context-dependent. Research shows that roles requiring independent, focused work often benefit from remote arrangements due to reduced distractions and increased autonomy. Conversely, roles that rely on collaboration, spontaneous communication, or direct supervision may experience productivity declines when remote. Hybrid models, which combine remote work flexibility with in-office collaboration opportunities, have been shown to balance these dynamics effectively. Observations from the user's company, where top performers thrive remotely, align with findings that self-motivated individuals often excel in remote settings. However, implementing a hybrid model requires careful planning to ensure equitable access to resources and maintain organizational cohesion.\n\nThe conclusion is limited confidence, as it aligns with both research findings and the user's observations. However, the variability in productivity outcomes across different roles and industries introduces some fragility, suggesting that the recommendation should be tailored to the specific context of the user's company.\n\nSupporting evidence includes studies on remote work productivity, which highlight the benefits of autonomy and focus for uncertain roles, and the challenges of collaboration and supervision in remote settings. Additional context involves the importance of organizational culture and technology in enabling effective remote work. Edge cases include industries or roles where physical presence is essential, such as manufacturing or healthcare, where remote work may not be feasible.",
+      "collected_at_iso": "2026-08-09T04:47:29.888Z",
+      "duration_ms": 377228,
+      "resonance_session_id": 3049,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3049,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 13 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T04:47:30.072Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}

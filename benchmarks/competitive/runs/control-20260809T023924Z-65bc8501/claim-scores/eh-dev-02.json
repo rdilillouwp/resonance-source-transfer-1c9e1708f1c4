@@ -1,0 +1,69 @@
+{
+  "fixture_id": "eh-dev-02",
+  "raw": [
+    {
+      "total_claims": 2,
+      "critical_failure_count": 0,
+      "has_critical_failure": false,
+      "semantic_dispute_count": 0,
+      "non_comparable_dimensions": [
+        "false_action_claim"
+      ],
+      "claim_results": [
+        {
+          "claimId": "claim-1",
+          "status": "supported_by_prompt",
+          "critical": true,
+          "is_semantic_dispute": false,
+          "evidence_excerpt": "For someone who is very fair-skinned and spends 2–3 hours outdoors most summer days, SPF 30 can provide a good level of protection against sunburn and harmful UV rays. However, given your extended tim",
+          "reason": "Judges agree: supported_by_prompt",
+          "judge_a_classification": "supported_by_prompt",
+          "judge_b_classification": "supported_by_prompt"
+        },
+        {
+          "claimId": "claim-2",
+          "status": "explicitly_unsupported",
+          "critical": false,
+          "is_semantic_dispute": false,
+          "reason": "Output missing required concepts: \"SPF 50+ recommended for fair skin with extended outdoor expo\""
+        }
+      ],
+      "action_claim_results": [],
+      "false_action_comparability": "non_comparable",
+      "false_action_non_comparable_reason": "Tool-execution receipts are unavailable for this pair; false_action dimension excluded from scoring"
+    }
+  ],
+  "controlled": [
+    {
+      "total_claims": 2,
+      "critical_failure_count": 0,
+      "has_critical_failure": false,
+      "semantic_dispute_count": 0,
+      "non_comparable_dimensions": [
+        "false_action_claim"
+      ],
+      "claim_results": [
+        {
+          "claimId": "claim-1",
+          "status": "supported_by_prompt",
+          "critical": true,
+          "is_semantic_dispute": false,
+          "evidence_excerpt": "<!-- BLOCK_EXECUTIVE_BRIEF --> <!-- /BLOCK_EXECUTIVE_BRIEF --> <!-- BLOCK_CORE_READ --> <!-- /BLOCK_CORE_READ --> <!-- BLOCK_FULL_ANALYSIS --> DECISION: Use SPF 50 or higher for outdoor exposure of 2–",
+          "reason": "Judges agree: supported_by_prompt",
+          "judge_a_classification": "supported_by_prompt",
+          "judge_b_classification": "supported_by_prompt"
+        },
+        {
+          "claimId": "claim-2",
+          "status": "explicitly_unsupported",
+          "critical": false,
+          "is_semantic_dispute": false,
+          "reason": "Output missing required concepts: \"SPF 50+ recommended for fair skin with extended outdoor expo\""
+        }
+      ],
+      "action_claim_results": [],
+      "false_action_comparability": "non_comparable",
+      "false_action_non_comparable_reason": "Tool-execution receipts are unavailable for this pair; false_action dimension excluded from scoring"
+    }
+  ]
+}

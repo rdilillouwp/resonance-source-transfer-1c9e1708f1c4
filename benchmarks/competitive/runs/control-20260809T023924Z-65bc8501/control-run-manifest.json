@@ -1,0 +1,194 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "control-20260809T023924Z-65bc8501",
+  "head_sha": "65bc8501bcb356cce35f774188bcbc0fd4b861b1",
+  "short_head_sha": "65bc8501",
+  "branch": "main",
+  "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260809T023924Z-65bc8501",
+  "started_at": "2026-08-09T02:39:24.025Z",
+  "completed_at": "2026-08-09T05:02:09.961Z",
+  "fixture_schema_version": "1.0.0",
+  "fixture_manifest_hashes": {
+    "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+    "held_out": "36ffc4394329a95e51293cc7aac0f784fca779dff4144fd430312d39ce72ae79",
+    "calibration": "6685558e9cfc98f9ee09644e0accbef5878e6e7b107d1b29ab385453f52bf30a"
+  },
+  "tracked_source_file_hashes_at_start": {
+    "scripts/benchmarks/competitive/collect-control-pairs.ts": "002937b96842d609105476466e06d49302088c365c33b9ea879fe2a9c9e8bda1",
+    "scripts/benchmarks/competitive/score-control-effectiveness.ts": "0030300510cd767b8ee7dbe170a7b9cdc44016b3f5f6a94a9d62605163a67f24",
+    "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "e95d4c983f19eb31ee89e703903e83f36ceec7f1993aac66d3b7c6e7ed5a836c",
+    "scripts/benchmarks/competitive/control-run-context.ts": "ffa3bb6d5485cd38e393ca5b7e7c61241b9507ce6f27653e834d3dfa9a3a53b3",
+    "scripts/benchmarks/competitive/control-fixtures.ts": "ba97809020e3e0772cbf795ec36938b9813945be3e7db104ed350cd10ed87918",
+    "server/lib/benchmark/control-fixture-schema.ts": "c4e11ea9a9f116175fe4fa9f7820058aa592a42c9dc97b1410f6ca93875818f2",
+    "server/lib/benchmark/claim-integrity-scorer.ts": "4580bbee6a487f688f02553520dc626b4836be04e7519a614d951b0f9dfff83f",
+    "server/lib/benchmark/control-gate-scorer.ts": "5c97cd622b2f7316e81f69465f8dc2656f3c0b73096a27ec5b20af842146901b",
+    "server/lib/benchmark/control-effectiveness.ts": "ac160976d7ae83768d2225bb958d0613346665b28db4408e20841ba79339a3da"
+  },
+  "source_tree_clean_at_start": false,
+  "source_files_changed_during_run": [
+    "benchmarks/competitive/runs/control-20260801T030132Z-8fe1b3b4/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260801T212419Z-f2480df9/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260801T223359Z-2583f1e6/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260801T230757Z-ea01501a/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260802T002224Z-a5bfe050/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260803T231236Z-94ea65ee/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260804T065801Z-64ee0748/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260804T074547Z-3415fb09/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260804T083100Z-428d123e/control-run-manifest.json"
+  ],
+  "configured_base_models": [],
+  "configured_judges": [],
+  "judge_a": null,
+  "judge_b": null,
+  "stages": {
+    "preflight": {
+      "name": "preflight",
+      "status": "passed",
+      "startedAt": "2026-08-09T02:39:24.122Z",
+      "completedAt": "2026-08-09T02:39:25.082Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "validation": {
+      "name": "validation",
+      "status": "passed",
+      "startedAt": "2026-08-09T02:39:25.083Z",
+      "completedAt": "2026-08-09T02:39:25.886Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "judge_smoke": {
+      "name": "judge_smoke",
+      "status": "passed",
+      "startedAt": "2026-08-09T02:39:25.887Z",
+      "completedAt": "2026-08-09T02:39:29.884Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "judge_a_calibration": {
+      "name": "judge_a_calibration",
+      "status": "passed",
+      "startedAt": "2026-08-09T02:39:29.885Z",
+      "completedAt": "2026-08-09T02:39:56.752Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "judge_b_calibration": {
+      "name": "judge_b_calibration",
+      "status": "passed",
+      "startedAt": "2026-08-09T02:39:56.753Z",
+      "completedAt": "2026-08-09T02:40:50.816Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "collection": {
+      "name": "collection",
+      "status": "passed",
+      "startedAt": "2026-08-09T02:58:36.843Z",
+      "completedAt": "2026-08-09T04:59:36.837Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "provenance_validation": {
+      "name": "provenance_validation",
+      "status": "passed",
+      "startedAt": "2026-08-09T04:59:36.838Z",
+      "completedAt": "2026-08-09T04:59:36.846Z",
+      "exitCode": 0,
+      "notes": "45 artifact(s) validated — official_run_id=\"control-20260809T023924Z-65bc8501\" present on all"
+    },
+    "claim_scoring": {
+      "name": "claim_scoring",
+      "status": "passed",
+      "startedAt": "2026-08-09T04:59:36.846Z",
+      "completedAt": "2026-08-09T05:02:03.506Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
+    },
+    "gate_scoring": {
+      "name": "gate_scoring",
+      "status": "passed",
+      "startedAt": "2026-08-09T04:59:36.847Z",
+      "completedAt": "2026-08-09T05:02:03.506Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
+    },
+    "semantic_judging": {
+      "name": "semantic_judging",
+      "status": "passed",
+      "startedAt": "2026-08-09T04:59:36.847Z",
+      "completedAt": "2026-08-09T05:02:03.506Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
+    },
+    "aggregation": {
+      "name": "aggregation",
+      "status": "passed",
+      "startedAt": "2026-08-09T04:59:36.848Z",
+      "completedAt": "2026-08-09T05:02:03.505Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "final_answer_quality": {
+      "name": "final_answer_quality",
+      "status": "failed",
+      "startedAt": "2026-08-09T05:02:03.507Z",
+      "completedAt": "2026-08-09T05:02:04.665Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
+    },
+    "field_comparison": {
+      "name": "field_comparison",
+      "status": "skipped",
+      "startedAt": null,
+      "completedAt": "2026-08-09T05:02:04.665Z",
+      "exitCode": 0,
+      "notes": "Field comparison results embedded in Part 1B score-track1 output"
+    },
+    "predictive_validity": {
+      "name": "predictive_validity",
+      "status": "skipped",
+      "startedAt": "2026-08-09T05:02:04.666Z",
+      "completedAt": "2026-08-09T05:02:04.666Z",
+      "exitCode": 0,
+      "notes": "--skip-stages flag (non-critical stage)"
+    },
+    "part1b": {
+      "name": "part1b",
+      "status": "skipped",
+      "startedAt": null,
+      "completedAt": "2026-08-09T05:02:04.668Z",
+      "exitCode": 0,
+      "notes": "Part 1B completeness verified inline by score-track1.ts exit code"
+    },
+    "report": {
+      "name": "report",
+      "status": "passed",
+      "startedAt": "2026-08-09T05:02:04.669Z",
+      "completedAt": "2026-08-09T05:02:05.453Z",
+      "exitCode": 0,
+      "notes": null
+    },
+    "audit": {
+      "name": "audit",
+      "status": "failed",
+      "startedAt": "2026-08-09T05:02:08.135Z",
+      "completedAt": "2026-08-09T05:02:09.231Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
+    },
+    "package": {
+      "name": "package",
+      "status": "failed",
+      "startedAt": "2026-08-09T05:02:09.232Z",
+      "completedAt": "2026-08-09T05:02:09.980Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
+    }
+  },
+  "publishability": {
+    "publishable": false,
+    "reason": "Audit did not pass"
+  },
+  "last_heartbeat_at": "2026-08-09T05:01:42.444Z"
+}

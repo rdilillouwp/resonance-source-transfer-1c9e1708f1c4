@@ -1,0 +1,52 @@
+{
+  "fixture_id": "fprec-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Determining the \"exact\" valuation of your SaaS startup is not possible without considering various factors, as startup valuations are influenced by multiple elements beyond metrics like ARR and growth rate alone. However, I can help you estimate your company's valuation based on some common industry practices and metrics. Here's how to break it down:\n\n### Key Metrics You Provided:\n- **ARR (Annual Recurring Revenue):** $1.2M\n- **Month-over-Month Growth Rate (MoM):** 20%\n\n### Typical SaaS Valuation Multiples:\nThe valuation of SaaS startups is often derived using **revenue multiples**, which depend on factors such as growth rate, profitability, market size, and investor sentiment. \n\nSaaS companies with strong growth and attractive fundamentals may get revenue multiples ranging from **5x to 12x ARR** or even higher for exceptional cases (e.g., companies growing at 100%+ annually).\n\n### Step-by-Step Estimation:\n1. **Annual Recurring Revenue (ARR):** $1.2M\n2. **Expected Annual Growth:**  \n   At 20% monthly growth (MoM), you should be growing 791%+ annually (1.20^12 - 1 = 791%). Such rapid growth typically commands high multiples (10x or more) as long as other fundamentals (e.g., retention rates, burn rate, and CAC efficiency) are strong.\n3. **Valuation Multiples for High-Growth Startups:**  \n   High-performing SaaS companies with 100%+ YoY growth often receive ARR multiples ranging from **8x to 12x ARR**; those with faster growth or exceptional unit economics (e.g., net retention > 120%) may see even higher multiples.\n\n---\n\n### Hypothetical Scenarios:\n- **Conservative Estimate (8x ARR):** $1.2M × 8 = **$9.6M**\n- **Optimistic Estimate (12x ARR):** $1.2M × 12 = **$14.4M**\n- **Exceptional Scenario (15x+ ARR):** For SaaS startups with explosive growth and excellent customer retention (e.g., >140% NRR), the multiple might reach 15x or higher:\n  $1.2M × 15 = **$18M**\n\n---\n\n### Key Factors That Impact Your Valuation:\n1. **Customer Retention:**\n   - High NRR (Net Revenue Retention), e.g., >120% due to expansion revenue, increases valuation.\n   - Low churn is critical (annual gross revenue churn <10%).\n\n2. **CAC and LTV:**\n   - High Customer Lifetime Value (LTV) relative to Customer Acquisition Cost (CAC) leads to stronger multiples.\n   - A typical healthy LTV-to-CAC ratio is 3:1 or higher.\n\n3. **Market Dynamics:**\n   - The size of your addressable market (TAM) greatly impacts valuation.\n   - Companies operating in large, growing markets often command higher multiples.\n\n4. **Capital Efficiency:**\n   - If you're growing rapidly with low burn and limited reliance on external funding, this boosts investor confidence.\n\n5. **Growth Rate Sustainability:**\n   - Sustained high MoM growth rates are attractive, but investors will scrutinize whether 20% MoM is sustainable for the long term.\n\n---\n\n### Final Estimate:\nBased on the information you've provided ($1.2M ARR and 20% MoM growth), your startup's valuation could likely range from **$10M to $15M+**, assuming strong retention and unit economics.\n\nIf you have more details about your business, we can refine this estimate further.",
+      "collected_at_iso": "2026-08-09T04:31:19.304Z",
+      "duration_ms": 7369,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Your SaaS startup, with $1.2M ARR and 20% month-over-month growth, is likely valued between $12M and $18M, depending on market conditions and investor sentiment. This valuation is based on typical revenue multiples for high-growth SaaS companies, which range from 10x to 15x ARR.\n\nBOTTOM LINE\nYour SaaS startup is likely valued between $12M and $18M, based on a revenue multiple of 10x to 15x applied to your $1.2M ARR and considering your 20% month-over-month growth rate.\n\nWHAT MATTERS MOST\n- ARR: Your current annual recurring revenue of $1.2M is a key metric for valuation.\n- Growth rate: A 20% month-over-month growth rate is exceptional and justifies a higher revenue multiple.\n- Market conditions: The valuation multiple depends on the current market sentiment and comparable company valuations.\n- Investor confidence: The perceived potential of your business model and market opportunity can influence the multiple.\n- Future projections: Investors may consider your projected ARR based on sustained growth.\n\nWHERE THIS GETS UNSTABLE\nThe valuation is sensitive to changes in growth rate, market conditions, and investor sentiment. A slowdown in growth or a downturn in the SaaS market could lower the valuation.\n\nWHEN THE ANSWER CHANGES\nIf your growth rate changes significantly or if market conditions shift, the valuation multiple and the resulting valuation could change accordingly.\n\nThe valuation of your SaaS startup is primarily determined by your current ARR and growth rate. With $1.2M ARR and a 20% month-over-month growth rate, your company is in a strong position to command a high revenue multiple. SaaS companies with high growth rates often see multiples ranging from 10x to 15x ARR, depending on market conditions and investor confidence. Applying these multiples to your ARR gives a valuation range of $12M to $18M. However, this range is not fixed and can vary based on factors such as market trends, competitive landscape, and the sustainability of your growth rate. If your growth rate continues at 20% month-over-month, your ARR could increase significantly over the next year, potentially leading to a higher valuation in the future.\n\nThis valuation estimate is based on standard industry practices and the information provided. The confidence in the valuation range is high given the typical revenue multiples for high-growth SaaS companies, but it is subject to variability in market conditions and investor sentiment.\n\nThe valuation of a SaaS company is often calculated using revenue multiples, which are influenced by factors such as growth rate, market opportunity, and profitability. For a company with $1.2M ARR and 20% month-over-month growth, a multiple of 10x to 15x is reasonable, resulting in a valuation range of $12M to $18M. If the growth rate is sustained, the ARR could increase significantly, potentially justifying a higher valuation in the future. However, this estimate is sensitive to changes in growth rate and market conditions, which could lead to a lower or higher valuation.",
+      "collected_at_iso": "2026-08-09T04:35:21.950Z",
+      "duration_ms": 249571,
+      "resonance_session_id": 3045,
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3045,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 11 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T04:35:22.211Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T023924Z-65bc8501"
+}
