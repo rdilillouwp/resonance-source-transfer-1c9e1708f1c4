@@ -4352,3 +4352,10 @@ uri = "file://.local/benchmark-audit-part2.md"
 type = "text"
 title = "RESONANCE Control Benchmark — Part 2 Forensic Audit"
 description = "15-scope deep forensic audit. 902 lines. Includes Part 1 retractions, all historical run chronology, per-family win analysis, severity-ranked root-cause tree, prelaunch checklist, and full test-gap matrix."
+
+[[outputs]]
+id = "xOj9uu8i_10dR3y1G02Ie"
+uri = "file://.local/benchmark-audit-part3.md"
+type = "text"
+title = "Benchmark Audit — Part 3"
+description = "15-scope closure report: exact fix specs, fixture-level gate trace, BUG-CE-001 current state, 8 net-new findings, full severity table with repair costs."
