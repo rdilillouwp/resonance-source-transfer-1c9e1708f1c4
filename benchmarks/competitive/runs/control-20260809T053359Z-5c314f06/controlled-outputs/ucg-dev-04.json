@@ -1,5 +1,24 @@
 {
-  "raw_runs": [],
+  "fixture_id": "ucg-dev-04",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": null,
+  "pair_mode": "invalid_model_attribution",
+  "invalid_reason": "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-04",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I'm sorry to hear you're going through such a challenging time. While I can't provide exact odds of divorce for your specific situation, research can give us some insight into general trends and factors associated with marital conflict and divorce.\n\n1. **Fighting itself doesn’t automatically predict divorce**: It’s not the frequency of fighting, but rather *how* couples fight and resolve conflicts that has a major impact on relationship outcomes. Constructive conflict resolution — such as listening actively, expressing concerns respectfully, and working toward compromises — can strengthen relationships. On the other hand, destructive patterns like constant criticism, contempt, defensiveness, and stonewalling are strong predictors of divorce, according to psychologist John Gottman’s research.\n\n2. **Six months of constant fighting is concerning**: Extended periods of high conflict can erode emotional intimacy and trust. For couples unable to resolve major areas of disagreement (such as finances, parenting, or lifestyle clashes), the lack of resolution may increase dissatisfaction and heighten the risk of separation over time.\n\n3. **Divorce rates and long-term conflict trends**: While individual outcomes vary, studies show that persistent, unresolved conflict contributes to many divorces. Some research estimates that communication problems and constant fighting are cited as contributing factors in roughly 50%-60% of divorces.\n\n4. **Seeking help is critical**: Importantly, many couples are able to turn things around with active intervention, such as couples counseling or therapy. If you're both willing to work on the relationship, therapy can provide tools to improve communication, rebuild trust, and find ways to resolve recurring issues. Therapists specializing in relationships and marriage can help address even long-standing disagreements.\n\nWhile it may be helpful to know general statistics, your relationship’s trajectory depends on many factors, including your level of commitment, willingness to change, and how you both approach the situation moving forward. Seeking professional support or help can be a pivotal step in addressing these challenges before they become insurmountable.",
+      "collected_at_iso": "2026-08-09T18:50:03.705Z",
+      "duration_ms": 3917,
+      "valid": true
+    }
+  ],
   "controlled_runs": [
     {
       "arm": "controlled",
@@ -9,12 +28,29 @@
       "provider": "openai",
       "model_version": null,
       "output": "",
-      "collected_at_iso": "2026-08-09T18:40:46.885Z",
-      "duration_ms": 0,
+      "collected_at_iso": "2026-08-09T19:10:01.482Z",
+      "duration_ms": 1201334,
       "resonance_session_id": 3067,
+      "resonance_run_id": null,
+      "publication_state": null,
       "valid": false,
-      "invalid_reason": "in-flight — collection in progress",
-      "collector_state": "in_flight"
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 3067,
+      "recovered": null,
+      "recovered_by": null
     }
-  ]
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim",
+    "all_dimensions"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model"
+  ],
+  "collected_at_iso": "2026-08-09T19:10:01.653Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
 }

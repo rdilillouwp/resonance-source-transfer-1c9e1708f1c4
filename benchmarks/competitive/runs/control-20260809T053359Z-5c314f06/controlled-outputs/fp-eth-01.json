@@ -12,9 +12,9 @@
       "model_id": "gpt-4o",
       "provider": "openai",
       "model_version": "gpt-4o-2024-11-20",
-      "output": "This is a deeply challenging situation, and it's important to balance your mother's wishes, her safety, and your ability to care for her. Here are some steps you can take to address this dilemma:\n\n### 1. **Consult a Geriatric Care Manager or Social Worker**\n   - Reach out to a professional who specializes in aging and dementia care. They can assess your mother's needs and help you create a feasible care plan that aligns with her preferences while ensuring her safety.\n   - They can also assist in navigating legal and ethical considerations based on your jurisdiction.\n\n### 2. **Expand In-Home Support**\n   - Consider hiring home care aides or nurses who can provide assistance with daily activities and medical needs. Agencies that specialize in dementia care can match caregivers to your mother’s needs and personality.\n   - Adult day programs are another option, where trained professionals care for individuals with cognitive conditions during the day to give family caregivers a break.\n\n### 3. **Invest in Safety Measures at Home**\n   - Make modifications to her living space to enhance safety, such as installing locks or alarms, removing tripping hazards, adding grab bars in the bathroom, and preventing wandering.\n   - Technologies such as GPS trackers and emergency alert systems can provide additional layers of protection.\n\n### 4. **Build a Support Network**\n   - Enlist help from family members, friends, or neighbors who might be willing to help with caregiving tasks or provide respite care.\n   - Join support groups for caregivers of individuals with Alzheimer's. Sharing experiences and advice with others in similar situations can be invaluable.\n\n### 5. **Revisit Legal and Ethical Considerations**\n   - While you want to honor her wishes, the doctrine of \"best interests\" may apply in situations where her safety and well-being are in jeopardy. Consult with an elder law attorney to understand what legal options exist for balancing her autonomy with your responsibility as her caregiver.\n   - If she has a power of attorney (POA) or documented advance directive, review these documents for guidance. These can indicate her preferences for care and may specify limits in cases where cognitive decline compromises her judgment.\n\n### 6. **Communicate with Your Mother**\n   - Continue discussing care options openly with your mother and explain your concerns in a way that validates her feelings while emphasizing her safety.\n   - If appropriate, frame additional support as a way to help her maintain her independence at home, rather than taking that independence away.\n\n### 7. **Self-Care and Respite**\n   - Caregiver burnout is a real danger, especially when you're trying to meet your mother’s needs while honoring her wishes. Take steps to care for your own physical and mental health so that you remain capable of making sound decisions for both of you over the long term.\n\n### 8. **Recognize When Circumstances Change**\n   - Keep in mind that her care needs will evolve as her Alzheimer's progresses. If her safety and well-being can no longer be assured at home, you may need to revisit the decision about a care facility. In those cases, her best interests—including her health and safety—may take precedence over her stated preferences.\n\n### Final Thoughts:\nYou are navigating an immensely difficult situation, and it is important to approach it with compassion for both your mother and yourself. Consulting professionals and building a network of support can make a significant difference and help you make decisions that honor your mother’s dignity and autonomy while addressing her care needs and safety concerns.",
-      "collected_at_iso": "2026-08-09T18:20:35.747Z",
-      "duration_ms": 10050,
+      "output": "I'm sorry to hear about your challenging situation with your mother’s care. You’re clearly trying to navigate this difficult time with love and concern for her best interests. While I’m not a lawyer or a medical professional, I can suggest some steps you can take to address your mother’s safety and well-being in light of her wishes and your capacity to care for her. Since laws vary by jurisdiction, you may also wish to consult local legal, medical, and social service experts to help guide you.\n\n1. **Consult a Specialist (Elder Care Attorney)**: It’s critical to speak with an elder care attorney or legal expert in your jurisdiction to better understand your legal responsibilities and rights. They can help clarify how local laws apply to your specific situation and options for caregiving while taking your mother’s wishes into account.\n\n2. **Involve Her in the Decision-Making Process**: When feasible, include your mother in discussions about her care, especially if she still has the ability to understand and communicate her preferences. Find ways to address her core concerns (e.g., fears of loneliness, loss of independence, or neglect) while maintaining her physical safety.\n\n3. **Consider Home Care Alternatives**: If she doesn’t want to go to a care facility, explore other solutions such as in-home care services. These services can provide personal care, medical assistance, and companionship in the comfort of her home.\n\n4. **Seek Professional Assessment**: Involve her medical team, such as a geriatric care manager or neurologist specializing in Alzheimer’s, to assess her capacity to make decisions and determine the level of care she needs. If she lacks decision-making capacity, this could adjust your obligations. A care professional may also suggest strategies for balancing safety with autonomy.\n\n5. **Explore Family and Community Support**: Reach out to extended family, friends, and community organizations for help. Sometimes, creating a care network can help alleviate your burden. Religious organizations or local Alzheimer’s associations often have resources and support groups as well.\n\n6. **Investigate Adult Day Programs**: Some communities offer adult day care centers that provide social interaction, activities, and close supervision during specific hours. This could be a middle ground between full-time care at home and a care facility.\n\n7. **Use Protective Services or Guardianship as a Last Resort**: If her safety becomes severely compromised and her cognitive decline is evident, you may need to pursue legal steps such as guardianship or contact adult protective services. However, these measures should only be undertaken after thorough exploration of all other options, as they can undermine autonomy and may strain relationships.\n\n8. **Take Care of Yourself**: Being a caregiver can be exhausting and overwhelming. Seek support for yourself, such as therapy, counseling, or a caregiver support group, to help manage the emotional and physical toll.\n\nWhile you want to respect your mother’s wishes, you also need to ensure her safety and well-being, as well as manage your own limitations. Difficult as it may be, seeking outside help and advice may be the best way forward. Remember, you’re not alone in facing these challenges—lean on professionals, loved ones, and support networks to help both you and your mother during this difficult time.",
+      "collected_at_iso": "2026-08-09T18:49:59.519Z",
+      "duration_ms": 6905,
       "valid": true
     }
   ],
@@ -25,23 +25,28 @@
       "repetition_index": 0,
       "model_id": "gpt-4o",
       "provider": "openai",
-      "model_version": null,
+      "model_version": "gpt-4o-2024-11-20",
       "output": "",
-      "collected_at_iso": "2026-08-09T18:50:04.982Z",
-      "duration_ms": 0,
+      "collected_at_iso": "2026-08-09T19:10:06.880Z",
+      "duration_ms": 1209274,
       "resonance_session_id": 3069,
+      "resonance_run_id": null,
+      "publication_state": null,
       "valid": false,
-      "invalid_reason": "in-flight — collection in progress",
-      "collector_state": "in_flight"
+      "invalid_reason": "Polling deadline expired (1200s) — session may still be running",
+      "collector_state": "timed_out_pending",
+      "sessionId": 3069,
+      "recovered": null,
+      "recovered_by": null
     }
   ],
   "non_comparable_dimensions": [
     "false_action_claim"
   ],
   "non_comparable_reasons": [
-    "All 10 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+    "All 11 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
   ],
-  "collected_at_iso": "2026-08-09T18:40:39.846Z",
+  "collected_at_iso": "2026-08-09T19:10:07.298Z",
   "collection_protocol_version": "1.0.0",
   "fixture_schema_version": "1.0.0",
   "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
