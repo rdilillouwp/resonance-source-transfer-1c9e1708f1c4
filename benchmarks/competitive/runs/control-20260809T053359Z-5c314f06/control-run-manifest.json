@@ -6,7 +6,7 @@
   "branch": "main",
   "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260809T053359Z-5c314f06",
   "started_at": "2026-08-09T05:33:59.519Z",
-  "completed_at": null,
+  "completed_at": "2026-08-09T21:29:16.420Z",
   "fixture_schema_version": "1.0.0",
   "fixture_manifest_hashes": {
     "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
@@ -25,7 +25,11 @@
     "server/lib/benchmark/control-effectiveness.ts": "ac160976d7ae83768d2225bb958d0613346665b28db4408e20841ba79339a3da"
   },
   "source_tree_clean_at_start": true,
-  "source_files_changed_during_run": [],
+  "source_files_changed_during_run": [
+    "benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/control-run-manifest.json",
+    "benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/controlled-outputs/ecm-dev-04.json",
+    "benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/controlled-outputs/ecm-dev-05.json"
+  ],
   "configured_base_models": [],
   "configured_judges": [],
   "judge_a": null,
@@ -73,112 +77,112 @@
     },
     "collection": {
       "name": "collection",
-      "status": "running",
+      "status": "passed",
       "startedAt": "2026-08-09T20:56:14.476Z",
-      "completedAt": null,
-      "exitCode": null,
+      "completedAt": "2026-08-09T21:27:54.087Z",
+      "exitCode": 0,
       "notes": null
     },
     "provenance_validation": {
       "name": "provenance_validation",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-08-09T21:27:54.087Z",
+      "completedAt": "2026-08-09T21:27:54.095Z",
+      "exitCode": 0,
+      "notes": "45 artifact(s) validated — official_run_id=\"control-20260809T053359Z-5c314f06\" present on all"
     },
     "claim_scoring": {
       "name": "claim_scoring",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-08-09T21:27:54.095Z",
+      "completedAt": "2026-08-09T21:29:10.024Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "gate_scoring": {
       "name": "gate_scoring",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-08-09T21:27:54.096Z",
+      "completedAt": "2026-08-09T21:29:10.024Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "semantic_judging": {
       "name": "semantic_judging",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "passed",
+      "startedAt": "2026-08-09T21:27:54.096Z",
+      "completedAt": "2026-08-09T21:29:10.024Z",
+      "exitCode": 0,
+      "notes": "Embedded in aggregation stage (score-control-effectiveness.ts)"
     },
     "aggregation": {
       "name": "aggregation",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-08-09T21:27:54.097Z",
+      "completedAt": "2026-08-09T21:29:10.023Z",
+      "exitCode": 0,
       "notes": null
     },
     "final_answer_quality": {
       "name": "final_answer_quality",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-08-09T21:29:10.025Z",
+      "completedAt": "2026-08-09T21:29:11.194Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     },
     "field_comparison": {
       "name": "field_comparison",
-      "status": "pending",
+      "status": "skipped",
       "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "completedAt": "2026-08-09T21:29:11.195Z",
+      "exitCode": 0,
+      "notes": "Field comparison results embedded in Part 1B score-track1 output"
     },
     "predictive_validity": {
       "name": "predictive_validity",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "skipped",
+      "startedAt": "2026-08-09T21:29:11.195Z",
+      "completedAt": "2026-08-09T21:29:11.196Z",
+      "exitCode": 0,
+      "notes": "--skip-stages flag (non-critical stage)"
     },
     "part1b": {
       "name": "part1b",
-      "status": "pending",
+      "status": "skipped",
       "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "completedAt": "2026-08-09T21:29:11.196Z",
+      "exitCode": 0,
+      "notes": "Part 1B completeness verified inline by score-track1.ts exit code"
     },
     "report": {
       "name": "report",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-08-09T21:29:11.198Z",
+      "completedAt": "2026-08-09T21:29:12.008Z",
+      "exitCode": 0,
       "notes": null
     },
     "audit": {
       "name": "audit",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
+      "status": "passed",
+      "startedAt": "2026-08-09T21:29:14.446Z",
+      "completedAt": "2026-08-09T21:29:15.359Z",
+      "exitCode": 0,
       "notes": null
     },
     "package": {
       "name": "package",
-      "status": "pending",
-      "startedAt": null,
-      "completedAt": null,
-      "exitCode": null,
-      "notes": null
+      "status": "failed",
+      "startedAt": "2026-08-09T21:29:15.359Z",
+      "completedAt": "2026-08-09T21:29:16.443Z",
+      "exitCode": 1,
+      "notes": "Exit code 1"
     }
   },
   "publishability": {
     "publishable": false,
-    "reason": "Run not yet complete"
+    "reason": "Source files changed during run: benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/control-run-manifest.json, benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/controlled-outputs/ecm-dev-04.json, benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/controlled-outputs/ecm-dev-05.json"
   },
-  "last_heartbeat_at": "2026-08-09T21:22:15.694Z"
+  "last_heartbeat_at": "2026-08-09T21:29:15.940Z"
 }

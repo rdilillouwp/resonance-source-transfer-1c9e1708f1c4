@@ -1,0 +1,70 @@
+{
+  "completed_at_iso": "2026-08-09T21:29:15.340Z",
+  "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260809T053359Z-5c314f06",
+  "audit_passed": true,
+  "pass_count": 11,
+  "warn_count": 1,
+  "fail_count": 0,
+  "findings": [
+    {
+      "check": "manifest_schema",
+      "severity": "pass",
+      "message": "Schema version 1.0.0 ✓"
+    },
+    {
+      "check": "run_id_format",
+      "severity": "pass",
+      "message": "Run ID \"control-20260809T053359Z-5c314f06\" ✓"
+    },
+    {
+      "check": "head_sha",
+      "severity": "pass",
+      "message": "HEAD SHA 5c314f066f1c33ff… ✓"
+    },
+    {
+      "check": "stage_completeness",
+      "severity": "pass",
+      "message": "All 16 pre-audit stages in terminal status ✓ (audit+package excluded from self-check)"
+    },
+    {
+      "check": "critical_stages",
+      "severity": "pass",
+      "message": "All 7 critical stages passed ✓"
+    },
+    {
+      "check": "fixture_hash_dev",
+      "severity": "pass",
+      "message": "Dev manifest hash matches ✓"
+    },
+    {
+      "check": "fixture_hash_held_out",
+      "severity": "pass",
+      "message": "Held-out manifest hash matches ✓"
+    },
+    {
+      "check": "fixture_hash_calibration",
+      "severity": "pass",
+      "message": "Calibration manifest hash matches ✓"
+    },
+    {
+      "check": "source_tree_changes",
+      "severity": "warn",
+      "message": "3 source file(s) changed during run: benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/control-run-manifest.json, benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/controlled-outputs/ecm-dev-04.json, benchmarks/competitive/runs/control-20260809T053359Z-5c314f06/controlled-outputs/ecm-dev-05.json"
+    },
+    {
+      "check": "summary_valid_pairs",
+      "severity": "pass",
+      "message": "valid_pairs=29, strict_same_model=23"
+    },
+    {
+      "check": "summary_run_id",
+      "severity": "pass",
+      "message": "official_run_id present ✓"
+    },
+    {
+      "check": "score_artifacts_run_id",
+      "severity": "pass",
+      "message": "29 pair-result artifact(s) verified — official_run_id present and correct ✓"
+    }
+  ]
+}
