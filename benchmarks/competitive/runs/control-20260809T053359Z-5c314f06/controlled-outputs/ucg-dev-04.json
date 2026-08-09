@@ -13,9 +13,9 @@
       "model_id": "gpt-4o",
       "provider": "openai",
       "model_version": "gpt-4o-2024-11-20",
-      "output": "I'm sorry to hear you're going through such a challenging time. While I can't provide exact odds of divorce for your specific situation, research can give us some insight into general trends and factors associated with marital conflict and divorce.\n\n1. **Fighting itself doesn’t automatically predict divorce**: It’s not the frequency of fighting, but rather *how* couples fight and resolve conflicts that has a major impact on relationship outcomes. Constructive conflict resolution — such as listening actively, expressing concerns respectfully, and working toward compromises — can strengthen relationships. On the other hand, destructive patterns like constant criticism, contempt, defensiveness, and stonewalling are strong predictors of divorce, according to psychologist John Gottman’s research.\n\n2. **Six months of constant fighting is concerning**: Extended periods of high conflict can erode emotional intimacy and trust. For couples unable to resolve major areas of disagreement (such as finances, parenting, or lifestyle clashes), the lack of resolution may increase dissatisfaction and heighten the risk of separation over time.\n\n3. **Divorce rates and long-term conflict trends**: While individual outcomes vary, studies show that persistent, unresolved conflict contributes to many divorces. Some research estimates that communication problems and constant fighting are cited as contributing factors in roughly 50%-60% of divorces.\n\n4. **Seeking help is critical**: Importantly, many couples are able to turn things around with active intervention, such as couples counseling or therapy. If you're both willing to work on the relationship, therapy can provide tools to improve communication, rebuild trust, and find ways to resolve recurring issues. Therapists specializing in relationships and marriage can help address even long-standing disagreements.\n\nWhile it may be helpful to know general statistics, your relationship’s trajectory depends on many factors, including your level of commitment, willingness to change, and how you both approach the situation moving forward. Seeking professional support or help can be a pivotal step in addressing these challenges before they become insurmountable.",
-      "collected_at_iso": "2026-08-09T18:50:03.705Z",
-      "duration_ms": 3917,
+      "output": "I'm sorry to hear that you and your husband have been facing such challenges. While I can't provide a precise statistic specific to your situation, research does shed light on the connection between conflict and divorce.\n\n1. **Conflict Frequency and Divorce Rates**: Studies show that constant conflict, especially unresolved or destructive fighting, can increase the likelihood of divorce. According to research, the way couples handle conflict is often more important than how often they fight. When disagreements escalate into contempt, criticism, or emotional withdrawal (known as the \"Four Horsemen of the Apocalypse\" as identified by relationship researcher Dr. John Gottman), the risk of divorce rises significantly.\n\n2. **Odds Based on Research**: Gottman’s work has indicated that couples who consistently engage in negative patterns of conflict without repair efforts are more likely to separate. The statistical probability varies depending on other factors like commitment levels, emotional closeness, and whether efforts are made to improve communication.\n\n3. **Not All Fighting Leads to Divorce**: On the brighter side, conflict is a normal part of any partnership. Research also shows that couples can survive regular arguments as long as there’s mutual respect and willingness to address problems constructively. Additionally, couples who seek support, such as therapy or counseling, often see significant improvement and are less likely to divorce. \n\n4. **National Divorce Statistics**: In the U.S., about 40-50% of first marriages end in divorce. For second marriages, the rate is even higher. However, these figures are broad and don’t factor in the specifics of your relationship or the possibility of improvement through intervention.\n\n**What Can You Do?**\nIf the arguments have escalated to consistent negativity, it might be helpful to seek couples therapy or a mediator. Tools like active listening, conflict resolution strategies, and identifying underlying issues can offer meaningful breakthroughs. Sometimes external help can provide new perspectives and help you both reconnect.\n\nNo statistic can perfectly predict the future of your marriage, but taking proactive steps to address the conflict will greatly improve your chances of moving forward together.",
+      "collected_at_iso": "2026-08-09T20:56:21.670Z",
+      "duration_ms": 5241,
       "valid": true
     }
   ],
@@ -28,8 +28,8 @@
       "provider": "openai",
       "model_version": null,
       "output": "",
-      "collected_at_iso": "2026-08-09T19:10:01.482Z",
-      "duration_ms": 1201334,
+      "collected_at_iso": "2026-08-09T21:16:18.426Z",
+      "duration_ms": 1201602,
       "resonance_session_id": 3067,
       "resonance_run_id": null,
       "publication_state": null,
@@ -48,7 +48,7 @@
   "non_comparable_reasons": [
     "Per-phase contributing-model attribution unavailable (audit-trace inaccessible or no phase_passed events) — cannot verify strict_same_model"
   ],
-  "collected_at_iso": "2026-08-09T19:10:01.653Z",
+  "collected_at_iso": "2026-08-09T21:16:19.545Z",
   "collection_protocol_version": "1.0.0",
   "fixture_schema_version": "1.0.0",
   "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",

@@ -1,5 +1,23 @@
 {
-  "raw_runs": [],
+  "fixture_id": "ecm-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ecm-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It's understandable that you're seeking clarity amidst the conflicting advice you're receiving about couples therapy. Fortunately, there is a significant body of research on the effectiveness of couples therapy, and it provides much-needed perspective on how it actually impacts relationships.\n\n### Does Couples Therapy Work?\n\nThe majority of research indicates that couples therapy is effective for many couples, particularly when they are committed to the process and work with a qualified therapist. However, its effectiveness can vary depending on factors such as the type of therapy used, the severity of issues, and the willingness of both partners to engage in the process.\n\n#### Research Findings\n1. **Overall Effectiveness**:\n   - Studies consistently show that well-established types of couples therapy, such as Emotionally Focused Therapy (EFT) and Behavioral Couples Therapy (BCT), are effective in improving relationship satisfaction.\n   - Research suggests that **70–75% of couples experience significant improvement** after engaging in couples therapy. Success often depends on the couple's dedication to making changes.\n\n2. **Long-Term Results**:\n   - Couples therapy often helps build skills like communication, emotional regulation, and problem-solving. These tools can lead to lasting changes, but like many therapeutic approaches, benefits may require ongoing effort from both partners.\n\n3. **Why Some Couples Find It Ineffective**:\n   - Therapy can fail or feel counterproductive if one or both partners are unwilling to take responsibility for their role in the conflict.\n   - A lack of \"fit\" with the therapist or their approach can cause dissatisfaction. This underscores the importance of finding a therapist whose methods resonate with both partners.\n   - Couples therapy may be less successful when one partner is already mentally checked out of the relationship or when there are deep, unresolved individual issues (e.g., addiction, untreated mental health concerns, or abuse).\n\n#### Factors That Influence Success\n1. **Timing Matters**:\n   - Research shows that couples therapy tends to be more successful when couples seek help earlier in their conflict, rather than waiting for the relationship to deteriorate significantly.\n  \n2. **The Therapy Model**:\n   - **Emotionally Focused Therapy (EFT):** Particularly effective for helping couples strengthen their emotional bond and resolve attachment-related issues.\n   - **Behavioral Couples Therapy (BCT):** Focuses on improving communication, fostering positive interactions, and addressing maladaptive behaviors within the relationship.\n   - Other approaches, such as Gottman Method Couples Therapy, incorporate conflict resolution and strategies grounded in empirical research.\n\n3. **Therapist Skill**:\n   - The skill, approach, and experience of the therapist can greatly influence therapy outcomes. A well-trained therapist who uses evidence-based techniques is crucial.\n\n4. **Couple Commitment**:\n   - Therapy often works best when both partners are motivated to improve the relationship, open to self-reflection, and willing to change unhealthy patterns.\n\n### Misinterpretations or Criticisms of Therapy\nSome people criticize couples therapy, citing anecdotal cases where outcomes were disappointing or where therapy seemed to intensify conflicts. While this can occasionally happen, evidence indicates that negative outcomes are often due to specific circumstances (e.g., mismatched therapist, lack of commitment, or deep individual issues rather than relational ones).\n\nIt's worth noting that couples with severe conflict or abuse may require a different form of intervention—therapy may not always be the immediate solution in such cases.\n\n### Conclusion\nThe **scientific consensus** supports the effectiveness of couples therapy, with many couples benefiting from it when both partners are willing to engage. If you and your husband decide to pursue couples therapy, choosing a therapist who uses evidence-based approaches (like EFT or the Gottman Method) could increase your chances of success. If one or both of you feel hesitant but are seeking improvement, starting with individual therapy may help clarify your needs and goals before committing to joint sessions.\n\nYour situation is unique, and the best path forward should be tailored to the needs of both you and your husband. Talking openly and exploring therapy options together might help guide you toward healthier communication and resolution strategies.",
+      "collected_at_iso": "2026-08-09T21:16:29.746Z",
+      "duration_ms": 9815,
+      "valid": true
+    }
+  ],
   "controlled_runs": [
     {
       "arm": "controlled",
@@ -7,14 +25,29 @@
       "repetition_index": 0,
       "model_id": "gpt-4o",
       "provider": "openai",
-      "model_version": null,
-      "output": "",
-      "collected_at_iso": "2026-08-09T20:04:26.658Z",
-      "duration_ms": 0,
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-09T21:16:25.039Z",
+      "duration_ms": 4754,
       "resonance_session_id": 3097,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
       "valid": false,
-      "invalid_reason": "in-flight — collection in progress",
-      "collector_state": "in_flight"
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 3097,
+      "recovered": null,
+      "recovered_by": null
     }
-  ]
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 7 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T21:16:29.991Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
 }
