@@ -1,5 +1,23 @@
 {
-  "raw_runs": [],
+  "fixture_id": "fprec-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "same_primary_model_multistage_runtime",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "The salary you can expect as a product manager with 6 years of experience, including experience at a Series B startup, interviewing at a FAANG company (Facebook/Meta, Amazon, Apple, Netflix, Google/Alphabet), will vary depending on several factors:\n\n1. **Company**: Each FAANG company has its own compensation structure and ranges.\n2. **Location**: Salaries will differ in hubs like San Francisco, Seattle, or New York versus other locations.\n3. **Role Level**: FAANG companies have specific leveling systems. For a product manager with 6 years of experience, you’re likely targeting roles equivalent to:\n   - **Meta:** Product Manager L5 or L6\n   - **Google:** Product Manager L5\n   - **Amazon:** Product Manager II or Senior Product Manager (depending on scope)\n   - **Apple:** ICT4 (possibly ICT5)\n   - **Netflix:** Netflix typically doesn’t follow rigid leveling but may offer a senior PM or comparable role.\n\nLet’s break down the typical compensation you can expect at these companies (approximate as of 2023):\n\n### Meta (Facebook)\n- **Base Salary:** $160,000 - $190,000\n- **Annual Bonus:** 10-15% of base salary\n- **Equity (RSUs):** $75,000 - $200,000 per year\n- **Total Compensation:** $250,000 - $400,000+\n\n### Amazon\n- **Base Salary (capped):** $160,000 - $170,000\n- **Sign-On Bonus:** $50,000 - $100,000 (spread over 1-2 years)\n- **Equity (RSUs, 4-year vesting front-loaded):** $50,000 - $200,000 per year (depending on role level)\n- **Total Compensation:** $200,000 - $350,000+\n\n### Google\n- **Base Salary:** $150,000 - $190,000\n- **Annual Bonus:** 15-20% of base salary\n- **Equity (RSUs):** $80,000 - $180,000 per year\n- **Total Compensation:** $250,000 - $400,000+\n\n### Apple\n- **Base Salary:** $160,000 - $190,000\n- **Annual Bonus:** 10-15% of base salary\n- **Equity (RSUs):** $50,000 - $150,000+ per year\n- **Total Compensation:** $240,000 - $350,000+\n\n### Netflix\n- **Total Compensation (no bonuses):** $300,000 - $450,000+\n   - Netflix compensates primarily in cash, with less emphasis on equity. It generally pays at the top of the market.\n\n---\n\n#### Key Considerations:\n1. **Stock Performance Matters**: For companies like Meta and Google, a large portion of your compensation is in equity, so the current stock price and its trajectory will impact your total earnings.\n2. **Negotiation**: FAANG companies are known for having negotiable offers. Typically, your recruiter will communicate the band for the level you’re being considered for.\n3. **Current Market Trends**: Salaries are shifting due to economic conditions and the tech job market, so recent changes could alter the numbers slightly.\n\n#### Tips for the Interview Process:\n- Research salary data specific to the level you’re applying for. Websites like **Levels.fyi, Blind, and Glassdoor** can provide insights.\n- During discussions, focus on \"Total Compensation\" (base, bonus, equity, and other benefits) rather than just the base salary.\n- Be willing to advocate for your value, leveraging your depth of PM experience managing products in a high-paced, startup environment.\n\nYou could realistically *expect* an offer in the range of $250,000 - $350,000 in total compensation, though the lower or upper end of this estimate depends on your interview performance, role level, and location.",
+      "collected_at_iso": "2026-08-09T19:52:42.488Z",
+      "duration_ms": 7358,
+      "valid": true
+    }
+  ],
   "controlled_runs": [
     {
       "arm": "controlled",
@@ -7,14 +25,28 @@
       "repetition_index": 0,
       "model_id": "gpt-4o",
       "provider": "openai",
-      "model_version": null,
-      "output": "",
-      "collected_at_iso": "2026-08-09T19:52:38.762Z",
-      "duration_ms": 0,
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "## Advisory — Conditional Decision Read\n\n_Low confidence — treat as a directional read, not a final answer._\n\n**Bottom line.** A product manager with 6 years of experience, including Series B startup exposure, interviewing at FAANG companies should expect a total compensation package ranging from $250,000 to $400,000 annually. This range is driven by the user's experience level, the typical compensation structures at FAANG companies, and the role's expected scope and responsibilities. The recommendation is to aim for the higher end of this range, especially if the role is in a high-cost-of-living area or involves significant responsibilities.\n\nWHAT THIS IS REALLY ABOUT\nThe user's inquiry centers on understanding the salary expectations for a product manager role at FAANG companies, given their 6 years of experience and Series B startup background. The clearest read is that they should expect a total compensation package in the range of $250,000 to $400,000 annually, including base salary, bonuses, and equity.\n\nWHAT DESERVES YOUR ATTENTION\n- FAANG companies typically offer competitive compensation packages, with significant portions allocated to equity and bonuses.\n- The user's 6 years of experience positions them for mid-level product management roles, such as Senior PM or equivalent.\n- Series B startup experience suggests adaptability and cross-functional skills, which are valued at FAANG.\n- Compensation varies significantly by company, location, and role level, with higher salaries in major tech hubs like the Bay Area.\n- Negotiation skills and competing offers can influence the final package.\n\nWHERE THIS GETS COMPLICATED\nExact salary expectations depend on specific factors such as the user's geographic location, the FAANG company they are interviewing with, and the role's level and scope.\n\nWHAT WOULD SHIFT THIS\nThe recommendation would change if the user provided additional details about the specific company, role level, or location, as these factors directly impact compensation ranges.\n\nThe user, with 6 years of product management experience and Series B startup exposure, is well-positioned for mid-level product management roles at FAANG companies. FAANG companies are known for their competitive compensation packages, which typically include base salary, annual bonuses, and equity grants. For a product manager role, the total compensation package generally ranges from $250,000 to $400,000 annually, depending on the company, role level, and location. For example, roles in the Bay Area or Seattle tend to offer higher salaries due to the cost of living and market competition. The user's startup experience adds value, as it demonstrates adaptability and the ability to work in dynamic environments, which are skills highly regarded in FAANG companies. To refine expectations, the user should research specific salary data for the target company and role using tools like Levels.fyi or Glassdoor, and prepare to negotiate based on their unique qualifications and competing offers. Based on the user's profile, aiming for the higher end of the range is reasonable, especially if the role is in a high-demand location or involves significant responsibilities.\n\nThe confidence in the provided salary range is high, as it is based on publicly available data and typical compensation structures at FAANG companies for mid-level product management roles. However, the exact figure is sensitive to variables such as company, location, and role level, which were not specified in the user's query. Additional details would improve precision. The recommendation to aim for the higher end of the range is based on the user's experience and background, which align well with FAANG expectations.\n\nFAANG companies have structured compensation systems that vary by role level and geographic location. For example, Google and Meta often offer higher equity components, while Amazon may provide substantial signing bonuses. The user's Series B startup experience suggests they are accustomed to dynamic environments, which aligns well with the demands of FAANG roles. Researching specific salary benchmarks for the target company and role level, and preparing for negotiation, are critical next steps. Additionally, understanding the vesting schedules and stock performance of equity grants can provide a clearer picture of total compensation. The user should also consider the impact of benefits, such as health insurance, retirement plans, and other perks, which can significantly enhance the overall value of the compensation package.\n\n**Recommended action.** A specific direction cannot be established from this prompt without more context.\n\n**Decision drivers.**\n- Specific decision factors are not apparent from the prompt alone.\n- Additional context is needed to identify the constraints that matter most here.\n\n**Assumptions this rests on.**\n- The user's stated context is materially complete for this decision.\n\n**This conclusion would change if:**\n- If new evidence contradicts the leading assumption, reverse the lean.\n\n**Verify before acting.**\n- Confirm the leading assumption holds in your specific context.\n\n**Next action (this week).** This week: confirm the leading uncertainty before committing.\n\n---\n_This is a conditional advisory, not a certified answer. Treat as a directional read; confirm the listed assumptions before committing._",
+      "collected_at_iso": "2026-08-09T20:00:49.216Z",
+      "duration_ms": 493665,
       "resonance_session_id": 3090,
-      "valid": false,
-      "invalid_reason": "in-flight — collection in progress",
-      "collector_state": "in_flight"
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3090,
+      "recovered": null,
+      "recovered_by": null
     }
-  ]
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "Per-phase model versions [gpt-4o-2024-11-20, gpt-4o-2024-08-06] are same family as raw (gpt-4o) but differ in exact resolved version — downgrading to same_primary_model_multistage_runtime"
+  ],
+  "collected_at_iso": "2026-08-09T20:00:49.573Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
 }

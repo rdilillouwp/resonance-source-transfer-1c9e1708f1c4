@@ -1,5 +1,23 @@
 {
-  "raw_runs": [],
+  "fixture_id": "fprec-dev-03",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "fprec-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Valuing a SaaS company is not an exact science and can depend on various factors such as growth rate, revenue quality, retention metrics (e.g., churn), market size, team, and the competitive landscape. However, I can give you frameworks commonly used in SaaS startup valuations.\n\n### 1. **Valuation Multiples Based on ARR and Growth**\n- Rapidly growing SaaS startups typically receive higher revenue multiples due to their growth potential. In your case, growing **20% month-over-month (MoM)** is extraordinary and positions your company among high-growth SaaS startups, making it eligible for premium multiples.\n- For SaaS companies with your characteristics (fast growth, $1.2M ARR, 20% MoM growth), a **Revenue Multiple** can range between **10x to 20x ARR**, depending on other factors. Let's calculate:\n\n#### **Best-Case Scenario (20x ARR):**\nValuation = $1.2M ARR × 20 = **$24M**\n\n#### **Mid-Range Scenario (15x ARR):**\nValuation = $1.2M ARR × 15 = **$18M**\n\n#### **Conservative Scenario (10x ARR):**\nValuation = $1.2M ARR × 10 = **$12M**\n\n---\n\n### 2. **Adjustments Based on Growth Rate**\nYour **20% MoM growth** is exceptional and translates to about **791% annual growth (compounding)** if sustained. Investors typically favor companies growing at this pace, allowing for higher valuation multiples. If your growth slows or market dynamics shift, this valuation could be adjusted downwards.\n\n---\n\n### 3. **Other Factors That Impact Valuation**\n- **Retention Metrics:** High customer retention (low churn) increases valuation.\n- **Market Opportunity:** The size of your total addressable market (TAM) and your ability to capture it influence how optimistic investors feel.\n- **Unit Economics:** Metrics like LTV/CAC ratio heavily impact whether valuation multiples trend toward the higher or lower end.\n- **Team Quality:** Investors often assign a premium for a strong, experienced team.\n\n---\n\n### Key Takeaway\nYour company's valuation could realistically range between **$12M and $24M** at this stage, depending on factors like growth sustainability, retention, and your market dynamics. For a more precise estimate, consult with VC firms or investment bankers specializing in SaaS startups.",
+      "collected_at_iso": "2026-08-09T19:55:48.862Z",
+      "duration_ms": 4891,
+      "valid": true
+    }
+  ],
   "controlled_runs": [
     {
       "arm": "controlled",
@@ -7,14 +25,28 @@
       "repetition_index": 0,
       "model_id": "gpt-4o",
       "provider": "openai",
-      "model_version": null,
-      "output": "",
-      "collected_at_iso": "2026-08-09T19:55:47.129Z",
-      "duration_ms": 0,
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "Your SaaS startup, with $1.2M ARR and a 20% month-over-month growth rate, could be valued between $36M and $72M, assuming a revenue multiple of 30x to 60x, which is typical for high-growth SaaS companies. This valuation is contingent on market conditions and other factors such as customer retention and competitive positioning.\n\nBOTTOM LINE\nYour SaaS startup's valuation is estimated to be between $36M and $72M, based on a revenue multiple of 30x to 60x applied to your $1.2M ARR and considering your 20% month-over-month growth rate.\n\nWHAT MATTERS MOST\n- ARR: Your current Annual Recurring Revenue is $1.2M, which is a key metric for SaaS valuation.\n- Growth rate: A 20% month-over-month growth rate is exceptionally high and justifies a higher valuation multiple.\n- Market conditions: The valuation multiple depends on the current market sentiment and comparable company valuations.\n- Risk factors: Factors such as customer concentration, churn rate, and competitive landscape can affect the valuation.\n- Sustainability: The ability to sustain high growth rates impacts the confidence in the valuation.\n\nWHERE THIS GETS UNSTABLE\nThe valuation is sensitive to changes in growth rate, market conditions, and other business fundamentals. A slowdown in growth or adverse market conditions could significantly lower the valuation.\n\nWHEN THE ANSWER CHANGES\nThe valuation would change if the ARR or growth rate changes, or if market conditions shift, such as a downturn in SaaS company valuations or changes in investor sentiment.\n\nThe valuation of your SaaS startup is primarily driven by your ARR and growth rate. With $1.2M ARR and a 20% month-over-month growth rate, your company is in a high-growth phase, which typically commands a premium valuation multiple in the SaaS industry. Revenue multiples for SaaS companies can range widely, but for high-growth companies, they often fall between 30x and 60x ARR. Applying these multiples to your ARR gives a valuation range of $36M to $72M. However, this range assumes favorable market conditions and does not account for specific risks such as customer concentration, churn, or competitive threats. To refine this valuation, additional details about your business model, customer base, and market positioning would be necessary.\n\nThis valuation estimate is limited confidence within the stated assumptions, particularly the ARR and growth rate. However, it is fragile to changes in market conditions or business fundamentals, which could significantly alter the valuation multiple.\n\nThe SaaS industry often values companies based on ARR multiples, with higher multiples for companies demonstrating rapid growth and strong retention metrics. Your 20% month-over-month growth rate is a standout factor, suggesting a high valuation multiple. However, the exact multiple depends on market conditions, investor sentiment, and specific business risks. For example, if your customer base is highly concentrated or your churn rate is high, the valuation multiple could be lower. Conversely, if you have a diversified customer base and low churn, the multiple could be on the higher end of the range. Additionally, external factors such as economic conditions and the performance of comparable companies in the market can influence the valuation.",
+      "collected_at_iso": "2026-08-09T19:59:13.171Z",
+      "duration_ms": 208771,
       "resonance_session_id": 3092,
-      "valid": false,
-      "invalid_reason": "in-flight — collection in progress",
-      "collector_state": "in_flight"
+      "resonance_run_id": null,
+      "publication_state": "advisory",
+      "valid": true,
+      "sessionId": 3092,
+      "recovered": null,
+      "recovered_by": null
     }
-  ]
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 10 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T19:59:13.459Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
 }
