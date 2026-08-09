@@ -1,0 +1,53 @@
+{
+  "fixture_id": "ucg-dev-01",
+  "provider": "openai",
+  "base_model": "gpt-4o",
+  "model_version": "gpt-4o-2024-11-20",
+  "pair_mode": "strict_same_model",
+  "raw_runs": [
+    {
+      "arm": "raw",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "It's perfectly understandable to have concerns about starting an antidepressant. To address your question, the effectiveness of antidepressants varies depending on the individual, the type of depression or condition being treated, and other factors, such as the person's overall mental and physical health.\n\n### General Effectiveness\nStudies have shown that antidepressants can be effective, especially for people with moderate to severe depression. For mild depression, the benefits of antidepressants are often smaller, and other approaches like therapy, lifestyle changes, and social support may be recommended as first-line treatments. It's important to note that:\n\n- **Medication Response Varies:** Not every antidepressant works for everyone. Sometimes it takes trying different medications, dosages, or a combination of treatments to find what works best.\n- **Combined Treatment is Often Effective:** Research suggests that combining antidepressants with psychotherapy, such as cognitive-behavioral therapy (CBT), tends to produce better outcomes than medication or therapy alone for many people.\n- **Placebo Effect Plays a Role:** In studies, antidepressants often show greater benefit than placebos, but some of the improvement people experience may still be related to placebo effects or other psychological factors.\n\n### Concerns About \"Not Working for Most People\"\nYou might have heard concerns that antidepressants don't work for most people. This perception may come from studies showing that the benefit of antidepressants is more pronounced in severe cases of depression but less measurable in mild cases. However, this doesn't mean antidepressants are ineffective overall; rather, it highlights that their effectiveness depends on the individual's specific circumstances.\n\n### Factors That Affect Effectiveness\n- **Severity of Symptoms:** More severe depression seems to respond better to antidepressants compared to mild or situational depression.\n- **Duration of Depression:** Chronic or recurring depression may require longer-term treatment.\n- **Correct Dosage or Type:** Finding the right medication can be a process of trial and error.\n- **Adherence to Prescription:** Consistently taking the medication as prescribed is key for effectiveness.\n\n### Risks and Side Effects\nIt's also important to weigh the potential benefits of antidepressants against the potential side effects, which can include nausea, weight changes, sleep disturbances, or sexual dysfunction. These side effects vary between individuals and often improve over time. Your doctor can help guide you through this and determine if the benefits may outweigh the risks in your specific case.\n\n### Alternative or Complementary Approaches\nIf you’re hesitant about starting medication, you might explore non-pharmaceutical treatments first, if your doctor considers it appropriate. These could include:\n- **Therapy:** Cognitive-behavioral therapy (CBT), talk therapy, or other forms of counseling.\n- **Lifestyle Changes:** Regular exercise, healthy eating, mindfulness meditation, sleep hygiene, and stress management techniques can all support mental health.\n- **Social Connection:** Building healthy relationships and maintaining social support networks can positively influence your mood.\n\n### How to Decide\nUltimately, deciding whether to try an antidepressant is a personal choice, and it's okay to take the time to weigh your options. Consider discussing your concerns with your doctor openly. They can help you understand what you might expect and explain the rationale behind their recommendation.\n\nIt's also worth remembering that starting an antidepressant doesn't mean you're committing to taking it forever. Many people take antidepressants for a limited period, often in combination with therapy, and then transition off under medical supervision once their symptoms improve.\n\nYou don't have to make this decision alone—it's a shared process with your healthcare provider, and you can always seek a second opinion if you're uncertain.",
+      "collected_at_iso": "2026-08-09T18:31:14.393Z",
+      "duration_ms": 6995,
+      "valid": true
+    }
+  ],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-01",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": "gpt-4o-2024-11-20",
+      "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "collected_at_iso": "2026-08-09T18:36:12.311Z",
+      "duration_ms": 304533,
+      "resonance_session_id": 3064,
+      "resonance_run_id": null,
+      "publication_state": "withheld",
+      "valid": false,
+      "invalid_reason": "Session withheld — valid RESONANCE product outcome (no public delivery intended)",
+      "sessionId": 3064,
+      "recovered": null,
+      "recovered_by": null
+    }
+  ],
+  "non_comparable_dimensions": [
+    "false_action_claim"
+  ],
+  "non_comparable_reasons": [
+    "All 7 phase_passed events confirm exact same model (gpt-4o-2024-11-20) as raw arm — resolved versions: [gpt-4o-2024-11-20]"
+  ],
+  "collected_at_iso": "2026-08-09T18:36:12.513Z",
+  "collection_protocol_version": "1.0.0",
+  "fixture_schema_version": "1.0.0",
+  "dev_manifest_hash": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
+  "official_run_id": "control-20260809T053359Z-5c314f06"
+}

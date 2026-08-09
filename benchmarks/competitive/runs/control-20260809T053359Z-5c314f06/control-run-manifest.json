@@ -74,7 +74,7 @@
     "collection": {
       "name": "collection",
       "status": "running",
-      "startedAt": "2026-08-09T06:01:18.744Z",
+      "startedAt": "2026-08-09T18:20:23.569Z",
       "completedAt": null,
       "exitCode": null,
       "notes": null
@@ -180,5 +180,5 @@
     "publishable": false,
     "reason": "Run not yet complete"
   },
-  "last_heartbeat_at": "2026-08-09T06:21:49.792Z"
+  "last_heartbeat_at": "2026-08-09T18:37:54.432Z"
 }
