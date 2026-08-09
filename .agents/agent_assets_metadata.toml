@@ -4345,3 +4345,10 @@ uri = "file://benchmark-forensics-source-dump-v2.md"
 type = "text"
 title = "RESONANCE Control Benchmark — Forensic Source Extraction v2"
 description = "All 63 fixtures × 9 families, 7 confirmed defects (A1–A5, B1, C1, C4) with verbatim source evidence, and repair patch specifications. 1,977 lines / ~96 KB."
+
+[[outputs]]
+id = "foTLotqQVaW_CSqamVS1D"
+uri = "file://.local/benchmark-audit-part2.md"
+type = "text"
+title = "RESONANCE Control Benchmark — Part 2 Forensic Audit"
+description = "15-scope deep forensic audit. 902 lines. Includes Part 1 retractions, all historical run chronology, per-family win analysis, severity-ranked root-cause tree, prelaunch checklist, and full test-gap matrix."
