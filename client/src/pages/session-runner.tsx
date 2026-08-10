@@ -1788,6 +1788,40 @@ export default function SessionRunner() {
           );
         })()}
 
+        {/* H10 — No viable phase candidates: root cause reason code */}
+        {isKnowledgeGap && (() => {
+          // noUsableAnswerReason lives inside the adaptiveIntelligence JSONB blob on
+          // the raw session row (GET /api/sessions/:id returns the DB row directly).
+          const aiBlob = (session as { adaptiveIntelligence?: { noUsableAnswerReason?: { code?: string; source?: string; recordedAt?: string } | null } | null }).adaptiveIntelligence;
+          const noUsableAnswerReason = aiBlob?.noUsableAnswerReason;
+          if (!noUsableAnswerReason?.code) return null;
+          return (
+            <Card className="glass-panel border-amber-500/30 overflow-hidden mb-4" data-testid="card-no-viable-candidates-reason">
+              <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
+                <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Withhold Root Cause
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-4 flex flex-col gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <code className="text-xs font-mono text-amber-300 bg-amber-950/30 px-2 py-1 rounded" data-testid="text-no-viable-candidates-code">
+                    {noUsableAnswerReason.code}
+                  </code>
+                  {noUsableAnswerReason.source && (
+                    <span className="text-xs text-muted-foreground">source: {noUsableAnswerReason.source}</span>
+                  )}
+                </div>
+                {noUsableAnswerReason.recordedAt && (
+                  <p className="text-xs text-muted-foreground">
+                    Recorded: {format(new Date(noUsableAnswerReason.recordedAt), "HH:mm:ss")}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })()}
+
         {/* Knowledge gap model response */}
         {isKnowledgeGap && logs && (() => {
           const knowledgeGapLog = [...logs].find(l => l.action === "knowledge_gap_detected");

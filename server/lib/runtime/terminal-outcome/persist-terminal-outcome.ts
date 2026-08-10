@@ -1375,7 +1375,17 @@ export async function persistTerminalOutcome(
         rc === "WITHHELD_EMPTY_OR_INVALID" ||
         rc === "WITHHELD_CLARIFICATION_REQUEST"
       ) {
-        coherenceWithholdReason = "missing_core_content";
+        // Task #2854: H10 (zero viable synthesis candidates) stamps
+        // noUsableAnswerReason.code="NO_VIABLE_PHASE_CANDIDATES" in
+        // withheldCauses[0] before calling writeCanonicalTerminalStatus. Preserve
+        // that specific code as the DB withhold_reason so SQL operators can
+        // distinguish H10 sessions from generic empty/invalid withholds without
+        // inspecting the raw adaptiveIntelligence blob. All other sessions in this
+        // bucket continue to map to "missing_core_content".
+        const _firstWithheldCause = outcome.withheldCauses[0];
+        coherenceWithholdReason = _firstWithheldCause === "NO_VIABLE_PHASE_CANDIDATES"
+          ? _firstWithheldCause
+          : "missing_core_content";
       } else if (rc === "WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE") {
         coherenceWithholdReason = "malformed_output";
       } else {

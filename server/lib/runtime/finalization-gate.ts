@@ -3033,12 +3033,31 @@ export async function persistCanonicalTerminalState(
       // array is empty (e.g. the resolver returned "certified" on a withheld session
       // that was NOT promoted to advisory, or any other certified-path spread),
       // populate a fallback so WITHHELD_WITHOUT_CAUSE never fires.
+      // Task #2854: H10 (NO_VIABLE_PHASE_CANDIDATES) stamps noUsableAnswerReason.code
+      // on the AI blob before calling writeCanonicalTerminalStatus. Give that code
+      // explicit precedence over the generic "empty_or_invalid_output" cause that
+      // the forcedTerminalWithhold path supplies (even when withheldCauses is
+      // already non-empty), so the DB withhold_reason column carries the H10
+      // root-cause and operators can distinguish H10 sessions via SQL without
+      // inspecting the raw AI blob.
+      const _noUsableAnswerCode = (ai as { noUsableAnswerReason?: { code?: string } }).noUsableAnswerReason?.code;
       const alignedWithheldCauses: string[] =
-        v2PubEffective !== "withheld" || outcome.withheldCauses.length > 0
+        v2PubEffective !== "withheld"
           ? outcome.withheldCauses
-          : _synthContractFailureReason
-            ? [`synthesis_candidate_contract_failed: ${_synthContractFailureReason.slice(0, 200)}`]
-            : ["synthesis_validation_failure_routed"];
+          : _noUsableAnswerCode
+            // H10 root-cause takes explicit precedence over any generic fallback
+            // the forcedTerminalWithhold path may have already written (e.g.
+            // "empty_or_invalid_output"). Only override when the existing causes
+            // are absent or consist solely of the generic forced-withhold sentinel.
+            && (outcome.withheldCauses.length === 0 ||
+                (outcome.withheldCauses.length === 1 &&
+                 outcome.withheldCauses[0] === "empty_or_invalid_output"))
+            ? [_noUsableAnswerCode]
+            : outcome.withheldCauses.length > 0
+              ? outcome.withheldCauses
+              : _synthContractFailureReason
+                ? [`synthesis_candidate_contract_failed: ${_synthContractFailureReason.slice(0, 200)}`]
+                : ["synthesis_validation_failure_routed"];
 
       const aligned = {
         ...outcome,

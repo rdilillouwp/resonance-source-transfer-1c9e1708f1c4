@@ -18602,6 +18602,20 @@ Be specific about content differences, not process details. Do not mention inter
           const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           return (ai?.withholdReasonDetail as string | null) ?? null;
         })(),
+        // Task #2854: expose noUsableAnswerReason from AI blob for H10 sessions
+        // (knowledge_gap caused by NO_VIABLE_PHASE_CANDIDATES). Stamped by H11
+        // in phase-controller.ts before the terminal write. Operators can read
+        // this field in the admin session detail view without inspecting the raw blob.
+        noUsableAnswerReason: (() => {
+          const ai = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
+          const r = (ai as unknown as { noUsableAnswerReason?: { code?: string; source?: string; recordedAt?: string } | null })?.noUsableAnswerReason;
+          if (!r || typeof r !== "object") return null;
+          return {
+            code: typeof r.code === "string" ? r.code : null,
+            source: typeof r.source === "string" ? r.source : null,
+            recordedAt: typeof r.recordedAt === "string" ? r.recordedAt : null,
+          };
+        })(),
         // Task #1380: expose the FOQG withhold reason so the client can detect
         // ethics/tradeoff sessions that failed QG_MISSING_DECISION_BOUNDARY.
         finalOutputQualityGateWithholdReason: (() => {
