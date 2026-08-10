@@ -188,6 +188,19 @@ export interface PhaseExecutionResult {
     errorMessage: string;
     attempt: number;
   };
+  /**
+   * Task #2847 — ECRE degradation signal. Set by phase executors when the
+   * Evidence Credibility Resolution Engine timed out, was aborted, or was
+   * otherwise unavailable for this phase. When set on a required phase that
+   * reports status="passed", the H8 invariant (assertRequiredPhaseResultTruthful)
+   * will throw, because a phase cannot simultaneously be required-passing and
+   * ECRE-degraded. Optional phases with this field set are correctly allowed
+   * through (the invariant fast-paths on !required before reaching this check).
+   *
+   * Canonical values mirror the degradationReason strings written to the
+   * phase_9b audit log: "ECRE_TIMEOUT" | "ECRE_ABORTED" | "ECRE_UNAVAILABLE".
+   */
+  ecreStatus?: string;
 }
 
 export interface HardlockEvent {

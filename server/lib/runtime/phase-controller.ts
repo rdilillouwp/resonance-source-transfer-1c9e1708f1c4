@@ -15104,6 +15104,27 @@ async function advanceSessionInner(
         outputSize: output.length,
         dependenciesVerified: true,
       };
+      // H8 — Phase truth invariant for the dedicated phase_9b path.
+      //
+      // Task #2847: the generic H8 call site at the end of executePhaseStep is
+      // not reached by this dedicated path (early return below). We invoke the
+      // invariant here with the locally-computed status and ECRE degradation
+      // reason so the same correctness guarantee applies.
+      //
+      // When ECRE is degraded the completion status is "degraded" (not "passed"),
+      // so the invariant fast-paths on `phaseStatus !== "passed"` — no throw, no
+      // false-positive session crash. When not degraded, the invariant runs its
+      // normal case-1 output-length check for required phases.
+      const _phase9bEcreStamp = ecreDegraded
+        ? (ecreTimedOut ? "ECRE_TIMEOUT" : ecreAborted ? "ECRE_ABORTED" : "ECRE_UNAVAILABLE")
+        : null;
+      assertRequiredPhaseResultTruthful({
+        phaseId: "phase_9b",
+        phaseStatus: ecreDegraded ? "degraded" : "passed",
+        output,
+        required: isRequiredPhase("phase_9b"),
+        degradedReason: _phase9bEcreStamp,
+      });
       await logPhaseCompletionSignal(sessionId, phase9bSignal);
       return {
         success: true,
@@ -16603,6 +16624,13 @@ async function advanceSessionInner(
   // H8 — Phase truth invariant: required phases must not pass with empty output
   // or a degradedReason stamp. Called here (the central persistence point) so
   // the check is not duplicated across individual phase implementations.
+  //
+  // Task #2847: degradedReason now includes the ECRE degradation signal from
+  // result.ecreStatus so that required phases carrying an ECRE stamp
+  // ("ECRE_TIMEOUT" | "ECRE_ABORTED" | "ECRE_UNAVAILABLE") correctly trigger
+  // case 2 of the invariant. Optional phases with an ecreStatus are correctly
+  // allowed through — the invariant fast-paths on !required before reaching
+  // the degradedReason check.
   assertRequiredPhaseResultTruthful({
     phaseId: currentPhase.id,
     phaseStatus: result.status,
@@ -16610,7 +16638,11 @@ async function advanceSessionInner(
     required: isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth),
     // phaseEnforcementFailed is true when the ECPE gate or enforcement logic
     // detected that the phase output was below-threshold even though status="passed".
-    degradedReason: phaseEnforcementFailed ? "phase_enforcement_failed" : null,
+    // result.ecreStatus carries the ECRE degradation reason when the Evidence
+    // Credibility Resolution Engine timed out, was aborted, or was unavailable.
+    degradedReason: phaseEnforcementFailed
+      ? "phase_enforcement_failed"
+      : (result.ecreStatus ?? null),
   });
   await logPhaseCompletionSignal(sessionId, completionSignal);
 
