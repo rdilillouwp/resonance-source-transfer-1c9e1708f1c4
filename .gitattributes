@@ -1,1 +1,2 @@
 export-package/database.sql.gz filter=lfs diff=lfs merge=lfs -text
+RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip filter=lfs diff=lfs merge=lfs -text

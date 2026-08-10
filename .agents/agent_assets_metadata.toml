@@ -4380,3 +4380,10 @@ uri = "file://RESONANCE_DUE_DILIGENCE_AUDIT.zip"
 type = "unspecified"
 title = "RESONANCE Due Diligence Audit Package"
 description = "All 13 audit deliverables bundled for independent evaluator review."
+
+[[outputs]]
+id = "sbcpFRTx6Z7XnsOqEjJpF"
+uri = "file://RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip"
+type = "unspecified"
+title = "RESONANCE Readiness Evidence Package — 2026-08-10T05:08:38Z"
+description = "Full forensic evidence ZIP: repo state, typecheck, unit tests, runtime boot proof, DB observability, benchmark harness inventory, pilot run outputs, regression matrix, failure inventory, and source snapshot."
