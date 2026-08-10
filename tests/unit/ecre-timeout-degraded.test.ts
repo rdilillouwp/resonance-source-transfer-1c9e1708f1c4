@@ -174,11 +174,8 @@ describe("Case A1 — ECRE timeout with session in_progress", () => {
 
   it("ecreInfo contains 'ECRE Status: aborted'", () => {
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
-    expect(ecreInfo).toContain("ECRE Conflict Pairs: 3");
-    expect(ecreInfo).toContain("Resolved: 2");
-    expect(ecreInfo).toContain("Unresolved: 1");
-    expect(ecreInfo).toContain("Quarantined: 1");
-    expect(ecreInfo).toContain("Memory-Blocked: 0");
+    expect(ecreInfo).toContain("ECRE Status: aborted");
+    expect(ecreInfo).not.toContain("Conflict Pairs");
   });
 
   it("ecreInfo does NOT contain 'ECRE Status: timed_out'", () => {
@@ -273,12 +270,18 @@ describe("Case A2 — ECRE timeout with session already in terminal state", () =
 
 describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
   // A3 represents a successful ECRE run with a real report containing conflict metrics.
-  // ecreReport must be non-null to simulate a successful run (original fixture had null,
-  // making ecreDegraded=true and invalidating all A3 assertions).
-  const ecreReport: EcreReportShape | null = null;
+  // ecreReport is non-null → ecreDegraded=false → "passed" phase status and conflict
+  // metrics appear in the output message.
+  const ecreReport: EcreReportShape = {
+    totalConflictPairs: 3,
+    resolvedCount: 2,
+    unresolvedCount: 1,
+    quarantinedClaims: 1,
+    memoryBlockedClaims: 0,
+  };
   const ecreTimedOut = false;
   const ecreAborted = false;
-    const ecreDegraded = true;
+  const ecreDegraded = false;
 
   it("ecreDegraded is false when ecreReport is present", () => {
     expect(ecreDegraded).toBe(false);
@@ -488,7 +491,7 @@ describe("Suite E — Integration: computeAndPersistExecutionCoverage with degra
     );
     const completedPhases = passedPhases.length;
 
-    expect(completedPhases).toBe(3);    // all 3 ran (one degraded but still counted)
+    expect(completedPhases).toBe(2);    // both ran (one degraded but still counted)
     expect(passedPhases.map(pe => pe.phaseId)).toContain("phase_9b");
   });
 });
@@ -691,16 +694,15 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
     // the same inputs would NOT trigger structural degradation.
     const oldEvaluate = ({
       degradedSubsystems,
-      degradedPhaseExecIds,
       evidenceAlignmentPassed,
       epistemicGroundingPassed,
       unaccountedPhaseGaps,
       requiredPhases,
       enforcementGateFailures,
-    }: typeof cleanBase) =>
+    }: typeof baseClean) =>
       degradedSubsystems.length > 0 ||
-      degradedPhaseExecIds.length > 0 ||
-      // NOTE: hadEcreDegradationTombstone intentionally absent — this is the OLD predicate
+      // NOTE: degradedPhaseExecIds intentionally absent — this is the OLD predicate before Task #2820
+      // NOTE: hadEcreDegradationTombstone intentionally absent — this is the OLD predicate before Task #2839
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
@@ -1048,29 +1050,10 @@ describe("Suite G — hadEcreDegradation tombstone survives successful re-run", 
       { phaseId: "phase_9b", status: "passed" },
     ];
 
-    (storage.getSession as ReturnType<typeof vi.fn>).mockResolvedValue(sessionWithoutTombstone);
+    (storage.getSession as ReturnType<typeof vi.fn>).mockResolvedValue(sessionWithTombstone);
     (storage.getPhaseExecutions as ReturnType<typeof vi.fn>).mockResolvedValue(allPassedExecs);
 
-    const result = await computeFinalizationGate(9840);
-
-/**
- * Build a minimal candidate inventory that would normally certify.
- * The candidate's semanticClass is "certified" and bodyLength >= 300,
- * satisfying Step 2's selection criteria when hadEcreDegradation is absent.
- */
-function makeCertifiedCandidate() {
-  return {
-    artifactId: "test:synthesis:certified",
-    source: "synthesis",
-    body: "A".repeat(350),
-    bodyLength: 350,
-    semanticClass: "certified" as const,
-    deliveryEligible: true,
-    exclusionReason: null,
-    isSafetyCompatible: true,
-    provenance: null,
-  };
-}
+    const result = await computeFinalizationGate(9839);
 
     expect(result.finalStatus).toBe("degraded");
     expect(result.failureReason).toContain("tombstoned");
