@@ -1688,6 +1688,17 @@ export async function persistTerminalOutcome(
       failureCause: sanitizedFailureCause ?? null,
     };
 
+    // CE-001-B — bypass the output-contract gate when the session already carries a
+    // canonical withheld sentinel body with terminal authority.  Running the gate
+    // on that sentinel produces NO_DELIVERY_CANDIDATE (correct gate behavior), but
+    // the repair+force-withhold path then overwrites publicationReasonCode with
+    // WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE, replacing the already-authoritative
+    // original reason code with a spurious gate-failure classification.
+    const skipOutputContractForCanonicalWithhold =
+      sanitizedOutcome.publicationState === "withheld" &&
+      isCannedNoUsableAnswerEnvelope(gateBody ?? "");
+
+    if (!skipOutputContractForCanonicalWithhold) {
     // Stage transition: output contract gate is starting.
     // Awaited so FinalizationLeaseLostError aborts before gate validation runs.
     await _setStage("output_contract_gate_start");
@@ -2167,6 +2178,11 @@ export async function persistTerminalOutcome(
         "output_contract_gate_repair_failed",
       );
       return { sessionId: outcome.sessionId, publicationState: "withheld" };
+    }
+    } else {
+      console.info(
+        `[FINAL-OUTPUT-QUALITY-GATE] session=${outcome.sessionId} canonical withheld no-usable-answer envelope already has terminal authority; skipping output-contract gate to preserve publicationReasonCode=${sanitizedOutcome.publicationReasonCode}.`,
+      );
     }
   }
 
