@@ -97,6 +97,12 @@ export const PHASE_STATUS = {
   RUNNING: "running",
   RETRYING: "retrying",
   PASSED: "passed",
+  // DEGRADED: phase executed and advanced the session but a sub-process (e.g.
+  // ECRE conflict detection) timed out or was aborted.  The phase contribution
+  // is partial; downstream synthesis receives a degradation signal.  Treated as
+  // terminal-and-executed for coverage, skip-detection, and progress tracking,
+  // but explicitly excluded from "fully passed" quality gates.
+  DEGRADED: "degraded",
   FAILED: "failed",
   TIMED_OUT: "timed_out",
   SKIPPED: "skipped",
@@ -106,6 +112,7 @@ export type PhaseStatus = typeof PHASE_STATUS[keyof typeof PHASE_STATUS];
 
 export const TERMINAL_PHASE_STATUSES: ReadonlySet<PhaseStatus> = new Set([
   PHASE_STATUS.PASSED,
+  PHASE_STATUS.DEGRADED,
   PHASE_STATUS.FAILED,
   PHASE_STATUS.TIMED_OUT,
   PHASE_STATUS.SKIPPED,

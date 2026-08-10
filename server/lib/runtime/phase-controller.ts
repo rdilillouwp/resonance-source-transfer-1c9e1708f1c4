@@ -116,6 +116,7 @@ import { clearSessionAnthropicFailoverBudget } from "./providers";
 import { resolveWatchdogStageThresholdMs } from "./providers/keepalive-transport";
 import { classifySessionLayers } from "./runtime-layer-classifier";
 import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
+import { ECRE_TIMEOUT_MS, ECRE_TIMEOUT_MESSAGE, ECRE_ABORTED_MESSAGE } from "./ecre-constants";
 import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-trigger";
 import { runGoalValidation } from "./goal-validation-engine";
 import { getMemoryContext } from "../memory-gate";
@@ -14732,9 +14733,8 @@ async function advanceSessionInner(
       }
       type EcreReportShape = { totalConflictPairs: number; resolvedCount: number; unresolvedCount: number; quarantinedClaims: number; memoryBlockedClaims: number };
       let ecreReport: EcreReportShape | null = null;
-      const ECRE_TIMEOUT_MS = 60_000;
-      const ECRE_TIMEOUT_MESSAGE = `ECRE conflict detection timed out after ${ECRE_TIMEOUT_MS / 1000}s`;
-      const ECRE_ABORTED_MESSAGE = "ECRE aborted by signal";
+      let ecreTimedOut = false;
+      let ecreAborted = false;
       type EcreState = "pending" | "timed_out" | "aborted" | "resolved";
       try {
         const { runConflictDetection } = await import("./ecre/conflict-engine");
@@ -14787,13 +14787,19 @@ async function advanceSessionInner(
         });
       } catch (ecreErr: unknown) {
         const ecreErrMsg = ecreErr instanceof Error ? ecreErr.message : String(ecreErr);
-        await logSessionEvent(sessionId, "ecre_error", { error: ecreErrMsg, timedOut: ecreErrMsg === ECRE_TIMEOUT_MESSAGE });
+        ecreTimedOut = ecreErrMsg === ECRE_TIMEOUT_MESSAGE;
+        ecreAborted = ecreErrMsg === ECRE_ABORTED_MESSAGE;
+        await logSessionEvent(sessionId, "ecre_error", {
+          error: ecreErrMsg,
+          timedOut: ecreTimedOut,
+          aborted: ecreAborted,
+        });
         // Task #2730: After ECRE timeout the 60-second wait can give the
         // ghost-session watchdog enough time to externally terminate this session.
         // If the session is now in a terminal state, abort phase_9b cleanly instead
-        // of continuing to mark it "passed" — that causes an illegal state-machine
-        // transition (knowledge_gap / failed → in_progress) in the main phase loop.
-        if (ecreErrMsg === ECRE_TIMEOUT_MESSAGE) {
+        // of continuing — that causes an illegal state-machine transition
+        // (knowledge_gap / failed → in_progress) in the main phase loop.
+        if (ecreTimedOut) {
           try {
             const _ecrePostSession = await storage.getSession(sessionId);
             const _ecrePostStatus = _ecrePostSession?.status ?? null;
@@ -14841,7 +14847,11 @@ async function advanceSessionInner(
 
       const ecreInfo = ecreReport
         ? `\nECRE Conflict Pairs: ${ecreReport.totalConflictPairs}, Resolved: ${ecreReport.resolvedCount}, Unresolved: ${ecreReport.unresolvedCount}, Quarantined: ${ecreReport.quarantinedClaims}, Memory-Blocked: ${ecreReport.memoryBlockedClaims}`
-        : "";
+        : ecreTimedOut
+          ? "\nECRE Status: timed_out — conflict detection unavailable; proceeding with partial evidence"
+          : ecreAborted
+            ? "\nECRE Status: aborted — conflict detection interrupted; proceeding with partial evidence"
+            : "\nECRE Status: unavailable — conflict detection did not complete; proceeding with partial evidence";
       const output = `Phase IX-B Evidence Credibility and Memory Safety\n\nEvidence Items Processed: ${phase9bResult.evidenceCount}\nClaims Decomposed: ${phase9bResult.claimCount}\nConflicts Detected: ${phase9bResult.conflictCount}\nBroad Terms Operationalized: ${phase9bResult.broadTermCount}\nOverall Memory Status: ${phase9bResult.overallMemoryStatus}\nElimination Eligible: ${phase9bResult.eliminationEligible}${ecreInfo}`;
       const prevHash9b = await getPreviousStepHash(sessionId);
       const ts9b = Date.now();
@@ -14849,34 +14859,38 @@ async function advanceSessionInner(
       const outputHash9b = hashText(output);
       const phase9bStepHash = computeCanonicalStepHash(prevHash9b, "phase_9b", inputHash9b, outputHash9b, ts9b, provider);
       const phase9bStepHashTs = String(ts9b);
-      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider);
+      const ecreDegraded = ecreReport === null;
+      await storage.updatePhaseExecution(phaseExec.id, ecreDegraded ? "degraded" : "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider);
       await legacyWritePhaseProgressStatus(sessionId, session.status, currentPhaseIndex + 1);
-      await logSessionEvent(sessionId, "phase_passed", {
+      await logSessionEvent(sessionId, ecreDegraded ? "phase_degraded" : "phase_passed", {
         phaseId: "phase_9b",
         phaseName: currentPhase.name,
         pipeline: "core",
         phaseAttemptId: _phase9bAttemptId,
+        ...(ecreDegraded ? { degradationReason: ecreTimedOut ? "ECRE_TIMEOUT" : ecreAborted ? "ECRE_ABORTED" : "ECRE_UNAVAILABLE" } : {}),
       });
-      const passSignal: PhaseCompletionSignal = {
+      const phase9bSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_9b",
         phaseName: currentPhase.name,
         pipeline: "core",
-        status: "PASS",
+        status: ecreDegraded ? "PARTIAL" : "PASS",
         started: startTs,
         finished: Date.now(),
         inputSize: 0,
         outputSize: output.length,
         dependenciesVerified: true,
       };
-      await logPhaseCompletionSignal(sessionId, passSignal);
+      await logPhaseCompletionSignal(sessionId, phase9bSignal);
       return {
         success: true,
         hardlocked: false,
         sessionComplete: false,
         nextPhaseIndex: currentPhaseIndex + 1,
-        message: `Phase IX-B completed. Evidence: ${phase9bResult.evidenceCount}, Claims: ${phase9bResult.claimCount}, Memory: ${phase9bResult.overallMemoryStatus}${ecreReport ? `. ECRE: ${ecreReport.totalConflictPairs} conflicts, ${ecreReport.quarantinedClaims} quarantined` : ""}`,
-        completionSignal: passSignal,
+        message: ecreDegraded
+          ? `Phase IX-B completed with degraded ECRE. Evidence: ${phase9bResult.evidenceCount}, Claims: ${phase9bResult.claimCount}, Memory: ${phase9bResult.overallMemoryStatus}. ${ecreTimedOut ? "ECRE timed out" : ecreAborted ? "ECRE aborted" : "ECRE unavailable"} — conflict detection skipped.`
+          : `Phase IX-B completed. Evidence: ${phase9bResult.evidenceCount}, Claims: ${phase9bResult.claimCount}, Memory: ${phase9bResult.overallMemoryStatus}. ECRE: ${ecreReport!.totalConflictPairs} conflicts, ${ecreReport!.quarantinedClaims} quarantined.`,
+        completionSignal: phase9bSignal,
       };
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);

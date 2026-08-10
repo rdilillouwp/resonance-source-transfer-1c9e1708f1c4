@@ -2388,11 +2388,11 @@ export class DatabaseStorage implements IStorage {
       const passedExecRows = await db
         .select({ id: phaseExecutions.id })
         .from(phaseExecutions)
-        .where(and(eq(phaseExecutions.sessionId, id), eq(phaseExecutions.status, "passed")));
+        .where(and(eq(phaseExecutions.sessionId, id), sql`${phaseExecutions.status} IN ('passed', 'degraded')`));
       const passedExecCount = passedExecRows.length;
       if (passedExecCount > finalPhaseRoute.length) {
         console.error(
-          `[ATOMIC-FINALIZE][INVARIANT] Session ${id}: passedExecCount=${passedExecCount} exceeds finalPhaseRoute.length=${finalPhaseRoute.length} at write time — route is stale`
+          `[ATOMIC-FINALIZE][INVARIANT] Session ${id}: passedExecCount=${passedExecCount} (passed+degraded) exceeds finalPhaseRoute.length=${finalPhaseRoute.length} at write time — route is stale`
         );
         await db.insert(auditLogs).values({
           sessionId: id,
@@ -3986,7 +3986,7 @@ export class DatabaseStorage implements IStorage {
         const execs = await db.select().from(phaseExecutions)
           .where(and(
             eq(phaseExecutions.sessionId, s.id),
-            eq(phaseExecutions.status, "passed")
+            sql`${phaseExecutions.status} IN ('passed', 'degraded')`
           ));
         hasProgress = execs.length > 0;
       }

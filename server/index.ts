@@ -943,7 +943,7 @@ app.use((req, res, next) => {
             }
           } else {
             const phaseExecs = await storage.getPhaseExecutions(s.id);
-            const passedCount = phaseExecs.filter(pe => pe.status === "passed").length;
+            const passedCount = phaseExecs.filter(pe => pe.status === "passed" || pe.status === "degraded").length;
             if (passedCount > 0 || s.currentPhaseIndex > 0) {
               // Task #2257 — reviewed exception to the writeCanonicalTerminalStatus
               // chokepoint (server/lib/runtime/four-layer-contract.ts). "interrupted"

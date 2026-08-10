@@ -44,7 +44,7 @@ export interface ProofCertificateData {
   phases: Array<{
     phaseId: string;
     phaseNumber: number | string;
-    status: "pass" | "fail" | "skip";
+    status: "pass" | "partial" | "fail" | "skip";
     retries: number;
   }>;
   /**
@@ -116,7 +116,7 @@ export async function generateProofCertificate(
   const phaseExecutions = await storage.getPhaseExecutions(sessionId);
   const logs = await storage.getAuditLogs(sessionId);
 
-  const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
+  const passedPhases = phaseExecutions.filter(pe => pe.status === "passed" || pe.status === "degraded");
   const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
   const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
   const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
@@ -216,7 +216,7 @@ export async function generateProofCertificate(
     return {
       phaseId,
       phaseNumber: phaseNum,
-      status: exec.status === "passed" ? "pass" as const : "fail" as const,
+      status: exec.status === "passed" ? "pass" as const : exec.status === "degraded" ? "partial" as const : "fail" as const,
       retries: exec.retries,
     };
   });

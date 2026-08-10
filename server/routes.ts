@@ -1822,7 +1822,7 @@ async function runSequentialLoop(
         const proofConfidence = computeIntegrityScore(
           proofSession.status as "running" | "completed" | "hardlocked",
           proofPhaseExecs.reduce((s, p) => s + (p.retries ?? 0), 0),
-          proofPhaseExecs.filter(p => p.status === "passed").length,
+          proofPhaseExecs.filter(p => p.status === "passed" || p.status === "degraded").length,
           routePhases.length,
           0
         );
@@ -1836,14 +1836,14 @@ async function runSequentialLoop(
           input: proofInput,
           decision: proofDecision,
           primaryRisk: proofRisk,
-          reasoning: proofLogs.filter(l => l.action === "phase_passed").map(l => l.output || "").join("\n"),
+          reasoning: proofLogs.filter(l => l.action === "phase_passed" || l.action === "phase_degraded").map(l => l.output || "").join("\n"),
           constraints: proofConstraints,
           confidence: proofConfidence,
           executionPath: proofExecutionPath,
           modelParameters: proofModelParams,
           decisionState: {
             status: proofSession.status,
-            phasesCompleted: proofPhaseExecs.filter(p => p.status === "passed").length,
+            phasesCompleted: proofPhaseExecs.filter(p => p.status === "passed" || p.status === "degraded").length,
             totalPhases: routePhases.length,
             routeProfile: proofSession.routeProfile,
           },
@@ -3668,7 +3668,7 @@ export async function registerRoutes(
           let hasProgress = s.currentPhaseIndex > 0;
           if (!hasProgress) {
             const execs = await db.select().from(phaseExecutions)
-              .where(and(eq(phaseExecutions.sessionId, s.id), eq(phaseExecutions.status, "passed")));
+              .where(and(eq(phaseExecutions.sessionId, s.id), sql`${phaseExecutions.status} IN ('passed', 'degraded')`));
             hasProgress = execs.length > 0;
           }
           if (hasProgress) {
@@ -3767,7 +3767,7 @@ export async function registerRoutes(
         }
 
         const execs = await db.select().from(phaseExecutions)
-          .where(and(eq(phaseExecutions.sessionId, orphan.id), eq(phaseExecutions.status, "passed")));
+          .where(and(eq(phaseExecutions.sessionId, orphan.id), sql`${phaseExecutions.status} IN ('passed', 'degraded')`));
         const hasProgress = orphan.currentPhaseIndex > 0 || execs.length > 0;
 
         if (hasProgress) {
@@ -9263,7 +9263,7 @@ export async function registerRoutes(
           };
         }
 
-        const isTerminal = pe.status === "passed" || pe.status === "failed" || pe.status === "hardlocked";
+        const isTerminal = pe.status === "passed" || pe.status === "degraded" || pe.status === "failed" || pe.status === "hardlocked";
 
         // If session is still running and phase is non-terminal, show as actively PENDING
         if (!isTerminal && runStatus === "running") {
@@ -9285,6 +9285,7 @@ export async function registerRoutes(
         // If session is terminal but phase is still stuck (orphaned), treat as FAIL
         const moduleStatus =
           pe.status === "passed" ? "PASS" as const :
+          pe.status === "degraded" ? "DEGRADED" as const :
           pe.status === "hardlocked" ? "HARDLOCKED" as const :
           "FAIL" as const;
 
@@ -9574,7 +9575,7 @@ export async function registerRoutes(
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-      const passedCount = phaseExecutions.filter(pe => pe.status === "passed").length;
+      const passedCount = phaseExecutions.filter(pe => pe.status === "passed" || pe.status === "degraded").length;
       const executingCount = phaseExecutions.filter(pe => pe.status === "executing").length;
       const totalPhases = session.phaseRoute?.length ?? ALL_PHASE_IDS.length;
 
@@ -9872,7 +9873,7 @@ export async function registerRoutes(
         };
       });
 
-      const phasesCompleted = phases.filter(p => p.status === "passed" || p.status === "failed" || p.status === "hardlocked").length;
+      const phasesCompleted = phases.filter(p => p.status === "passed" || p.status === "degraded" || p.status === "failed" || p.status === "hardlocked").length;
 
       const allEfs = await storage.getEmergentFunctions();
       const sessionEfs = allEfs.filter(ef =>
@@ -10635,7 +10636,7 @@ Rules:
         publicationState: (session.publicationState as string | null) || session.status || "unknown",
         status: session.status,
         routeProfile: (pdfAi.routeProfile as string | null) ?? (session.routeProfile as string | null) ?? null,
-        phasesCompleted: pdfPhaseExecs.filter(p => p.status === "passed" && !p.phaseId.startsWith("_")).length,
+        phasesCompleted: pdfPhaseExecs.filter(p => (p.status === "passed" || p.status === "degraded") && !p.phaseId.startsWith("_")).length,
         phasesTotal: (session.phaseRoute as string[] | null)?.filter(id => !id.startsWith("_")).length ?? pdfPhaseExecs.filter(p => !p.phaseId.startsWith("_")).length,
         totalRetries: pdfPhaseExecs.reduce((s, p) => s + p.retries, 0),
         durationSec: lastPdfExec ? Math.round((new Date(lastPdfExec.updatedAt).getTime() - new Date(session.createdAt).getTime()) / 1000) : 0,
@@ -12884,14 +12885,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const isOwned = (isAccountAuth && accountUser && s.accountId === accountUser.id) ||
             (hasInviteCode && s.inviteCodeId === userSession!.inviteCodeId);
           const routeIds: string[] = s.phaseRoute?.length ? s.phaseRoute : ALL_PHASE_IDS;
-          const passedExecs = phaseExecs.filter(pe => pe.status === "passed");
+          const passedExecs = phaseExecs.filter(pe => pe.status === "passed" || pe.status === "degraded");
           // sessions.phaseRoute is the canonical source for routePhaseCount. It is written
           // atomically at finalization (via atomicFinalizeSession with finalPhaseRoute) so it
           // always reflects the final adapted route. Detection backstop: log if violated.
           const routePhaseCount = routeIds.length;
           const completedCount = Math.min(passedExecs.length, routePhaseCount);
           if (passedExecs.length > routePhaseCount) {
-            console.error(`[SESSION-HISTORY] Invariant violation: session ${s.id} has ${passedExecs.length} passed executions but canonical routePhaseCount=${routePhaseCount} — phaseRoute is stale`);
+            console.error(`[SESSION-HISTORY] Invariant violation: session ${s.id} has ${passedExecs.length} passed/degraded executions but canonical routePhaseCount=${routePhaseCount} — phaseRoute is stale`);
           }
           const insightCount = insightLogs.length;
           const durationMs = s.updatedAt && s.createdAt
@@ -12930,7 +12931,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const tierBreakdown = CATEGORY_ORDER_SERVER.map(cat => {
             const catPhaseIds = routeIds.filter(id => PHASE_ID_CATEGORY_MAP[id] === cat);
             const catTotal = catPhaseIds.length;
-            const catCompleted = catPhaseIds.filter(id => phaseExecMap.get(id)?.status === "passed").length;
+            const catCompleted = catPhaseIds.filter(id => { const s2 = phaseExecMap.get(id)?.status; return s2 === "passed" || s2 === "degraded"; }).length;
             const catFailed = catPhaseIds.filter(id => {
               const s2 = phaseExecMap.get(id)?.status;
               return s2 === "failed" || s2 === "error" || s2 === "hardlocked";
@@ -17420,7 +17421,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const results = await Promise.all(groupSessions.map(async (session) => {
         const phaseExecs = await storage.getPhaseExecutions(session.id);
-        const passedPhases = phaseExecs.filter(pe => pe.status === "passed");
+        const passedPhases = phaseExecs.filter(pe => pe.status === "passed" || pe.status === "degraded");
 
         const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
         const totalPhases = sessionPhaseRoute.length;
@@ -17677,7 +17678,7 @@ Be specific about content differences, not process details. Do not mention inter
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
       const synthPhaseExec = phaseExecutions.find(pe => pe.phaseId === "_synthesis");
       const regularPhaseExecutions = phaseExecutions.filter(pe => pe.phaseId !== "_synthesis");
-      const passedPhases = regularPhaseExecutions.filter(pe => pe.status === "passed");
+      const passedPhases = regularPhaseExecutions.filter(pe => pe.status === "passed" || pe.status === "degraded");
       const totalRetries = regularPhaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
       const totalExternalConstraintRetries = regularPhaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
       const totalInfrastructureRetries = regularPhaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
@@ -17761,6 +17762,7 @@ Be specific about content differences, not process details. Do not mention inter
 
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
           : exec.status === "passed" ? "complete" as const
+          : exec.status === "degraded" ? "degraded" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.status === "knowledge_gap" ? "complete" as const
           : exec.status === "timed_out" ? "timed_out" as const
@@ -18826,7 +18828,7 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
+      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed" || pe.status === "degraded");
       const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
       const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
       const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
@@ -18974,6 +18976,7 @@ Be specific about content differences, not process details. Do not mention inter
         if (!exec) return { phaseNumber, phaseId, label, state: "pending" as const, retries: 0, externalConstraintRetries: 0, backoffApplied: false };
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
           : exec.status === "passed" ? "complete" as const
+          : exec.status === "degraded" ? "degraded" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.status === "timed_out" ? "timed_out" as const
           : exec.status === "failed" ? "failed" as const
@@ -20014,7 +20017,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       const sessionId = matchedSession.id;
       const phaseExecutionsList = await storage.getPhaseExecutions(sessionId);
-      const passedPhases = phaseExecutionsList.filter(pe => pe.status === "passed");
+      const passedPhases = phaseExecutionsList.filter(pe => pe.status === "passed" || pe.status === "degraded");
       const sessionPhaseRoute = matchedSession.phaseRoute || [];
       const totalRetries = phaseExecutionsList.reduce((s, p) => s + (p.retries ?? 0), 0);
       const externalConstraintRetries = phaseExecutionsList.reduce((s, p) => s + (p.externalConstraintRetries ?? 0), 0);
@@ -21279,7 +21282,7 @@ Rules:
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
+      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed" || pe.status === "degraded");
       const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
       const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
       const completedPhases = passedPhases

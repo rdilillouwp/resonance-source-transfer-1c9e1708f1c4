@@ -87,7 +87,9 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
 
     const sessionId = matchedSession.id;
     const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-    const passedPhases = phaseExecutions.filter((pe) => pe.status === "passed");
+    // "degraded" phases executed with a sub-process failure (e.g. ECRE timeout).
+    // They count toward completion just like "passed" for coverage purposes.
+    const passedPhases = phaseExecutions.filter((pe) => pe.status === "passed" || pe.status === "degraded");
     const session = await storage.getSession(sessionId);
     const sessionPhaseRoute = session?.phaseRoute || [];
     const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
@@ -172,7 +174,7 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
         const exec = phaseExecutions.find((pe) => pe.phaseId === phaseId);
         return {
           step: `Step ${index + 1}`,
-          status: exec ? (exec.status === "passed" ? "pass" : "fail") : "skip",
+          status: exec ? (exec.status === "passed" ? "pass" : exec.status === "degraded" ? "partial" : "fail") : "skip",
         };
       }),
     };

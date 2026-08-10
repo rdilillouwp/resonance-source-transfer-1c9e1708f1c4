@@ -4266,7 +4266,7 @@ export async function computeAndPersistExecutionCoverage(
     const phaseRoute: string[] =
       ((session.phaseRoute as string[] | null | undefined) ?? []) as string[];
     const executedPhaseIds = phaseExecs
-      .filter((pe) => pe.status === "passed")
+      .filter((pe) => pe.status === "passed" || pe.status === "degraded")
       .map((pe) => pe.phaseId);
     const skipRecords: PhaseSkipRecord[] =
       (ai.skipRecords as PhaseSkipRecord[] | undefined) ?? [];
@@ -4536,7 +4536,10 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
   const phaseRoute: string[] = (session.phaseRoute as string[]) || [];
   const requiredPhases = phaseRoute.length;
 
-  const passedPhases = phaseExecs.filter(pe => pe.status === "passed");
+  // "degraded" phases executed but with a sub-process failure (e.g. ECRE timeout).
+  // They count as executed for coverage and skip-detection; they are NOT counted as
+  // fully "passed" for quality gates that require pristine execution.
+  const passedPhases = phaseExecs.filter(pe => pe.status === "passed" || pe.status === "degraded");
   const completedPhases = passedPhases.length;
   const executedPhaseIds = passedPhases.map(pe => pe.phaseId);
   const timedOutPhases = phaseExecs.filter(pe => pe.status === "timed_out").map(pe => pe.phaseId);
@@ -5286,6 +5289,14 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     // here: use the skip-aware unaccounted gap count instead, which is always 0 when
     // all skips are properly recorded.
     const unaccountedPhaseGaps = missingSkipRecordIds.length;
+    // Task #2820: phases with status="degraded" (e.g. phase_9b ECRE timeout) ran
+    // but with a sub-process failure. They count as executed for coverage/skip-detection
+    // (passedPhases filter above), but they are explicitly NOT pristine — a session with
+    // any degraded phase execution must never be certified. Derive from the raw phaseExecs
+    // array, not from passedPhases, so the distinction is preserved.
+    const degradedPhaseExecIds = phaseExecs
+      .filter(pe => pe.status === "degraded")
+      .map(pe => pe.phaseId);
     // Task #2229 (WS2 — "Certified Means What Was Checked"): degrade when
     // epistemicGroundingPassed === false regardless of route type. The previous
     // isEmpiricalPrompt guard was added to avoid blocking advisory routes where
@@ -5296,6 +5307,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     // route it should not have run; if it ran and failed, certification must
     // be withheld.
     const structuralDegraded = degradedSubsystems.length > 0 ||
+      degradedPhaseExecIds.length > 0 ||
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
@@ -5328,6 +5340,9 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
       const reasons: string[] = [];
       if (unaccountedPhaseGaps > 0 && requiredPhases > 0) {
         reasons.push(`${unaccountedPhaseGaps} phase(s) skipped without skip record (${completedPhases}/${requiredPhases} phases passed)`);
+      }
+      if (degradedPhaseExecIds.length > 0) {
+        reasons.push(`Phase execution(s) degraded (sub-process failure, e.g. ECRE timeout): ${degradedPhaseExecIds.join(", ")}`);
       }
       if (degradedSubsystems.length > 0) {
         reasons.push(`Degraded subsystems: ${degradedSubsystems.join(", ")}`);
