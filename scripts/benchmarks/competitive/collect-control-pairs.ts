@@ -73,6 +73,7 @@ import {
   recordFixtureCompletion,
   evaluatePilotGate,
   assertCanaryReadyForFullCollection,
+  parseCanaryDiagnosticsClassifierFields,
   OFFICIAL_CANARY_FIXTURE_IDS,
   type RawRateState,
   type RunTimeState,
@@ -1581,7 +1582,12 @@ async function enrichCanarySessionData(
       ecpePipelineResultTimeout?: boolean;
       certificationDiagnosticVerdict?: string | null;
       phaseDegradations?: unknown[] | null;
-      // Route classifier attribution
+      // Route classifier attribution — canonical fields from Task #2831 telemetry
+      routeClassifierPrimaryModel?: string | null;
+      routeClassifierWinningModel?: string | null;
+      routeClassifierPrimaryOutcome?: string | null;
+      routeClassifierDegradedFromPrimary?: boolean | null;
+      // Legacy proxy fields retained for back-compat with older sessions
       routeFamilyClassifierVersion?: string | null;
       routeFamilySignalsMatched?: string[] | null;
       routeAuthoritySource?: string | null;
@@ -1631,23 +1637,14 @@ async function enrichCanarySessionData(
       : null;
 
     // Route classifier attribution:
-    //   routeFamilyClassifierVersion  → primary model/version used by the classifier
-    //   phaseModels[0]                → first phase model (fallback for primary)
-    //   lockedRouteFamily             → the resolved family (winning classification)
-    //   routeAuthoritySource          → source of the route authority decision
-    const routeClassifierPrimaryModel =
-      typeof d.routeFamilyClassifierVersion === "string" ? d.routeFamilyClassifierVersion :
-      (d.phaseModels && d.phaseModels.length > 0 ? d.phaseModels[0] : null);
-    const routeClassifierWinningModel =
-      typeof d.lockedRouteFamily === "string" ? d.lockedRouteFamily : null;
-    // routeAuthoritySource "fallback" signals the classifier fell back from primary
-    const routeClassifierDegradedFromPrimary =
-      typeof d.routeAuthoritySource === "string" &&
-      d.routeAuthoritySource.toLowerCase().includes("fallback")
-        ? true
-        : null;
-    const routeClassifierPrimaryOutcome =
-      routeClassifierDegradedFromPrimary === true ? "degraded" : null;
+    // Use the canonical parsing helper from benchmark-guards.ts so the parsing
+    // logic is SSOT and testable without importing this file (which runs main()).
+    const {
+      routeClassifierPrimaryModel,
+      routeClassifierWinningModel,
+      routeClassifierPrimaryOutcome,
+      routeClassifierDegradedFromPrimary,
+    } = parseCanaryDiagnosticsClassifierFields(d);
 
     // inputContentType write detection:
     // If the session completed normally but inputContentType was never written

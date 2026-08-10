@@ -245,6 +245,23 @@ export interface AdaptiveIntelligenceShape {
   phaseDegradations?: unknown[] | null;
 
   // ─── Routing extended ─────────────────────────────────────────────────────
+  /** Primary model attempted by the LLM route classifier (e.g. "gpt-5-mini"). */
+  routeClassifierPrimaryModel?: string | null;
+  /** Model that ultimately produced the accepted route family (may differ from primary on cascade). */
+  routeClassifierWinningModel?: string | null;
+  /**
+   * Outcome of the primary classifier model attempt.
+   * "success"        — primary model returned a valid family directly.
+   * "empty_output"   — primary returned unrecognized output; fallback was used.
+   * "provider_error" — primary threw a provider error; fallback was used.
+   * "timeout"        — overall timeout fired before any model completed.
+   */
+  routeClassifierPrimaryOutcome?: string | null;
+  /**
+   * True when the route classifier fell back from the primary model to a
+   * secondary model (cascade). False when the primary succeeded.
+   */
+  routeClassifierDegradedFromPrimary?: boolean | null;
   routeFamilyClassifierVersion?: string | null;
   /** Confidence level string ("high" | "medium" | "low") from the domain classifier. */
   routeFamilyConfidence?: string | null;

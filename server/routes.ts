@@ -10602,13 +10602,26 @@ Rules:
         typeof certDiag?.overallVerdict === "string" ? certDiag.overallVerdict :
         certDiag !== null ? "present" : null;
 
-      // Route classifier info
+      // Route classifier info — legacy proxy fields
       const routeFamilyClassifierVersion =
         typeof ai.routeFamilyClassifierVersion === "string" ? ai.routeFamilyClassifierVersion : null;
       const routeFamilySignalsMatched =
         Array.isArray(ai.routeFamilySignalsMatched) ? (ai.routeFamilySignalsMatched as string[]) : null;
       const routeAuthoritySource =
         typeof ai.routeAuthoritySource === "string" ? ai.routeAuthoritySource : null;
+
+      // Route classifier cascade telemetry fields (Task #2831).
+      // Written to adaptiveIntelligence by the LLM route classifier when invoked.
+      // null when the LLM was not invoked (high-confidence keyword classification).
+      const routeClassifierPrimaryModel =
+        typeof ai.routeClassifierPrimaryModel === "string" ? ai.routeClassifierPrimaryModel : null;
+      const routeClassifierWinningModel =
+        typeof ai.routeClassifierWinningModel === "string" ? ai.routeClassifierWinningModel : null;
+      const routeClassifierPrimaryOutcome =
+        typeof ai.routeClassifierPrimaryOutcome === "string" ? ai.routeClassifierPrimaryOutcome : null;
+      const routeClassifierDegradedFromPrimary =
+        typeof ai.routeClassifierDegradedFromPrimary === "boolean"
+          ? ai.routeClassifierDegradedFromPrimary : null;
 
       return res.json({
         sessionId,
@@ -10629,7 +10642,12 @@ Rules:
         ecpePipelineResultTimeout,
         certificationDiagnosticVerdict,
         phaseDegradations,
-        // Route classifier attribution
+        // Route classifier cascade telemetry (Task #2831)
+        routeClassifierPrimaryModel,
+        routeClassifierWinningModel,
+        routeClassifierPrimaryOutcome,
+        routeClassifierDegradedFromPrimary,
+        // Route classifier attribution (legacy proxy fields)
         routeFamilyClassifierVersion,
         routeFamilySignalsMatched,
         routeAuthoritySource,
@@ -14597,6 +14615,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let _classifierResult: import("./lib/runtime/route-families").RouteFamilyClassification | null = null;
       let _lockedRouteFamily: string | null = null;
       let _llmWasInvoked = false;
+      // Cascade metadata from the LLM route classifier — persisted to adaptiveIntelligence
+      // after session creation so the canary gate and admin diagnostics can inspect it.
+      let _llmCascadeResult: import("./lib/runtime/llm-route-classifier").RouteClassifierCascadeResult | null = null;
       try {
         const {
           classifyRouteFamily: _classifyFn,
@@ -14622,8 +14643,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               ? `ambiguous(gap=${(_classifierResult.confidenceScore - _classifierResult.secondBestScore).toFixed(3)})`
               : `low_confidence(${_classifierResult.confidenceScore.toFixed(3)}<${_LLM_THRESHOLD})`;
           try {
-            const { classifyRouteFamilyWithLLM } = await import("./lib/runtime/llm-route-classifier");
-            const _llmFamily = await classifyRouteFamilyWithLLM(input);
+            const { classifyRouteFamilyWithLLMDetailed } = await import("./lib/runtime/llm-route-classifier");
+            _llmCascadeResult = await classifyRouteFamilyWithLLMDetailed(input);
+            const _llmFamily = _llmCascadeResult.family;
             _llmWasInvoked = true;
             if (_llmFamily) {
               // Task #1972: Validate LLM result against canonical family enum before acceptance.
@@ -15543,11 +15565,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Persist immutable locked route family — phase-controller and TerminalizationGuard
         // read this as authoritative lock. Use _lockedRouteFamilySealed (const after classification
         // block) rather than _lockedRouteFamily (mutable let) or _classifierResult.routeFamily (raw).
+        // Also persist LLM cascade metadata (_llmCascadeResult) so the canary gate and admin
+        // diagnostics can inspect routeClassifierPrimaryOutcome / degradedFromPrimary directly
+        // from the adaptiveIntelligence blob rather than relying on proxy fields.
         await storage.updateSessionAdaptiveIntelligence(session.id, {
           lockedRouteFamily: _lockedRouteFamilySealed,
           lockedRouteFamilyConfidence: _classifierResult?.confidenceScore ?? 0,
           lockedRouteFamilyFallback: _classifierResult?.fallbackUsed ?? true,
           lockedRouteFamilySignals: _classifierResult?.matchedSignals ?? [],
+          // LLM route classifier cascade telemetry (null when LLM was not invoked).
+          routeClassifierPrimaryModel: _llmCascadeResult?.primaryModel ?? null,
+          routeClassifierWinningModel: _llmCascadeResult?.winningModel ?? null,
+          routeClassifierPrimaryOutcome: _llmCascadeResult?.primaryOutcome ?? null,
+          routeClassifierDegradedFromPrimary: _llmCascadeResult?.degradedFromPrimary ?? null,
         });
 
         // Task #2376 — Build and seal the session execution plan immediately after

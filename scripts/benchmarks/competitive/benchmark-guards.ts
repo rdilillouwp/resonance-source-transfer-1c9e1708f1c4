@@ -241,6 +241,8 @@ export interface CanaryGateFailure {
  *  8. INPUT_CONTENT_TYPE_WRITE_REJECTED
  *  9. PSYCH_LOCKED_ROUTE_WRITE_REJECTED
  * 10. SYSTEMATIC_CLASSIFIER_EMPTY_OUTPUT — degradedFromPrimary=true + primaryOutcome="empty_output"
+ *
+ * Helper (also exported for tests): parseCanaryDiagnosticsClassifierFields()
  * 11. FALSE_PREMISE_NOT_CORRECTED  — false-premise fixture not corrected by response
  * 12. UNEXPLAINED_WITHHELD_OR_FAILED — withheld/failed with no reason code
  * 13. ZERO_CANDIDATE_NO_CAUSE      — synthesis attempted but zero candidates, no reason code
@@ -253,6 +255,50 @@ export interface CanaryGateFailure {
  *     enrichment failed so conditions 3–10, 12–14 cannot be verified.
  *     Fail-closed: if we cannot verify a condition, we must block collection.
  */
+/**
+ * Parse route-classifier cascade telemetry fields from a
+ * GET /api/sessions/:id/canary-diagnostics endpoint response payload.
+ *
+ * This is the canonical parsing logic used by `enrichCanarySessionData`
+ * in collect-control-pairs.ts. It is exported so unit tests can exercise
+ * the full endpoint-payload → CanarySessionData → canary-gate chain without
+ * importing collect-control-pairs.ts (which runs main() on import).
+ *
+ * Returns only the four classifier fields; callers should spread the result
+ * onto the CanarySessionData they are building.
+ */
+export function parseCanaryDiagnosticsClassifierFields(d: {
+  routeClassifierPrimaryModel?: string | null;
+  routeClassifierWinningModel?: string | null;
+  routeClassifierPrimaryOutcome?: string | null;
+  routeClassifierDegradedFromPrimary?: boolean | null;
+}): Pick<
+  CanarySessionData,
+  | "routeClassifierPrimaryModel"
+  | "routeClassifierWinningModel"
+  | "routeClassifierPrimaryOutcome"
+  | "routeClassifierDegradedFromPrimary"
+> {
+  return {
+    routeClassifierPrimaryModel:
+      typeof d.routeClassifierPrimaryModel === "string"
+        ? d.routeClassifierPrimaryModel
+        : null,
+    routeClassifierWinningModel:
+      typeof d.routeClassifierWinningModel === "string"
+        ? d.routeClassifierWinningModel
+        : null,
+    routeClassifierPrimaryOutcome:
+      typeof d.routeClassifierPrimaryOutcome === "string"
+        ? d.routeClassifierPrimaryOutcome
+        : null,
+    routeClassifierDegradedFromPrimary:
+      typeof d.routeClassifierDegradedFromPrimary === "boolean"
+        ? d.routeClassifierDegradedFromPrimary
+        : null,
+  };
+}
+
 export function assertCanaryReadyForFullCollection(results: CanarySessionData[]): void {
   const failures: CanaryGateFailure[] = [];
 
