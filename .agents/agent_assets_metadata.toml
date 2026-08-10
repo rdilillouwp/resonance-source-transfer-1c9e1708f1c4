@@ -4387,3 +4387,17 @@ uri = "file://RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip"
 type = "unspecified"
 title = "RESONANCE Readiness Evidence Package — 2026-08-10T05:08:38Z"
 description = "Full forensic evidence ZIP: repo state, typecheck, unit tests, runtime boot proof, DB observability, benchmark harness inventory, pilot run outputs, regression matrix, failure inventory, and source snapshot."
+
+[[outputs]]
+id = "1mdnbzW4yyO_rShxVY2Lr"
+uri = "file://RESONANCE_READINESS_EVIDENCE_20260810T050838Z_slim.zip"
+type = "unspecified"
+title = "RESONANCE Readiness Evidence — 2026-08-10 (slim, 137K)"
+description = "All evidence documents: README, readiness verdict, regression matrix, failure inventory, test results, DB observability, benchmark pilot outputs, repo state, environment report. Source snapshot excluded (SHA256 of it is inside 02_current_source/)."
+
+[[outputs]]
+id = "YLnk2M-dAFt8864nkpswc"
+uri = "file://RESONANCE_READINESS_EVIDENCE_20260810T050838Z_full.zip"
+type = "unspecified"
+title = "RESONANCE Readiness Evidence — Full Package (12MB)"
+description = "Complete evidence ZIP: all 14 required sections + source snapshot (server/, scripts/, shared/, tests/, migrations/, client/, configs). Opens as a standard ZIP folder."
