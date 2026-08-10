@@ -15157,19 +15157,39 @@ async function advanceSessionInner(
       // invariant here with the locally-computed status and ECRE degradation
       // reason so the same correctness guarantee applies.
       //
+      // H8 invariant for the dedicated phase_9b path.
+      //
+      // Task #2847: the generic H8 call site at the end of executePhaseStep is
+      // not reached by this dedicated path (early return below). We invoke the
+      // invariant here with the locally-computed status and ECRE degradation
+      // reason so the same correctness guarantee applies.
+      //
+      // Task #2859: ECRE conflict detection runs in this dedicated block (not
+      // inside executePhase9B), so we cannot set ecreStatus on a full
+      // PhaseExecutionResult. Instead we build a typed result shard
+      // (Pick<PhaseExecutionResult, 'ecreStatus'>) so:
+      //   1. TypeScript enforces the field exists on PhaseExecutionResult.
+      //   2. The value is read from an actual result object, mirroring the
+      //      generic H8 call site pattern: result.ecreStatus ?? null.
+      //   3. A rename or removal of PhaseExecutionResult.ecreStatus causes a
+      //      compile error here, keeping the two paths in sync.
+      //
       // When ECRE is degraded the completion status is "degraded" (not "passed"),
       // so the invariant fast-paths on `phaseStatus !== "passed"` — no throw, no
       // false-positive session crash. When not degraded, the invariant runs its
       // normal case-1 output-length check for required phases.
-      const _phase9bEcreStamp = ecreDegraded
-        ? (ecreTimedOut ? "ECRE_TIMEOUT" : ecreAborted ? "ECRE_ABORTED" : "ECRE_UNAVAILABLE")
-        : null;
+      const phase9bResultShard: Pick<PhaseExecutionResult, "ecreStatus"> = {
+        ecreStatus: ecreDegraded
+          ? (ecreTimedOut ? "ECRE_TIMEOUT" : ecreAborted ? "ECRE_ABORTED" : "ECRE_UNAVAILABLE")
+          : undefined,
+      };
       assertRequiredPhaseResultTruthful({
         phaseId: "phase_9b",
         phaseStatus: ecreDegraded ? "degraded" : "passed",
         output,
         required: isRequiredPhase("phase_9b"),
-        degradedReason: _phase9bEcreStamp,
+        // Mirror the generic H8 call site: result.ecreStatus ?? null
+        degradedReason: phase9bResultShard.ecreStatus ?? null,
       });
       await logPhaseCompletionSignal(sessionId, phase9bSignal);
       return {

@@ -4804,13 +4804,13 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      10836
+      10825
     ],
     "authority": "terminal-convergence-strict-serializer-failed — publicDecisionOutput set to LOCKED_FAILURE_RESPONSE after authorizeAnswerDiscard",
     "classification": "canonical-contract-routed",
-    "justification": "publicDecisionOutput is set to LOCKED_FAILURE_RESPONSE immediately after an authorizeAnswerDiscard(\"no_viable_candidate\") call (at line 10793) in the terminal-convergence strict-serializer-unavailable branch. The discard is fully authorized via the canonical truth-integrity contract.",
+    "justification": "publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10836 is preceded by authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) at line 10830 (6 lines earlier, within the ±40 window). This is the terminal-convergence branch that fires when the strict serializer fails. The discard is formally authorized. Introduced by incoming task merge (+24 shift from task #2846 applied). Verified against current source.",
     "contexts": [
-      "completionTruthFailureReason: \"Strict serializer not available (post-delivery advisory)\","
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {

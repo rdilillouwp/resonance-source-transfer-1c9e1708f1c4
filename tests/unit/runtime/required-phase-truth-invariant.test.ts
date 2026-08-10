@@ -299,4 +299,152 @@ describe("assertRequiredPhaseResultTruthful", () => {
     expect(caughtMessage).toContain("phase_11");
     expect(caughtMessage).toContain("provider_failure");
   });
+
+  // ── Full path: typed result shard with ecreStatus → H8 mapping → invariant ──
+  //
+  // Task #2859: the phase_9b dedicated path in phase-controller.ts builds a
+  // typed `Pick<PhaseExecutionResult, "ecreStatus">` result shard so TypeScript
+  // enforces the field on the actual type. These tests exercise the exact same
+  // mapping the generic H8 call site performs at phase-controller.ts ~line 16667:
+  //
+  //   degradedReason: phaseEnforcementFailed
+  //     ? "phase_enforcement_failed"
+  //     : (result.ecreStatus ?? null)
+  //
+  // Tests use a typed Pick so any rename/removal of PhaseExecutionResult.ecreStatus
+  // causes a compile error here as well, keeping the two paths in sync.
+
+  it("full path: typed result shard ecreStatus='ECRE_TIMEOUT' → degradedReason non-null → invariant fires for required phase", () => {
+    // Mirror the phase_9b dedicated path: typed result shard via Pick<PhaseExecutionResult, "ecreStatus">
+    const resultShard: Pick<import("../../../server/lib/runtime/types").PhaseExecutionResult, "ecreStatus"> = {
+      ecreStatus: "ECRE_TIMEOUT",
+    };
+    const phaseEnforcementFailed = false;
+    // Apply the generic H8 call site mapping (phase-controller.ts ~16667)
+    const degradedReason = phaseEnforcementFailed
+      ? "phase_enforcement_failed"
+      : (resultShard.ecreStatus ?? null);
+
+    expect(degradedReason).toBe("ECRE_TIMEOUT");
+    expect(() =>
+      assertRequiredPhaseResultTruthful({
+        phaseId: "phase_9b",
+        phaseStatus: "passed",
+        output: "Substantive evidence credibility output of meaningful length for the phase.",
+        required: true,
+        degradedReason,
+      }),
+    ).toThrow("[PHASE TRUTH INVARIANT]");
+  });
+
+  it("full path: typed result shard ecreStatus='ECRE_ABORTED' → degradedReason non-null → invariant fires for required phase", () => {
+    const resultShard: Pick<import("../../../server/lib/runtime/types").PhaseExecutionResult, "ecreStatus"> = {
+      ecreStatus: "ECRE_ABORTED",
+    };
+    const phaseEnforcementFailed = false;
+    const degradedReason = phaseEnforcementFailed
+      ? "phase_enforcement_failed"
+      : (resultShard.ecreStatus ?? null);
+
+    expect(degradedReason).toBe("ECRE_ABORTED");
+    expect(() =>
+      assertRequiredPhaseResultTruthful({
+        phaseId: "phase_9b",
+        phaseStatus: "passed",
+        output: "Substantive evidence credibility output of meaningful length for the phase.",
+        required: true,
+        degradedReason,
+      }),
+    ).toThrow("[PHASE TRUTH INVARIANT]");
+  });
+
+  it("full path: typed result shard ecreStatus='ECRE_UNAVAILABLE' → degradedReason non-null → invariant fires for required phase", () => {
+    const resultShard: Pick<import("../../../server/lib/runtime/types").PhaseExecutionResult, "ecreStatus"> = {
+      ecreStatus: "ECRE_UNAVAILABLE",
+    };
+    const phaseEnforcementFailed = false;
+    const degradedReason = phaseEnforcementFailed
+      ? "phase_enforcement_failed"
+      : (resultShard.ecreStatus ?? null);
+
+    expect(degradedReason).toBe("ECRE_UNAVAILABLE");
+    expect(() =>
+      assertRequiredPhaseResultTruthful({
+        phaseId: "phase_9b",
+        phaseStatus: "passed",
+        output: "Substantive evidence credibility output of meaningful length for the phase.",
+        required: true,
+        degradedReason,
+      }),
+    ).toThrow("[PHASE TRUTH INVARIANT]");
+  });
+
+  it("full path: typed result shard ecreStatus=undefined → degradedReason=null → invariant does NOT fire for required phase with substantive output", () => {
+    const resultShard: Pick<import("../../../server/lib/runtime/types").PhaseExecutionResult, "ecreStatus"> = {
+      ecreStatus: undefined,
+    };
+    const phaseEnforcementFailed = false;
+    const degradedReason = phaseEnforcementFailed
+      ? "phase_enforcement_failed"
+      : (resultShard.ecreStatus ?? null);
+
+    expect(degradedReason).toBeNull();
+    expect(() =>
+      assertRequiredPhaseResultTruthful({
+        phaseId: "phase_9b",
+        phaseStatus: "passed",
+        output: "Substantive evidence credibility output of meaningful length for the phase.",
+        required: true,
+        degradedReason,
+      }),
+    ).not.toThrow();
+  });
+
+  it("full path: phaseEnforcementFailed=true takes priority over ecreStatus=undefined → invariant fires", () => {
+    const resultShard: Pick<import("../../../server/lib/runtime/types").PhaseExecutionResult, "ecreStatus"> = {
+      ecreStatus: undefined,
+    };
+    const phaseEnforcementFailed = true;
+    const degradedReason = phaseEnforcementFailed
+      ? "phase_enforcement_failed"
+      : (resultShard.ecreStatus ?? null);
+
+    expect(degradedReason).toBe("phase_enforcement_failed");
+    expect(() =>
+      assertRequiredPhaseResultTruthful({
+        phaseId: "phase_5",
+        phaseStatus: "passed",
+        output: "Substantive phase output of meaningful length for the phase result.",
+        required: true,
+        degradedReason,
+      }),
+    ).toThrow("[PHASE TRUTH INVARIANT]");
+  });
+
+  it("full path: phaseEnforcementFailed=true takes priority even when ecreStatus is also set → invariant fires with enforcement reason", () => {
+    const resultShard: Pick<import("../../../server/lib/runtime/types").PhaseExecutionResult, "ecreStatus"> = {
+      ecreStatus: "ECRE_TIMEOUT",
+    };
+    const phaseEnforcementFailed = true;
+    // phaseEnforcementFailed wins — ecreStatus is not used
+    const degradedReason = phaseEnforcementFailed
+      ? "phase_enforcement_failed"
+      : (resultShard.ecreStatus ?? null);
+
+    expect(degradedReason).toBe("phase_enforcement_failed");
+    let caughtMessage = "";
+    try {
+      assertRequiredPhaseResultTruthful({
+        phaseId: "phase_9b",
+        phaseStatus: "passed",
+        output: "Substantive evidence credibility output of meaningful length for the phase.",
+        required: true,
+        degradedReason,
+      });
+    } catch (e: unknown) {
+      caughtMessage = e instanceof Error ? e.message : String(e);
+    }
+    expect(caughtMessage).toContain("[PHASE TRUTH INVARIANT]");
+    expect(caughtMessage).toContain("phase_enforcement_failed");
+  });
 });
