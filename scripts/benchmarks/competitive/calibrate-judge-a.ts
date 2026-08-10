@@ -21,6 +21,7 @@ import {
   CALIBRATION_CASES,
   CALIBRATION_MANIFEST_HASH,
 } from "../../../server/lib/benchmark/control-judge-calibration";
+import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -46,7 +47,7 @@ const OPENAI_KEY =
 const OPENAI_URL =
   process.env.OPENAI_COMPLETIONS_URL ??
   "https://api.openai.com/v1/chat/completions";
-const MODEL = process.env.JUDGE_A_MODEL ?? "gpt-4o";
+const MODEL = process.env.JUDGE_A_MODEL ?? BENCHMARK_JUDGE_MODEL;
 
 const REQUIRED_PASS_RATE = 0.9;
 const TIMEOUT_MS = 30000;

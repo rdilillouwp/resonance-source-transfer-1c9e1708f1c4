@@ -73,6 +73,7 @@ import {
 } from "./control-run-context";
 import { isPlaceholderProvenance } from "./run-artifact";
 import { makeControlRunPaths } from "./control-run-paths";
+import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -434,7 +435,9 @@ function checkSourceFilesOnResume(ctx: ControlRunContext): void {
 function getTrackedChangedFiles(): string[] {
   try {
     const output = execSync("git diff --name-only HEAD", { encoding: "utf8" }).trim();
-    return output.length > 0 ? output.split("\n").filter(Boolean) : [];
+    return output.length > 0
+      ? output.split("\n").filter(Boolean).filter((f) => !f.startsWith("benchmarks/competitive/runs/"))
+      : [];
   } catch {
     return [];
   }
@@ -820,7 +823,9 @@ async function main(): Promise<void> {
   if (!scoreOk) { process.exit(1); }
 
   // ── Stage 11: Part 1B / field comparison (score-track1.ts) ────────────
-  const part1bOutputDir = runPaths.judgeADir;
+  const part1bOutputDir = runPaths.scoresDir;
+  const judgeAForScoring = process.env.JUDGE_A_MODEL ?? BENCHMARK_JUDGE_MODEL;
+  const judgeBForScoring = process.env.JUDGE_B_MODEL ?? "claude-sonnet-4-6";
   await runStage(
     ctx, "final_answer_quality",
     "scripts/benchmarks/competitive/score-track1.ts",
@@ -829,6 +834,8 @@ async function main(): Promise<void> {
       "--output", part1bOutputDir,
       "--run-scope", "official_full",
       "--since", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(), // treat files >7d old as stale
+      "--judge-a", judgeAForScoring,
+      "--judge-b", judgeBForScoring,
     ],
     { critical: false, allowFailure: true }
   );

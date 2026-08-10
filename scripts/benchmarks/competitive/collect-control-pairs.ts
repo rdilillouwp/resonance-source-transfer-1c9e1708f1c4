@@ -36,6 +36,7 @@ import * as path from "path";
 import * as https from "https";
 import * as http from "http";
 import { createHash } from "crypto";
+import { execSync } from "child_process";
 import { callRawBenchmarkModel } from "../../../server/lib/benchmark/counterfactual-runner";
 import { computeValidationBypassToken, utcDay } from "../../../server/lib/validation-bypass";
 import {
@@ -337,6 +338,37 @@ async function withConcurrency<T>(
   const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, worker);
   await Promise.all(workers);
   return results;
+}
+
+/**
+ * Abort if tracked source files have uncommitted changes before collection.
+ * Filters out benchmarks/competitive/runs/ churn (historical run manifests)
+ * so only genuine harness source changes block the run.
+ */
+function assertBenchmarkSourceClean(): void {
+  let statusOutput: string;
+  try {
+    statusOutput = execSync("git status --porcelain --untracked-files=no", { encoding: "utf8" }).trim();
+  } catch {
+    // git unavailable — skip check
+    return;
+  }
+  if (!statusOutput) return;
+
+  const dirtyLines = statusOutput
+    .split("\n")
+    .filter(Boolean)
+    .filter((line) => !line.includes("benchmarks/competitive/runs/"));
+
+  if (dirtyLines.length > 0) {
+    console.error("\n[ABORT] Benchmark source has uncommitted changes. Collection blocked to ensure provenance integrity.");
+    console.error("[ABORT] Dirty files:");
+    for (const line of dirtyLines) {
+      console.error(`  ${line}`);
+    }
+    console.error("[ABORT] Commit or stash the changes above, then re-run collection.\n");
+    process.exit(1);
+  }
 }
 
 /** Abort early if the server is not up before burning invite codes.
@@ -1377,6 +1409,10 @@ async function main(): Promise<void> {
   if (!isSmokeMode) {
     console.log(`[COLLECT] Provider health guard: will abort after ${CONSECUTIVE_FAIL_ABORT} consecutive pub=failed controlled runs.`);
   }
+
+  // Assert source cleanliness before any model calls — prevents collection
+  // under dirty harness source from producing results with false provenance.
+  assertBenchmarkSourceClean();
 
   // Detect outbound IP and mint bypass token BEFORE any HTTP calls —
   // must be set before the preflight so the preflight probe also carries it.

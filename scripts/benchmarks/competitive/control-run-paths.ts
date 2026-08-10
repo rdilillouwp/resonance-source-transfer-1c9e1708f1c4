@@ -89,6 +89,8 @@ export interface ControlRunPaths {
   packageDir: string;
   /** <root>/command-logs/ */
   commandLogsDir: string;
+  /** <root>/scores/ */
+  scoresDir: string;
 }
 
 /**
@@ -129,6 +131,7 @@ export function makeControlRunPaths(runDir: string): ControlRunPaths {
     auditReportPath: path.join(auditDir, "audit-report.json"),
     packageDir: p("package"),
     commandLogsDir: p("command-logs"),
+    scoresDir: p("scores"),
   };
 }
 
@@ -159,4 +162,5 @@ export const CANONICAL_RUN_SUBDIRS: readonly string[] = [
   "audit",
   "package",
   "command-logs",
+  "scores",
 ] as const;

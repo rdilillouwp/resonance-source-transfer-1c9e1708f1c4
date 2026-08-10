@@ -112,7 +112,7 @@ const VALIDATE_ONLY = hasFlag("--validate-only");
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
 const JUDGE_A_MODEL = getArg("--judge-a") ?? BENCHMARK_JUDGE_MODEL;
-const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
+const JUDGE_B_MODEL = getArg("--judge-b") ?? process.env.JUDGE_B_MODEL ?? "claude-sonnet-4-6";
 const OVERWRITE = hasFlag("--overwrite");
 
 // Task #2421 — Part 1B: run-scope flag determines publishability.
