@@ -156,6 +156,34 @@ export interface AdaptiveIntelligenceShape {
   trustInputs?: unknown;
   certificationForbiddenReasons?: unknown;
   forcedDegradedReasons?: unknown;
+  /**
+   * Task #2830 — Certification-forbidden diagnostic snapshot.
+   * Written immediately after isCertificationForbidden is finalized (all
+   * post-call additions included). Pure observability — certification
+   * semantics are unchanged.
+   */
+  certificationDiagnostic?: {
+    forbidden: boolean;
+    recordedAt: string;
+    blockers: {
+      unresolved_major_hypothesis_conflict: boolean;
+      adversarial_failure_unrepaired: boolean;
+      route_required_enforcement_skipped: boolean;
+      semantic_validation_failed_or_absent: boolean;
+      four_layer_enforcement_failed: boolean;
+      epistemic_grounding_failed_or_absent: boolean;
+      spine_integrity_failed_or_absent: boolean;
+      selection_mode_multi_outcome_unresolved: boolean;
+      selection_mode_selection_failed: boolean;
+      critical_fragile_assumption_present: boolean;
+      accepted_unverified_claim: boolean;
+      dvc_not_certified: boolean;
+      claim_build_failed: boolean;
+      four_layer_run_failed: boolean;
+      expo_block_certification: boolean;
+      false_authority_or_false_premise_material: boolean;
+    };
+  } | null;
 
   // ─── Terminal failure evidence (TERMINALIZATION_GUARD) ────────────────────
   /**

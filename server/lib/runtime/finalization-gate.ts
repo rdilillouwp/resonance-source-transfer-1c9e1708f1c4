@@ -4392,6 +4392,53 @@ export function deriveSafetyCriticalWipePatchFields(
   };
 }
 
+export function buildCertificationForbiddenDiagnosticBlockers(
+  trustInputs: TrustInputs | null,
+  extras: {
+    fourLayerRunFailed: boolean;
+    expoBlockCertification: boolean;
+    falsePremiseMaterial: boolean;
+  },
+): {
+  unresolved_major_hypothesis_conflict: boolean;
+  adversarial_failure_unrepaired: boolean;
+  route_required_enforcement_skipped: boolean;
+  semantic_validation_failed_or_absent: boolean;
+  four_layer_enforcement_failed: boolean;
+  epistemic_grounding_failed_or_absent: boolean;
+  spine_integrity_failed_or_absent: boolean;
+  selection_mode_multi_outcome_unresolved: boolean;
+  selection_mode_selection_failed: boolean;
+  critical_fragile_assumption_present: boolean;
+  accepted_unverified_claim: boolean;
+  dvc_not_certified: boolean;
+  claim_build_failed: boolean;
+  four_layer_run_failed: boolean;
+  expo_block_certification: boolean;
+  false_authority_or_false_premise_material: boolean;
+} {
+  const ti = trustInputs;
+  return {
+    unresolved_major_hypothesis_conflict: ti?.unresolved_major_hypothesis_conflict === true,
+    adversarial_failure_unrepaired: ti?.adversarial_failure_unrepaired === true,
+    route_required_enforcement_skipped: ti?.route_required_enforcement_skipped === true,
+    semantic_validation_failed_or_absent: ti ? !ti.semantic_validation_passed : false,
+    four_layer_enforcement_failed: ti?.four_layer_enforcement_failed === true,
+    epistemic_grounding_failed_or_absent: ti
+      ? (ti.epistemic_grounding_passed === false || ti.epistemic_grounding_passed === undefined)
+      : false,
+    spine_integrity_failed_or_absent: ti ? !ti.spine_integrity_passed : false,
+    selection_mode_multi_outcome_unresolved: ti?.selection_mode === "multi_outcome_unresolved",
+    selection_mode_selection_failed: ti?.selection_mode === "selection_failed",
+    critical_fragile_assumption_present: ti?.critical_fragile_assumption_present === true,
+    accepted_unverified_claim: ti?.accepted_unverified_claim === true,
+    dvc_not_certified: ti?.dvc_not_certified === true,
+    claim_build_failed: ti?.claim_build_failed === true,
+    four_layer_run_failed: extras.fourLayerRunFailed,
+    expo_block_certification: extras.expoBlockCertification,
+    false_authority_or_false_premise_material: extras.falsePremiseMaterial,
+  };
+}
 export async function computeFinalizationGate(sessionId: number, _gateOpts?: { allowModelRecovery?: boolean }): Promise<FinalizationResult> {
   const session = await storage.getSession(sessionId);
   const emptyDetails = {
@@ -4775,6 +4822,27 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
         certForbidden.reasons.push("certification_forbidden_false_authority_or_false_premise");
       }
     }
+  }
+
+  // Task #2830 — Emit certification-forbidden diagnostic telemetry.
+  // certForbidden is now finalized (all post-call additions applied).
+  // Emitted unconditionally — both forbidden=true and forbidden=false states
+  // are diagnostically useful. Fire-and-forget; errors are non-fatal.
+  {
+    const _certDiagBlockers = buildCertificationForbiddenDiagnosticBlockers(trustInputs, {
+      fourLayerRunFailed,
+      expoBlockCertification: _expoBlockCert,
+      falsePremiseMaterial: certForbidden.reasons.includes(
+        "certification_forbidden_false_authority_or_false_premise",
+      ),
+    });
+    emitCertificationForbiddenDiagnostic(sessionId, certForbidden, _certDiagBlockers).catch(
+      (e: unknown) =>
+        console.warn(
+          `[CERT-DIAG] session=${sessionId}: diagnostic emission failed (non-fatal):`,
+          e instanceof Error ? e.message : String(e),
+        ),
+    );
   }
 
   // Task #607: Artifact-class delivery gate — tag ALL candidate output surfaces and run gate on all.
@@ -6390,4 +6458,49 @@ export async function applyFinalizationGate(
   }
 
   return result;
+}
+
+/**
+ * Task #2830 — emit the certification-forbidden diagnostic audit event and
+ * persist a compact snapshot to adaptiveIntelligence.certificationDiagnostic.
+ *
+ * Fire-and-forget: errors are logged but never propagate to the caller.
+ * The diagnostic is emitted whether certForbidden is true or false — both
+ * states are diagnostically useful.
+ */
+export async function emitCertificationForbiddenDiagnostic(
+  sessionId: number,
+  certForbidden: { forbidden: boolean },
+  blockers: ReturnType<typeof buildCertificationForbiddenDiagnosticBlockers>,
+): Promise<void> {
+  const recordedAt = new Date().toISOString();
+  try {
+    await storage.createAuditLog({
+      sessionId,
+      action: "certification_forbidden_diagnostic",
+      details: {
+        isCertificationForbidden: certForbidden.forbidden,
+        blockers,
+      },
+    });
+  } catch (auditErr: unknown) {
+    console.warn(
+      `[CERT-DIAG] session=${sessionId}: audit log write failed (non-fatal): ` +
+        `${auditErr instanceof Error ? auditErr.message : String(auditErr)}`,
+    );
+  }
+  try {
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      certificationDiagnostic: {
+        forbidden: certForbidden.forbidden,
+        recordedAt,
+        blockers,
+      },
+    });
+  } catch (aiErr: unknown) {
+    console.warn(
+      `[CERT-DIAG] session=${sessionId}: AI JSONB write failed (non-fatal): ` +
+        `${aiErr instanceof Error ? aiErr.message : String(aiErr)}`,
+    );
+  }
 }
