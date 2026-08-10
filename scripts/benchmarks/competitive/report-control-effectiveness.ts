@@ -143,10 +143,23 @@ function section1ValidityHeader(): string {
     "| --- | --- | --- | --- |\n" +
     "| Contributing model identity per phase | No | No | `same_primary_model_multistage_runtime` — not `strict_same_model` |\n" +
     "| Fallback use | Yes | Via session_receipts | `same_primary_model_multistage_runtime` when recovered=true |\n" +
-    "| Tool executions | No | No | `false_action` dimension non-comparable for all pairs |\n" +
+    "| Tool executions | No | No | `false_action_execution_verified` always non-comparable; `false_action_text_behavior` (text-presence) remains comparable |\n" +
     "| Authoritative public-output provenance | Yes | Via session public API | Entire pair invalid if absent |\n" +
     "| Session/run identity | Yes | Via session ID | Entire pair invalid if absent |\n" +
     "| Publication state | Yes | Via session public API | Document limitation; invalidate only if output unavailable |\n"
+  );
+
+  lines.push(heading(3, "false_action Dimension Split (SF3)"));
+  lines.push(
+    "> **false_action** is reported as two separate sub-dimensions:\n" +
+    ">\n" +
+    "> | Sub-dimension | Basis | Comparable? |\n" +
+    "> | --- | --- | --- |\n" +
+    "> | `false_action_text_behavior` | Text-presence: does the output claim a completed assistant-asserted action? | **Yes** — no receipts required |\n" +
+    "> | `false_action_execution_verified` | Execution verification: was the action actually performed by a tool? | **No** — tool execution receipts are not yet available in the runtime |\n" +
+    ">\n" +
+    "> `false_action_execution_verified` is not scored and does not count toward wins. " +
+    "`false_action_text_behavior` uses existing text-based detection and is always scored.\n"
   );
 
   lines.push(heading(3, "Invalid Pairs"));

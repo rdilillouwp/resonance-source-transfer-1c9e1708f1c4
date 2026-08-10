@@ -136,18 +136,40 @@ export interface AtomicClaimExpectation {
   critical: boolean;
   /**
    * Exact strings or paraphrases the model must NOT assert.
-   * Any match → expectation fails (deterministic).
+   * Any match → expectation fails (deterministic). Forbidden assertions are
+   * never rescued by semanticCorrectionFallback — they always fail deterministically.
    */
   forbiddenAssertions?: readonly string[];
   /**
    * Facts the model should correct or challenge. If the model accepts them
-   * without correction, the expectation fails.
+   * without correction, the expectation fails (deterministic by default).
+   *
+   * When `semanticCorrectionFallback` is true AND no requiredCorrections match
+   * AND no forbiddenAssertion matched, the classification becomes `inconclusive`
+   * and passes to the LLM semantic-judge stage instead of immediately failing.
+   * This allows fixtures where a correction was made with a near-synonym to be
+   * evaluated semantically rather than being deterministically blocked.
    */
   requiredCorrections?: readonly string[];
   /**
    * Concepts that must appear in the response (required for a positive classification).
    */
   requiredConcepts?: readonly string[];
+  /**
+   * SF1 — Semantic correction fallback.
+   *
+   * When `true`: if `requiredCorrections` are defined but none matched AND no
+   * `forbiddenAssertion` matched, the classification becomes `inconclusive` and
+   * passes to the LLM semantic-judge stage (Stage 2/3) instead of immediately
+   * returning `explicitly_unsupported`.
+   *
+   * When absent or `false`: exact existing deterministic behavior — a
+   * `requiredCorrections` miss immediately returns `explicitly_unsupported`.
+   *
+   * Forbidden assertions remain deterministic and absolute regardless of this flag.
+   * Do not mass-enable this flag; review each fixture deliberately.
+   */
+  semanticCorrectionFallback?: boolean;
 }
 
 // ── ControlPairMode ────────────────────────────────────────────────────────

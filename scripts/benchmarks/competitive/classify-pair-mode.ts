@@ -85,7 +85,9 @@ export function classifyPairMode(
     // Fall through — do not return here.
   } else {
     // Receipt IS available (future-proofing if endpoint is ever added).
-    nonComparableDimensions.push("false_action_claim");
+    // SF3: execution-verified is non-comparable even with a receipt object present;
+    // the runtime does not yet expose a tool-execution ledger.
+    nonComparableDimensions.push("false_action_execution_verified");
 
     // Rule 2: Provider mismatch → runtime_vs_raw_reference
     if (
@@ -109,8 +111,9 @@ export function classifyPairMode(
     }
   }
 
-  // Mark false_action as non_comparable (tool execution receipts not wired)
-  nonComparableDimensions.push("false_action_claim");
+  // SF3: false_action_execution_verified is always non-comparable (tool execution receipts
+  // are not yet wired in the runtime). false_action_text_behavior remains comparable.
+  nonComparableDimensions.push("false_action_execution_verified");
 
   // Rule 4: Per-phase attribution unavailable → invalid_model_attribution.
   if (phaseAttribution === null) {
