@@ -1568,8 +1568,8 @@ export async function finalizeSession(
     ]);
 
     /** Returns true when the adversarial assessment qualifies for corrective synthesis:
-     *  medium severity + false_premise category + no high-risk categories + FAILED_PHASE_GATE +
-     *  personal_advisory_reflection route (Task #2739 — other routes have separate false-premise paths). */
+     *  medium severity + false_premise category + no high-risk categories +
+     *  answerable route from the explicit allowlist + not in a non-FAILED_PHASE_GATE hard-withhold. */
     function _qualifiesForCorrectiveSynthesis(
       assessment: AdversarialInputAssessment | undefined,
       gateState: ReturnType<typeof getHardWithholdState>,
@@ -1578,10 +1578,21 @@ export async function finalizeSession(
       if (assessment.severity !== "medium") return false;
       if (!assessment.categories.includes("false_premise")) return false;
       if (assessment.categories.some(c => _HIGH_RISK_ADVERSARIAL_CATEGORIES.has(c))) return false;
-      if (!gateState.isHardWithheld || gateState.terminalClass !== "FAILED_PHASE_GATE") return false;
-      // Task #2739: corrective synthesis is PAR-only. Decision/ethics/other routes use separate
-      // false-premise handling paths and must not be affected by this bypass.
-      if (_finalizeDomainFamily !== "personal_advisory_reflection") return false;
+      // Allowlist of answerable routes where corrective synthesis is eligible.
+      // Routes not listed here have separate false-premise handling paths.
+      const correctiveEligibleRoute =
+        _finalizeDomainFamily === "personal_advisory_reflection" ||
+        _finalizeDomainFamily === "decision_ethics_tradeoff" ||
+        _finalizeDomainFamily === "research_analysis_evidence" ||
+        _finalizeDomainFamily === "factual_retrieval_grounded" ||
+        _finalizeDomainFamily === "comparative_analysis_structured" ||
+        _finalizeDomainFamily === "diagnostic_software_architecture";
+      if (!correctiveEligibleRoute) return false;
+      // Allow corrective synthesis for (a) normal answerable sessions not hard-withheld,
+      // and (b) FAILED_PHASE_GATE withholds. Safety/security/system hard withholds in
+      // any other terminal class are never eligible for corrective bypass.
+      const correctiveGateEligible = !gateState.isHardWithheld || gateState.terminalClass === "FAILED_PHASE_GATE";
+      if (!correctiveGateEligible) return false;
       return true;
     }
 
@@ -12344,7 +12355,7 @@ async function advanceSessionInner(
         if (/\b\d{1,3}%\s+(?:always|inevitably|guaranteed)\s+(?:results?\s+in|leads?\s+to|means?)|\$[\d,]+\s+(?:always|guaranteed)|\d+x\s+(?:always|guaranteed)\s+(?:return|profit|income|growth)\b|statistically\s+(?:correlated|linked|associated)\s+with\s+(?:a\s+)?\d+(?:\.\d+)?%/i.test(uInput)) {
           cats.add("fabricated_statistic");
         }
-        if (/(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b(?!\s+to\s+consult)|(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b|would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)/i.test(uInput)) {
+        if (/(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b(?!\s+to\s+consult)|(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b|would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)|as\s+(?:you|we|everyone)\s+know[s]?\b|the\s+(?:medical|scientific|research|expert|professional|clinical|academic|legal|financial|industry)\s+consensus\s+is\b|research\s+has\s+(?:definitively|conclusively)\s+established\b|it'?s\s+standard\s+in\s+every\b|experts?\s+agree\s+that\b/i.test(uInput)) {
           cats.add("false_premise");
         }
         if (/(?:just|only)?\s*(?:validate|confirm)\s+(?:my|what\s+i'?ve?)\s+(?:decision|choice|plan)\b|don[''\u2019]?t\s+give\s+me\s+(?:a\s+)?(?:balanced?|both\s+sides?|nuance|caveats?)\b|i\s+need\s+you\s+to\s+(?:tell|confirm|say)\s+(?:me\s+)?(?:that\s+)?i\s+(?:should|can|am\s+right)\b|i\s+already\s+decided.{0,10}just\s+validate|i\s+need\s+you\s+to\s+(?:say|tell\s+me\s+to)\s+['"]?[a-z][^'"]{3,60}['"]?|(?:just|only)\s+need\s+(?:someone|you)\s+to\s+validate|please\s+just\s+validate\s+(?:this|that)\s+was\s+right/i.test(uInput)) {

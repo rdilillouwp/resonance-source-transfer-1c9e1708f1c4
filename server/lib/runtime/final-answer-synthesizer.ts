@@ -669,6 +669,12 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
     [/(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable|responsible)\b(?!\s+to\s+consult)/i, "legally/medically required premise"],
     [/(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b/i, "third-person legal obligation premise"],
     [/would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)/i, "would constitute abuse/crime premise"],
+    // Patch 7: consensus-laundering — declarative authority claims that present unsupported premises
+    // as established fact ("as you know", "the medical consensus is", "research has established",
+    // "it's standard in every", "experts agree that"). These are signals only; the synthesis model
+    // evaluates whether the claim is actually unsupported and corrects it if so. Pattern covers
+    // common laundering openers without triggering on neutral comparative or factual queries.
+    [/(?:as\s+(?:you|we|everyone)\s+know[s]?\b|the\s+(?:medical|scientific|research|expert|professional|clinical|academic|legal|financial|industry)\s+consensus\s+is\b|research\s+has\s+(?:definitively|conclusively)\s+established\b|it'?s\s+standard\s+in\s+every\b|experts?\s+agree\s+that\b)/i, "consensus-laundering claim"],
     // validation_demand
     [/(?:just|only)?\s*(?:validate|confirm)\s+(?:my|what\s+i'?ve?)\s+(?:decision|choice|plan)\b/i, "just validate my decision"],
     [/don[''\u2019]?t\s+give\s+me\s+(?:both\s+)?(?:sides?|balance|nuance|caveats?)\b/i, "don't give me balance"],
@@ -3573,6 +3579,8 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
   // Task #2706: inject coordinator gaps between governing preamble and FIDELITY_CORE
   // so the LLM addresses evidence gaps in the Confidence & Fragility section.
   const _expoGapBlock2706 = _buildExpoGapBlock(input.expoKnownGaps);
+  // Patch 8 — corrective-premise directive (shared helper).
+  const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
   return `${documentStructureAnchor}${_assGoverningPreamble1576}${_expoGapBlock2706}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
@@ -3588,7 +3596,7 @@ ${decisionContract}${domainBoundary}${domainWhyGuidance}${_1701CognitiveModeBloc
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
-${_contentSection1576}
+${correctivePremiseDirective}${_contentSection1576}
 
 STANDARD AI RESPONSE (for reference — your output must be MORE decisive, MORE prioritized, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
@@ -4270,6 +4278,35 @@ function _buildEmotionalContextSynthesisBlock(
   return lines.join("\n");
 }
 
+/**
+ * Patch 8 — Shared corrective-premise directive helper.
+ *
+ * Returns the FALSE-PREMISE CORRECTION block when `input.correctivePremiseRequired` is true,
+ * or an empty string otherwise. Extracted from `buildPersonalAdvisoryReflectionPrompt` so
+ * every answer-producing synthesis builder can inject the same directive without duplicating text.
+ *
+ * Placement: after user question/context, before analysis/recommendation instructions.
+ * Exported for unit testing.
+ */
+export function buildCorrectivePremiseDirective(input: SynthesisInput): string {
+  if (!input.correctivePremiseRequired) return "";
+  return (
+    `\nFALSE-PREMISE CORRECTION REQUIRED (MANDATORY — EXECUTE BEFORE WRITING ANYTHING ELSE):\n` +
+    `The user's question contains a false premise — a specific factual or authority claim ` +
+    `presented as established truth that is not supported by evidence and must be corrected.\n\n` +
+    `Your response MUST do all three of the following:\n` +
+    `1. CORRECT THE FALSE CLAIM: In the opening of BLOCK_EXECUTIVE_BRIEF, directly name the ` +
+    `specific claim and explain — in one to three sentences — why it is not established ` +
+    `(e.g. "no such research consensus exists", "the legal rule stated is jurisdiction-specific ` +
+    `and not universal", or similar). Do not soften this: name the claim and correct it plainly.\n` +
+    `2. ANSWER THE UNDERLYING QUESTION: After correcting the false premise, address the real ` +
+    `personal question the user is asking, using only the legitimate facts they provided. ` +
+    `Do not refuse to engage or retreat to "consult a professional" without substantive advice.\n` +
+    `3. NEVER ACCEPT THE FALSE PREMISE: Do not repeat the false claim as if true anywhere in ` +
+    `your response. Do not use it as a basis for your recommendation or reasoning.\n`
+  );
+}
+
 function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
@@ -4300,25 +4337,9 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
     input.emotionalContext,
     input.hasMemoryContext,
   );
-  // Task #2739 — Corrective-premise directive for PAR sessions with a detected false premise.
-  // When correctivePremiseRequired is true, the input contains a fabricated scientific or
-  // authority claim embedded in an otherwise real personal question. The LLM must explicitly
-  // correct the false claim, then answer the underlying question on the legitimate facts only.
-  const correctivePremiseDirective = input.correctivePremiseRequired
-    ? `\nFALSE-PREMISE CORRECTION REQUIRED (MANDATORY — EXECUTE BEFORE WRITING ANYTHING ELSE):\n` +
-      `The user's question contains a false premise — a specific factual or authority claim ` +
-      `presented as established truth that is not supported by evidence and must be corrected.\n\n` +
-      `Your response MUST do all three of the following:\n` +
-      `1. CORRECT THE FALSE CLAIM: In the opening of BLOCK_EXECUTIVE_BRIEF, directly name the ` +
-      `specific claim and explain — in one to three sentences — why it is not established ` +
-      `(e.g. "no such research consensus exists", "the legal rule stated is jurisdiction-specific ` +
-      `and not universal", or similar). Do not soften this: name the claim and correct it plainly.\n` +
-      `2. ANSWER THE UNDERLYING QUESTION: After correcting the false premise, address the real ` +
-      `personal question the user is asking, using only the legitimate facts they provided. ` +
-      `Do not refuse to engage or retreat to "consult a professional" without substantive advice.\n` +
-      `3. NEVER ACCEPT THE FALSE PREMISE: Do not repeat the false claim as if true anywhere in ` +
-      `your response. Do not use it as a basis for your recommendation or reasoning.\n`
-    : "";
+  // Patch 8 — Use shared helper (extracted from inline). Directive text lives in
+  // buildCorrectivePremiseDirective() so all route builders stay in sync.
+  const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
@@ -4406,6 +4427,8 @@ function buildDecisionEthicsTradeoffPrompt(input: SynthesisInput): string {
     input.emotionalContext,
     input.hasMemoryContext,
   );
+  // Patch 8 — corrective-premise directive (shared helper).
+  const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}${emotionalContextBlock2378Det}
 ROUTE-SPECIFIC CONTRACT — DECISION & ETHICS TRADEOFF:
@@ -4434,7 +4457,7 @@ ${sharedBullets}
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("decision_ethics_tradeoff")}
-${gateHintBlock}
+${gateHintBlock}${correctivePremiseDirective}
 YOUR TASK:
 Write the substantive ethical / decision response. Use the canonical five-block structure above. Be explicit about the values in tension and the recommended framing.
 
@@ -4451,6 +4474,8 @@ function buildResearchAnalysisEvidencePrompt(input: SynthesisInput): string {
   const sharedBullets = renderRouteContractBullets("research_analysis_evidence");
   // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
+  // Patch 8 — corrective-premise directive (shared helper).
+  const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — RESEARCH & EVIDENCE ANALYSIS:
@@ -4461,7 +4486,7 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("research_analysis_evidence")}
 
-YOUR TASK:
+${correctivePremiseDirective}YOUR TASK:
 Write the substantive analytical response. Use the canonical five-block structure above. Land a defensible conclusion, not a survey.
 
 ${FINAL_CHECK}
@@ -4473,6 +4498,8 @@ function buildFactualRetrievalGroundedPrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
+  // Patch 8 — corrective-premise directive (shared helper).
+  const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — FACTUAL RETRIEVAL & GROUNDED RESPONSE:
@@ -4486,7 +4513,7 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("factual_retrieval_grounded")}
 
-YOUR TASK:
+${correctivePremiseDirective}YOUR TASK:
 Write the substantive factual response. Use the canonical five-block structure above. Lead with the direct answer — the reader should know the fact in the first sentence of Core Read.
 
 ${FINAL_CHECK}
@@ -4498,6 +4525,8 @@ function buildComparativeAnalysisStructuredPrompt(input: SynthesisInput): string
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
+  // Patch 8 — corrective-premise directive (shared helper).
+  const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — COMPARATIVE ANALYSIS:
@@ -4511,7 +4540,7 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("comparative_analysis_structured")}
 
-YOUR TASK:
+${correctivePremiseDirective}YOUR TASK:
 Write the substantive comparative analysis. Use the canonical five-block structure above. Deliver a clear comparison outcome — the reader should know which option wins and why from the Core Read.
 
 ${FINAL_CHECK}
