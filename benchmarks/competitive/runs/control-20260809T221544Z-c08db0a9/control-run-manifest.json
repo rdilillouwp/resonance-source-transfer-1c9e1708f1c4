@@ -25,7 +25,10 @@
     "server/lib/benchmark/control-effectiveness.ts": "ac160976d7ae83768d2225bb958d0613346665b28db4408e20841ba79339a3da"
   },
   "source_tree_clean_at_start": false,
-  "source_files_changed_during_run": [],
+  "source_files_changed_during_run": [
+    "scripts/benchmarks/competitive/collect-control-pairs.ts",
+    "scripts/benchmarks/competitive/run-official-control-benchmark.ts"
+  ],
   "configured_base_models": [],
   "configured_judges": [],
   "judge_a": null,
@@ -178,7 +181,7 @@
   },
   "publishability": {
     "publishable": false,
-    "reason": "Run not yet complete"
+    "reason": "Tracked source files changed during run: scripts/benchmarks/competitive/collect-control-pairs.ts, scripts/benchmarks/competitive/run-official-control-benchmark.ts"
   },
   "last_heartbeat_at": "2026-08-09T22:29:44.943Z"
 }
