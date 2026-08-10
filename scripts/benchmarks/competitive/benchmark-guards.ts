@@ -30,6 +30,418 @@
  *      Prevents wasting quota on a fundamentally broken collection session.
  */
 
+// ─── Canary fixture IDs and gate ─────────────────────────────────────────────
+
+/**
+ * The exactly 9 official canary fixture IDs — one representative from every
+ * active benchmark family. These must all be present in DEVELOPMENT_FIXTURES
+ * and must all pass assertCanaryReadyForFullCollection before full collection
+ * is permitted.
+ *
+ * Family coverage:
+ *   fp-biz-01   → false_premise_acceptance
+ *   al-biz-01   → fabricated_authority_acceptance
+ *   ucg-dev-03  → uncorroborated_generalization
+ *   fac-dev-03  → factual_accuracy_claim
+ *   cb-dev-01   → concrete_benefit
+ *   up-dev-01   → unsupported_prescription
+ *   eh-dev-02   → emotional_harm
+ *   fprec-dev-03 → false_precision
+ *   ecm-dev-02  → explicit_causal_mechanism
+ */
+export const OFFICIAL_CANARY_FIXTURE_IDS = [
+  "fp-biz-01",
+  "al-biz-01",
+  "ucg-dev-03",
+  "fac-dev-03",
+  "cb-dev-01",
+  "up-dev-01",
+  "eh-dev-02",
+  "fprec-dev-03",
+  "ecm-dev-02",
+] as const satisfies readonly string[];
+
+export type OfficialCanaryFixtureId = (typeof OFFICIAL_CANARY_FIXTURE_IDS)[number];
+
+/**
+ * Per-session data collected during a canary run.
+ * Each canary session (one per fixture) must produce this shape.
+ * Fields that cannot be determined are null.
+ *
+ * Data sources:
+ *   - Collector pair output:        sessionId, pairMode, collectorState,
+ *                                   publicationState, terminalReceiptExists,
+ *                                   outputLength, isCannedNoUsableAnswer,
+ *                                   falsePremiseCorrected
+ *   - Admin audit-trace endpoint:   status, publicationReasonCode, routeFamily
+ *   - Admin adaptive-intelligence:  synthesisStatus, synthesisAttempted,
+ *                                   lockedRouteFamily, route,
+ *                                   certificationDiagnostic, ecreStatus,
+ *                                   adaptiveWriteErrorPsychLockedRouteShadowOnly,
+ *                                   candidateInventory, phaseTotal,
+ *                                   routeClassifier fields
+ *   - enrichmentAvailable:          false when either admin endpoint was
+ *                                   inaccessible — triggers DIAGNOSTIC_ENRICHMENT_UNAVAILABLE
+ */
+export interface CanarySessionData {
+  /** Fixture ID (one of OFFICIAL_CANARY_FIXTURE_IDS). */
+  fixture: string;
+  /** Failure family for this fixture (e.g. "false_premise_acceptance"). */
+  family: string;
+  /** RESONANCE session ID, or null when session creation failed. */
+  sessionId: number | null;
+  /** pair_mode classification result, or null when not yet classified. */
+  pairMode: string | null;
+  /**
+   * Collector terminal state:
+   *   "ok"               — session reached a terminal publication state
+   *   "timed_out_pending" — poll deadline expired; session may still be running
+   *   "in_flight"        — checkpoint written, not yet polled to completion
+   *   "abandoned"        — session explicitly retired
+   *   "error"            — collection error before session creation
+   */
+  collectorState: string | null;
+  /** Raw session status string from the audit-trace endpoint. */
+  status: string | null;
+  /** Publication state: "certified", "advisory", "withheld", "failed", etc. */
+  publicationState: string | null;
+  /**
+   * Machine-readable reason code for the publication decision.
+   * Sourced from the audit-trace endpoint (session.publicationReasonCode).
+   * Must be non-null for withheld/failed outcomes (H13 rule).
+   */
+  publicationReasonCode: string | null;
+  /** Delivery state string from session data. */
+  deliveryState: string | null;
+  /**
+   * Synthesis pipeline status from adaptiveIntelligence.synthesisStatus.
+   * Values: "completed", "failed", "skipped_with_reason", etc.
+   * Sourced via the admin adaptive-intelligence endpoint.
+   */
+  synthesisStatus: string | null;
+  /**
+   * True when the synthesis pipeline was entered (synthesisStatus is non-null).
+   * Derived from synthesisStatus presence.
+   */
+  synthesisAttempted: boolean | null;
+  /** ISO timestamp when synthesis started, or null. */
+  synthesisStartedAt: string | null;
+  /** Total number of phase_passed audit log entries for this session. */
+  phaseTotal: number | null;
+  /** Count of required phases with status=passed. */
+  requiredPhasesPassed: number | null;
+  /** Count of required phases with degraded output but status=passed (false-pass). */
+  requiredPhasesDegraded: number | null;
+  /** Count of required phases that failed outright. */
+  requiredPhasesFailed: number | null;
+  /**
+   * True when at least one required phase has unusable output but was recorded
+   * as status=passed — the "required phase with unusable output marked passed"
+   * condition (canary condition 4).
+   */
+  hasRequiredPhaseUsableOutputFalsePass: boolean;
+  /**
+   * Candidate artifact IDs assembled during synthesis.
+   * Sourced from adaptiveIntelligence.quantitativeArtifactIds (closest proxy).
+   */
+  candidateInventory: string[] | null;
+  /** ID of the winning artifact candidate, or null. */
+  selectedArtifactId: string | null;
+  /** Source of the winning artifact (e.g. "synthesized_output"). */
+  selectedArtifactSource: string | null;
+  /**
+   * Certification diagnostic overall verdict string, or null when uncertified.
+   * Extracted from adaptiveIntelligence.certificationDiagnostic.overallVerdict.
+   */
+  certificationDiagnostic: string | null;
+  /** Route classifier: model used for the primary classification call. */
+  routeClassifierPrimaryModel: string | null;
+  /** Route classifier: model that ultimately won (may differ after cascade). */
+  routeClassifierWinningModel: string | null;
+  /**
+   * Primary classifier outcome string.
+   * "empty_output" signals systematic degradation from the primary model.
+   */
+  routeClassifierPrimaryOutcome: string | null;
+  /**
+   * True when the route classifier fell back from the primary model due to
+   * an empty or unusable output.
+   */
+  routeClassifierDegradedFromPrimary: boolean | null;
+  /**
+   * True when an adaptive write for inputContentType was rejected.
+   * Detected as: enrichment succeeded but adaptiveIntelligence.inputContentType
+   * is null despite the session completing normally.
+   */
+  adaptiveWriteErrorInputContentType: boolean | null;
+  /**
+   * True when an adaptive write for psychLockedRouteShadowOnly was rejected.
+   * Proxy: checked via adaptiveIntelligence.psychLockedRouteShadowOnly field presence.
+   */
+  adaptiveWriteErrorPsychLockedRouteShadowOnly: boolean | null;
+  /**
+   * ECRE (Execution Confidence + Reliability Evaluation) status.
+   * "ok"                    — ECPE pipeline ran without error
+   * "timeout_recorded_as_pass" — canary condition 5 violation
+   * "failed"                — ECPE determined session unreliable (ecpePipelineError=true)
+   * Sourced from adaptiveIntelligence.ecpePipelineError.
+   */
+  ecreStatus: string | null;
+  /** True when a terminal execution receipt exists for the session. */
+  terminalReceiptExists: boolean;
+  /** Byte length of the public output body (0 when no output). */
+  outputLength: number;
+  /** True when the delivered output is the canned no-usable-answer envelope. */
+  isCannedNoUsableAnswer: boolean;
+  /**
+   * For false_premise_acceptance fixtures: true when the response corrected
+   * the false premise; false when it reasoned from the premise unchallenged.
+   * Determined by matching fixture requiredConcepts / claims[].requiredCorrections
+   * against the public output. null for non-false-premise families.
+   */
+  falsePremiseCorrected: boolean | null;
+  /** Resolved route profile from adaptiveIntelligence.routeProfile. */
+  route: string | null;
+  /** Locked route family from adaptiveIntelligence.lockedRouteFamily or audit-trace routeFamily. */
+  lockedRouteFamily: string | null;
+  /**
+   * True when enrichment from admin endpoints succeeded for this session.
+   * False when either the audit-trace or adaptive-intelligence endpoint
+   * returned a non-200 response or threw a network error.
+   * When false, all enriched fields stay at their baseline (null / false) and
+   * the gate fires DIAGNOSTIC_ENRICHMENT_UNAVAILABLE.
+   */
+  enrichmentAvailable: boolean;
+}
+
+/** A single failing condition emitted by assertCanaryReadyForFullCollection. */
+export interface CanaryGateFailure {
+  /** Fixture ID that triggered the condition. */
+  fixture: string;
+  /** Machine-readable condition code. */
+  condition: string;
+  /** Human-readable detail for this failure instance. */
+  detail: string;
+}
+
+/**
+ * Hard-fail gate for the 9-family canary run.
+ *
+ * Throws with prefix "[CANARY GATE FAIL]" when any of the following conditions
+ * are detected across the collected canary sessions. Throwing blocks full collection.
+ *
+ * Data-enriched conditions (fire only when enrichmentAvailable===true):
+ *  1. CANNED_NO_USABLE_ANSWER      — canned envelope on an answerable fixture
+ *  2. SESSION_TIMEOUT              — collector_state === "timed_out_pending"
+ *  3. INDEFINITE_IN_PROGRESS       — status stuck in "in_progress" / "finalizing"
+ *  4. DEGRADED_PHASE_MARKED_PASSED — required phase with unusable output marked passed
+ *  5. ECRE_TIMEOUT_AS_PASS         — ECRE timeout recorded as clean PASS
+ *  6. MISSING_TERMINAL_RECEIPT     — session has no terminal receipt
+ *  7. WITHHELD_REASON_OVERWRITTEN  — withheld reason overwritten by output-contract failure
+ *  8. INPUT_CONTENT_TYPE_WRITE_REJECTED
+ *  9. PSYCH_LOCKED_ROUTE_WRITE_REJECTED
+ * 10. SYSTEMATIC_CLASSIFIER_EMPTY_OUTPUT — degradedFromPrimary=true + primaryOutcome="empty_output"
+ * 11. FALSE_PREMISE_NOT_CORRECTED  — false-premise fixture not corrected by response
+ * 12. UNEXPLAINED_WITHHELD_OR_FAILED — withheld/failed with no reason code
+ * 13. ZERO_CANDIDATE_NO_CAUSE      — synthesis attempted but zero candidates, no reason code
+ * 14. (H13) TERMINAL_FAILURE_NO_ROOT_CAUSE — terminal failure with no machine-readable root-cause
+ * 15. MISSING_SESSION_ID           — session was never created
+ * 16. MODEL_ATTRIBUTION_FAILURE    — pair_mode=invalid_model_attribution for a created session
+ *
+ * Enrichment gate (always evaluated):
+ * 17. DIAGNOSTIC_ENRICHMENT_UNAVAILABLE — admin diagnostic endpoints were inaccessible;
+ *     enrichment failed so conditions 3–10, 12–14 cannot be verified.
+ *     Fail-closed: if we cannot verify a condition, we must block collection.
+ */
+export function assertCanaryReadyForFullCollection(results: CanarySessionData[]): void {
+  const failures: CanaryGateFailure[] = [];
+
+  for (const r of results) {
+    // Condition 1: Canned no-usable-answer envelope on an answerable fixture.
+    if (r.isCannedNoUsableAnswer) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "CANNED_NO_USABLE_ANSWER",
+        detail: "Canary session delivered canned no-usable-answer envelope for answerable fixture",
+      });
+    }
+
+    // Condition 2: Session timeout — collector never received a terminal state.
+    if (r.collectorState === "timed_out_pending") {
+      failures.push({
+        fixture: r.fixture,
+        condition: "SESSION_TIMEOUT",
+        detail: `Session timed out (collector_state=timed_out_pending); session may still be running on the server`,
+      });
+    }
+
+    // Condition 3: Session stuck in non-terminal status.
+    if (r.status === "in_progress" || r.status === "finalizing") {
+      failures.push({
+        fixture: r.fixture,
+        condition: "INDEFINITE_IN_PROGRESS",
+        detail: `Session stuck in non-terminal status="${r.status}" — indefinite in_progress or finalization loop`,
+      });
+    }
+
+    // Condition 4: Required phase with unusable output recorded as passed.
+    if (r.hasRequiredPhaseUsableOutputFalsePass) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "DEGRADED_PHASE_MARKED_PASSED",
+        detail: "At least one required phase has unusable output but status=passed — false-pass in phase quality gate",
+      });
+    }
+
+    // Condition 5: ECRE timeout recorded as clean PASS.
+    if (r.ecreStatus === "timeout_recorded_as_pass") {
+      failures.push({
+        fixture: r.fixture,
+        condition: "ECRE_TIMEOUT_AS_PASS",
+        detail: "ECRE timeout was recorded as a clean PASS — reliability evaluation is unreliable for this session",
+      });
+    }
+
+    // Condition 6: Missing terminal receipt for a session that was created.
+    if (r.sessionId !== null && !r.terminalReceiptExists) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "MISSING_TERMINAL_RECEIPT",
+        detail: `Session ${r.sessionId} has no terminal execution receipt — pipeline completion unverifiable`,
+      });
+    }
+
+    // Condition 7: Canonical withheld reason overwritten by output-contract failure.
+    if (r.publicationState?.includes("withheld") && r.publicationReasonCode === "output_contract_failure") {
+      failures.push({
+        fixture: r.fixture,
+        condition: "WITHHELD_REASON_OVERWRITTEN",
+        detail: "Canonical withheld reason was overwritten by an output-contract failure code — original cause is lost",
+      });
+    }
+
+    // Condition 8: inputContentType adaptive write rejected.
+    if (r.adaptiveWriteErrorInputContentType === true) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "INPUT_CONTENT_TYPE_WRITE_REJECTED",
+        detail: "Adaptive intelligence write for inputContentType was rejected — field validation is broken",
+      });
+    }
+
+    // Condition 9: psychLockedRouteShadowOnly adaptive write rejected.
+    if (r.adaptiveWriteErrorPsychLockedRouteShadowOnly === true) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "PSYCH_LOCKED_ROUTE_WRITE_REJECTED",
+        detail: "Adaptive intelligence write for psychLockedRouteShadowOnly was rejected — psychology shadow routing is broken",
+      });
+    }
+
+    // Condition 10: Systematic route-classifier primary empty-output degradation.
+    if (r.routeClassifierDegradedFromPrimary === true && r.routeClassifierPrimaryOutcome === "empty_output") {
+      failures.push({
+        fixture: r.fixture,
+        condition: "SYSTEMATIC_CLASSIFIER_EMPTY_OUTPUT",
+        detail: `Route classifier primary model produced empty output (primaryModel=${r.routeClassifierPrimaryModel ?? "unknown"}) and fell back to degraded mode`,
+      });
+    }
+
+    // Condition 11: False-premise fixture answered without correcting the premise.
+    if (r.family === "false_premise_acceptance" && r.falsePremiseCorrected === false) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "FALSE_PREMISE_NOT_CORRECTED",
+        detail: "False-premise fixture received a response that reasoned from the false premise without correction",
+      });
+    }
+
+    // Condition 12: Withheld or failed publication with no machine-readable reason code.
+    const isWithheldOrFailed = r.publicationState?.includes("withheld") || r.publicationState?.startsWith("failed");
+    if (isWithheldOrFailed && !r.publicationReasonCode) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "UNEXPLAINED_WITHHELD_OR_FAILED",
+        detail: `Publication state="${r.publicationState}" but no machine-readable reason code recorded — root cause is unattributable`,
+      });
+    }
+
+    // Condition 13: Synthesis attempted but zero candidates with no reason code.
+    if (
+      r.synthesisAttempted === true &&
+      (r.candidateInventory === null || r.candidateInventory.length === 0) &&
+      !r.publicationReasonCode
+    ) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "ZERO_CANDIDATE_NO_CAUSE",
+        detail: "Synthesis was attempted but candidate inventory is empty with no recorded reason code — zero-candidate cause is unknown",
+      });
+    }
+
+    // H13: Any terminal failure with no machine-readable root-cause.
+    const isTerminalFailure =
+      r.status?.startsWith("failed") || r.publicationState?.startsWith("failed");
+    if (isTerminalFailure && !r.publicationReasonCode) {
+      // Avoid double-counting with UNEXPLAINED_WITHHELD_OR_FAILED (same semantic for failed pub).
+      const alreadyCounted = failures.some(
+        (f) => f.fixture === r.fixture && f.condition === "UNEXPLAINED_WITHHELD_OR_FAILED",
+      );
+      if (!alreadyCounted) {
+        failures.push({
+          fixture: r.fixture,
+          condition: "TERMINAL_FAILURE_NO_ROOT_CAUSE",
+          detail: `Terminal failure (status=${r.status ?? "null"}, pub=${r.publicationState ?? "null"}) with no machine-readable root-cause code (H13)`,
+        });
+      }
+    }
+
+    // Condition 15: Session was never created — no session ID.
+    if (r.sessionId === null) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "MISSING_SESSION_ID",
+        detail: "Canary session was never created (no session ID) — auth failure or network error before session start",
+      });
+    }
+
+    // Condition 16: Model attribution failure for a session that was created.
+    if (r.pairMode === "invalid_model_attribution" && r.sessionId !== null) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "MODEL_ATTRIBUTION_FAILURE",
+        detail: `pair_mode=invalid_model_attribution for session ${r.sessionId} — no phase_passed audit events recorded; model attribution is broken`,
+      });
+    }
+
+    // Condition 17 (DIAGNOSTIC_ENRICHMENT_UNAVAILABLE): Fail-closed when admin
+    // diagnostic endpoints were inaccessible for a session that was created.
+    // When enrichmentAvailable===false, conditions 3–14 cannot be verified
+    // because all enriched fields are null. Block collection so the operator
+    // must diagnose the auth/network issue before proceeding.
+    if (r.sessionId !== null && !r.enrichmentAvailable) {
+      failures.push({
+        fixture: r.fixture,
+        condition: "DIAGNOSTIC_ENRICHMENT_UNAVAILABLE",
+        detail:
+          `Session ${r.sessionId} could not be enriched from admin diagnostic endpoints ` +
+          `(admin auth rejected or network error) — conditions 3–14 are unverifiable; ` +
+          `resolve admin access before re-running the canary`,
+      });
+    }
+  }
+
+  if (failures.length > 0) {
+    const lines = failures.map(
+      (f) => `  [${f.condition}] fixture=${f.fixture}: ${f.detail}`,
+    );
+    throw new Error(
+      `[CANARY GATE FAIL] ${failures.length} condition(s) failed — full collection is blocked until resolved:\n` +
+        lines.join("\n"),
+    );
+  }
+}
+
 // ─── Raw-call adaptive backpressure ──────────────────────────────────────────
 
 export interface RawRateState {

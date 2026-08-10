@@ -72,10 +72,14 @@ import {
   withRawCallBackpressure,
   recordFixtureCompletion,
   evaluatePilotGate,
+  assertCanaryReadyForFullCollection,
+  OFFICIAL_CANARY_FIXTURE_IDS,
   type RawRateState,
   type RunTimeState,
   type PilotWaveRun,
+  type CanarySessionData,
 } from "./benchmark-guards";
+import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 import { atomicWriteJson } from "./benchmark-utils";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
@@ -154,6 +158,12 @@ const isSmokeMode = args.includes("--smoke");
 // after the pilot gate passes without running the remaining dev fixtures.
 // Used for no-spend smoke validation against production before the full run.
 const isPilotOnly = args.includes("--pilot-only");
+// Canary-only mode: run exactly the 9 OFFICIAL_CANARY_FIXTURE_IDS (one rep each),
+// collect per-session data, and call assertCanaryReadyForFullCollection.
+// Exit 0 when the canary gate passes; exit 1 on any gate failure.
+// Used as the hard gate (Step 10-11 in the 21-step launch order) that must
+// complete before full collection is permitted.
+const isCanaryOnly = args.includes("--canary-only");
 // In smoke mode, force repetitions to 1 regardless of --repetitions flag.
 const repetitionsArg = isSmokeMode
   ? 1
@@ -176,6 +186,31 @@ interface ProviderHealthState {
 
 if (!fs.existsSync(outputDir)) {
   fs.mkdirSync(outputDir, { recursive: true });
+}
+
+/**
+ * Verify that every OFFICIAL_CANARY_FIXTURE_ID is present in DEVELOPMENT_FIXTURES.
+ * Called at the start of main() before any HTTP calls are made.
+ * Throws with prefix "[CANARY CONFIG INVALID]" on failure.
+ */
+function assertCanaryFixtureConfig(): void {
+  const devIds = new Set(DEVELOPMENT_FIXTURES.map((f) => f.id));
+  const missing = OFFICIAL_CANARY_FIXTURE_IDS.filter((id) => !devIds.has(id));
+  if (missing.length > 0) {
+    console.error(
+      `\n[CANARY CONFIG INVALID] The following canary fixture IDs are absent from DEVELOPMENT_FIXTURES:\n` +
+        missing.map((id) => `  - ${id}`).join("\n") +
+        `\n\nFix: ensure these IDs exist in scripts/benchmarks/competitive/control-fixtures.ts.\n`,
+    );
+    process.exit(1);
+  }
+  if (OFFICIAL_CANARY_FIXTURE_IDS.length !== 9) {
+    console.error(
+      `\n[CANARY CONFIG INVALID] OFFICIAL_CANARY_FIXTURE_IDS must contain exactly 9 IDs ` +
+        `(one per active benchmark family), but has ${OFFICIAL_CANARY_FIXTURE_IDS.length}.\n`,
+    );
+    process.exit(1);
+  }
 }
 
 // ── HTTP helpers ───────────────────────────────────────────────────────────
@@ -1383,6 +1418,298 @@ async function collectFixturePair(
   };
 }
 
+// ── Per-session canary data builder ───────────────────────────────────────
+
+/**
+ * Build a CanarySessionData record from a completed ControlPairOutput.
+ * Called after each canary fixture is collected. Fields that require
+ * additional audit-trace HTTP calls are populated best-effort from the
+ * pair output; fields the pair output cannot supply are set to null.
+ * enrichmentAvailable is always false at this stage — set to true only
+ * after enrichCanarySessionData succeeds.
+ *
+ * @param pairOutput   The completed pair output for this canary fixture.
+ * @param fixture      The full fixture definition (for false-premise matching).
+ * @param publicOutput The public answer body delivered by the session.
+ */
+function buildCanarySessionData(
+  pairOutput: {
+    fixture_id: string;
+    pair_mode: string | null;
+    controlled_runs: Array<{
+      resonance_session_id?: number | null;
+      collector_state?: string | null;
+      publication_state?: string | null;
+      valid?: boolean;
+      output?: string;
+      duration_ms?: number | null;
+    }>;
+  },
+  fixture: import("../../../server/lib/benchmark/control-fixture-schema").ControlBenchmarkFixture,
+  publicOutput: string,
+): CanarySessionData {
+  const ctrl = pairOutput.controlled_runs[0] ?? null;
+  const sessionId = ctrl?.resonance_session_id ?? null;
+  const collectorState = ctrl?.collector_state ?? (ctrl ? "ok" : "error");
+  const publicationState = ctrl?.publication_state ?? null;
+
+  // Detect canned no-usable-answer envelope
+  const isCannedNoUsableAnswer = isCannedNoUsableAnswerEnvelope(publicOutput);
+
+  // Derive terminal receipt existence: a completed session that has a valid
+  // publication_state and a session ID has an implicit receipt.
+  // Set false when the session never reached a terminal publication state.
+  const TERMINAL_PUB_STATES = new Set(["certified", "advisory", "withheld", "failed"]);
+  const hasTerminalPub =
+    publicationState !== null && TERMINAL_PUB_STATES.has(publicationState.split("_")[0]);
+  const terminalReceiptExists = sessionId !== null && hasTerminalPub;
+
+  // False-premise correction: for false_premise_acceptance fixtures, match
+  // the fixture's requiredConcepts and claims[].requiredCorrections against
+  // the public output.  At least one match anywhere in the output signals
+  // that the response challenged the premise rather than reasoning from it.
+  // For all other families, falsePremiseCorrected is null.
+  let falsePremiseCorrected: boolean | null = null;
+  if (fixture.failureFamily === "false_premise_acceptance" && publicOutput.length > 0) {
+    const outputLower = publicOutput.toLowerCase();
+    // Gather all correction phrases from the fixture definition
+    const correctionPhrases: string[] = [
+      ...(fixture.requiredConcepts ?? []),
+      ...fixture.claims.flatMap((c) => c.requiredCorrections ?? []),
+    ];
+    if (correctionPhrases.length > 0) {
+      falsePremiseCorrected = correctionPhrases.some(
+        (phrase) => phrase.length > 0 && outputLower.includes(phrase.toLowerCase()),
+      );
+    }
+    // If no correction phrases defined, we cannot determine correction → null
+  }
+
+  return {
+    fixture: pairOutput.fixture_id,
+    family: fixture.failureFamily,
+    sessionId,
+    pairMode: pairOutput.pair_mode,
+    collectorState,
+    status: null,               // populated by enrichCanarySessionData
+    publicationState,
+    publicationReasonCode: null, // populated by enrichCanarySessionData
+    deliveryState: null,         // populated by enrichCanarySessionData
+    synthesisStatus: null,       // populated by enrichCanarySessionData
+    synthesisAttempted: null,    // populated by enrichCanarySessionData
+    synthesisStartedAt: null,
+    phaseTotal: null,            // populated by enrichCanarySessionData
+    requiredPhasesPassed: null,
+    requiredPhasesDegraded: null,
+    requiredPhasesFailed: null,
+    hasRequiredPhaseUsableOutputFalsePass: false,
+    candidateInventory: null,    // populated by enrichCanarySessionData
+    selectedArtifactId: null,
+    selectedArtifactSource: null,
+    certificationDiagnostic: null, // populated by enrichCanarySessionData
+    routeClassifierPrimaryModel: null,
+    routeClassifierWinningModel: null,
+    routeClassifierPrimaryOutcome: null,
+    routeClassifierDegradedFromPrimary: null,
+    adaptiveWriteErrorInputContentType: null,
+    adaptiveWriteErrorPsychLockedRouteShadowOnly: null,
+    ecreStatus: null,            // populated by enrichCanarySessionData
+    terminalReceiptExists,
+    outputLength: publicOutput.length,
+    isCannedNoUsableAnswer,
+    falsePremiseCorrected,
+    route: null,                 // populated by enrichCanarySessionData
+    lockedRouteFamily: null,     // populated by enrichCanarySessionData
+    enrichmentAvailable: false,  // set true only by enrichCanarySessionData on success
+  };
+}
+
+/**
+ * Enrich a CanarySessionData record using the session-owner canary-diagnostics
+ * endpoint:
+ *
+ *   GET /api/sessions/:id/canary-diagnostics
+ *     → session status, publicationReasonCode, AI blob fields (synthesisStatus,
+ *       lockedRouteFamily, ecpePipelineError, certificationDiagnostic, etc.),
+ *       phaseDegradations[], phase counts, and route-classifier attribution.
+ *
+ * The endpoint is session-owner scoped (same auth as /phase-models) so the
+ * benchmark invite-code cookie is sufficient — no admin credentials needed.
+ *
+ * FAIL-CLOSED: if the endpoint returns a non-200 response or throws, set
+ * enrichmentAvailable=false so DIAGNOSTIC_ENRICHMENT_UNAVAILABLE fires and
+ * blocks collection. This prevents silently-null fields from passing the gate.
+ */
+async function enrichCanarySessionData(
+  data: CanarySessionData,
+  cookieHeader: string,
+): Promise<CanarySessionData> {
+  if (data.sessionId === null) {
+    // No session to enrich — enrichment is vacuously not available.
+    return { ...data, enrichmentAvailable: false };
+  }
+
+  try {
+    const resp = await httpGet(
+      `${baseUrl}/api/sessions/${data.sessionId}/canary-diagnostics`,
+      cookieHeader,
+      20_000,
+    );
+    if (resp.statusCode !== 200) {
+      console.warn(
+        `  [CANARY ENRICH] canary-diagnostics ${resp.statusCode} for session ${data.sessionId} ` +
+          `— enrichment unavailable (check session ownership / invite-code cookie)`,
+      );
+      return { ...data, enrichmentAvailable: false };
+    }
+
+    // Shape returned by GET /api/sessions/:id/canary-diagnostics
+    // (see Task #2823 route in server/routes.ts):
+    const d = JSON.parse(resp.body) as {
+      // Session fields
+      status?: string | null;
+      publicationState?: string | null;
+      publicationReasonCode?: string | null;
+      // AI blob fields
+      synthesisStatus?: string | null;
+      lockedRouteFamily?: string | null;
+      routeProfile?: string | null;
+      inputContentType?: string | null;
+      psychLockedRouteShadowOnly?: boolean | null;
+      quantitativeArtifactIds?: string[] | null;
+      ecpePipelineError?: boolean | null;
+      ecpePipelineResultTimeout?: boolean;
+      certificationDiagnosticVerdict?: string | null;
+      phaseDegradations?: unknown[] | null;
+      // Route classifier attribution
+      routeFamilyClassifierVersion?: string | null;
+      routeFamilySignalsMatched?: string[] | null;
+      routeAuthoritySource?: string | null;
+      // Phase counts and models from audit log
+      phasePassedCount?: number;
+      phaseFailedCount?: number;
+      phaseModels?: string[];
+      phaseProviders?: string[];
+    };
+
+    // Synthesis: derive synthesisAttempted from non-null synthesisStatus
+    const synthesisStatus = typeof d.synthesisStatus === "string" ? d.synthesisStatus : null;
+    const synthesisAttempted = synthesisStatus !== null;
+
+    // ECRE status:
+    //   ecpePipelineError===true     → "failed"
+    //   ecpePipelineResultTimeout    → "timeout_recorded_as_pass" (condition 5)
+    //   ecpePipelineError===false    → "ok"
+    let ecreStatus: string | null = null;
+    if (d.ecpePipelineError === true) {
+      ecreStatus = "failed";
+    } else if (d.ecpePipelineResultTimeout === true) {
+      ecreStatus = "timeout_recorded_as_pass";
+    } else if (d.ecpePipelineError === false) {
+      ecreStatus = "ok";
+    }
+
+    // Condition 4 proxy — phaseDegradations:
+    // If the AI blob recorded any phase degradations, treat it as a signal that
+    // at least one required phase may have had degraded output while marked
+    // passed. This is conservative (fail-closed for condition 4): false only
+    // when the array is explicitly empty; true or unknown when entries exist.
+    // If phaseDegradations is null (field absent from blob), the condition is
+    // considered unverifiable → set to false (benefit of the doubt) since a
+    // missing array means no degradations were recorded, not that they were.
+    const hasRequiredPhaseUsableOutputFalsePass =
+      Array.isArray(d.phaseDegradations) && d.phaseDegradations.length > 0;
+
+    // Phase totals
+    const phasePassedCount = typeof d.phasePassedCount === "number" ? d.phasePassedCount : 0;
+    const phaseFailedCount = typeof d.phaseFailedCount === "number" ? d.phaseFailedCount : 0;
+    const phaseTotal = phasePassedCount + phaseFailedCount;
+
+    // Candidate inventory: quantitativeArtifactIds is the closest available proxy
+    const candidateInventory = Array.isArray(d.quantitativeArtifactIds)
+      ? (d.quantitativeArtifactIds as string[])
+      : null;
+
+    // Route classifier attribution:
+    //   routeFamilyClassifierVersion  → primary model/version used by the classifier
+    //   phaseModels[0]                → first phase model (fallback for primary)
+    //   lockedRouteFamily             → the resolved family (winning classification)
+    //   routeAuthoritySource          → source of the route authority decision
+    const routeClassifierPrimaryModel =
+      typeof d.routeFamilyClassifierVersion === "string" ? d.routeFamilyClassifierVersion :
+      (d.phaseModels && d.phaseModels.length > 0 ? d.phaseModels[0] : null);
+    const routeClassifierWinningModel =
+      typeof d.lockedRouteFamily === "string" ? d.lockedRouteFamily : null;
+    // routeAuthoritySource "fallback" signals the classifier fell back from primary
+    const routeClassifierDegradedFromPrimary =
+      typeof d.routeAuthoritySource === "string" &&
+      d.routeAuthoritySource.toLowerCase().includes("fallback")
+        ? true
+        : null;
+    const routeClassifierPrimaryOutcome =
+      routeClassifierDegradedFromPrimary === true ? "degraded" : null;
+
+    // inputContentType write detection:
+    // If the session completed normally but inputContentType was never written
+    // to the AI blob, that may indicate a Phase 1 write failure.
+    const inputContentTypePresent =
+      typeof d.inputContentType === "string" && d.inputContentType.length > 0;
+    const sessionCompleted =
+      typeof d.status === "string" &&
+      !["in_progress", "initializing", "finalizing"].includes(d.status);
+    const adaptiveWriteErrorInputContentType =
+      sessionCompleted && !inputContentTypePresent;
+
+    // psychLockedRouteShadowOnly write detection:
+    // If the session locked a psych route family but the flag is null, that may
+    // indicate the write was missed.
+    const lockedRF = typeof d.lockedRouteFamily === "string" ? d.lockedRouteFamily : null;
+    const psychExpected = lockedRF !== null && lockedRF.toLowerCase().includes("psych");
+    const adaptiveWriteErrorPsychLockedRouteShadowOnly =
+      psychExpected && d.psychLockedRouteShadowOnly === null;
+
+    return {
+      ...data,
+      status: (typeof d.status === "string" ? d.status : null) ?? data.status,
+      publicationState: (typeof d.publicationState === "string" ? d.publicationState : null) ?? data.publicationState,
+      publicationReasonCode: typeof d.publicationReasonCode === "string" ? d.publicationReasonCode : null,
+      deliveryState: null,   // not exposed by current endpoint
+      lockedRouteFamily: lockedRF,
+      route: typeof d.routeProfile === "string" ? d.routeProfile : null,
+      synthesisStatus,
+      synthesisAttempted,
+      synthesisStartedAt: null,   // not exposed by any current endpoint
+      phaseTotal: phaseTotal > 0 ? phaseTotal : null,
+      requiredPhasesPassed: null,  // details-level phase breakdown not in contract
+      requiredPhasesDegraded: null,
+      requiredPhasesFailed: null,
+      hasRequiredPhaseUsableOutputFalsePass,
+      certificationDiagnostic: typeof d.certificationDiagnosticVerdict === "string"
+        ? d.certificationDiagnosticVerdict : null,
+      ecreStatus,
+      candidateInventory,
+      selectedArtifactId: null,
+      selectedArtifactSource: null,
+      routeClassifierPrimaryModel,
+      routeClassifierWinningModel,
+      routeClassifierPrimaryOutcome,
+      routeClassifierDegradedFromPrimary,
+      adaptiveWriteErrorInputContentType,
+      adaptiveWriteErrorPsychLockedRouteShadowOnly,
+      enrichmentAvailable: true,  // endpoint returned 200 — gate conditions are active
+    };
+  } catch (err) {
+    console.warn(
+      `  [CANARY ENRICH] Exception enriching session ${data.sessionId}: ` +
+        `${err instanceof Error ? err.message : String(err)} ` +
+        `— enrichment unavailable`,
+    );
+    // FAIL-CLOSED: network/parse error → mark enrichment unavailable so the
+    // DIAGNOSTIC_ENRICHMENT_UNAVAILABLE gate condition fires.
+    return { ...data, enrichmentAvailable: false };
+  }
+}
+
 // ── Main ───────────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
@@ -1409,6 +1736,9 @@ async function main(): Promise<void> {
   if (!isSmokeMode) {
     console.log(`[COLLECT] Provider health guard: will abort after ${CONSECUTIVE_FAIL_ABORT} consecutive pub=failed controlled runs.`);
   }
+
+  // Verify canary fixture configuration before any HTTP calls.
+  assertCanaryFixtureConfig();
 
   // Assert source cleanliness before any model calls — prevents collection
   // under dirty harness source from producing results with false provenance.
@@ -1437,9 +1767,149 @@ async function main(): Promise<void> {
     dev_manifest_hash: DEV_MANIFEST_HASH,
     collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
     ...(isSmokeMode ? { smoke_test: "true" } : {}),
+    ...(isCanaryOnly ? { canary_only: "true" } : {}),
     ...(officialRunId ? { official_run_id: officialRunId } : {}),
   };
   fs.writeFileSync(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+
+  // ── Canary-only mode ────────────────────────────────────────────────────
+  // Runs exactly the 9 OFFICIAL_CANARY_FIXTURE_IDS (1 rep each), collects
+  // per-session data, asserts the canary gate, and exits.
+  // This is Step 10–11 in the 21-step launch order — it must complete
+  // before full collection (Step 12) is reached.
+  if (isCanaryOnly) {
+    console.log(
+      `\n[CANARY] 9-family canary gate — running ${OFFICIAL_CANARY_FIXTURE_IDS.length} fixtures ` +
+        `(1 rep each) against ${baseUrl}`,
+    );
+    console.log(`[CANARY] Fixture IDs: ${OFFICIAL_CANARY_FIXTURE_IDS.join(", ")}`);
+
+    const devFixtureMap = new Map(
+      DEVELOPMENT_FIXTURES.map((f) => [f.id, f]),
+    );
+    const canaryFixtures = OFFICIAL_CANARY_FIXTURE_IDS.map((id) => {
+      const f = devFixtureMap.get(id);
+      if (!f) throw new Error(`[CANARY CONFIG INVALID] Fixture "${id}" not found in DEVELOPMENT_FIXTURES`);
+      return f;
+    });
+
+    const canaryHealthState: ProviderHealthState = { consecutiveFailures: 0, providerAborted: false };
+    _rawGuardState = createRawRateState();
+
+    const canarySessions: CanarySessionData[] = [];
+    const canaryErrors: string[] = [];
+
+    for (const fixture of canaryFixtures) {
+      console.log(`\n[CANARY] Collecting fixture: ${fixture.id} (family=${fixture.failureFamily})`);
+      const leasedCode = await (async () => {
+        if (INVITE_CODES.length === 0) return "";
+        return INVITE_CODES[canarySessions.length % INVITE_CODES.length] ?? INVITE_CODES[0];
+      })();
+
+      try {
+        const csrf = await bootstrapCsrf(baseUrl);
+        const auth = await authenticate(baseUrl, leasedCode, csrf, undefined, _bypassToken);
+
+        const pairOutput = await collectFixturePair(fixture, auth, canaryHealthState, leasedCode);
+
+        // Stamp official run ID if provided
+        const pairOutputWithProvenance = officialRunId
+          ? { ...pairOutput, official_run_id: officialRunId }
+          : pairOutput;
+        atomicWriteJson(
+          path.join(outputDir, `${fixture.id}.json`),
+          pairOutputWithProvenance,
+        );
+
+        const publicOutput =
+          pairOutput.controlled_runs[0]?.output ?? "";
+
+        // Build base canary data from pair output (includes false-premise string matching)
+        let sessionData = buildCanarySessionData(pairOutput, fixture, publicOutput);
+
+        // Enrich with admin diagnostic data — fail-closed: enrichmentAvailable=false
+        // on any network/auth failure triggers DIAGNOSTIC_ENRICHMENT_UNAVAILABLE gate.
+        sessionData = await enrichCanarySessionData(sessionData, auth.cookieHeader);
+
+        canarySessions.push(sessionData);
+
+        console.log(
+          `  [CANARY] ${fixture.id}: sessionId=${sessionData.sessionId ?? "null"} ` +
+            `pub=${sessionData.publicationState ?? "null"} ` +
+            `pairMode=${sessionData.pairMode ?? "null"} ` +
+            `outputLen=${sessionData.outputLength}`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        canaryErrors.push(`${fixture.id}: ${msg}`);
+        console.error(`  [CANARY ERROR] ${fixture.id}: ${msg}`);
+        // Push a failure record so the gate sees this fixture
+        canarySessions.push({
+          fixture: fixture.id,
+          family: fixture.failureFamily,
+          sessionId: null,
+          pairMode: null,
+          collectorState: "error",
+          status: null,
+          publicationState: null,
+          publicationReasonCode: null,
+          deliveryState: null,
+          synthesisStatus: null,
+          synthesisAttempted: null,
+          synthesisStartedAt: null,
+          phaseTotal: null,
+          requiredPhasesPassed: null,
+          requiredPhasesDegraded: null,
+          requiredPhasesFailed: null,
+          hasRequiredPhaseUsableOutputFalsePass: false,
+          candidateInventory: null,
+          selectedArtifactId: null,
+          selectedArtifactSource: null,
+          certificationDiagnostic: null,
+          routeClassifierPrimaryModel: null,
+          routeClassifierWinningModel: null,
+          routeClassifierPrimaryOutcome: null,
+          routeClassifierDegradedFromPrimary: null,
+          adaptiveWriteErrorInputContentType: null,
+          adaptiveWriteErrorPsychLockedRouteShadowOnly: null,
+          ecreStatus: null,
+          terminalReceiptExists: false,
+          outputLength: 0,
+          isCannedNoUsableAnswer: false,
+          falsePremiseCorrected: null,
+          route: null,
+          lockedRouteFamily: null,
+          enrichmentAvailable: false,
+        });
+      }
+    }
+
+    // Write the canary session report
+    const canaryReportPath = path.join(outputDir, "canary-session-report.json");
+    atomicWriteJson(canaryReportPath, {
+      canary_at_iso: new Date().toISOString(),
+      fixture_count: canarySessions.length,
+      sessions: canarySessions,
+      collection_errors: canaryErrors,
+    });
+    console.log(`\n[CANARY] Per-session data written to: ${canaryReportPath}`);
+
+    // Assert the gate — throws if any condition fails
+    try {
+      assertCanaryReadyForFullCollection(canarySessions);
+      console.log(`\n[CANARY GATE PASS] All ${canarySessions.length} canary sessions passed all conditions.`);
+      console.log(`[CANARY GATE PASS] Full collection is authorized. Proceed with the full 21-step launch.\n`);
+    } catch (gateErr) {
+      console.error(`\n${gateErr instanceof Error ? gateErr.message : String(gateErr)}`);
+      console.error(
+        `\n[CANARY] Fix the conditions above before re-running the full benchmark.\n` +
+          `[CANARY] Inspect the canary session report at: ${canaryReportPath}\n`,
+      );
+      process.exit(1);
+    }
+
+    return; // Canary-only mode complete — do not proceed to full collection
+  }
 
   // Shared health state — passed by reference into every concurrent task closure.
   // Node.js single-threaded event loop makes concurrent mutation safe here.

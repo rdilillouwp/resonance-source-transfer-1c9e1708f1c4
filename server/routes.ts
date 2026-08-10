@@ -10540,6 +10540,111 @@ Rules:
     }
   });
 
+  // Task #2823 — Canary diagnostics endpoint.
+  // Non-admin session-owner endpoint that exposes exactly the fields needed
+  // by the benchmark canary gate (assertCanaryReadyForFullCollection).
+  // Returning only non-sensitive diagnostic state: synthesis status,
+  // route metadata, ECPE pipeline result, phase counts, and route-classifier
+  // attribution from the AI blob and audit log. Session ownership is verified
+  // identically to /phase-models — both userSessionId and inviteCodeId matches
+  // are accepted so the benchmark invite-code cookie works.
+  app.get("/api/sessions/:id/canary-diagnostics", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      const owns =
+        (session.userSessionId && userSession?.id === session.userSessionId) ||
+        (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!owns) return res.status(404).json({ message: "Session not found" });
+
+      const ai = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+      const auditLogs = await storage.getAuditLogs(sessionId);
+
+      // Phase counts from audit log
+      const passedPhaseLogs = auditLogs.filter((l) => l.action === "phase_passed");
+      const failedPhaseLogs = auditLogs.filter((l) => l.action === "phase_failed");
+      const phasePassedCount = passedPhaseLogs.length;
+      const phaseFailedCount = failedPhaseLogs.length;
+
+      // Phase model/provider attribution (same as /phase-models)
+      const phaseModels = passedPhaseLogs
+        .map((l) => (l.details as Record<string, unknown>)?.model as string | undefined)
+        .filter((m): m is string => typeof m === "string" && m.length > 0);
+      const phaseProviders = passedPhaseLogs
+        .map((l) => (l.details as Record<string, unknown>)?.provider as string | undefined)
+        .filter((p): p is string => typeof p === "string" && p.length > 0);
+
+      // Phase degradation tracking from AI blob
+      // phaseDegradations is an array of degradation records for phases that
+      // completed with degraded output (proxied for canary condition 4).
+      const phaseDegradations = Array.isArray(ai.phaseDegradations)
+        ? (ai.phaseDegradations as unknown[])
+        : null;
+
+      // ECPE pipeline status
+      const ecpePipelineError = typeof ai.ecpePipelineError === "boolean"
+        ? ai.ecpePipelineError : null;
+      const ecpePipelineResultTimeout =
+        typeof ai.ecpePipelineResult === "object" &&
+        ai.ecpePipelineResult !== null &&
+        (ai.ecpePipelineResult as Record<string, unknown>).timeout === true;
+
+      // Certification diagnostic — extract the overall verdict string
+      const certDiag = (typeof ai.certificationDiagnostic === "object" && ai.certificationDiagnostic !== null)
+        ? (ai.certificationDiagnostic as Record<string, unknown>)
+        : null;
+      const certificationDiagnosticVerdict =
+        typeof certDiag?.overallVerdict === "string" ? certDiag.overallVerdict :
+        certDiag !== null ? "present" : null;
+
+      // Route classifier info
+      const routeFamilyClassifierVersion =
+        typeof ai.routeFamilyClassifierVersion === "string" ? ai.routeFamilyClassifierVersion : null;
+      const routeFamilySignalsMatched =
+        Array.isArray(ai.routeFamilySignalsMatched) ? (ai.routeFamilySignalsMatched as string[]) : null;
+      const routeAuthoritySource =
+        typeof ai.routeAuthoritySource === "string" ? ai.routeAuthoritySource : null;
+
+      return res.json({
+        sessionId,
+        // Session-level fields
+        status: session.status ?? null,
+        publicationState: session.publicationState ?? null,
+        publicationReasonCode: (session as unknown as Record<string, unknown>).publicationReasonCode ?? null,
+        // AI blob fields
+        synthesisStatus: typeof ai.synthesisStatus === "string" ? ai.synthesisStatus : null,
+        lockedRouteFamily: typeof ai.lockedRouteFamily === "string" ? ai.lockedRouteFamily : null,
+        routeProfile: typeof ai.routeProfile === "string" ? ai.routeProfile : null,
+        inputContentType: typeof ai.inputContentType === "string" ? ai.inputContentType : null,
+        psychLockedRouteShadowOnly: typeof ai.psychLockedRouteShadowOnly === "boolean"
+          ? ai.psychLockedRouteShadowOnly : null,
+        quantitativeArtifactIds: Array.isArray(ai.quantitativeArtifactIds)
+          ? (ai.quantitativeArtifactIds as string[]) : null,
+        ecpePipelineError,
+        ecpePipelineResultTimeout,
+        certificationDiagnosticVerdict,
+        phaseDegradations,
+        // Route classifier attribution
+        routeFamilyClassifierVersion,
+        routeFamilySignalsMatched,
+        routeAuthoritySource,
+        // Phase counts and model attribution from audit log
+        phasePassedCount,
+        phaseFailedCount,
+        phaseModels,
+        phaseProviders,
+      });
+    } catch (err) {
+      logApiError(req, err, "canary-diagnostics");
+      return res.status(500).json({ message: "Failed to fetch canary diagnostics" });
+    }
+  });
+
   // Task #960 — live artifact exports. Both endpoints reuse the same
   // deterministic builder + gate that powers the on-screen artifact, so
   // the downloaded file is byte-identical to what the user sees.

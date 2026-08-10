@@ -3,26 +3,36 @@
  * Task #2653 — Official Control Benchmark: Authoritative Orchestrator
  *
  * This is the ONLY valid entry point for producing a publishable control
- * benchmark result. It owns the full 18-stage pipeline:
+ * benchmark result. It owns the full 21-step launch order (H15):
  *
- *   Stage 0  (preflight)            — verify preconditions, git state, judge keys
- *   Stage 1  (validation)           — run validate-control-benchmark
- *   Stage 2  (judge_smoke)          — fire a smoke call to each judge
- *   Stage 3  (judge_a_calibration)  — Part 1B calibration, judge A
- *   Stage 4  (judge_b_calibration)  — Part 1B calibration, judge B
- *   Stage 5  (collection)           — collect RESONANCE controlled+raw pairs
- *   Stage 6  (provenance_validation)— verify no placeholder run IDs in outputs
- *   Stage 7  (claim_scoring)        — score claims in collected pairs
- *   Stage 8  (gate_scoring)         — score control gates in collected pairs
- *   Stage 9  (semantic_judging)     — LLM semantic judge stage
- *   Stage 10 (aggregation)          — aggregate into summary
- *   Stage 11 (final_answer_quality) — score-track1 field comparison (Part 1B)
- *   Stage 12 (field_comparison)     — report field comparison results
- *   Stage 13 (predictive_validity)  — PV1–PV5 scoring
- *   Stage 14 (part1b)               — Part 1B completeness check
- *   Stage 15 (report)               — generate CONTROL-EFFECTIVENESS-REPORT.md
- *   Stage 16 (audit)                — structural audit of the full run
- *   Stage 17 (package)              — package artifacts and write package manifest
+ *   Step  1  (preflight)            — verify preconditions, git state, judge keys
+ *   Step  2  (validation)           — run validate-control-benchmark (fixture schema)
+ *   Step  3  (judge_smoke)          — fire a smoke call to each judge
+ *   Step  4  (judge_a_calibration)  — Part 1B calibration, judge A
+ *   Step  5  (judge_b_calibration)  — Part 1B calibration, judge B
+ *   Step  6  (scorer_round_trip)    — embedded in preflight: scorer produces a causal pair
+ *   Step  7  (invite_capacity)      — embedded in preflight: invite headroom check
+ *   Step  8  (source_provenance)    — clean source delta (start → end) verified by harness
+ *   Step  9  (fixture_coverage)     — one runtime fixture per active family verified
+ *   Step 10  (canary)               — 9-family canary: 1 rep × 9 fixtures, all gate conditions
+ *   Step 11  (canary_gate_assert)   — assertCanaryReadyForFullCollection; BLOCKS step 12+
+ *   Step 12  (collection)           — full RESONANCE controlled+raw pairs (all fixtures)
+ *   Step 13  (provenance_validation)— verify no placeholder run IDs in outputs
+ *   Step 14  (claim_scoring)        — score claims in collected pairs
+ *   Step 15  (gate_scoring)         — score control gates in collected pairs
+ *   Step 16  (semantic_judging)     — LLM semantic judge stage
+ *   Step 17  (aggregation)          — aggregate into summary
+ *   Step 18  (final_answer_quality) — score-track1 field comparison (Part 1B)
+ *   Step 19  (report)               — generate CONTROL-EFFECTIVENESS-REPORT.md
+ *   Step 20  (audit)                — structural audit of the full run
+ *   Step 21  (package)              — package artifacts and write package manifest
+ *
+ * KEY INVARIANT (H15): full collection (Step 12) is unreachable until the
+ * canary gate (Steps 10–11) has passed. The canary stage is critical=true;
+ * any gate failure causes immediate process exit with a non-zero code.
+ *
+ * Steps 6–9 are embedded checks within the preflight and calibration scripts;
+ * they do not appear as separate manifest entries but must pass implicitly.
  *
  * Key invariant: every artifact produced under this orchestrator carries the
  * official run ID — never a placeholder like "post-2625" or "post-2481".
@@ -109,6 +119,9 @@ const SKIP_STAGES_SET = new Set(
 const STAGE_ORDER = [
   "preflight", "validation", "judge_smoke",
   "judge_a_calibration", "judge_b_calibration",
+  // Step 10–11: 9-family canary gate (H15) — MUST pass before collection.
+  // Full collection (step 12) is unreachable if canary fails.
+  "canary",
   "collection", "provenance_validation",
   "claim_scoring", "gate_scoring", "semantic_judging",
   "aggregation", "final_answer_quality", "field_comparison",
@@ -750,6 +763,51 @@ async function main(): Promise<void> {
     ? OVERRIDE_OUTPUTS_DIR
     : runPaths.controlledOutputsDir;
   const rawOutputsDir = runPaths.rawOutputsDir;
+
+  // ── Steps 10–11 (Stage canary): 9-family canary hard gate ─────────────
+  // H15: full collection is unreachable before this stage passes.
+  // Runs collect-control-pairs.ts --canary-only with the 9 representative
+  // fixtures (one per active benchmark family, 1 rep each).  The canary
+  // script calls assertCanaryReadyForFullCollection and exits non-zero on
+  // any gate failure.
+  const canaryOutputsDir = path.join(ctx.runDir, "canary");
+  fs.mkdirSync(canaryOutputsDir, { recursive: true });
+
+  if (!shouldSkipStage("canary") && !SKIP_COLLECTION) {
+    const canaryOk = await runStage(
+      ctx, "canary",
+      "scripts/benchmarks/competitive/collect-control-pairs.ts",
+      [
+        "--fixtures", FIXTURE_SET,
+        "--model", BASE_MODEL,
+        "--provider", PROVIDER,
+        "--output", canaryOutputsDir,
+        "--invite-codes", INVITE_CODES_RAW,
+        "--repetitions", "1",  // always 1 rep for canary
+        "--base-url", BASE_URL,
+        "--run-id", ctx.runId,
+        "--canary-only",
+      ],
+      { critical: true }
+    );
+    if (!canaryOk) {
+      updatePublishability(
+        ctx.runDir,
+        false,
+        "Canary gate failed — 9-family readiness check did not pass; full collection is blocked (H15)",
+      );
+      process.exit(1);
+    }
+  } else if (SKIP_COLLECTION) {
+    // When --skip-collection is set (re-scoring only), also skip the canary
+    // since there are no sessions to collect.
+    startStage(ctx.runDir, "canary");
+    completeStage(ctx.runDir, "canary", {
+      status: "skipped",
+      exitCode: 0,
+      notes: "--skip-collection: canary skipped alongside collection",
+    });
+  }
 
   // ── Stage 5: Collection ────────────────────────────────────────────────
   if (SKIP_COLLECTION) {
