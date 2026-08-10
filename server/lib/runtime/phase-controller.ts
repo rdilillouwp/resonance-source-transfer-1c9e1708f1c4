@@ -208,7 +208,7 @@ import { clearSessionAnthropicFailoverBudget } from "./providers";
 import { resolveWatchdogStageThresholdMs } from "./providers/keepalive-transport";
 import { classifySessionLayers } from "./runtime-layer-classifier";
 import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
-import { ECRE_TIMEOUT_MS, ECRE_TIMEOUT_MESSAGE, ECRE_ABORTED_MESSAGE } from "./ecre-constants";
+import { ECRE_TIMEOUT_MS, ECRE_TIMEOUT_MESSAGE, ECRE_ABORTED_MESSAGE, computeEcreFlags, computeEcreInfo } from "./ecre-constants";
 import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-trigger";
 import { runGoalValidation } from "./goal-validation-engine";
 import { getMemoryContext } from "../memory-gate";
@@ -15043,8 +15043,7 @@ async function advanceSessionInner(
         });
       } catch (ecreErr: unknown) {
         const ecreErrMsg = ecreErr instanceof Error ? ecreErr.message : String(ecreErr);
-        ecreTimedOut = ecreErrMsg === ECRE_TIMEOUT_MESSAGE;
-        ecreAborted = ecreErrMsg === ECRE_ABORTED_MESSAGE;
+        ({ ecreTimedOut, ecreAborted } = computeEcreFlags(ecreErrMsg));
         await logSessionEvent(sessionId, "ecre_error", {
           error: ecreErrMsg,
           timedOut: ecreTimedOut,
@@ -15101,13 +15100,7 @@ async function advanceSessionInner(
         }
       }
 
-      const ecreInfo = ecreReport
-        ? `\nECRE Conflict Pairs: ${ecreReport.totalConflictPairs}, Resolved: ${ecreReport.resolvedCount}, Unresolved: ${ecreReport.unresolvedCount}, Quarantined: ${ecreReport.quarantinedClaims}, Memory-Blocked: ${ecreReport.memoryBlockedClaims}`
-        : ecreTimedOut
-          ? "\nECRE Status: timed_out — conflict detection unavailable; proceeding with partial evidence"
-          : ecreAborted
-            ? "\nECRE Status: aborted — conflict detection interrupted; proceeding with partial evidence"
-            : "\nECRE Status: unavailable — conflict detection did not complete; proceeding with partial evidence";
+      const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
       const output = `Phase IX-B Evidence Credibility and Memory Safety\n\nEvidence Items Processed: ${phase9bResult.evidenceCount}\nClaims Decomposed: ${phase9bResult.claimCount}\nConflicts Detected: ${phase9bResult.conflictCount}\nBroad Terms Operationalized: ${phase9bResult.broadTermCount}\nOverall Memory Status: ${phase9bResult.overallMemoryStatus}\nElimination Eligible: ${phase9bResult.eliminationEligible}${ecreInfo}`;
       const prevHash9b = await getPreviousStepHash(sessionId);
       const ts9b = Date.now();

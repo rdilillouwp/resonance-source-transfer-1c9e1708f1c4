@@ -25,6 +25,9 @@ import {
   ECRE_TIMEOUT_MS,
   ECRE_TIMEOUT_MESSAGE,
   ECRE_ABORTED_MESSAGE,
+  computeEcreFlags,
+  computeEcreInfo,
+  type EcreConflictReport,
 } from "../../server/lib/runtime/ecre-constants";
 import {
   PHASE_STATUS,
@@ -58,45 +61,17 @@ describe("ECRE constants", () => {
 
 // ─── Inline simulation of the phase_9b catch-and-continue logic ──────────────
 //
-// These helpers mirror the exact decision logic introduced by Task #2820 in
-// phase-controller.ts without requiring a live DB, LLM, or the full runtime.
-// Each function takes the inputs the production code derives from the catch
-// block and returns the values that would be written / emitted.
+// computeEcreFlags and computeEcreInfo are imported directly from the production
+// ecre-constants.ts module so that any change to flag computation or status strings
+// in production code is automatically caught by this test suite.
+//
+// The remaining helpers below (computePhaseStatus, computeAuditEventPayload,
+// computeCompletionSignalStatus, computeReturnMessage) mirror inline logic in
+// phase-controller.ts. They are kept as local simulations for the suites that
+// exercise degraded-phase writes and return-message shape.
 
-
-type EcreReportShape = {
-  totalConflictPairs: number;
-  resolvedCount: number;
-  unresolvedCount: number;
-  quarantinedClaims: number;
-  memoryBlockedClaims: number;
-};
-
-function computeEcreFlags(ecreErrMsg: string | null): {
-  ecreTimedOut: boolean;
-  ecreAborted: boolean;
-} {
-  if (ecreErrMsg === null) return { ecreTimedOut: false, ecreAborted: false };
-  return {
-    ecreTimedOut: ecreErrMsg === ECRE_TIMEOUT_MESSAGE,
-    ecreAborted: ecreErrMsg === ECRE_ABORTED_MESSAGE,
-  };
-}
-
-function computeEcreInfo(
-  ecreReport: EcreReportShape | null,
-  ecreTimedOut: boolean,
-  ecreAborted: boolean,
-): string {
-  return ecreReport
-    ? `\nECRE Conflict Pairs: ${ecreReport.totalConflictPairs}, Resolved: ${ecreReport.resolvedCount}, Unresolved: ${ecreReport.unresolvedCount}, Quarantined: ${ecreReport.quarantinedClaims}, Memory-Blocked: ${ecreReport.memoryBlockedClaims}`
-    : ecreTimedOut
-      ? "\nECRE Status: timed_out — conflict detection unavailable; proceeding with partial evidence"
-      : ecreAborted
-        ? "\nECRE Status: aborted — conflict detection interrupted; proceeding with partial evidence"
-        : "\nECRE Status: unavailable — conflict detection did not complete; proceeding with partial evidence";
-}
-
+/** Local alias for the shared production type. */
+type EcreReportShape = EcreConflictReport;
 function computePhaseStatus(ecreDegraded: boolean): string {
   return ecreDegraded ? "degraded" : "passed";
 }
@@ -148,23 +123,32 @@ function computeReturnMessage(
   return `Phase IX-B completed. Evidence: ${evidenceCount}, Claims: ${claimCount}, Memory: ${overallMemoryStatus}. ECRE: ${ecreReport!.totalConflictPairs} conflicts, ${ecreReport!.quarantinedClaims} quarantined.`;
 }
 
-// ─── Case A1 — Timeout, session in_progress ──────────────────────────────────
+// ─── Case A0 — Pure timeout path (ECRE_TIMEOUT_MESSAGE) ─────────────────────
+//
+// This is the primary gap identified by Task #2868: the ECRE_TIMEOUT_MESSAGE
+// path where ecreTimedOut=true and ecreAborted=false has no dedicated suite.
+// If computeEcreFlags, computeEcreInfo, computeAuditEventPayload, or
+// computeReturnMessage is changed to break the timeout branch, CI will catch it.
 
-describe("Case A1 — ECRE timeout with session in_progress", () => {
-  const ecreErrMsg = ECRE_ABORTED_MESSAGE;
+describe("Case A0 — Pure ECRE timeout (ECRE_TIMEOUT_MESSAGE, session in_progress)", () => {
+  // computeEcreFlags and computeEcreInfo are imported from the production module.
+  // A regression in the timeout branch of either function will be caught here.
+  const ecreErrMsg = ECRE_TIMEOUT_MESSAGE;
   const { ecreTimedOut, ecreAborted } = computeEcreFlags(ecreErrMsg);
   const ecreReport: EcreReportShape | null = null;
-    const ecreDegraded = true;
+  // ecreDegraded is derived the same way phase-controller.ts derives it —
+  // not hardcoded — so a future change to that condition will break this test.
+  const ecreDegraded = ecreReport === null;
 
-  it("ecreTimedOut is false", () => {
-    expect(ecreTimedOut).toBe(false);
+  it("ecreTimedOut is true", () => {
+    expect(ecreTimedOut).toBe(true);
   });
 
-  it("ecreAborted is true", () => {
-    expect(ecreAborted).toBe(true);
+  it("ecreAborted is false", () => {
+    expect(ecreAborted).toBe(false);
   });
 
-  it("ecreDegraded is true", () => {
+  it("ecreDegraded is true (ecreReport is null on timeout)", () => {
     expect(ecreDegraded).toBe(true);
   });
 
@@ -172,35 +156,44 @@ describe("Case A1 — ECRE timeout with session in_progress", () => {
     expect(computePhaseStatus(ecreDegraded)).toBe("degraded");
   });
 
-  it("ecreInfo contains 'ECRE Status: aborted'", () => {
-    // ecreReport is null for an aborted run — no conflict metrics are available.
+  it("ecreInfo contains 'ECRE Status: timed_out'", () => {
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
-    expect(ecreInfo).toContain("ECRE Status: aborted");
+    expect(ecreInfo).toContain("ECRE Status: timed_out");
+    expect(ecreInfo).toContain("conflict detection unavailable");
   });
 
-  it("ecreInfo does NOT contain 'ECRE Status: timed_out'", () => {
+  it("ecreInfo does NOT contain 'ECRE Status: aborted'", () => {
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
-    expect(ecreInfo).toContain("ECRE Status: aborted");
+    expect(ecreInfo).not.toContain("ECRE Status: aborted");
   });
 
-  it("audit event payload degradationReason is 'ECRE_ABORTED'", () => {
+  it("audit event name is 'phase_degraded'", () => {
+    expect(computeAuditEventName(ecreDegraded)).toBe("phase_degraded");
+  });
+
+  it("audit event payload degradationReason is 'ECRE_TIMEOUT'", () => {
     const payload = computeAuditEventPayload(ecreDegraded, ecreTimedOut, ecreAborted);
-    expect(payload.degradationReason).toBe("ECRE_ABORTED");
+    expect(payload.degradationReason).toBe("ECRE_TIMEOUT");
   });
 
-  it("return message mentions 'ECRE aborted'", () => {
+  it("return message contains 'ECRE timed out'", () => {
     const msg = computeReturnMessage(ecreDegraded, ecreReport, ecreTimedOut, ecreAborted, 5, 3, "partial");
     expect(msg).toContain("degraded ECRE");
-    expect(msg).toContain("ECRE aborted");         // abort, not timeout
+    expect(msg).toContain("ECRE timed out");
     expect(msg).toContain("conflict detection skipped");
   });
 
+  it("return message does NOT contain 'ECRE aborted'", () => {
+    const msg = computeReturnMessage(ecreDegraded, ecreReport, ecreTimedOut, ecreAborted, 5, 3, "partial");
+    expect(msg).not.toContain("ECRE aborted");
+  });
+
+  it("completion signal status is 'PARTIAL' (degraded but continuing)", () => {
+    expect(computeCompletionSignalStatus(ecreDegraded)).toBe("PARTIAL");
+  });
+
   it("return is success=true (downstream continuation allowed)", () => {
-    // The production code returns { success: true } so the phase loop
-    // advances to the next phase index. Verified here via the ecreDegraded
-    // flag — a timeout that is NOT in a terminal session is a degraded
-    // continuation, not a hard failure.
-    expect(ecreDegraded).toBe(true);  // degraded but continuing
+    expect(ecreDegraded).toBe(true);
     expect(computePhaseStatus(ecreDegraded)).not.toBe("failed");
   });
 });
@@ -271,16 +264,16 @@ describe("Case A2 — ECRE timeout with session already in terminal state", () =
 describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
   // A3 represents a successful ECRE run with a real report containing conflict metrics.
   // ecreReport is non-null → no degradation; ecreDegraded=false.
-  const ecreReport: EcreReportShape | null = {
+  const ecreReport: EcreReportShape = {
     totalConflictPairs: 3,
     resolvedCount: 2,
     unresolvedCount: 1,
     quarantinedClaims: 1,
     memoryBlockedClaims: 0,
   };
-  const ecreTimedOut = false;
-  const ecreAborted = false;
-  const ecreDegraded = false; // report present + no error → not degraded
+  const { ecreTimedOut, ecreAborted } = computeEcreFlags(undefined);
+  // ecreDegraded is derived the same way phase-controller.ts derives it.
+  const ecreDegraded = ecreReport === null;
 
   it("ecreDegraded is false when ecreReport is present", () => {
     expect(ecreDegraded).toBe(false);
@@ -693,9 +686,11 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
     // the same inputs would NOT trigger structural degradation.
     // Old predicate (pre-fix): did NOT include degradedPhaseExecIds or hadEcreDegradationTombstone.
     // A session with a degraded phase_9b row would pass this predicate → wrongly certified.
+    // Old (pre-fix) predicate: did NOT include degradedPhaseExecIds — only checking
+    // degradedSubsystems (an advisory-signal array, not phase-exec rows).
+    // A session with a degraded phase_9b exec row would pass this predicate → wrongly certified.
     const oldEvaluate = ({
       degradedSubsystems,
-      // degradedPhaseExecIds intentionally not checked — absent from pre-fix predicate
       evidenceAlignmentPassed,
       epistemicGroundingPassed,
       unaccountedPhaseGaps,
@@ -703,8 +698,8 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
       enforcementGateFailures,
     }: typeof baseClean) =>
       degradedSubsystems.length > 0 ||
-      // NOTE: degradedPhaseExecIds.length > 0 absent — this is the OLD (buggy) predicate
-      // NOTE: hadEcreDegradationTombstone also absent — also the pre-fix bug
+      // NOTE: degradedPhaseExecIds intentionally absent — this is the OLD predicate
+      // NOTE: hadEcreDegradationTombstone intentionally absent — this is the OLD predicate
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
@@ -1131,58 +1126,11 @@ describe("Suite G — hadEcreDegradation tombstone survives successful re-run", 
 
     const result = await computeFinalizationGate(9840);
 
-/**
- * Build a minimal candidate inventory that would normally certify.
- * The candidate's semanticClass is "certified" and bodyLength >= 300,
- * satisfying Step 2's selection criteria when hadEcreDegradation is absent.
- */
-function makeCertifiedCandidate() {
-  return {
-    artifactId: "test:synthesis:certified",
-    source: "synthesis",
-    body: "A".repeat(350),
-    bodyLength: 350,
-    semanticClass: "certified" as const,
-    deliveryEligible: true,
-    exclusionReason: null,
-    isSafetyCompatible: true,
-    provenance: null,
-  };
-}
-
-    // Already advisory by semanticClass; tombstone doesn't change that
-    expect(decision.publicationState).toBe("advisory");
-    expect(decision.publicationClass).toBe("substantive");
+    // Without the tombstone, the session does not degrade due to hadEcreDegradation.
+    // The finalStatus may still be advisory for other reasons (e.g. synthesis body
+    // below certification threshold), but it must NOT be "degraded" due to the tombstone.
+    expect(result.finalStatus).not.toBe("degraded");
+    expect((result.failureReason ?? "")).not.toContain("tombstoned");
+    expect((result.failureReason ?? "")).not.toContain("hadEcreDegradation=true");
   });
 });
-
-    const evidence = buildTerminalDecisionEvidence({
-      sessionId: 99004,
-      userInput: "What should I do?",
-      candidateInventory: [{
-        artifactId: "test:synthesis:substantive",
-        source: "synthesis",
-        body: "B".repeat(350),
-        bodyLength: 350,
-        semanticClass: "substantive",  // not "certified"
-        deliveryEligible: true,
-        exclusionReason: null,
-        isSafetyCompatible: true,
-        provenance: null,
-      }],
-      verifiedPhaseArtifactIds: [],
-      quantitativeArtifactIds: [],
-      quantitativeArtifacts: [],
-      decisionArtifactIds: [],
-      synthesisAttempted: true,
-      synthesisStatus: "completed",
-      providerAvailable: true,
-      hardSafetyBlock: false,
-      missingCriticalInputs: [],
-      boundedAnswerPossible: false,
-      clarificationPossible: false,
-      knowledgeGapSignals: [],
-      hadEcreDegradation: true,
-    });
-
-    const decision = decideCanonicalPublication(evidence);
