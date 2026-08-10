@@ -761,4 +761,54 @@ export interface AdaptiveIntelligenceShape {
    * answer in natural language so users see what could not be fully resolved.
    */
   expoDisclosedUncertainties?: string[] | null;
+
+  // ── H12 obligation signals — ALL RESERVED / FUTURE ────────────────────────
+  //
+  // Each field, when true, causes buildSynthesisObligations (phase-controller.ts)
+  // to inject a required obligation into the synthesis prompt so the synthesizer
+  // must surface the detected problem rather than silently dropping it.
+  //
+  // The obligation builder (consumer) is fully wired. What is missing in each
+  // case is a PRE-SYNTHESIS write site — a detection module that runs before
+  // buildSynthesisObligations is called (~phase-controller.ts line 5443) and
+  // stamps the field via updateSessionAdaptiveIntelligence.
+  //
+  // Write-site status (all four RESERVED / FUTURE):
+  //
+  //   synthesisContradictionDetected — RESERVED / FUTURE. The cross-phase
+  //     contradiction referee (cross-phase-contradiction-referee.ts) is the
+  //     natural owner, but it runs after synthesis (~line 7749) and cannot
+  //     reach the synthesis prompt. Needs a pre-synthesis contradiction scan
+  //     over phase outputs.
+  //
+  //   synthesisEvidenceConflict — RESERVED / FUTURE. The evidence-alignment
+  //     gate (evidence-alignment-gate.ts) detects evidence gaps, but it runs
+  //     after synthesis (~lines 9573, 10116) and cannot reach the synthesis
+  //     prompt. Needs a pre-synthesis evidence-conflict scanner.
+  //
+  //   capabilityLimitationRequired — RESERVED / FUTURE. No detection module
+  //     exists. A future capability-integrity scanner should write this when
+  //     a requested live action was not actually performed.
+  //
+  //   precisionQualificationRequired — RESERVED / FUTURE. No detection module
+  //     exists. A future precision-tagging module should write this when
+  //     assumption-dependent or uncertain numeric claims are detected.
+
+  /** RESERVED / FUTURE — needs a pre-synthesis contradiction scanner.
+   *  When true, obligates synthesis to explicitly name the contradiction. */
+  synthesisContradictionDetected?: boolean | null;
+
+  /** RESERVED / FUTURE — needs a pre-synthesis evidence-conflict scanner.
+   *  When true, obligates synthesis to disclose conflicting/mixed evidence. */
+  synthesisEvidenceConflict?: boolean | null;
+
+  /** RESERVED / FUTURE — no write site yet. Will be set by a future
+   *  capability-integrity scanner when a requested live action was not
+   *  actually performed and must be disclosed in the synthesis output. */
+  capabilityLimitationRequired?: boolean | null;
+
+  /** RESERVED / FUTURE — no write site yet. Will be set by a future
+   *  precision-tagging module when assumption-dependent or uncertain
+   *  numeric claims must be qualified in the synthesis output. */
+  precisionQualificationRequired?: boolean | null;
 }

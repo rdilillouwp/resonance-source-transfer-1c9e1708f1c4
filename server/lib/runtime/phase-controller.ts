@@ -5420,6 +5420,32 @@ Return ONLY the question text, nothing else.`,
         // H12 — Build synthesis obligations from runtime signals. These obligate
         // the synthesizer to surface discovered problems (false premise, contradiction,
         // evidence conflict, etc.) rather than silently dropping them.
+        //
+        // Write-site audit — all four flags are RESERVED / FUTURE:
+        //
+        //   synthesisContradictionDetected — RESERVED / FUTURE. The cross-phase
+        //     contradiction referee (cross-phase-contradiction-referee.ts) is the
+        //     natural detection module but it runs AFTER synthesis (~line 7749),
+        //     so its result cannot reach this obligation builder. A future
+        //     pre-synthesis contradiction scan over phase outputs must stamp this
+        //     field via updateSessionAdaptiveIntelligence before this point.
+        //
+        //   synthesisEvidenceConflict — RESERVED / FUTURE. The evidence-alignment
+        //     gate (evidence-alignment-gate.ts) detects evidence gaps but runs
+        //     AFTER synthesis (~lines 9573, 10116), so its result cannot reach
+        //     this obligation builder. A future pre-synthesis evidence-conflict
+        //     scanner must stamp this field via updateSessionAdaptiveIntelligence
+        //     before this point.
+        //
+        //   capabilityLimitationRequired — RESERVED / FUTURE: no detection module
+        //     currently stamps this field. A future capability-integrity scanner
+        //     should write it via updateSessionAdaptiveIntelligence when it detects
+        //     that a requested live action was not actually performed.
+        //
+        //   precisionQualificationRequired — RESERVED / FUTURE: no detection module
+        //     currently stamps this field. A future precision-tagging module should
+        //     write it via updateSessionAdaptiveIntelligence when it detects
+        //     assumption-dependent or uncertain numeric claims in the synthesis input.
         const _h12Obligations = buildSynthesisObligations({
           correctivePremiseRequired: _correctiveSynthesisActive || false,
           contradictionDetected:
