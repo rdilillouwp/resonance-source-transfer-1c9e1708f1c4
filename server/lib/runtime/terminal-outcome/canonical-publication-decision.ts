@@ -1816,6 +1816,21 @@ export async function persistCanonicalPublicationDecision(
   // registered (e.g. test environments or sessions already completed) this is a no-op.
   abortSessionExecution(sessionId, { code: "canonical_terminal_lock_acquired", source: "canonical_publication_authority_v1" });
 
+  // Task #2834 — write receipt immediately after the canonical terminal lock is committed.
+  // Fire-and-forget: never blocks the CPA path. write-once: onConflictDoNothing prevents
+  // duplicate rows for sessions that also go through the phase-controller snapshot path.
+  void (async () => {
+    try {
+      const { writeSessionReceipt } = await import("../terminal-truth-snapshot");
+      await writeSessionReceipt(sessionId, null);
+    } catch (_receiptErr: unknown) {
+      console.warn(
+        `[SESSION-RECEIPT] Session ${sessionId}: CPA receipt write failed (non-fatal):`,
+        _receiptErr instanceof Error ? _receiptErr.message : String(_receiptErr),
+      );
+    }
+  })();
+
   logSessionEvent(sessionId, "canonical_publication_decision_persisted", {
     publicationClass: decision.publicationClass,
     publicationState: decision.publicationState,

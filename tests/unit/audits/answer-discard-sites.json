@@ -133,8 +133,8 @@
     "classification": "not-applicable (mirrors an already-authorized decision)",
     "justification": "Task #2322 sweep addition. Both sites assign publicDecisionOutput: null onto a result/mirror object *after* selectPublishableBodyViaTruthIntegrityGate (shared/truth-integrity.ts) has already run and authorized the underlying withhold/selection via authorizeAnswerDiscard. These lines do not make an independent discard decision \u2014 they propagate the already-authorized outcome into a differently-shaped object, the same non-independent-discard pattern already accepted for persist-terminal-outcome.ts's invariant-reroute mirror (line 1794 below). (Task #2335: line drifted 3554->3684; re-verified against current source.) (Task #2335: line drifted 3642->3772; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "r.reason === \"domain_hard_exclusion\" &&",
-      "detected?: boolean;"
+      "const _userInputText = ((session as Record<string, unknown>)?.userInput as string | undefined) ?? \"\";",
+      "// publicDecisionOutput \u2192 `advisoryRecovery`) and then runs the"
     ]
   },
   {
@@ -164,25 +164,25 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      2113
+      2137
     ],
     "authority": "output-contract-gate repair-failure force-withhold (newly identified 4th independent discard authority, not one of the 3 originally named modules)",
     "classification": "canonical-contract-routed",
     "justification": "Fixed in this task. Before the fix, this branch unilaterally set finalPublicAnswer=null and withholdReason=GATE_FAILURE_WITHHOLD_REASON purely on the basis of validateOutputContract()/attemptOutputContractRepair() failing, with no call into the canonical contract. authorizeAnswerDiscard('repair_drift', 'persist-terminal-outcome:output-contract-repair-failed', ...) is now called immediately before the null-out, so this discard is attributable through the same single checkpoint as the 3 originally-named modules. This is the one genuinely new bypass site the exhaustive audit surfaced beyond the audit document's confirmed minimum. (Recorded lines reduced from [1374,1380] to [1378] \u2014 only the finalPublicAnswer:null literal at 1378 matches the scanner's assignment pattern; the neighboring withholdReason line assigns a named constant, not a null/\"\" literal, so it was never a second match.) (Task #2366: line drifted 1378->1388; re-verified against current source.) (Task #2374: line drifted 1388->1437 due to ~49-line net addition in the fail-closed enforcement block; re-verified against current source \u2014 authorizeAnswerDiscard call at lines 1428-1432 confirmed in window 1397-1442.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// nulling finalPublicAnswer on this module's own authority."
+      "(decision.reasonCode === \"NO_APPLICABLE_PUBLICATION_PATH\" ||"
     ]
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      2586
+      2619
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
     "justification": "This assignment runs inside _applyInvariantReroute, which mirrors a (publicationState, causes) correction that was already computed by checkPublicationStateInvariants()/the canonical publication-state invariant enforcer \u2014 it does not itself decide to discard a good candidate body on new criteria; it propagates an already-failed publication state into a consistent mirror shape. Read for context; no change required. (Line drifted from 1796 to 1794; re-verified against current source.) (Task #2366: line drifted 1794->1804; re-verified against current source.) (Task #2374: line drifted 1804->1853 due to ~49-line net addition in the fail-closed enforcement block; re-verified against current source.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "synthesizedOutputMode: ctx.synthesizedOutputMode,"
+      "reroutedMirror.terminalState = \"DEGRADED_DECISION\";"
     ]
   },
   {
@@ -591,25 +591,25 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1444
+      1464
     ],
     "authority": "V1 finalPublicAnswer compatibility-mirror write \u2014 finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null",
     "classification": "not-applicable (mirrors an already-decided V2 value, same class as line 1804)",
     "justification": "Task #2322 broadened-detection sweep (ternary pattern). Per the inline Task #1255 \u00a74 comment, this line writes the V1 finalPublicAnswer column as a read-only mirror of the already-computed V2 outcome.finalAnswer/finalAnswer value; the ternary only guards against mirroring an empty string as a non-null empty value. This does not make an independent discard decision \u2014 it propagates the already-authorized V2 outcome, matching the pattern already accepted for this file's line 1804 invariant-reroute mirror. (Task #2366: line drifted 998->1008; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// Task #2379: non-locking idempotency sentinel \u2014 does NOT acquire the canonical lock."
+      "},"
     ]
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1592
+      1612
     ],
     "authority": "assertSourceLabelInvariants() call-site \u2014 local type-guard fallback for the synthesizedOutput argument",
     "classification": "not-applicable (typed passthrough feeding a validation-only helper)",
     "justification": "Task #2322 broadened-detection sweep (ternary pattern). This ternary only selects which already-computed value (outcome.protocolOutput or outcome.standardOutput) to pass as the synthesizedOutput argument into assertSourceLabelInvariants(), a read-only validation helper (see fail-CLOSED comment above) that never persists. No field is discarded or written here. (Task #2366: line drifted 1096->1106; re-verified against current source.) (Task #2374: line drifted 1106->1155 due to fail-closed enforcement block expansion; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "throw new Error("
+      "`[persistTerminalOutcome] TERMINAL_INVARIANT_FAIL_CLOSED (session=${outcome.sessionId}): ` +"
     ]
   },
   {
@@ -767,17 +767,17 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1444,
-      1592,
-      1990
+      1464,
+      1612,
+      2012
     ],
     "authority": "terminal-outcome mirror/input projection \u2014 finalPublicAnswer fallback, standardOutput fallback, and CPA rejected-candidate evidence input",
     "classification": "not-applicable (mirror/input projection)",
     "justification": "These lines project already-resolved outcome fields into compatibility mirror or gate/evidence input shapes. They do not decide to discard a candidate body; they preserve present values and use null only when the source value is absent. The CPA OCG bridge line intentionally passes synthesizedOutput:null into buildTerminalDecisionEvidenceFromSession because the rejected OCG body is preserved separately as cpaRejectedCandidates/extraCandidates and must not be duplicated as an eligible synthesized_output candidate. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// Task #2379: non-locking idempotency sentinel \u2014 does NOT acquire the canonical lock.",
-      "throw new Error(",
-      "cpaRejectedCandidates: [ocgRejectedCandidate],"
+      "},",
+      "`[persistTerminalOutcome] TERMINAL_INVARIANT_FAIL_CLOSED (session=${outcome.sessionId}): ` +",
+      "source: \"advisory_recovery\" as const,"
     ]
   },
   {
@@ -1311,55 +1311,55 @@
     "classification": "not-applicable (clears publicDecisionOutput after upstream gate selected a different artifact; gate is the discard authority)",
     "justification": "Task #2240 rebase sweep. Line 4207 is publicDecisionOutput: null inside updateSessionAdaptiveIntelligence(sessionId, {publicDecisionOutput: null, hierarchySelectedSource: ...}) after the ADES delivery gate selected a non-primary artifact body. The gate's body-selection decision already determined the correct output; clearing publicDecisionOutput here propagates that decision. The gate is the authority, not this propagation write. [+1 AdaptiveIntelligenceShape import drift task #2510] (Task #898: line drift applied \u2014 +22 lines due to Task #898 dvcNotCertified insertion in finalization-gate.ts; re-verified context unchanged.) [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "detected?: boolean;"
+      "// publicDecisionOutput \u2192 `advisoryRecovery`) and then runs the"
     ]
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1444
+      1464
     ],
     "authority": "V1/V2 mirror write \u2014 finalPublicAnswer:null when finalAnswer is empty",
     "classification": "not-applicable (honest-absence write in V1/V2 mirror; no candidate discarded)",
     "justification": "Task #2240 rebase sweep. Line 1288 is finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null inside the mirrorUpdate object. finalPublicAnswer is set to null only when finalAnswer is the empty string \u2014 meaning the terminal outcome itself produced no answer. The copy-from-V2 invariant is enforced by assertV1MirrorMatchesV2; this null propagates the V2 outcome truthfully, it does not independently discard a viable candidate. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// Task #2379: non-locking idempotency sentinel \u2014 does NOT acquire the canonical lock."
+      "},"
     ]
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1592
+      1612
     ],
     "authority": "assertSourceLabelInvariants input \u2014 synthesizedOutput type-narrowing read as validation argument",
     "classification": "not-applicable (type-narrowing read as input to invariant validation; no field assignment)",
     "justification": "Task #2240 rebase sweep. Line 1436 is the synthesizedOutput field inside assertSourceLabelInvariants({..., synthesizedOutput: typeof outcome.protocolOutput === 'string' ? outcome.protocolOutput : (typeof outcome.standardOutput === 'string' ? outcome.standardOutput : null), ...}). This computes a type-safe string|null value as input to the invariant checker. It does not assign null to synthesizedOutput in the database and does not discard a candidate. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "throw new Error("
+      "`[persistTerminalOutcome] TERMINAL_INVARIANT_FAIL_CLOSED (session=${outcome.sessionId}): ` +"
     ]
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1990
+      2012
     ],
     "authority": "buildTerminalDecisionEvidenceFromSession input \u2014 synthesizedOutput:null for OCG-rejected candidate evidence",
     "classification": "not-applicable (honest-absence input to evidence builder; not a persisted-field assignment)",
     "justification": "Task #2240 rebase sweep. Line 1757 is synthesizedOutput: null inside the argument object passed to buildTerminalDecisionEvidenceFromSession({...synthesizedOutput: null,...}). This communicates to the evidence builder that no synthesized output exists for the OCG-rejected candidate; the evidence builder constructs the audit record and does not mutate session storage. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "cpaRejectedCandidates: [ocgRejectedCandidate],"
+      "source: \"advisory_recovery\" as const,"
     ]
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      2586
+      2619
     ],
     "authority": "correctedState='failed' reroute mirror \u2014 reroutedMirror.finalPublicAnswer=null",
     "classification": "not-applicable (state-correction reroute propagates an already-determined terminal outcome; gate is the authority)",
     "justification": "Task #2240 rebase sweep. Line 2283 is reroutedMirror.finalPublicAnswer = null inside the correctedState==='failed' branch of a rerouting operation. The mirror object's publicationState, deliveryState, and terminalState are all being set to 'failed'/'HARDLOCK' simultaneously; setting finalPublicAnswer to null propagates the already-determined terminal failure state into the mirror. No viable candidate is being discarded here \u2014 the rerouting logic corrects an already-failed outcome's representation. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "synthesizedOutputMode: ctx.synthesizedOutputMode,"
+      "reroutedMirror.terminalState = \"DEGRADED_DECISION\";"
     ]
   },
   {
@@ -2772,8 +2772,8 @@
     "classification": "not-applicable (mirrors an already-authorized decision)",
     "justification": "Task #2322 sweep addition. Both sites assign publicDecisionOutput: null onto a result/mirror object *after* selectPublishableBodyViaTruthIntegrityGate (shared/truth-integrity.ts) has already run and authorized the underlying withhold/selection via authorizeAnswerDiscard. These lines do not make an independent discard decision \u2014 they propagate the already-authorized outcome into a differently-shaped object, the same non-independent-discard pattern already accepted for persist-terminal-outcome.ts's invariant-reroute mirror (line 1794 below). (Task #2335: line drifted 3554->3684; re-verified against current source.) (Task #2335: line drifted 3642->3772; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "const isEmpiricalPrompt = _epistemicGroundingFull?.externalEvidenceRequirement?.required === true;",
-      "ai: ai as unknown as Record<string, unknown>,"
+      "// directly to trustInputs. That field is set for ALL required phase skips \u2014 including",
+      "const _isMaterial = _aMatch !== null && _dMatch !== null"
     ]
   },
   {
@@ -3332,7 +3332,7 @@
     "classification": "not-applicable (mirrors upstream delivery-gate rejection; discard decision belongs to the gate)",
     "justification": "Task #2240 rebase sweep. Line 4119 is publicDecisionOutput: null inside const atomicPatch = {publicDecisionOutput: null, deliveryGateRejected: true, ...} passed to updateSessionWithholdTransactional(). The withhold decision was already made by the delivery gate (Task #1376 Fix-C); this call only persists that decision atomically. The gate \u2014 not this line \u2014 is the answer-discard authority. [+1 AdaptiveIntelligenceShape import drift task #2510] [+8 RESCUE_ATTEMPT_FLOOR entry-gate fix task #2546]",
     "contexts": [
-      "const isEmpiricalPrompt = _epistemicGroundingFull?.externalEvidenceRequirement?.required === true;"
+      "// directly to trustInputs. That field is set for ALL required phase skips \u2014 including"
     ]
   },
   {

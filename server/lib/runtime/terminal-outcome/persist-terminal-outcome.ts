@@ -498,6 +498,26 @@ function deriveReasonColumns(outcome: TerminalOutcome): {
   return { advisoryReason: null, withholdReason: null };
 }
 
+// ─── Task #2834 — fire-and-forget receipt write for all terminal paths ────────
+// Called immediately after every persistTerminalTruthAtomic() resolves.
+// Uses dynamic import to avoid a circular module dependency with terminal-truth-snapshot.
+// write-once: onConflictDoNothing in the DB insert prevents duplicate rows when
+// the phase-controller snapshot path already wrote a receipt for delivered sessions.
+// Never throws — receipt failures must not interrupt finalization.
+function _writeReceiptNonBlocking(sessionId: number, cause: string): void {
+  void (async () => {
+    try {
+      const { writeSessionReceipt } = await import("../terminal-truth-snapshot");
+      await writeSessionReceipt(sessionId, null);
+    } catch (_receiptErr: unknown) {
+      console.warn(
+        `[SESSION-RECEIPT] Session ${sessionId}: receipt write failed (${cause}, non-fatal):`,
+        _receiptErr instanceof Error ? _receiptErr.message : String(_receiptErr),
+      );
+    }
+  })();
+}
+
 // ─── Public API ──────────────────────────────────────────────────────────
 
 export interface PersistTerminalOutcomeResult {
@@ -1836,6 +1856,7 @@ export async function persistTerminalOutcome(
               "finalization.repair_invariant_reroute",
               "invariant_violation_rerouted_after_gate_repair",
             );
+            _writeReceiptNonBlocking(outcome.sessionId, "repair_invariant_reroute");
             return { sessionId: outcome.sessionId, publicationState: _repairInvResult.correctedState };
           }
         }
@@ -1886,6 +1907,7 @@ export async function persistTerminalOutcome(
           "finalization.gate_repair_pass",
           "output_contract_gate_repair_succeeded",
         );
+        _writeReceiptNonBlocking(outcome.sessionId, "gate_repair_pass");
         return { sessionId: outcome.sessionId, publicationState: outcome.publicationState };
       }
 
@@ -2092,10 +2114,12 @@ export async function persistTerminalOutcome(
             decision.reasonCode === "TERMINALIZATION_EVIDENCE_INCOMPLETE")
             ? ocgWithholdDecision
             : decision;
-        return persistCanonicalPublicationDecision(storage, finalDecision, {
+        const _cpaDecisionResult = await persistCanonicalPublicationDecision(storage, finalDecision, {
           sessionId: outcome.sessionId,
           routeFamily,
         });
+        _writeReceiptNonBlocking(outcome.sessionId, "ocg_cpa_v1");
+        return _cpaDecisionResult;
       }
       // Task #2304 — this force-withhold is an independent answer-discard
       // decision (repair pass failed to satisfy the output contract), so it
@@ -2177,6 +2201,7 @@ export async function persistTerminalOutcome(
         "finalization.gate_force_withhold",
         "output_contract_gate_repair_failed",
       );
+      _writeReceiptNonBlocking(outcome.sessionId, "gate_force_withhold");
       return { sessionId: outcome.sessionId, publicationState: "withheld" };
     }
     } else {
@@ -2266,6 +2291,7 @@ export async function persistTerminalOutcome(
         "finalization.invariant_reroute",
         "invariant_violation_rerouted_at_persist_boundary",
       );
+      _writeReceiptNonBlocking(outcome.sessionId, "invariant_reroute");
       return { sessionId: outcome.sessionId, publicationState: _cleanInvResult.correctedState };
     }
   }
@@ -2339,6 +2365,12 @@ export async function persistTerminalOutcome(
     "finalization.gate",
     null,
   );
+
+  // Task #2834 — write receipt for all canonical terminal paths (withheld/failed/advisory/certified).
+  // Fire-and-forget: never blocks finalization. write-once: onConflictDoNothing prevents
+  // duplicate rows when the phase-controller snapshot path also writes a receipt for
+  // delivered (certified/advisory) sessions.
+  _writeReceiptNonBlocking(outcome.sessionId, "normal_terminal");
 
   // Task #1738 — fire-and-forget guidance generation for sessions that
   // receive a guidance-eligible publication state. Never throws into the
