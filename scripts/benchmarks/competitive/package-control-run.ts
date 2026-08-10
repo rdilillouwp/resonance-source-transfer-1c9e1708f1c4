@@ -31,6 +31,15 @@ import {
 } from "./control-run-context";
 import { isPlaceholderProvenance } from "./run-artifact";
 import { makeControlRunPaths } from "./control-run-paths";
+import {
+  computePackagePublishability,
+  type ComputePackagePublishabilityOpts,
+  type PackagePublishabilityResult,
+} from "./package-publishability";
+
+// Re-export so callers that currently import from this file keep working.
+export { computePackagePublishability };
+export type { ComputePackagePublishabilityOpts, PackagePublishabilityResult };
 
 // ── Secret-scan patterns ───────────────────────────────────────────────────
 // Patterns that indicate a real credential leaked into a package file.
@@ -192,19 +201,18 @@ function main(): void {
   const payloadDigest = sha256(digestInput);
 
   // 5. Determine publishability
-  const publishable =
-    auditPassed &&
-    manifest.source_tree_clean_at_start &&
-    (manifest.source_files_changed_during_run ?? []).length === 0 &&
-    !isPlaceholderProvenance(manifest.head_sha);
-
-  const publishabilityReason = !auditPassed
-    ? "Audit did not pass"
-    : !manifest.source_tree_clean_at_start
-    ? "Working tree was not clean at run start"
-    : (manifest.source_files_changed_during_run ?? []).length > 0
-    ? `Source files changed during run: ${manifest.source_files_changed_during_run.join(", ")}`
-    : "All conditions met";
+  // IMPORTANT: the orchestrator may have already vetoed publishability
+  // (e.g. H4 judge-identity failure under --skip-collection).  That veto
+  // is irreversible — packaging must not upgrade a run to publishable once
+  // the orchestrator has explicitly marked it otherwise.
+  const { publishable, publishabilityReason } = computePackagePublishability({
+    priorPublishable: manifest.publishability?.publishable,
+    priorReason: manifest.publishability?.reason ?? "",
+    auditPassed,
+    sourceTreeClean: manifest.source_tree_clean_at_start,
+    sourceFilesChangedDuringRun: manifest.source_files_changed_during_run ?? [],
+    headSha: manifest.head_sha,
+  });
 
   // 6. Write package manifest
   const pkg: PackageManifest = {

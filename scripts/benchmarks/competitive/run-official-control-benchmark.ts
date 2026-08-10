@@ -48,6 +48,10 @@
  *     [--dry-run]              validate pipeline without running collection
  *     [--skip-collection]      use an existing outputs dir (for re-scoring only)
  *     [--outputs-dir <path>]   override collection output dir (only with --skip-collection)
+ *     [--calibration-dir <p>]  override calibration artifact dir for H4 judge-identity loading
+ *                              (only meaningful with --skip-collection; defaults to the run's
+ *                              own calibration dir; if omitted and artifacts are absent the run
+ *                              is marked non-publishable)
  *
  * Artifacts written under:
  *   benchmarks/competitive/runs/<run-id>/
@@ -120,6 +124,10 @@ const REPETITIONS = parseInt(getArg("--repetitions") ?? "3", 10);
 const DRY_RUN = hasFlag("--dry-run");
 const SKIP_COLLECTION = hasFlag("--skip-collection");
 const OVERRIDE_OUTPUTS_DIR = getArg("--outputs-dir");
+// Optional override for H4 judge-identity loading under --skip-collection.
+// When supplied, loadJudgeModel reads from this directory instead of the
+// run's own calibration dir.  Ignored when --skip-collection is not set.
+const CALIBRATION_DIR_OVERRIDE = getArg("--calibration-dir");
 // Resume support: skip calibration overhead when the server restarts mid-run
 const RESUME_RUN_DIR = getArg("--run-dir");
 const START_FROM = getArg("--start-from"); // stage name to jump to, marking all prior stages skipped
@@ -771,23 +779,79 @@ async function main(): Promise<void> {
   }
 
   // ── H4: Load judge identities from calibration artifacts ─────────────
-  // These override env-var defaults to guarantee the live-calibrated models
-  // are used for scoring, not stale environment configuration.
+  // Always attempt to load from calibration artifacts so the live-calibrated
+  // model is used for scoring rather than a stale env-var default.
+  //
+  // Calibration directory resolution:
+  //   • Normal run:         ALWAYS runPaths.calibrationDir — never overridable.
+  //                         Passing --calibration-dir on a normal run is a hard
+  //                         error: it could substitute stale/foreign artifacts
+  //                         and violate H4 identity for the authoritative result.
+  //   • --skip-collection:  --calibration-dir <path> if supplied, else
+  //                         runPaths.calibrationDir (the run's own dir, which
+  //                         may not exist if this is a re-scoring-only run).
+  //
+  // Failure semantics:
+  //   • Normal run           — hard abort (process.exit(1)). Calibration is a
+  //                            mandatory gate; an uncalibrated judge must never
+  //                            sign an authoritative collection.
+  //   • --skip-collection    — mark run non-publishable + loud warning + continue
+  //                            with env-var fallback. Re-scoring can still produce
+  //                            a diagnostic result, but it is clearly non-authoritative.
+  //                            Pass --calibration-dir pointing to a prior calibration
+  //                            run to avoid this downgrade.
+
+  // Reject --calibration-dir on normal (authoritative) runs — it must not be
+  // possible to substitute a different calibration artifact for an official run.
+  if (CALIBRATION_DIR_OVERRIDE && !SKIP_COLLECTION) {
+    console.error(
+      `\n[ABORT] --calibration-dir is only permitted with --skip-collection. ` +
+      `Normal authoritative runs must always load judge identity from their own ` +
+      `calibration dir (${runPaths.calibrationDir}) to satisfy H4.`
+    );
+    process.exit(1);
+  }
+
   let scoringJudgeA = process.env.JUDGE_A_MODEL ?? BENCHMARK_JUDGE_MODEL;
   let scoringJudgeB = process.env.JUDGE_B_MODEL ?? "claude-sonnet-4-6";
-  if (!SKIP_COLLECTION) {
-    try {
-      scoringJudgeA = loadJudgeModel(runPaths.calibrationDir, "a");
-      scoringJudgeB = loadJudgeModel(runPaths.calibrationDir, "b");
-      console.log(`[H4] Judge A identity: ${scoringJudgeA}`);
-      console.log(`[H4] Judge B identity: ${scoringJudgeB}`);
-    } catch (err) {
+  // Under --skip-collection, accept an explicit override dir; otherwise always
+  // use the run's own calibration dir (enforced above for normal runs too).
+  const calibrationDirForH4 = (SKIP_COLLECTION && CALIBRATION_DIR_OVERRIDE)
+    ? CALIBRATION_DIR_OVERRIDE
+    : runPaths.calibrationDir;
+  try {
+    scoringJudgeA = loadJudgeModel(calibrationDirForH4, "a");
+    scoringJudgeB = loadJudgeModel(calibrationDirForH4, "b");
+    console.log(`[H4] Judge A identity: ${scoringJudgeA}`);
+    console.log(`[H4] Judge B identity: ${scoringJudgeB}`);
+    if (SKIP_COLLECTION && CALIBRATION_DIR_OVERRIDE) {
+      console.log(`[H4] Using calibration dir override (--skip-collection): ${CALIBRATION_DIR_OVERRIDE}`);
+    }
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (SKIP_COLLECTION) {
+      // Non-fatal under --skip-collection: mark non-publishable and continue
+      // with the env-var fallback so re-scoring still produces a result.
+      const reason =
+        `H4 judge identity unavailable under --skip-collection: ${errMsg}. ` +
+        `Pass --calibration-dir <path> pointing to a prior calibration run to resolve.`;
+      updatePublishability(ctx.runDir, false, reason);
+      console.error(
+        `\n[H4 WARNING] ══════════════════════════════════════════════════════\n` +
+        `  Could not load calibrated judge identity — run marked NON-PUBLISHABLE.\n` +
+        `  Reason:   ${errMsg}\n` +
+        `  Fallback: judgeA=${scoringJudgeA}  judgeB=${scoringJudgeB}  (env-var defaults)\n` +
+        `  Fix:      re-run with --calibration-dir <path-to-prior-calibration-dir>\n` +
+        `════════════════════════════════════════════════════════════════════\n`,
+      );
+    } else {
+      // Fatal on a normal (non-skip) run — calibration is a hard gate.
       updatePublishability(
         ctx.runDir,
         false,
-        `Judge identity validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        `Judge identity validation failed: ${errMsg}`,
       );
-      console.error(`\n[ABORT] ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`\n[ABORT] ${errMsg}`);
       process.exit(1);
     }
   }

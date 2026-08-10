@@ -97,6 +97,23 @@ export function removeBenchmarkRoundTripSentinel(runDir: string): void {
  *   - the artifact file does not exist
  *   - the file cannot be parsed
  *   - the `model` field is absent or empty
+ *   - the calibration status is not "PASSED"
+ *
+ * H4 invariant — skip-collection exception
+ * ─────────────────────────────────────────
+ * This function is called unconditionally by the orchestrator, including when
+ * --skip-collection is set (re-scoring only).  Failure semantics differ:
+ *
+ *   Normal run:         hard abort.  Calibration is a mandatory gate.
+ *
+ *   --skip-collection:  the orchestrator catches the throw, marks the run
+ *                       NON-PUBLISHABLE with a clear reason, logs a loud
+ *                       warning, and continues with env-var fallback values.
+ *                       Pass --calibration-dir <path> to a prior calibration
+ *                       run to prevent the non-publishable downgrade.
+ *
+ * This function always throws — it never degrades silently or falls back
+ * to env vars itself.  The caller owns the failure policy.
  */
 export function loadJudgeModel(
   calibrationDir: string,
