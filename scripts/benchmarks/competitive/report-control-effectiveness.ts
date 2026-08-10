@@ -41,6 +41,7 @@ import {
   ACTIVE_FAMILIES,
   SCHEMA_RESERVED_FAMILIES,
 } from "../../../server/lib/benchmark/control-fixture-schema";
+import { renderWithheldBreakdown as renderWithheldBreakdownFn } from "./ce-summary-aggregation";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -408,28 +409,7 @@ function section9HumanOutcomes(): string {
 // ── H7: Withheld breakdown table ──────────────────────────────────────────
 
 function renderWithheldBreakdown(): string {
-  const wb = (summary as unknown as Record<string, unknown>).withheld_breakdown as {
-    product_failure_canned_no_usable_answer: number;
-    correct_withhold: number;
-    unknown_withhold: number;
-    total_withheld: number;
-  } | undefined;
-
-  if (!wb || wb.total_withheld === 0) return "";
-
-  return (
-    heading(3, "Withheld Pair Breakdown") +
-    table(
-      ["Classification", "Count"],
-      [
-        ["product_failure_canned_no_usable_answer", String(wb.product_failure_canned_no_usable_answer)],
-        ["correct_withhold", String(wb.correct_withhold)],
-        ["unknown_withhold", String(wb.unknown_withhold)],
-        ["**Total withheld**", `**${wb.total_withheld}**`],
-      ],
-    ) +
-    "\n"
-  );
+  return renderWithheldBreakdownFn(summary.withheld_breakdown);
 }
 
 // ── Assemble report ────────────────────────────────────────────────────────

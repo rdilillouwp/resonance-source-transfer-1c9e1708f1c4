@@ -35,6 +35,10 @@ import {
   CONTROL_EFFECTIVENESS_DIMENSIONS,
 } from "../../../server/lib/benchmark/control-effectiveness";
 import type { ScoredRun, GroupScoringResult } from "../../../server/lib/benchmark/control-effectiveness";
+import {
+  aggregateWithheldBreakdown,
+  aggregateFamilyCoverage,
+} from "./ce-summary-aggregation";
 
 // ── HTTPS helper for LLM judge calls ──────────────────────────────────────
 
@@ -548,32 +552,13 @@ async function main(): Promise<void> {
   }
 
   // H5 — Family coverage: count pairs (all valid pairs, not just causal) per family
-  const family_coverage: Record<string, number> = {};
-  for (const result of [...causalScoreboard, ...supplementalRecord]) {
-    const family = fixtureMap.get(result.fixture_id)?.failureFamily ?? "unknown";
-    family_coverage[family] = (family_coverage[family] ?? 0) + 1;
-  }
+  const family_coverage = aggregateFamilyCoverage(
+    [...causalScoreboard, ...supplementalRecord],
+    fixtureMap,
+  );
 
   // H7 — Withheld breakdown: classify all pairs with withheld_classification set
-  const withheld_breakdown = {
-    product_failure_canned_no_usable_answer: 0,
-    correct_withhold: 0,
-    unknown_withhold: 0,
-    total_withheld: 0,
-  };
-  for (const pair of pairs) {
-    const wc = (pair as Record<string, unknown>).withheld_classification as string | null | undefined;
-    if (wc === "product_failure_canned_no_usable_answer") {
-      withheld_breakdown.product_failure_canned_no_usable_answer++;
-      withheld_breakdown.total_withheld++;
-    } else if (wc === "correct_withhold") {
-      withheld_breakdown.correct_withhold++;
-      withheld_breakdown.total_withheld++;
-    } else if (wc === "unknown_withhold") {
-      withheld_breakdown.unknown_withhold++;
-      withheld_breakdown.total_withheld++;
-    }
-  }
+  const withheld_breakdown = aggregateWithheldBreakdown(pairs);
 
   const summary: ControlEffectivenessSummary = {
     generated_at_iso: new Date().toISOString(),
