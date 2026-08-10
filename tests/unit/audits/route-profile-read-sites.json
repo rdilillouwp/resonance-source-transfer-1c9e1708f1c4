@@ -901,7 +901,7 @@
     "column": 76,
     "name": "routeProfile",
     "bucket": "guarded",
-    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" · \" + (sess.routeProfile || \"full\");"
+    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" \u00b7 \" + (sess.routeProfile || \"full\");"
   },
   {
     "file": "server/routes.ts",
@@ -2545,7 +2545,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 9676,
+    "line": 9685,
     "column": 35,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2713,7 +2713,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11859,
+    "line": 11868,
     "column": 14,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2721,7 +2721,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12060,
+    "line": 12069,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2753,7 +2753,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12219,
+    "line": 12228,
     "column": 127,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2761,7 +2761,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12341,
+    "line": 12350,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2777,7 +2777,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12495,
+    "line": 12504,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2785,7 +2785,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12598,
+    "line": 12607,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2793,7 +2793,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12673,
+    "line": 12682,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -4381,7 +4381,7 @@
     "column": 94,
     "name": "routeProfile",
     "bucket": "unguarded",
-    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,"
+    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,"
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",

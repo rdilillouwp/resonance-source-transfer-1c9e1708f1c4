@@ -664,7 +664,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 9676,
+    "line": 9685,
     "column": 35,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
@@ -672,7 +672,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11859,
+    "line": 11868,
     "column": 14,
     "name": "routeProfile",
     "category": "display-report-or-non-enforcement",
@@ -680,7 +680,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12219,
+    "line": 12228,
     "column": 127,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",

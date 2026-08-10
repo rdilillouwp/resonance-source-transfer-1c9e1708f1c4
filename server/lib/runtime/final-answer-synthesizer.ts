@@ -5199,6 +5199,15 @@ No internal labels. No process references.`;
 export const __INTERNAL_buildReducedSynthesisPrompt = buildReducedSynthesisPrompt;
 export const __INTERNAL_buildFallbackPrompt = buildFallbackPrompt;
 
+// H12 test seams — expose route prompt builders so unit tests can verify that
+// synthesisObligations are correctly interpolated into each route's prompt text
+// without having to spin up the full synthesizeFinalAnswer pipeline.
+export const __INTERNAL_buildSynthesisPrompt = buildSynthesisPrompt;
+export const __INTERNAL_buildPersonalAdvisoryReflectionPrompt = buildPersonalAdvisoryReflectionPrompt;
+export const __INTERNAL_buildDecisionEthicsTradeoffPrompt = buildDecisionEthicsTradeoffPrompt;
+export const __INTERNAL_buildResearchAnalysisEvidencePrompt = buildResearchAnalysisEvidencePrompt;
+export const __INTERNAL_buildSymbolicCreativePlatformPrompt = buildSymbolicCreativePlatformPrompt;
+
 function buildFailsafePrompt(originalUserInput: string, standardOutput: string): string {
   const questionShape = classifyQuestionShape(originalUserInput);
   const formatDirective = buildFormatDirective(questionShape);
