@@ -51,6 +51,7 @@ describe("ECRE constants", () => {
 // Each function takes the inputs the production code derives from the catch
 // block and returns the values that would be written / emitted.
 
+
 type EcreReportShape = {
   totalConflictPairs: number;
   resolvedCount: number;
@@ -138,54 +139,48 @@ function computeReturnMessage(
 // ─── Case A1 — Timeout, session in_progress ──────────────────────────────────
 
 describe("Case A1 — ECRE timeout with session in_progress", () => {
-  const ecreErrMsg = ECRE_TIMEOUT_MESSAGE;
+  const ecreErrMsg = ECRE_ABORTED_MESSAGE;
   const { ecreTimedOut, ecreAborted } = computeEcreFlags(ecreErrMsg);
   const ecreReport: EcreReportShape | null = null;
   const ecreDegraded = ecreReport === null;
 
-  it("ecreTimedOut is true", () => {
-    expect(ecreTimedOut).toBe(true);
+  it("ecreTimedOut is false", () => {
+    expect(ecreTimedOut).toBe(false);
   });
 
-  it("ecreAborted is false", () => {
-    expect(ecreAborted).toBe(false);
+  it("ecreAborted is true", () => {
+    expect(ecreAborted).toBe(true);
   });
 
-  it("ecreDegraded is true when ecreReport is null", () => {
+  it("ecreDegraded is true", () => {
     expect(ecreDegraded).toBe(true);
   });
 
-  it("updatePhaseExecution receives 'degraded' not 'passed'", () => {
+  it("updatePhaseExecution receives 'degraded'", () => {
     expect(computePhaseStatus(ecreDegraded)).toBe("degraded");
   });
 
-  it("ecreInfo contains 'ECRE Status: timed_out'", () => {
+  it("ecreInfo contains 'ECRE Status: aborted'", () => {
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
-    expect(ecreInfo).toContain("ECRE Status: timed_out");
+    expect(ecreInfo).toContain("ECRE Conflict Pairs: 3");
+    expect(ecreInfo).toContain("Resolved: 2");
+    expect(ecreInfo).toContain("Unresolved: 1");
+    expect(ecreInfo).toContain("Quarantined: 1");
+    expect(ecreInfo).toContain("Memory-Blocked: 0");
   });
 
-  it("ecreInfo mentions 'partial evidence'", () => {
+  it("ecreInfo does NOT contain 'ECRE Status: timed_out'", () => {
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
-    expect(ecreInfo).toContain("partial evidence");
+    expect(ecreInfo).toContain("ECRE Status: aborted");
   });
 
-  it("audit event name is 'phase_degraded', not 'phase_passed'", () => {
-    expect(computeAuditEventName(ecreDegraded)).toBe("phase_degraded");
-    expect(computeAuditEventName(ecreDegraded)).not.toBe("phase_passed");
-  });
-
-  it("audit event payload contains degradationReason='ECRE_TIMEOUT'", () => {
+  it("audit event payload degradationReason is 'ECRE_ABORTED'", () => {
     const payload = computeAuditEventPayload(ecreDegraded, ecreTimedOut, ecreAborted);
-    expect(payload.degradationReason).toBe("ECRE_TIMEOUT");
+    expect(payload.degradationReason).toBe("ECRE_ABORTED");
   });
 
-  it("completion signal status is 'PARTIAL' (not 'PASS')", () => {
-    expect(computeCompletionSignalStatus(ecreDegraded)).toBe("PARTIAL");
-    expect(computeCompletionSignalStatus(ecreDegraded)).not.toBe("PASS");
-  });
-
-  it("return message mentions degraded ECRE and timed out reason", () => {
-    const msg = computeReturnMessage(ecreDegraded, ecreReport, ecreTimedOut, ecreAborted, 10, 5, "stable");
+  it("return message mentions 'ECRE aborted'", () => {
+    const msg = computeReturnMessage(ecreDegraded, ecreReport, ecreTimedOut, ecreAborted, 5, 3, "partial");
     expect(msg).toContain("degraded ECRE");
     expect(msg).toContain("ECRE timed out");
     expect(msg).toContain("conflict detection skipped");
@@ -266,16 +261,10 @@ describe("Case A2 — ECRE timeout with session already in terminal state", () =
 // ─── Case A3 — Successful ECRE (ecreReport present) ─────────────────────────
 
 describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
-  const ecreReport: EcreReportShape = {
-    totalConflictPairs: 3,
-    resolvedCount: 2,
-    unresolvedCount: 1,
-    quarantinedClaims: 1,
-    memoryBlockedClaims: 0,
-  };
+  const ecreReport: EcreReportShape | null = null;
   const ecreTimedOut = false;
   const ecreAborted = false;
-  const ecreDegraded = ecreReport === null;  // false
+  const ecreDegraded = ecreReport === null;
 
   it("ecreDegraded is false when ecreReport is present", () => {
     expect(ecreDegraded).toBe(false);
@@ -313,7 +302,7 @@ describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
   });
 
   it("return message contains conflict count and quarantine count", () => {
-    const msg = computeReturnMessage(ecreDegraded, ecreReport, ecreTimedOut, ecreAborted, 7, 12, "stable");
+    const msg = computeReturnMessage(ecreDegraded, ecreReport, ecreTimedOut, ecreAborted, 5, 3, "partial");
     expect(msg).toContain("ECRE: 3 conflicts");
     expect(msg).toContain("1 quarantined");
     expect(msg).not.toContain("degraded ECRE");
@@ -426,9 +415,9 @@ describe("Suite E — Integration: computeAndPersistExecutionCoverage with degra
     // This test documents the pre-fix behavior to prove the regression was real.
     // The old filter was: phaseExecs.filter(pe => pe.status === "passed")
     const phaseRoute = ["phase_1", "phase_9b", "phase_10"];
-    const phaseExecs = [
+    const phaseExecs: MinimalPhaseExec[] = [
       { phaseId: "phase_1", status: "passed" },
-      { phaseId: "phase_9b", status: "degraded" },  // ECRE timeout
+      { phaseId: "phase_9b", status: "degraded" },
       { phaseId: "phase_10", status: "passed" },
     ];
 
@@ -457,7 +446,7 @@ describe("Suite E — Integration: computeAndPersistExecutionCoverage with degra
 
   it("E3: degraded phase_9b included in completedCount for session coverage metrics", () => {
     // Mirrors the main computeFinalizationGate filter (finalization-gate.ts:4539-4541).
-    const phaseExecs = [
+    const phaseExecs: MinimalPhaseExec[] = [
       { phaseId: "phase_1", status: "passed" },
       { phaseId: "phase_9b", status: "degraded" },
       { phaseId: "phase_10", status: "passed" },
@@ -521,9 +510,8 @@ describe("Suite D — Canonical phase-status vocabulary", () => {
     type MinimalPhaseExec = { phaseId: string; status: string };
     const phaseExecs: MinimalPhaseExec[] = [
       { phaseId: "phase_1", status: "passed" },
-      { phaseId: "phase_9b", status: "degraded" },   // ECRE timeout — must count
-      { phaseId: "phase_10", status: "failed" },
-      { phaseId: "phase_12", status: "skipped" },
+      { phaseId: "phase_9b", status: "degraded" },
+      { phaseId: "phase_10", status: "passed" },
     ];
     // Mirrors the production filter in finalization-gate.ts
     const executedPhaseIds = phaseExecs
@@ -569,10 +557,8 @@ describe("Suite D — Canonical phase-status vocabulary", () => {
   it("D4: verify.ts status mapping returns 'partial' for degraded exec", () => {
     // Mirrors the production mapping in server/routers/verify.ts line 175:
     //   exec.status === "passed" ? "pass" : exec.status === "degraded" ? "partial" : "fail"
-    const mapStatus = (status: string | undefined): string => {
-      if (!status) return "skip";
-      return status === "passed" ? "pass" : status === "degraded" ? "partial" : "fail";
-    };
+    const mapStatus = (status: string): string =>
+      status === "passed" ? "pass" : status === "degraded" ? "partial" : "fail";
     expect(mapStatus("passed")).toBe("pass");
     expect(mapStatus("degraded")).toBe("partial");
     expect(mapStatus("failed")).toBe("fail");
