@@ -137,4 +137,32 @@ describe("Task #1187 (Step 2) — adaptive_intelligence narrow-field writes", ()
     const ai = (row?.adaptiveIntelligence as Record<string, unknown>) ?? {};
     expect(ai.deliveryState).toBe("delivered_advisory");
   });
+
+  it("allows inputContentType as an atomic narrow write", async () => {
+    const sessionId = await makeSession();
+    await expect(
+      storage.updateSessionAdaptiveIntelligenceField(
+        sessionId,
+        "inputContentType",
+        "factual",
+      ),
+    ).resolves.not.toThrow();
+    const row = await storage.getSession(sessionId);
+    const ai = (row?.adaptiveIntelligence as Record<string, unknown>) ?? {};
+    expect(ai.inputContentType).toBe("factual");
+  });
+
+  it("allows psychLockedRouteShadowOnly as an atomic narrow write", async () => {
+    const sessionId = await makeSession();
+    await expect(
+      storage.updateSessionAdaptiveIntelligenceField(
+        sessionId,
+        "psychLockedRouteShadowOnly",
+        true,
+      ),
+    ).resolves.not.toThrow();
+    const row = await storage.getSession(sessionId);
+    const ai = (row?.adaptiveIntelligence as Record<string, unknown>) ?? {};
+    expect(ai.psychLockedRouteShadowOnly).toBe(true);
+  });
 });

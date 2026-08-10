@@ -175,6 +175,16 @@ export const ADAPTIVE_INTELLIGENCE_NARROW_FIELDS: ReadonlySet<string> = new Set(
   "deliveryState",
   "toneCodeSelected",
   "nonObviousFlavor",
+  // Task #2829: inputContentType is stamped at public-run ingress and read by
+  // routing and Phase-1 directive logic. It is a top-level scalar with no
+  // canonical publication, route-lock, or execution-coverage guard semantics.
+  // Atomic jsonb_set is safe.
+  "inputContentType",
+  // Task #2829: psychLockedRouteShadowOnly is a top-level scalar flag that
+  // preserves whether the locked psychology route is shadow-only. It does not
+  // own canonical route-lock state and does not require the guarded full
+  // merge path.
+  "psychLockedRouteShadowOnly",
   // Task #1371: promptHash must be written atomically (jsonb_set) to avoid
   // being clobbered by concurrent read-modify-write calls to
   // updateSessionAdaptiveIntelligence that read the row before this stamp
