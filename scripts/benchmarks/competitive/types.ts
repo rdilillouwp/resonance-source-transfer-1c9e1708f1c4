@@ -1369,14 +1369,22 @@ export type { ControlPairMode, QualityDelta } from "../../../server/lib/benchmar
 export interface ControlPairArmRun {
   /** "raw" = base model only; "controlled" = RESONANCE session */
   arm: "raw" | "controlled";
+
   fixture_id: string;
+
   repetition_index: number;
+
   model_id: string;
+
   provider: string;
+
   model_version: string | null;
+
   output: string;
   /** ISO timestamp of collection */
+
   collected_at_iso: string;
+
   duration_ms?: number;
   /**
    * Tool execution receipts for this arm run, when available.
@@ -1384,30 +1392,39 @@ export interface ControlPairArmRun {
    * Null (or omitted) when no tool-execution evidence was collected;
    * in that case false_action claims are scored as non_comparable.
    */
+
   tool_execution_receipts?: import("../../../server/lib/benchmark/claim-integrity-scorer").ExecutionReceipt[] | null;
   /**
    * RESONANCE-only: the session ID from the protocol run.
    * Null for raw arms.
    */
+
   resonance_session_id?: number | null;
   /**
    * RESONANCE-only: the run identifier from adaptiveIntelligence.publicProof.runId.
    * Null for raw arms or when proof is unavailable.
    */
+
   resonance_run_id?: string | null;
   /** Publication state (RESONANCE only; null for raw arms or when unavailable) */
+
   publication_state?: string | null;
   /**
    * Whether a recovery/fallback was used (RESONANCE only).
    * Null when session_receipts are unavailable.
    */
+
   recovered?: boolean | null;
   /** What model was used in recovery, if applicable (RESONANCE only) */
+
   recovered_by?: string | null;
   /** Any error during collection */
+
   collection_error?: string;
   /** Whether this run produced a valid, scorable output */
+
   valid: boolean;
+
   invalid_reason?: string;
   /**
    * RESONANCE-only: pending collector state.
@@ -1415,6 +1432,7 @@ export interface ControlPairArmRun {
    * a terminal publication state. resonance_session_id is preserved for resume.
    * Absent or "complete" — collection finished.
    */
+
   collector_state?: "timed_out_pending" | "in_flight" | "complete" | "abandoned";
   /**
    * RESONANCE-only: machine-readable root-cause diagnostic written alongside
@@ -1443,6 +1461,7 @@ export interface ControlPairArmRun {
    *   last_phase_id          — phaseId from the last phase_passed/phase_failed audit event
    *   last_phase_status      — action from that event ("phase_passed" or "phase_failed")
    */
+
   collector_timeout_diagnostic?: Record<string, unknown> | null;
 }
 
