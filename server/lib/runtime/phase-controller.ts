@@ -5039,6 +5039,30 @@ Return ONLY the question text, nothing else.`,
               `[H10][PHASE-TRUTH] Session ${sessionId}: No viable synthesis candidates.`,
               { degradedRequiredPhases: _h9DegradedRequired, reasonCode: _h10Err.code },
             );
+            // H10 terminal write — persist knowledge_gap status so the session is
+            // never left as in_progress. Without this write the watchdog waits for
+            // its full timeout before force-failing, producing a generic failure
+            // reason instead of the machine-readable NO_VIABLE_PHASE_CANDIDATES code.
+            // noUsableAnswerReason is already stamped by H11 above before we reach
+            // this point, so the AI blob carries the root-cause code independently.
+            try {
+              await writeCanonicalTerminalStatus({
+                sessionId,
+                reason: "hard_withhold",
+                inputs: {
+                  hasDeliverable: false,
+                  hardWithheld: true,
+                  certificationBlocked: false,
+                  infrastructureFailed: false,
+                },
+                storage,
+              });
+            } catch (_h10WriteErr: unknown) {
+              console.error(
+                `[H10] Terminal write failed for session ${sessionId} — watchdog will handle recovery:`,
+                _h10WriteErr instanceof Error ? _h10WriteErr.message : String(_h10WriteErr),
+              );
+            }
             if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
             return { ecpeSummary: null };
           }

@@ -12,6 +12,7 @@ import {
   computeDegradedRequiredPhases,
 } from "../../../server/lib/runtime/phase-controller";
 import { NoViableSynthesisCandidateError } from "../../../server/lib/runtime/synthesis-errors";
+import { normalizeTerminalSessionStatus } from "../../../server/lib/runtime/four-layer-contract";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // H9 — computeSynthesisCandidateInventory
@@ -220,5 +221,63 @@ describe("NoViableSynthesisCandidateError", () => {
     expect(errorThrown).not.toBeNull();
     expect(errorThrown!.code).toBe("NO_VIABLE_PHASE_CANDIDATES");
     expect(errorThrown!.sessionId).toBe(123);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// H10 terminal write — session must not remain in_progress
+//
+// When H10 fires, the code calls writeCanonicalTerminalStatus with
+//   { hasDeliverable: false, hardWithheld: true, certificationBlocked: false,
+//     infrastructureFailed: false }
+// This test verifies the normalizeTerminalSessionStatus mapping used by that
+// call produces a canonical status that is NOT "in_progress". The concrete
+// terminal DB value is "knowledge_gap" (via hardlocked → withheld → knowledge_gap).
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("H10 terminal-write inputs produce a non-in_progress status", () => {
+  const H10_INPUTS = {
+    hasDeliverable: false,
+    hardWithheld: true,
+    certificationBlocked: false,
+    infrastructureFailed: false,
+  } as const;
+
+  it("normalizeTerminalSessionStatus returns 'hardlocked' for H10 inputs", () => {
+    const status = normalizeTerminalSessionStatus(H10_INPUTS);
+    expect(status).toBe("hardlocked");
+  });
+
+  it("H10 canonical status is not 'failed' (infra failure is not signalled)", () => {
+    const status = normalizeTerminalSessionStatus(H10_INPUTS);
+    expect(status).not.toBe("failed");
+  });
+
+  it("H10 canonical status is not 'completed' or 'completed_with_errors'", () => {
+    const status = normalizeTerminalSessionStatus(H10_INPUTS);
+    expect(status).not.toBe("completed");
+    expect(status).not.toBe("completed_with_errors");
+  });
+
+  it("hardWithheld=true overrides hasDeliverable=false to produce hardlocked (not failed)", () => {
+    // Both flags are false/false for a no-candidate scenario.
+    // hardWithheld=true is the decisive signal and must win over infrastructureFailed=false.
+    const statusWithHardWithhold = normalizeTerminalSessionStatus({
+      hasDeliverable: false,
+      hardWithheld: true,
+      certificationBlocked: false,
+      infrastructureFailed: false,
+    });
+    // infra_failure path (would leave generic "failed" with no specific root cause):
+    const statusWithInfraFail = normalizeTerminalSessionStatus({
+      hasDeliverable: false,
+      hardWithheld: false,
+      certificationBlocked: false,
+      infrastructureFailed: true,
+    });
+    expect(statusWithHardWithhold).toBe("hardlocked");
+    expect(statusWithInfraFail).toBe("failed");
+    // H10 must NOT resolve to "failed" — the withhold is deliberate, not an infra crash.
+    expect(statusWithHardWithhold).not.toBe("failed");
   });
 });
