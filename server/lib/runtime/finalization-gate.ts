@@ -5365,6 +5365,20 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     const degradedPhaseExecIds = phaseExecs
       .filter(pe => pe.status === "degraded")
       .map(pe => pe.phaseId);
+    // Task #2839 — ECRE degradation tombstone. If phase_9b ever exited with a
+    // degraded ECRE result (timeout, abort, unavailable) during any earlier
+    // execution of this session, the phase-controller stamps hadEcreDegradation=true
+    // on adaptiveIntelligence. This flag survives a retry: if the session resumed
+    // and phase_9b re-ran successfully (setting its phaseExecution row to "passed"),
+    // the degradedPhaseExecIds filter above would no longer catch it. Reading
+    // hadEcreDegradation here ensures a prior ECRE degradation can never be
+    // silently forgiven by a lucky successful re-run.
+    //
+    // Decision (Task #2839): a successful re-run of phase_9b does NOT clear the
+    // prior degradation. Earlier phases downstream of phase_9b may have operated
+    // on incomplete ECRE data; a second passing run cannot retroactively validate
+    // those outputs. The tombstone is permanent for the lifetime of the session.
+    const hadEcreDegradationTombstone = ai.hadEcreDegradation === true;
     // Task #2229 (WS2 — "Certified Means What Was Checked"): degrade when
     // epistemicGroundingPassed === false regardless of route type. The previous
     // isEmpiricalPrompt guard was added to avoid blocking advisory routes where
@@ -5376,6 +5390,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     // be withheld.
     const structuralDegraded = degradedSubsystems.length > 0 ||
       degradedPhaseExecIds.length > 0 ||
+      hadEcreDegradationTombstone ||
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
@@ -5411,6 +5426,14 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
       }
       if (degradedPhaseExecIds.length > 0) {
         reasons.push(`Phase execution(s) degraded (sub-process failure, e.g. ECRE timeout): ${degradedPhaseExecIds.join(", ")}`);
+      }
+      if (hadEcreDegradationTombstone && degradedPhaseExecIds.length === 0) {
+        // degradedPhaseExecIds is empty (phase_9b re-ran and passed on retry), but
+        // the hadEcreDegradation tombstone confirms a prior degraded run occurred.
+        // Surface this explicitly so the audit trail explains why certification was withheld.
+        // Note: the tombstone is set for any degraded ECRE exit (timeout, abort, or
+        // unavailable) — the message is intentionally source-neutral.
+        reasons.push("Prior ECRE degradation tombstoned (hadEcreDegradation=true): phase_9b experienced a degraded ECRE run on an earlier execution; a subsequent successful re-run does not forgive prior incomplete conflict detection");
       }
       if (degradedSubsystems.length > 0) {
         reasons.push(`Degraded subsystems: ${degradedSubsystems.join(", ")}`);

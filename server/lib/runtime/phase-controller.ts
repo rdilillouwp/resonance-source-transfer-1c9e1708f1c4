@@ -15063,6 +15063,26 @@ async function advanceSessionInner(
       const phase9bStepHash = computeCanonicalStepHash(prevHash9b, "phase_9b", inputHash9b, outputHash9b, ts9b, provider);
       const phase9bStepHashTs = String(ts9b);
       const ecreDegraded = ecreReport === null;
+      // Task #2839 — Tombstone ECRE degradation in adaptiveIntelligence BEFORE
+      // marking the phase execution row. Writing the tombstone first is critical:
+      // if the AI patch fails, the outer catch marks the phase as failed, preventing
+      // a state where the execution row is "degraded" but no tombstone was persisted.
+      // This is the fail-closed ordering — a failed tombstone write means the session
+      // cannot proceed rather than silently losing the degradation signal.
+      //
+      // The tombstone persists independently of the phaseExecution row. If the
+      // session resumes and phase_9b re-runs successfully (overwriting the row to
+      // "passed"), hadEcreDegradation=true in adaptiveIntelligence still fires
+      // structuralDegraded in finalization-gate.ts, preventing certification.
+      //
+      // Decision (Task #2839): prior ECRE degradation is NOT forgiven by a
+      // successful re-run — earlier phases may have operated on incomplete conflict-
+      // detection data and cannot be retroactively validated.
+      if (ecreDegraded) {
+        // Propagates on failure — the outer try/catch marks the phase as failed,
+        // ensuring a write failure never silently allows an uncertified tombstone.
+        await patchAdaptiveIntelligence(sessionId, { hadEcreDegradation: true });
+      }
       await storage.updatePhaseExecution(phaseExec.id, ecreDegraded ? "degraded" : "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider);
       await legacyWritePhaseProgressStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, ecreDegraded ? "phase_degraded" : "phase_passed", {

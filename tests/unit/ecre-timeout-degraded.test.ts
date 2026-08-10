@@ -160,18 +160,16 @@ describe("Case A1 — ECRE timeout with session in_progress", () => {
     expect(computePhaseStatus(ecreDegraded)).toBe("degraded");
   });
 
-  it("ecreInfo contains 'ECRE Status: aborted'", () => {
+  it("ecreInfo contains 'ECRE Status: aborted' (no conflict-pair data — ecreReport is null)", () => {
+    // ecreReport=null on abort: info string is the status sentinel, not conflict metrics.
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
-    expect(ecreInfo).toContain("ECRE Conflict Pairs: 3");
-    expect(ecreInfo).toContain("Resolved: 2");
-    expect(ecreInfo).toContain("Unresolved: 1");
-    expect(ecreInfo).toContain("Quarantined: 1");
-    expect(ecreInfo).toContain("Memory-Blocked: 0");
+    expect(ecreInfo).toContain("ECRE Status: aborted");
+    expect(ecreInfo).not.toContain("ECRE Conflict Pairs");
   });
 
   it("ecreInfo does NOT contain 'ECRE Status: timed_out'", () => {
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
-    expect(ecreInfo).toContain("ECRE Status: aborted");
+    expect(ecreInfo).not.toContain("ECRE Status: timed_out");
   });
 
   it("audit event payload degradationReason is 'ECRE_ABORTED'", () => {
@@ -182,7 +180,7 @@ describe("Case A1 — ECRE timeout with session in_progress", () => {
   it("return message mentions 'ECRE aborted'", () => {
     const msg = computeReturnMessage(ecreDegraded, ecreReport, ecreTimedOut, ecreAborted, 5, 3, "partial");
     expect(msg).toContain("degraded ECRE");
-    expect(msg).toContain("ECRE timed out");
+    expect(msg).toContain("ECRE aborted");         // abort, not timeout
     expect(msg).toContain("conflict detection skipped");
   });
 
@@ -261,10 +259,19 @@ describe("Case A2 — ECRE timeout with session already in terminal state", () =
 // ─── Case A3 — Successful ECRE (ecreReport present) ─────────────────────────
 
 describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
-  const ecreReport: EcreReportShape | null = null;
+  // ecreReport must be non-null to simulate a successful ECRE run.
+  // The original fixture had null here, making ecreDegraded=true and
+  // invalidating all A3 assertions (Task #2857 tracks the repair).
+  const ecreReport: EcreReportShape = {
+    totalConflictPairs: 3,
+    resolvedCount: 2,
+    unresolvedCount: 1,
+    quarantinedClaims: 1,
+    memoryBlockedClaims: 0,
+  };
   const ecreTimedOut = false;
   const ecreAborted = false;
-  const ecreDegraded = ecreReport === null;
+  const ecreDegraded = ecreReport === null; // false — report is present
 
   it("ecreDegraded is false when ecreReport is present", () => {
     expect(ecreDegraded).toBe(false);
@@ -366,8 +373,28 @@ vi.mock("../../server/storage", () => ({
     getSession: vi.fn(),
     getPhaseExecutions: vi.fn(),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
+    // Fire-and-forget calls inside computeFinalizationGate contamination check.
+    // Must be present so vi.fn() resolves cleanly rather than throwing, which
+    // would surface as an unhandled rejection even though the block has .catch().
+    getAuditLogs: vi.fn().mockResolvedValue([]),
+    createAuditLog: vi.fn().mockResolvedValue(undefined),
+    // Called by ADES Path B (gate-approved body write-back, line ~5138).
+    updateSessionSynthesizedOutput: vi.fn().mockResolvedValue(undefined),
   },
 }));
+
+// Partially mock ades-containment so that selectPublishableBodyViaTruthIntegrityGate
+// can be configured per-test, while all other exports (checkAdesDiagnosticLeak, etc.)
+// stay real. Without this, the real truth-integrity gate runs against the mock
+// synthesized output ("A".repeat(200)) and withholds it, causing computeFinalizationGate
+// to ADES-early-return before reaching the structuralDegraded check.
+vi.mock("../../server/lib/runtime/ades-containment", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../server/lib/runtime/ades-containment")>();
+  return {
+    ...real,
+    selectPublishableBodyViaTruthIntegrityGate: vi.fn(),
+  };
+});
 
 describe("Suite E — Integration: computeAndPersistExecutionCoverage with degraded phase_9b", () => {
   it("E1: degraded phase_9b is in executedPhaseIds — no silent-skip violation fires", async () => {
@@ -509,9 +536,10 @@ describe("Suite D — Canonical phase-status vocabulary", () => {
   it("D3: executedPhaseIds logic includes degraded phases (not-skipped)", () => {
     type MinimalPhaseExec = { phaseId: string; status: string };
     const phaseExecs: MinimalPhaseExec[] = [
-      { phaseId: "phase_1", status: "passed" },
+      { phaseId: "phase_1",  status: "passed" },
       { phaseId: "phase_9b", status: "degraded" },
-      { phaseId: "phase_10", status: "passed" },
+      { phaseId: "phase_10", status: "failed" },   // failed is NOT in the executed filter
+      { phaseId: "phase_12", status: "skipped" },  // skipped is NOT in the executed filter
     ];
     // Mirrors the production filter in finalization-gate.ts
     const executedPhaseIds = phaseExecs
@@ -519,7 +547,7 @@ describe("Suite D — Canonical phase-status vocabulary", () => {
       .map(pe => pe.phaseId);
 
     expect(executedPhaseIds).toContain("phase_1");
-    expect(executedPhaseIds).toContain("phase_9b");    // degraded → executed
+    expect(executedPhaseIds).toContain("phase_9b");     // degraded → executed
     expect(executedPhaseIds).not.toContain("phase_10"); // failed is NOT executed
     expect(executedPhaseIds).not.toContain("phase_12"); // skipped is NOT executed
   });
@@ -555,10 +583,14 @@ describe("Suite D — Canonical phase-status vocabulary", () => {
 
   // D4 — verify.ts status mapping: "degraded" → "partial"
   it("D4: verify.ts status mapping returns 'partial' for degraded exec", () => {
-    // Mirrors the production mapping in server/routers/verify.ts line 175:
-    //   exec.status === "passed" ? "pass" : exec.status === "degraded" ? "partial" : "fail"
-    const mapStatus = (status: string): string =>
-      status === "passed" ? "pass" : status === "degraded" ? "partial" : "fail";
+    // Mirrors the production mapping in server/routers/verify.ts:
+    // Phases with no exec row (undefined status) map to "skip";
+    // passed → "pass", degraded → "partial", anything else → "fail".
+    const mapStatus = (status: string | undefined): string =>
+      status === undefined ? "skip"
+      : status === "passed" ? "pass"
+      : status === "degraded" ? "partial"
+      : "fail";
     expect(mapStatus("passed")).toBe("pass");
     expect(mapStatus("degraded")).toBe("partial");
     expect(mapStatus("failed")).toBe("fail");
@@ -713,5 +745,386 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
     // Sanity: other statuses unaffected.
     expect(mapSessionViewState("passed", 0)).toBe("complete");
     expect(mapSessionViewState("failed", 0)).toBe("failed");
+  });
+});
+
+// ─── Suite G — hadEcreDegradation tombstone (Task #2839) ─────────────────────
+//
+// Verifies the tombstoning decision: once phase_9b exits degraded, the
+// hadEcreDegradation flag is stamped on adaptiveIntelligence and NEVER cleared.
+// A subsequent successful re-run of phase_9b (status="passed") does not remove
+// the flag — the structuralDegraded predicate in finalization-gate.ts checks
+// BOTH degradedPhaseExecIds AND hadEcreDegradation so the session cannot be
+// certified even after a lucky retry.
+
+describe("Suite G — hadEcreDegradation tombstone survives successful re-run", () => {
+  // G1 — tombstone written on degraded exit, not on pass
+  it("G1: hadEcreDegradation tombstone is written only when ecreDegraded=true", () => {
+    // Mirrors the exact condition in phase-controller.ts Task #2839 patch:
+    //   if (ecreDegraded) { patchAdaptiveIntelligence(sessionId, { hadEcreDegradation: true }) }
+    const shouldWriteTombstone = (ecreReport: EcreReportShape | null): boolean => {
+      const ecreDegraded = ecreReport === null;
+      return ecreDegraded;
+    };
+
+    // Degraded (no ecreReport) → tombstone written.
+    expect(shouldWriteTombstone(null)).toBe(true);
+
+    // Successful (ecreReport present) → tombstone NOT written.
+    const successReport: EcreReportShape = {
+      totalConflictPairs: 2,
+      resolvedCount: 2,
+      unresolvedCount: 0,
+      quarantinedClaims: 0,
+      memoryBlockedClaims: 0,
+    };
+    expect(shouldWriteTombstone(successReport)).toBe(false);
+  });
+
+  // G2 — tombstone in AI prevents certification even when phaseExecution row is "passed"
+  it("G2: structuralDegraded=true when hadEcreDegradation=true even if degradedPhaseExecIds is empty", () => {
+    // Mirrors the updated predicate in finalization-gate.ts Task #2839:
+    //   const hadEcreDegradationTombstone = ai.hadEcreDegradation === true;
+    //   const structuralDegraded =
+    //     degradedSubsystems.length > 0 ||
+    //     degradedPhaseExecIds.length > 0 ||
+    //     hadEcreDegradationTombstone ||      ← NEW
+    //     ...
+    const evaluateStructuralDegraded = ({
+      degradedSubsystems,
+      degradedPhaseExecIds,
+      hadEcreDegradationTombstone,
+      evidenceAlignmentPassed,
+      epistemicGroundingPassed,
+      unaccountedPhaseGaps,
+      requiredPhases,
+      enforcementGateFailures,
+    }: {
+      degradedSubsystems: string[];
+      degradedPhaseExecIds: string[];
+      hadEcreDegradationTombstone: boolean;
+      evidenceAlignmentPassed: boolean | null;
+      epistemicGroundingPassed: boolean | null;
+      unaccountedPhaseGaps: number;
+      requiredPhases: number;
+      enforcementGateFailures: string[];
+    }) =>
+      degradedSubsystems.length > 0 ||
+      degradedPhaseExecIds.length > 0 ||
+      hadEcreDegradationTombstone ||
+      evidenceAlignmentPassed === false ||
+      epistemicGroundingPassed === false ||
+      (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
+      enforcementGateFailures.length > 0;
+
+    const cleanBase = {
+      degradedSubsystems: [],
+      degradedPhaseExecIds: [],        // phase_9b re-ran and passed — no degraded rows
+      hadEcreDegradationTombstone: false,
+      evidenceAlignmentPassed: true,
+      epistemicGroundingPassed: null,
+      unaccountedPhaseGaps: 0,
+      requiredPhases: 10,
+      enforcementGateFailures: [],
+    };
+
+    // Clean session with no prior ECRE degradation → certifiable.
+    expect(evaluateStructuralDegraded(cleanBase)).toBe(false);
+
+    // Session where phase_9b re-ran and passed (degradedPhaseExecIds=[]) but
+    // hadEcreDegradation tombstone is set from the earlier degraded run.
+    // Must NOT be certifiable.
+    expect(evaluateStructuralDegraded({
+      ...cleanBase,
+      hadEcreDegradationTombstone: true,
+    })).toBe(true);
+
+    // Double-confirm: without the tombstone term, the same inputs would pass
+    // (documents the pre-Task-#2839 regression).
+    const oldEvaluate = ({
+      degradedSubsystems,
+      degradedPhaseExecIds,
+      evidenceAlignmentPassed,
+      epistemicGroundingPassed,
+      unaccountedPhaseGaps,
+      requiredPhases,
+      enforcementGateFailures,
+    }: typeof cleanBase) =>
+      degradedSubsystems.length > 0 ||
+      degradedPhaseExecIds.length > 0 ||
+      // NOTE: hadEcreDegradationTombstone intentionally absent — this is the OLD predicate
+      evidenceAlignmentPassed === false ||
+      epistemicGroundingPassed === false ||
+      (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
+      enforcementGateFailures.length > 0;
+
+    // Old predicate: session with tombstone set but no degraded phase exec rows → would certify.
+    expect(oldEvaluate({ ...cleanBase })).toBe(false);
+    // ^ This documents the gap Task #2839 closes.
+  });
+
+  // G3 — tombstone flag extraction from AI shape
+  it("G3: hadEcreDegradation is read as a boolean from adaptiveIntelligence", () => {
+    // Mirrors the exact read in finalization-gate.ts:
+    //   const hadEcreDegradationTombstone = ai.hadEcreDegradation === true;
+    const readTombstone = (ai: Record<string, unknown>): boolean =>
+      ai.hadEcreDegradation === true;
+
+    expect(readTombstone({ hadEcreDegradation: true })).toBe(true);
+    expect(readTombstone({ hadEcreDegradation: false })).toBe(false);
+    expect(readTombstone({ hadEcreDegradation: null })).toBe(false);
+    expect(readTombstone({})).toBe(false);                             // field absent
+    expect(readTombstone({ hadEcreDegradation: 1 })).toBe(false);     // wrong type
+    expect(readTombstone({ hadEcreDegradation: "true" })).toBe(false); // string not bool
+  });
+
+  // G4 — tombstone + degraded exec: reason message distinguishes the two cases
+  it("G4: reason message uses tombstone-specific text when degradedPhaseExecIds is empty", () => {
+    // Mirrors the updated reason block in finalization-gate.ts Task #2839:
+    //   if (hadEcreDegradationTombstone && degradedPhaseExecIds.length === 0) {
+    //     reasons.push("Prior ECRE degradation tombstoned ...");
+    //   }
+    const buildReasons = ({
+      degradedPhaseExecIds,
+      hadEcreDegradationTombstone,
+    }: {
+      degradedPhaseExecIds: string[];
+      hadEcreDegradationTombstone: boolean;
+    }): string[] => {
+      const reasons: string[] = [];
+      if (degradedPhaseExecIds.length > 0) {
+        reasons.push(`Phase execution(s) degraded (sub-process failure, e.g. ECRE timeout): ${degradedPhaseExecIds.join(", ")}`);
+      }
+      if (hadEcreDegradationTombstone && degradedPhaseExecIds.length === 0) {
+        reasons.push(
+          "Prior ECRE degradation tombstoned (hadEcreDegradation=true): phase_9b timed out on an earlier execution; successful re-run does not forgive prior incomplete conflict detection"
+        );
+      }
+      return reasons;
+    };
+
+    // Case: first degraded run (still degraded row) → exec-based reason.
+    const firstRunReasons = buildReasons({
+      degradedPhaseExecIds: ["phase_9b"],
+      hadEcreDegradationTombstone: true,
+    });
+    expect(firstRunReasons[0]).toContain("Phase execution(s) degraded");
+    expect(firstRunReasons).not.toContain(expect.stringContaining("tombstoned"));
+
+    // Case: re-ran successfully (no degraded row) but tombstone set → tombstone reason.
+    const rerunReasons = buildReasons({
+      degradedPhaseExecIds: [],
+      hadEcreDegradationTombstone: true,
+    });
+    expect(rerunReasons[0]).toContain("tombstoned");
+    expect(rerunReasons[0]).toContain("hadEcreDegradation=true");
+    expect(rerunReasons[0]).toContain("does not forgive");
+
+    // Case: clean session → no reasons.
+    const cleanReasons = buildReasons({
+      degradedPhaseExecIds: [],
+      hadEcreDegradationTombstone: false,
+    });
+    expect(cleanReasons).toHaveLength(0);
+  });
+
+  // G5 — fail-closed write ordering (simulation)
+  //
+  // Proves that the tombstone write cannot be silently bypassed: the
+  // production code in phase-controller.ts (Task #2839) calls
+  // patchAdaptiveIntelligence BEFORE storage.updatePhaseExecution.
+  // If the AI patch throws, the outer catch fires and marks the phase as
+  // "failed" — the phaseExecution row NEVER receives "degraded" status.
+  // Outcome space:
+  //   patch OK + exec write OK → "degraded" row + tombstone (correct)
+  //   patch FAILS             → "failed" row, no tombstone (fail-closed)
+  //   "degraded" row, no tombstone → IMPOSSIBLE with this ordering
+  it("G5: tombstone write failure prevents phase from marking itself degraded (fail-closed ordering)", async () => {
+    const events: string[] = [];
+
+    // Simulates patchAdaptiveIntelligence throwing before updatePhaseExecution.
+    const failingPatch = async () => {
+      events.push("patch_called");
+      throw new Error("DB write failed");
+    };
+    const markExecDegraded = async () => { events.push("exec_degraded"); };
+    const markExecFailed   = async () => { events.push("exec_failed"); };
+
+    // Reproduce the production try/catch ordering from phase-controller.ts:
+    //   try {
+    //     if (ecreDegraded) await patchAdaptiveIntelligence(...hadEcreDegradation: true...);
+    //     await storage.updatePhaseExecution(..., "degraded");
+    //   } catch { await storage.updatePhaseExecution(..., "failed"); }
+    const ecreDegraded = true;
+    try {
+      if (ecreDegraded) {
+        await failingPatch(); // tombstone write — throws before exec write
+      }
+      await markExecDegraded(); // unreachable when patch throws
+    } catch {
+      await markExecFailed(); // outer catch: phase becomes "failed", not "degraded"
+    }
+
+    // Invariant: patch was attempted, exec was marked "failed" (not "degraded").
+    expect(events).toEqual(["patch_called", "exec_failed"]);
+    expect(events).not.toContain("exec_degraded");
+  });
+
+  // G6 — integration: computeFinalizationGate with real production logic
+  //
+  // Calls the actual computeFinalizationGate function with a mocked storage
+  // layer. Verifies that the tombstone (hadEcreDegradation=true) keeps
+  // finalStatus="degraded" even when every phaseExecution row is "passed"
+  // (i.e. phase_9b re-ran and succeeded on retry).
+  //
+  // selectPublishableBodyViaTruthIntegrityGate is mocked to return withheld:false
+  // (gate approves the body) so the function continues past the ADES block and
+  // reaches the structuralDegraded predicate where the tombstone takes effect.
+  it("G6: computeFinalizationGate returns finalStatus=degraded when hadEcreDegradation=true and all phaseExecs passed", async () => {
+    const { storage } = await import("../../server/storage");
+    const { computeFinalizationGate } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const adesModule = await import("../../server/lib/runtime/ades-containment");
+
+    const synthBody = "A".repeat(200);
+
+    // Configure the ades gate mock to approve the body so execution continues
+    // past the ADES early-return and reaches the structuralDegraded check.
+    (adesModule.selectPublishableBodyViaTruthIntegrityGate as ReturnType<typeof vi.fn>)
+      .mockReturnValue({
+        withheld: false,
+        selectedArtifact: { content: synthBody, source: "synthesized_output", artifactClass: "user_final_answer", withheld: false, tags: [] },
+        rejectionReason: null,
+        gateMetadata: { chosenSource: "synth", withheld: false, coherenceScore: 0.9, repairDriftRejected: false, bodyLength: synthBody.length },
+        gateBody: synthBody,
+        auditLog: [],
+      });
+
+    // Pre-populate executionCoverage in AI to short-circuit the persist write
+    // inside computeAndPersistExecutionCoverage (returns existing value, skips DB).
+    const preCoverage = {
+      total_required_phases: 2,
+      completed_required_phases: 2,
+      enforcement_coverage_ratio: 1.0,
+      has_silent_skips: false,
+      has_enforcement_gaps: false,
+      route_required_enforcement_skipped: false,
+      executed_phase_ids: ["phase_1", "phase_9b"],
+      degraded_phase_ids: [],
+      domain_excluded_required_phase_ids: [],
+    };
+
+    const sessionWithTombstone = {
+      id: 9839,
+      status: "in_progress",
+      synthesizedOutput: synthBody, // hasSynthesizedOutput = true
+      standardOutput: null,
+      standardError: null,
+      phaseRoute: ["phase_1", "phase_9b"],
+      routeFamily: "general",
+      adaptiveIntelligence: {
+        hadEcreDegradation: true,         // tombstone written by phase-controller
+        synthesisMs: 5000,
+        synthesisStatus: "succeeded",
+        routeFamily: "general",
+        skipRecords: [],
+        enforcementGateFailures: [],
+        qualityGate: null,
+        degradedSubsystems: null,
+        executionCoverage: preCoverage,   // avoids updateSessionAdaptiveIntelligence write
+        terminalStateLocked: false,
+      },
+    };
+
+    // All phaseExecution rows "passed" — simulates a successful phase_9b retry.
+    // Without the tombstone this would allow certification; with it, degraded.
+    const allPassedExecs = [
+      { phaseId: "phase_1",  status: "passed" },
+      { phaseId: "phase_9b", status: "passed" },
+    ];
+
+    (storage.getSession as ReturnType<typeof vi.fn>).mockResolvedValue(sessionWithTombstone);
+    (storage.getPhaseExecutions as ReturnType<typeof vi.fn>).mockResolvedValue(allPassedExecs);
+
+    const result = await computeFinalizationGate(9839);
+
+    expect(result.finalStatus).toBe("degraded");
+    expect(result.failureReason).toContain("tombstoned");
+    expect(result.failureReason).toContain("hadEcreDegradation=true");
+  });
+
+  // G6b — comparison: without tombstone the identical session certifies
+  //
+  // Demonstrates that the tombstone is the decisive signal. Same session
+  // shape as G6, but hadEcreDegradation=false → structuralDegraded=false
+  // → certified. This isolates the tombstone as the sole cause of the
+  // G6 degradation outcome.
+  it("G6b: without tombstone and all phaseExecs passed, finalStatus=certified (tombstone is the deciding factor)", async () => {
+    const { storage } = await import("../../server/storage");
+    const { computeFinalizationGate } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const adesModule = await import("../../server/lib/runtime/ades-containment");
+
+    const synthBody = "A".repeat(200);
+
+    (adesModule.selectPublishableBodyViaTruthIntegrityGate as ReturnType<typeof vi.fn>)
+      .mockReturnValue({
+        withheld: false,
+        selectedArtifact: { content: synthBody, source: "synthesized_output", artifactClass: "user_final_answer", withheld: false, tags: [] },
+        rejectionReason: null,
+        gateMetadata: { chosenSource: "synth", withheld: false, coherenceScore: 0.9, repairDriftRejected: false, bodyLength: synthBody.length },
+        gateBody: synthBody,
+        auditLog: [],
+      });
+
+    const preCoverage = {
+      total_required_phases: 2,
+      completed_required_phases: 2,
+      enforcement_coverage_ratio: 1.0,
+      has_silent_skips: false,
+      has_enforcement_gaps: false,
+      route_required_enforcement_skipped: false,
+      executed_phase_ids: ["phase_1", "phase_9b"],
+      degraded_phase_ids: [],
+      domain_excluded_required_phase_ids: [],
+    };
+
+    const sessionWithoutTombstone = {
+      id: 9840,
+      status: "in_progress",
+      synthesizedOutput: synthBody,
+      standardOutput: null,
+      standardError: null,
+      phaseRoute: ["phase_1", "phase_9b"],
+      routeFamily: "general",
+      adaptiveIntelligence: {
+        hadEcreDegradation: false,         // NO tombstone — clean session
+        synthesisMs: 5000,
+        synthesisStatus: "succeeded",
+        routeFamily: "general",
+        skipRecords: [],
+        enforcementGateFailures: [],
+        qualityGate: null,
+        degradedSubsystems: null,
+        executionCoverage: preCoverage,
+        terminalStateLocked: false,
+      },
+    };
+
+    const allPassedExecs = [
+      { phaseId: "phase_1",  status: "passed" },
+      { phaseId: "phase_9b", status: "passed" },
+    ];
+
+    (storage.getSession as ReturnType<typeof vi.fn>).mockResolvedValue(sessionWithoutTombstone);
+    (storage.getPhaseExecutions as ReturnType<typeof vi.fn>).mockResolvedValue(allPassedExecs);
+
+    const result = await computeFinalizationGate(9840);
+
+    // Without tombstone: structuralDegraded=false → certified
+    expect(result.finalStatus).toBe("certified");
+    expect(result.failureReason).toBeNull();
   });
 });

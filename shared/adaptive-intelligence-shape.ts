@@ -185,6 +185,24 @@ export interface AdaptiveIntelligenceShape {
     };
   } | null;
 
+  // ─── ECRE degradation tombstone ───────────────────────────────────────────
+  /**
+   * Task #2839 — Set to true when phase_9b exits with a degraded ECRE result
+   * (timeout, abort, or unavailable). Written once at the moment of degradation
+   * and never cleared. This tombstone persists across retries: if the session
+   * resumes and phase_9b re-runs successfully (updating its phaseExecution row
+   * to "passed"), the phase-execution filter (status==="degraded") would no
+   * longer fire in structuralDegraded — but this flag ensures the prior
+   * degradation is still remembered and certification is withheld.
+   *
+   * Decision: prior ECRE degradation is NOT forgiven by a successful re-run.
+   * The evidence credibility pipeline ran with incomplete conflict detection on
+   * the first pass; any downstream phase outputs that depended on ECRE results
+   * used potentially incomplete data. A second passing run does not retroactively
+   * validate those earlier outputs.
+   */
+  hadEcreDegradation?: boolean | null;
+
   // ─── Terminal failure evidence (TERMINALIZATION_GUARD) ────────────────────
   /**
    * Typed as `unknown` to avoid importing `FailedTerminalEvidence` across the
