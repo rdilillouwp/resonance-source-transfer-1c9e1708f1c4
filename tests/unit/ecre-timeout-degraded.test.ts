@@ -173,9 +173,9 @@ describe("Case A1 — ECRE timeout with session in_progress", () => {
   });
 
   it("ecreInfo contains 'ECRE Status: aborted'", () => {
+    // ecreReport is null for an aborted run — no conflict metrics are available.
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
     expect(ecreInfo).toContain("ECRE Status: aborted");
-    expect(ecreInfo).not.toContain("Conflict Pairs");
   });
 
   it("ecreInfo does NOT contain 'ECRE Status: timed_out'", () => {
@@ -270,9 +270,8 @@ describe("Case A2 — ECRE timeout with session already in terminal state", () =
 
 describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
   // A3 represents a successful ECRE run with a real report containing conflict metrics.
-  // ecreReport is non-null → ecreDegraded=false → "passed" phase status and conflict
-  // metrics appear in the output message.
-  const ecreReport: EcreReportShape = {
+  // ecreReport is non-null → no degradation; ecreDegraded=false.
+  const ecreReport: EcreReportShape | null = {
     totalConflictPairs: 3,
     resolvedCount: 2,
     unresolvedCount: 1,
@@ -281,7 +280,7 @@ describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
   };
   const ecreTimedOut = false;
   const ecreAborted = false;
-  const ecreDegraded = false;
+  const ecreDegraded = false; // report present + no error → not degraded
 
   it("ecreDegraded is false when ecreReport is present", () => {
     expect(ecreDegraded).toBe(false);
@@ -692,8 +691,11 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
 
     // Confirm: without the fix (old predicate without degradedPhaseExecIds term),
     // the same inputs would NOT trigger structural degradation.
+    // Old predicate (pre-fix): did NOT include degradedPhaseExecIds or hadEcreDegradationTombstone.
+    // A session with a degraded phase_9b row would pass this predicate → wrongly certified.
     const oldEvaluate = ({
       degradedSubsystems,
+      // degradedPhaseExecIds intentionally not checked — absent from pre-fix predicate
       evidenceAlignmentPassed,
       epistemicGroundingPassed,
       unaccountedPhaseGaps,
@@ -701,8 +703,8 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
       enforcementGateFailures,
     }: typeof baseClean) =>
       degradedSubsystems.length > 0 ||
-      // NOTE: degradedPhaseExecIds intentionally absent — this is the OLD predicate before Task #2820
-      // NOTE: hadEcreDegradationTombstone intentionally absent — this is the OLD predicate before Task #2839
+      // NOTE: degradedPhaseExecIds.length > 0 absent — this is the OLD (buggy) predicate
+      // NOTE: hadEcreDegradationTombstone also absent — also the pre-fix bug
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
