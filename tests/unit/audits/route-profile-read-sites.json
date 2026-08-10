@@ -4153,11 +4153,11 @@
   },
   {
     "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
-    "line": 2081,
+    "line": 2112,
     "column": 3,
     "name": "routeProfile",
     "bucket": "construction",
-    "context": "routeProfile: string | null;"
+    "context": "  routeProfile: string | null;"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/view-projector.ts",

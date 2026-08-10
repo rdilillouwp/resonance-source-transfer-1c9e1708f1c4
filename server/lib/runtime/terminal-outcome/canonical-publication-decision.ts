@@ -243,6 +243,21 @@ export interface TerminalDecisionEvidence {
    * generic advisory bucket code, so DB telemetry records the specific rejection cause.
    */
   dvcNotCertified?: boolean;
+  /**
+   * Task #2858 — ECRE degradation tombstone.
+   * True when `ai.hadEcreDegradation === true`, meaning phase_9b exited with a
+   * degraded ECRE result (timeout, abort, or unavailable) during ANY prior execution
+   * of this session. The tombstone is permanent: a subsequent successful phase_9b
+   * re-run does NOT clear it, because earlier downstream phases may have operated
+   * on incomplete conflict-detection data.
+   *
+   * When true, `decideCanonicalPublication` Step 2 MUST NOT award
+   * `publicationState: "certified"` — the session is forced to "advisory" regardless
+   * of the winning candidate's semanticClass. This mirrors the `structuralDegraded`
+   * enforcement in `computeFinalizationGate` (finalization-gate.ts ~line 5393) so the
+   * CPA path cannot re-certify through a side-door when the legacy gate is bypassed.
+   */
+  hadEcreDegradation?: boolean;
 }
 
 // ── Canonical publication decision ────────────────────────────────────────────
@@ -442,15 +457,27 @@ export function decideCanonicalPublication(
     (c) => c.deliveryEligible && c.isSafetyCompatible && c.bodyLength >= 300,
   );
   if (substantiveCandidate) {
+    // Task #2858 — ECRE degradation tombstone blocks certification through the CPA
+    // path. When hadEcreDegradation=true, phase_9b experienced a degraded ECRE run
+    // (timeout/abort/unavailable) during some earlier execution. A subsequent
+    // successful re-run does not retroactively validate downstream phases that
+    // operated on incomplete conflict-detection data. Force "advisory" regardless of
+    // the winning candidate's semanticClass, mirroring the structuralDegraded guard
+    // in computeFinalizationGate (finalization-gate.ts ~line 5393).
+    const _ecreBlocksCert = evidence.hadEcreDegradation === true;
     const state: "certified" | "advisory" =
-      substantiveCandidate.semanticClass === "certified" ? "certified" : "advisory";
+      !_ecreBlocksCert && substantiveCandidate.semanticClass === "certified"
+        ? "certified"
+        : "advisory";
     return {
       publicationClass: "substantive",
       publicationState: state,
       selectedArtifactId: substantiveCandidate.artifactId,
       selectedArtifactSource: substantiveCandidate.source,
       selectedBody: substantiveCandidate.body ?? null,
-      reasonCode: "SAFE_SUBSTANTIVE_CANDIDATE",
+      reasonCode: _ecreBlocksCert
+        ? "SAFE_SUBSTANTIVE_CANDIDATE_ECRE_TOMBSTONE_ADVISORY"
+        : "SAFE_SUBSTANTIVE_CANDIDATE",
       terminalStatus: state === "certified" ? "completed" : "completed_with_errors",
       evidence,
       boundedBody: null,
@@ -1381,6 +1408,10 @@ export function buildTerminalDecisionEvidenceFromSession(
       const dvc = asRecord(ai.decisionValidation);
       return dvc !== null && dvc.allPassed === false;
     })(),
+    // Task #2858 — ECRE degradation tombstone. Mirrors the hadEcreDegradationTombstone
+    // check in computeFinalizationGate (finalization-gate.ts ~line 5381) so the CPA
+    // path cannot re-certify a session whose ECRE run was ever degraded.
+    hadEcreDegradation: ai.hadEcreDegradation === true,
   });
 }
 

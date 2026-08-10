@@ -5903,6 +5903,14 @@ export async function applyFinalizationGate(
             provenance: { site: "computeFinalizationGate_cpa_v1_extra" },
           }]
         : [];
+    // Task #2858 — hadEcreDegradation tombstone is enforced inside
+    // runCanonicalPublicationForSession → decideCanonicalPublication Step 2.
+    // When ai.hadEcreDegradation=true, buildTerminalDecisionEvidenceFromSession
+    // propagates it into evidence.hadEcreDegradation, and the arbiter forces
+    // publicationState to "advisory" regardless of candidate semanticClass.
+    // This mirrors the structuralDegraded guard in computeFinalizationGate
+    // (~line 5393) so neither legacy nor CPA paths can re-certify a session
+    // whose phase_9b ECRE run was ever degraded.
     const { decision, persisted } = await runCanonicalPublicationForSession(storage, sessionId, {
       userInput:
         (session as unknown as Record<string, unknown> | null)?.originalInput as string | undefined ??

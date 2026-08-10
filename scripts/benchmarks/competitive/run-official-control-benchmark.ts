@@ -452,6 +452,8 @@ function getTrackedSourceChanges(): string[] {
   }
 }
 
+// ── Source-change check (end-of-run, uncommitted only) ────────────────────
+
 // ── Provenance validation (Stage 6) ───────────────────────────────────────
 
 function validateOutputProvenance(
