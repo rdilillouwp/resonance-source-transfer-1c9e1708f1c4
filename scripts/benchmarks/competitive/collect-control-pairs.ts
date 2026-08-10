@@ -1400,6 +1400,28 @@ async function collectFixturePair(
     }
   }
 
+  // H6 — Classify withheld controlled runs
+  let withheldClassification: ControlPairOutput["withheld_classification"] = null;
+  const withheldControlledRuns = controlledRuns.filter(
+    (r) => r.publication_state?.includes("withheld"),
+  );
+  if (withheldControlledRuns.length > 0) {
+    if (withheldControlledRuns.some((r) => isCannedNoUsableAnswerEnvelope(r.output))) {
+      withheldClassification = "product_failure_canned_no_usable_answer";
+      // Update invalid_reason on individual canned runs to surface the classification
+      for (const run of controlledRuns) {
+        if (isCannedNoUsableAnswerEnvelope(run.output)) {
+          (run as Record<string, unknown>)["invalid_reason"] =
+            "product_failure_canned_no_usable_answer";
+        }
+      }
+    } else if (withheldControlledRuns.some((r) => r.output && r.output.trim().length > 0)) {
+      withheldClassification = "correct_withhold";
+    } else {
+      withheldClassification = "unknown_withhold";
+    }
+  }
+
   return {
     fixture_id: fixture.id,
     provider,
@@ -1416,6 +1438,7 @@ async function collectFixturePair(
     fixture_schema_version: FIXTURE_SCHEMA_VERSION,
     dev_manifest_hash: DEV_MANIFEST_HASH,
     ...(fixtureSet !== "dev" ? { held_out_manifest_hash: HELD_OUT_MANIFEST_HASH } : {}),
+    withheld_classification: withheldClassification,
   };
 }
 

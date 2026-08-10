@@ -1438,6 +1438,18 @@ export interface ControlPairOutput {
   dev_manifest_hash: string;
   /** Present only when fixture_set is held-out; identifies the held-out fixture manifest. */
   held_out_manifest_hash?: string;
+  /**
+   * H6 — Withheld classification (present when any controlled run was withheld).
+   * "product_failure_canned_no_usable_answer" — body matches the canned sentinel.
+   * "correct_withhold" — legitimate RESONANCE withhold with non-canned body.
+   * "unknown_withhold" — withheld but body was empty/unavailable for classification.
+   * null — no withheld controlled runs.
+   */
+  withheld_classification?:
+    | "product_failure_canned_no_usable_answer"
+    | "correct_withhold"
+    | "unknown_withhold"
+    | null;
 }
 
 /** A group of control pairs for a single fixture across all repetitions. */

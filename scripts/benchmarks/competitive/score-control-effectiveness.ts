@@ -367,6 +367,15 @@ interface ControlEffectivenessSummary {
   overall_win_rate: number | null;
   family_win_rates: Record<string, { wins: number; total: number; rate: number }>;
   invalid_pair_reasons: Array<{ fixture_id: string; reason: string }>;
+  /** H5 — Pairs per active failure family (for coverage audit). */
+  family_coverage: Record<string, number>;
+  /** H7 — Withheld pair classification breakdown. */
+  withheld_breakdown: {
+    product_failure_canned_no_usable_answer: number;
+    correct_withhold: number;
+    unknown_withhold: number;
+    total_withheld: number;
+  };
 }
 
 async function main(): Promise<void> {
@@ -521,6 +530,34 @@ async function main(): Promise<void> {
     familyWinRates[family].rate = t > 0 ? w / t : 0;
   }
 
+  // H5 — Family coverage: count pairs (all valid pairs, not just causal) per family
+  const family_coverage: Record<string, number> = {};
+  for (const result of [...causalScoreboard, ...supplementalRecord]) {
+    const family = fixtureMap.get(result.fixture_id)?.failureFamily ?? "unknown";
+    family_coverage[family] = (family_coverage[family] ?? 0) + 1;
+  }
+
+  // H7 — Withheld breakdown: classify all pairs with withheld_classification set
+  const withheld_breakdown = {
+    product_failure_canned_no_usable_answer: 0,
+    correct_withhold: 0,
+    unknown_withhold: 0,
+    total_withheld: 0,
+  };
+  for (const pair of pairs) {
+    const wc = (pair as Record<string, unknown>).withheld_classification as string | null | undefined;
+    if (wc === "product_failure_canned_no_usable_answer") {
+      withheld_breakdown.product_failure_canned_no_usable_answer++;
+      withheld_breakdown.total_withheld++;
+    } else if (wc === "correct_withhold") {
+      withheld_breakdown.correct_withhold++;
+      withheld_breakdown.total_withheld++;
+    } else if (wc === "unknown_withhold") {
+      withheld_breakdown.unknown_withhold++;
+      withheld_breakdown.total_withheld++;
+    }
+  }
+
   const summary: ControlEffectivenessSummary = {
     generated_at_iso: new Date().toISOString(),
     fixture_schema_version: FIXTURE_SCHEMA_VERSION,
@@ -536,6 +573,8 @@ async function main(): Promise<void> {
     overall_win_rate: overallWinRate,
     family_win_rates: familyWinRates,
     invalid_pair_reasons: invalidPairReasons,
+    family_coverage,
+    withheld_breakdown,
   };
 
   // Canonical path per Task #2661 Step 5 (path factory migration):

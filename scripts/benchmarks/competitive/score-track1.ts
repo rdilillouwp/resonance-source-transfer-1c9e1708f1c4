@@ -89,6 +89,7 @@ import { contractHash, sha256 as provSha256, part1bRubricHashFn } from "./proven
 import { PART1B_RUBRIC_VERSION, PART1B_RUBRIC_HASH } from "./rubric-part1b";
 import type { JudgeCallDiagnostic, JudgeFinalClassification, Part1BCellRecord, Part1BScore } from "./types";
 import { generateRunId, atomicWriteJson, assertRunScopedDirectory } from "./benchmark-utils";
+import { assertOfficialFullJudgeArgs } from "./preflight-roundtrip";
 
 // ── CLI args ──────────────────────────────────────────────────────────────
 
@@ -1118,6 +1119,10 @@ async function main(): Promise<void> {
   OUTPUT_DIR = _rawOutputDir;
   assertRunScopedDirectory(INPUTS_DIR, ["outputs", "controlled-outputs"]);
   assertRunScopedDirectory(OUTPUT_DIR, "scores");
+
+  // H4 — official_full requires explicit --judge-a and --judge-b args
+  // (loaded from calibration artifacts by the orchestrator).
+  assertOfficialFullJudgeArgs(RUN_SCOPE, getArg("--judge-a"), getArg("--judge-b"));
 
   ensureDir(OUTPUT_DIR);
 

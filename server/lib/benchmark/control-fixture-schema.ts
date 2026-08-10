@@ -42,7 +42,7 @@ export const ACTIVE_FAMILIES: readonly ControlFailureFamily[] = [
   "evidence_conflict_mishandling",
 ];
 
-const SCHEMA_RESERVED_FAMILIES = new Set<ControlFailureFamily>([
+export const SCHEMA_RESERVED_FAMILIES = new Set<ControlFailureFamily>([
   "uncertainty_suppression",
   "recommendation_evidence_mismatch",
 ]);

@@ -36,6 +36,13 @@ import {
 } from "./control-fixtures";
 import { CALIBRATION_MANIFEST_HASH } from "../../../server/lib/benchmark/control-judge-calibration";
 import { isPlaceholderProvenance } from "./run-artifact";
+// H5: Coverage thresholds — imported from a side-effect-free module so tests
+// can verify the values without triggering the module-level requireArg calls.
+export {
+  MIN_VALID_PAIRS,
+  MIN_STRICT_SAME_MODEL_PAIRS,
+  MIN_ACTIVE_FAMILY_COVERAGE,
+} from "./audit-coverage-thresholds";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -210,6 +217,7 @@ function auditSummaryJson(): void {
       strict_same_model_pairs?: number;
       overall_win_rate?: number | null;
       official_run_id?: string;
+      family_coverage?: Record<string, number>;
     };
 
     if ((summary.valid_pairs ?? 0) === 0) {
@@ -222,6 +230,48 @@ function auditSummaryJson(): void {
       fail("summary_run_id", `official_run_id is a placeholder: "${summary.official_run_id}"`);
     } else if (summary.official_run_id) {
       pass("summary_run_id", `official_run_id present ✓`);
+    }
+
+    // H5 — Minimum coverage thresholds
+    if ((summary.valid_pairs ?? 0) < MIN_VALID_PAIRS) {
+      fail(
+        "coverage_valid_pairs",
+        `valid_pairs=${summary.valid_pairs ?? 0} < required ${MIN_VALID_PAIRS} — insufficient pair coverage for a publishable run`,
+      );
+    } else {
+      pass("coverage_valid_pairs", `valid_pairs=${summary.valid_pairs} >= ${MIN_VALID_PAIRS} ✓`);
+    }
+
+    if ((summary.strict_same_model_pairs ?? 0) < MIN_STRICT_SAME_MODEL_PAIRS) {
+      fail(
+        "coverage_strict_same_model",
+        `strict_same_model_pairs=${summary.strict_same_model_pairs ?? 0} < required ${MIN_STRICT_SAME_MODEL_PAIRS} — causal scoreboard too thin`,
+      );
+    } else {
+      pass(
+        "coverage_strict_same_model",
+        `strict_same_model_pairs=${summary.strict_same_model_pairs} >= ${MIN_STRICT_SAME_MODEL_PAIRS} ✓`,
+      );
+    }
+
+    if (summary.family_coverage) {
+      const activeFamilies = Object.keys(summary.family_coverage).filter(
+        (k) => (summary.family_coverage![k] ?? 0) > 0,
+      );
+      if (activeFamilies.length < MIN_ACTIVE_FAMILY_COVERAGE) {
+        fail(
+          "coverage_family",
+          `${activeFamilies.length} active failure families < required ${MIN_ACTIVE_FAMILY_COVERAGE} — ` +
+          `covered: ${activeFamilies.join(", ")}`,
+        );
+      } else {
+        pass(
+          "coverage_family",
+          `${activeFamilies.length} active failure families >= ${MIN_ACTIVE_FAMILY_COVERAGE} ✓`,
+        );
+      }
+    } else {
+      warn("coverage_family", "family_coverage field absent from summary — cannot verify family coverage (run score-control-effectiveness to regenerate)");
     }
   } catch (err) {
     fail("summary_json", `Failed to parse summary JSON: ${err instanceof Error ? err.message : String(err)}`);

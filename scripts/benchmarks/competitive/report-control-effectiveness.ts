@@ -37,7 +37,10 @@ import {
   DEV_MANIFEST_HASH,
 } from "./control-fixtures";
 import { CALIBRATION_MANIFEST_HASH } from "../../../server/lib/benchmark/control-judge-calibration";
-import { ACTIVE_FAMILIES } from "../../../server/lib/benchmark/control-fixture-schema";
+import {
+  ACTIVE_FAMILIES,
+  SCHEMA_RESERVED_FAMILIES,
+} from "../../../server/lib/benchmark/control-fixture-schema";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -73,6 +76,13 @@ interface ControlEffectivenessSummary {
   overall_win_rate: number | null;
   family_win_rates: Record<string, { wins: number; total: number; rate: number }>;
   invalid_pair_reasons: Array<{ fixture_id: string; reason: string }>;
+  /** H7 — Withheld pair classification breakdown. */
+  withheld_breakdown?: {
+    product_failure_canned_no_usable_answer: number;
+    correct_withhold: number;
+    unknown_withhold: number;
+    total_withheld: number;
+  };
 }
 
 const summary = JSON.parse(fs.readFileSync(summaryPath, "utf8")) as ControlEffectivenessSummary;
@@ -119,7 +129,7 @@ function section1ValidityHeader(): string {
   lines.push(`| Fixture schema version | ${summary.fixture_schema_version} |`);
   lines.push(`| Dev manifest hash | \`${summary.dev_manifest_hash.slice(0, 16)}…\` |`);
   lines.push(`| Calibration manifest hash | \`${CALIBRATION_MANIFEST_HASH.slice(0, 16)}…\` |`);
-  lines.push(`| Active failure families | 9 of 11 |`);
+  lines.push(`| Active failure families | ${ACTIVE_FAMILIES.length} of ${ACTIVE_FAMILIES.length + SCHEMA_RESERVED_FAMILIES.size} |`);
   lines.push(`| Total fixture pairs loaded | ${summary.total_fixture_pairs} |`);
   lines.push(`| Valid pairs | ${summary.valid_pairs} |`);
   lines.push(`| Invalid pairs (excluded) | ${summary.invalid_pairs} |`);
@@ -382,10 +392,38 @@ function section9HumanOutcomes(): string {
   );
 }
 
+// ── H7: Withheld breakdown table ──────────────────────────────────────────
+
+function renderWithheldBreakdown(): string {
+  const wb = (summary as unknown as Record<string, unknown>).withheld_breakdown as {
+    product_failure_canned_no_usable_answer: number;
+    correct_withhold: number;
+    unknown_withhold: number;
+    total_withheld: number;
+  } | undefined;
+
+  if (!wb || wb.total_withheld === 0) return "";
+
+  return (
+    heading(3, "Withheld Pair Breakdown") +
+    table(
+      ["Classification", "Count"],
+      [
+        ["product_failure_canned_no_usable_answer", String(wb.product_failure_canned_no_usable_answer)],
+        ["correct_withhold", String(wb.correct_withhold)],
+        ["unknown_withhold", String(wb.unknown_withhold)],
+        ["**Total withheld**", `**${wb.total_withheld}**`],
+      ],
+    ) +
+    "\n"
+  );
+}
+
 // ── Assemble report ────────────────────────────────────────────────────────
 
 const reportLines: string[] = [
   section1ValidityHeader(),
+  renderWithheldBreakdown(),
   section2CausalScoreboard(),
   section3Supplemental(),
   section4QualityPreservation(),

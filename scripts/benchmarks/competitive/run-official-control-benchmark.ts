@@ -84,6 +84,12 @@ import {
 import { isPlaceholderProvenance } from "./run-artifact";
 import { makeControlRunPaths } from "./control-run-paths";
 import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
+import {
+  assertBenchmarkRoundTripPaths,
+  writeBenchmarkRoundTripSentinel,
+  removeBenchmarkRoundTripSentinel,
+  loadJudgeModel,
+} from "./preflight-roundtrip";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -445,7 +451,8 @@ function checkSourceFilesOnResume(ctx: ControlRunContext): void {
 
 // ── Source-change check (end-of-run, uncommitted only) ────────────────────
 
-function getTrackedChangedFiles(): string[] {
+/** H3 — Returns tracked files with uncommitted changes, excluding run artifact directories. */
+function getTrackedSourceChanges(): string[] {
   try {
     const output = execSync("git diff --name-only HEAD", { encoding: "utf8" }).trim();
     return output.length > 0
@@ -684,6 +691,33 @@ async function main(): Promise<void> {
     return stageIdx < startIdx;
   }
 
+  // ── H3: Source drift snapshot — capture before any stage runs ────────────
+  const trackedChangesAtRunStart = getTrackedSourceChanges();
+  // For fresh runs: abort if tracked source files have uncommitted changes.
+  // Ensures the official run is provenance-clean from the start.
+  if (!resolvedRunDir && trackedChangesAtRunStart.length > 0) {
+    console.error(
+      `\n[BENCHMARK SOURCE DIRTY] Uncommitted changes detected in tracked source files ` +
+      `before official run start:\n` +
+      trackedChangesAtRunStart.map((f) => `  ${f}`).join("\n") +
+      `\n\nCommit or stash these changes before running an official benchmark run.\n`,
+    );
+    process.exit(1);
+  }
+
+  // ── Build canonical paths for this run ───────────────────────────────────
+  // Constructed here — before any stage that can invoke external judges or models —
+  // so the H2 round-trip check fires before judge_smoke, calibration, and collection.
+  const runPaths = makeControlRunPaths(ctx.runDir);
+
+  // ── H2: Preflight round-trip self-test ───────────────────────────────────
+  // Verifies path containment and "scores" leaf before any model or judge work.
+  // This makes the judgeADir-as-scores-output mismatch impossible to survive preflight.
+  assertBenchmarkRoundTripPaths(ctx.runDir, runPaths.scoresDir);
+  writeBenchmarkRoundTripSentinel(ctx.runDir);
+  removeBenchmarkRoundTripSentinel(ctx.runDir);
+  console.log(`[H2] Round-trip path verification passed ✓`);
+
   // ── Stage 0: Preflight ─────────────────────────────────────────────────
   if (!shouldSkipStage("preflight")) {
     const preflightOk = await runStage(
@@ -727,9 +761,6 @@ async function main(): Promise<void> {
     }
   }
 
-  // ── Build canonical paths for this run ───────────────────────────────
-  const runPaths = makeControlRunPaths(ctx.runDir);
-
   // ── Stage 3: Judge A calibration — hard gate ──────────────────────────
   if (!shouldSkipStage("judge_a_calibration")) {
     const judgeACalibOk = await runStage(
@@ -754,6 +785,28 @@ async function main(): Promise<void> {
     );
     if (!judgeBCalibOk) {
       updatePublishability(ctx.runDir, false, "Judge B calibration failed — cannot proceed without calibrated judge");
+      process.exit(1);
+    }
+  }
+
+  // ── H4: Load judge identities from calibration artifacts ─────────────
+  // These override env-var defaults to guarantee the live-calibrated models
+  // are used for scoring, not stale environment configuration.
+  let scoringJudgeA = process.env.JUDGE_A_MODEL ?? BENCHMARK_JUDGE_MODEL;
+  let scoringJudgeB = process.env.JUDGE_B_MODEL ?? "claude-sonnet-4-6";
+  if (!SKIP_COLLECTION) {
+    try {
+      scoringJudgeA = loadJudgeModel(runPaths.calibrationDir, "a");
+      scoringJudgeB = loadJudgeModel(runPaths.calibrationDir, "b");
+      console.log(`[H4] Judge A identity: ${scoringJudgeA}`);
+      console.log(`[H4] Judge B identity: ${scoringJudgeB}`);
+    } catch (err) {
+      updatePublishability(
+        ctx.runDir,
+        false,
+        `Judge identity validation failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      console.error(`\n[ABORT] ${err instanceof Error ? err.message : String(err)}`);
       process.exit(1);
     }
   }
@@ -882,8 +935,7 @@ async function main(): Promise<void> {
 
   // ── Stage 11: Part 1B / field comparison (score-track1.ts) ────────────
   const part1bOutputDir = runPaths.scoresDir;
-  const judgeAForScoring = process.env.JUDGE_A_MODEL ?? BENCHMARK_JUDGE_MODEL;
-  const judgeBForScoring = process.env.JUDGE_B_MODEL ?? "claude-sonnet-4-6";
+  // H4: scoringJudgeA/scoringJudgeB are loaded from calibration artifacts above.
   await runStage(
     ctx, "final_answer_quality",
     "scripts/benchmarks/competitive/score-track1.ts",
@@ -892,8 +944,8 @@ async function main(): Promise<void> {
       "--output", part1bOutputDir,
       "--run-scope", "official_full",
       "--since", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(), // treat files >7d old as stale
-      "--judge-a", judgeAForScoring,
-      "--judge-b", judgeBForScoring,
+      "--judge-a", scoringJudgeA,
+      "--judge-b", scoringJudgeB,
     ],
     { critical: false, allowFailure: true }
   );
@@ -943,11 +995,13 @@ async function main(): Promise<void> {
   );
   if (!reportOk) { process.exit(1); }
 
-  // ── Check for source changes during run ────────────────────────────────
-  const changedFiles = getTrackedChangedFiles();
-  if (changedFiles.length > 0) {
-    recordSourceChanges(ctx.runDir, changedFiles);
-    console.warn(`[WARN] ${changedFiles.length} tracked source file(s) changed during run.`);
+  // ── H3: Check for source changes introduced during this run (delta only) ─
+  // Only report files that appear in end-snapshot but were NOT in start-snapshot.
+  const endChanges = getTrackedSourceChanges();
+  const newlyIntroduced = endChanges.filter((f) => !trackedChangesAtRunStart.includes(f));
+  if (newlyIntroduced.length > 0) {
+    recordSourceChanges(ctx.runDir, newlyIntroduced);
+    console.warn(`[WARN] ${newlyIntroduced.length} tracked source file(s) changed during run.`);
   }
 
   // ── Stage 16: Audit ───────────────────────────────────────────────────
