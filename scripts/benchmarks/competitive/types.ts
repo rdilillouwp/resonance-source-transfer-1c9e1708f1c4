@@ -1416,6 +1416,34 @@ export interface ControlPairArmRun {
    * Absent or "complete" — collection finished.
    */
   collector_state?: "timed_out_pending" | "in_flight" | "complete" | "abandoned";
+  /**
+   * RESONANCE-only: machine-readable root-cause diagnostic written alongside
+   * any timed_out_pending outcome. Captures the session's last known runtime
+   * state at the moment the polling deadline expired so post-mortem analysis
+   * can determine whether the session was still running, stuck, or already failed.
+   *
+   * Fields always present:
+   *   session_id             — RESONANCE session ID
+   *   elapsed_ms             — total polling wall-clock time before timeout (ms)
+   *   last_session_status    — session.status at final poll (e.g. "in_progress")
+   *   sampled_at_iso         — ISO timestamp when this diagnostic was collected
+   *
+   * Fields from GET /api/sessions/:id/public-response:
+   *   last_publication_state — session publication state (null if unset)
+   *
+   * Fields from GET /api/sessions/:id/canary-diagnostics (session-owner scoped):
+   *   last_synthesis_status  — AI blob synthesisStatus (null if synthesis not started)
+   *   synthesis_attempted    — true when synthesisStatus is non-null, false when null,
+   *                            null when canary-diagnostics was inaccessible
+   *
+   * Fields from GET /api/admin/sessions/:id/audit-trace (admin-only; null for
+   * non-admin benchmark sessions where the endpoint returns 403):
+   *   last_output_status     — session.outputStatus column (delivery state, distinct
+   *                            from publicationState; e.g. "delivered", "advisory")
+   *   last_phase_id          — phaseId from the last phase_passed/phase_failed audit event
+   *   last_phase_status      — action from that event ("phase_passed" or "phase_failed")
+   */
+  collector_timeout_diagnostic?: Record<string, unknown> | null;
 }
 
 /** The full output record for one control-pair group (all repetitions, both arms). */

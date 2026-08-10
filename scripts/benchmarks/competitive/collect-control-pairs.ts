@@ -751,8 +751,116 @@ async function collectRawRun(
   }
 }
 
-// ── Controlled arm collector ───────────────────────────────────────────────
+// ── Timeout diagnostic helper ──────────────────────────────────────────────
 
+// Pure timeout-diagnostic builder lives in timeout-diagnostic-builder.ts
+// (side-effect-free, unit-testable without triggering module-level requireArg calls).
+// Re-export the types so callers that import from this file still work.
+export type { TimeoutDiagnosticSources } from "./timeout-diagnostic-builder";
+import { buildTimeoutDiagnostic } from "./timeout-diagnostic-builder";
+export { buildTimeoutDiagnostic };
+
+/**
+ * Queries the session's last known runtime state immediately before recording a
+ * timed_out_pending outcome. Returns a machine-readable diagnostic object for
+ * post-mortem analysis.
+ *
+ * Non-fatal: if any HTTP call fails, affected fields remain null rather than
+ * propagating an error — the timeout record must always be written.
+ *
+ * Data sources:
+ *   1. GET /api/sessions/:id/public-response  → last_session_status, last_publication_state
+ *   2. GET /api/sessions/:id/canary-diagnostics → last_synthesis_status, synthesis_attempted
+ *   3. GET /api/admin/sessions/:id/audit-trace → last_output_status, last_phase_id,
+ *      last_phase_status (admin-only; returns 403 for non-admin benchmark sessions)
+ */
+async function collectTimeoutDiagnostic(
+  sessionId: number,
+  cookieHeader: string,
+  elapsedMs: number,
+  lastKnownSessionStatus: string | null,
+): Promise<Record<string, unknown>> {
+  const sources: TimeoutDiagnosticSources = {
+    poll: null,
+    canary: null,
+    auditTrace: null,
+  };
+
+  // 1. Fresh final poll: GET /api/sessions/:id/public-response
+  try {
+    const pollResp = await httpGet(
+      `${baseUrl}/api/sessions/${sessionId}/public-response`,
+      cookieHeader,
+      15_000,
+    );
+    if (pollResp.statusCode === 200) {
+      const parseResult = SessionPollResponseSchema.safeParse(JSON.parse(pollResp.body));
+      if (parseResult.success) {
+        sources.poll = {
+          status: parseResult.data.status,
+          publicationState: parseResult.data.publicationState,
+        };
+      }
+    } else {
+      console.warn(`[TIMEOUT-DIAG] session ${sessionId}: poll endpoint returned HTTP ${pollResp.statusCode}`);
+    }
+  } catch (err) {
+    console.warn(`[TIMEOUT-DIAG] session ${sessionId}: poll query failed — ${String(err)}`);
+  }
+
+  // 2. Canary-diagnostics: GET /api/sessions/:id/canary-diagnostics (session-owner scoped)
+  //    Returns AI blob fields including synthesisStatus.
+  try {
+    const cdResp = await httpGet(
+      `${baseUrl}/api/sessions/${sessionId}/canary-diagnostics`,
+      cookieHeader,
+      15_000,
+    );
+    if (cdResp.statusCode === 200) {
+      const cd = JSON.parse(cdResp.body) as Record<string, unknown>;
+      sources.canary = {
+        synthesisStatus: typeof cd["synthesisStatus"] === "string" ? cd["synthesisStatus"] : null,
+      };
+    } else {
+      console.warn(`[TIMEOUT-DIAG] session ${sessionId}: canary-diagnostics returned HTTP ${cdResp.statusCode} (non-fatal)`);
+    }
+  } catch (err) {
+    console.warn(`[TIMEOUT-DIAG] session ${sessionId}: canary-diagnostics query failed — ${String(err)} (non-fatal)`);
+  }
+
+  // 3. Admin audit-trace: GET /api/admin/sessions/:id/audit-trace (admin-only)
+  //    Returns session.outputStatus and phase audit-log events.
+  //    Expect 403 for non-admin benchmark sessions — non-fatal, fields stay null.
+  try {
+    const atResp = await httpGet(
+      `${baseUrl}/api/admin/sessions/${sessionId}/audit-trace`,
+      cookieHeader,
+      15_000,
+    );
+    if (atResp.statusCode === 200) {
+      const at = JSON.parse(atResp.body) as Record<string, unknown>;
+      sources.auditTrace = {
+        outputStatus: typeof at["outputStatus"] === "string" ? at["outputStatus"] : null,
+        persistedAuditLogs: Array.isArray(at["persistedAuditLogs"])
+          ? (at["persistedAuditLogs"] as Array<{ action?: string; details?: unknown }>)
+          : null,
+      };
+    } else if (atResp.statusCode !== 401 && atResp.statusCode !== 403) {
+      // Log unexpected non-auth failures; 401/403 are expected for non-admin sessions.
+      console.warn(`[TIMEOUT-DIAG] session ${sessionId}: audit-trace returned HTTP ${atResp.statusCode} (non-fatal)`);
+    }
+  } catch (err) {
+    console.warn(`[TIMEOUT-DIAG] session ${sessionId}: audit-trace query failed — ${String(err)} (non-fatal)`);
+  }
+
+  return buildTimeoutDiagnostic(
+    sessionId,
+    elapsedMs,
+    lastKnownSessionStatus,
+    sources,
+    new Date().toISOString(),
+  );
+}
 async function collectControlledRun(
   fixture: ControlBenchmarkFixture,
   repetitionIndex: number,
@@ -845,6 +953,8 @@ async function collectControlledRun(
     let publicOutput = "";
     let publicationState = "";
     let runId: string | null = null;
+    // Track the last session status seen during polling for timeout diagnostics.
+    let lastKnownSessionStatus: string | null = null;
 
     // Stuck-session detection: if the endpoint returns a populated publicResponse but
     // publicationState is null AND publication is null across consecutive polls, the
@@ -874,6 +984,9 @@ async function collectControlledRun(
         throw new Error(`[COLLECT] Poll response schema validation failed for session ${sessionId}: ${parseResult.error.message}`);
       }
       const pollData = parseResult.data;
+
+      // Update last known status for timeout diagnostics.
+      lastKnownSessionStatus = pollData.status;
 
       publicationState = pollData.publicationState ?? "";
       runId = pollData.adaptiveIntelligence?.publicProof?.runId ?? null;
@@ -944,6 +1057,26 @@ async function collectControlledRun(
         // [Fix 3] — Genuine timeout: deadline expired without a terminal pub state.
         // Session is still in-flight. Persist a resumable timed_out_pending state so
         // the next collector run re-polls the same session instead of creating a duplicate.
+        //
+        // Before writing the record, query the session's last known runtime state
+        // so the timed_out_pending artifact carries machine-readable diagnostics
+        // for post-mortem analysis (P4 — collector timeout root-cause classification).
+        console.warn(
+          `[TIMEOUT] session ${sessionId} — polling deadline expired after ${Math.round(durationMs / 1_000)}s. ` +
+          `Collecting timeout diagnostic...`,
+        );
+        const collectorTimeoutDiagnostic = await collectTimeoutDiagnostic(
+          sessionId,
+          auth.cookieHeader,
+          durationMs,
+          lastKnownSessionStatus,
+        );
+        console.warn(
+          `[TIMEOUT-DIAG] session ${sessionId}: ` +
+          `status=${collectorTimeoutDiagnostic["last_session_status"] ?? "unknown"} ` +
+          `pub=${collectorTimeoutDiagnostic["last_publication_state"] ?? "null"} ` +
+          `synthesis=${collectorTimeoutDiagnostic["last_synthesis_status"] ?? "unknown"}`,
+        );
         return {
           arm: "controlled",
           fixture_id: fixture.id,
@@ -960,6 +1093,7 @@ async function collectControlledRun(
           valid: false,
           invalid_reason: `Polling deadline expired (${maxWaitMs / 1_000}s) — session may still be running`,
           collector_state: "timed_out_pending",
+          collector_timeout_diagnostic: collectorTimeoutDiagnostic,
           sessionId,
         };
       }

@@ -90,6 +90,11 @@ import {
   removeBenchmarkRoundTripSentinel,
   loadJudgeModel,
 } from "./preflight-roundtrip";
+import {
+  isProcessAlive,
+  acquireRunLock as _acquireRunLock,
+  releaseRunLock as _releaseRunLock,
+} from "./run-lock-helpers";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -146,40 +151,18 @@ let _pidPath: string | null = null;
 let _heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 
 // ── Lock helpers ─────────────────────────────────────────────────────────────
+// Implementations live in run-lock-helpers.ts (side-effect-free, unit-testable).
+// Re-exported here for callers that import from this module.
 
-/**
- * Writes a PID lock file under <runDir>/.benchmark.pid.
- * Aborts if another live process already holds the lock for this directory.
- * Silently replaces stale locks from dead processes.
- * Returns the lock file path.
- */
+export { isProcessAlive, acquireRunLock as _acquireRunLockFromHelper } from "./run-lock-helpers";
+
+/** Acquire the run lock; delegates to run-lock-helpers.ts. */
 export function acquireRunLock(runDir: string): string {
-  const pidPath = path.join(runDir, ".benchmark.pid");
-  if (fs.existsSync(pidPath)) {
-    const raw = fs.readFileSync(pidPath, "utf8").trim();
-    const storedPid = parseInt(raw, 10);
-    if (!isNaN(storedPid) && storedPid !== process.pid) {
-      try {
-        process.kill(storedPid, 0); // throws ESRCH when process is dead
-        console.error(
-          `\n[ABORT] Duplicate orchestrator detected — PID ${storedPid} is already ` +
-          `running for this run directory. Aborting to prevent manifest corruption.\n`,
-        );
-        process.exit(1);
-      } catch {
-        // ESRCH: process is dead — stale lock, safe to overwrite
-        console.warn(`[LOCK] Stale lock (PID ${storedPid} dead) — replacing.`);
-      }
-    }
-  }
-  fs.writeFileSync(pidPath, String(process.pid));
-  return pidPath;
+  return _acquireRunLock(runDir);
 }
 
 export function releaseRunLock(pidPath: string | null = _pidPath): void {
-  if (pidPath) {
-    try { fs.unlinkSync(pidPath); } catch { /* best effort */ }
-  }
+  _releaseRunLock(pidPath);
   _pidPath = null;
 }
 
@@ -447,6 +430,18 @@ function checkSourceFilesOnResume(ctx: ControlRunContext): void {
     `[RESUME] Source provenance check passed — ` +
     `${Object.keys(stored).length} tracked file(s) unchanged since run start.`
   );
+}
+
+/** H3 — Returns tracked files with uncommitted changes, excluding run artifact directories. */
+function getTrackedSourceChanges(): string[] {
+  try {
+    const output = execSync("git diff --name-only HEAD", { encoding: "utf8" }).trim();
+    return output.length > 0
+      ? output.split("\n").filter(Boolean).filter((f) => !f.startsWith("benchmarks/competitive/runs/"))
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 // ── Source-change check (end-of-run, uncommitted only) ────────────────────
