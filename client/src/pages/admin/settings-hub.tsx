@@ -639,6 +639,124 @@ function ProviderHealthPanel() {
   );
 }
 
+interface ClassifierHealthData {
+  primaryEmptyOutputCount: number;
+  threshold: number;
+  primaryModel: string;
+  atOrAboveThreshold: boolean;
+  fetchedAt: string;
+}
+
+function ClassifierHealthPanel() {
+  const { data, isLoading } = useQuery<ClassifierHealthData>({
+    queryKey: ["/api/admin/classifier-health"],
+    refetchInterval: 30_000,
+  });
+
+  const atOrAbove = data?.atOrAboveThreshold ?? false;
+  const accent = atOrAbove ? "rgba(239,68,68,0.95)" : "rgba(0,229,255,0.85)";
+  const borderAccent = atOrAbove ? "rgba(239,68,68,0.35)" : "rgba(0,229,255,0.15)";
+
+  if (isLoading) {
+    return (
+      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="classifier-health-panel">
+        <div className="text-sm font-mono text-white/40">Loading classifier health...</div>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="classifier-health-panel">
+        <div className="text-sm font-mono text-white/40">Unable to fetch classifier health.</div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="glass-panel rounded-xl p-6 space-y-4"
+      style={{ border: `1px solid ${borderAccent}` }}
+      data-testid="classifier-health-panel"
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Cpu className="w-4 h-4" style={{ color: accent }} />
+          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: accent }}>
+            Route Classifier Health
+          </span>
+        </div>
+        <Badge
+          className={atOrAbove
+            ? "bg-red-500/15 text-red-400 border-red-500/30"
+            : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"}
+          data-testid="classifier-health-badge"
+        >
+          {atOrAbove ? (
+            <span className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Degraded</span>
+          ) : (
+            <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Healthy</span>
+          )}
+        </Badge>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+        <div
+          className="rounded-lg p-3"
+          style={{
+            background: atOrAbove ? "rgba(239,68,68,0.06)" : "rgba(255,255,255,0.03)",
+            border: `1px solid ${atOrAbove ? "rgba(239,68,68,0.20)" : "rgba(255,255,255,0.06)"}`,
+          }}
+          data-testid="classifier-health-count"
+        >
+          <div className="text-white/35 uppercase tracking-wider mb-1">Empty Output Count</div>
+          <div className={atOrAbove ? "text-red-400 font-semibold text-base" : "text-white/80 text-base"}>
+            {data.primaryEmptyOutputCount}
+          </div>
+          <div className="text-white/30 mt-0.5">consecutive failures</div>
+        </div>
+        <div
+          className="rounded-lg p-3"
+          style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
+          data-testid="classifier-health-threshold"
+        >
+          <div className="text-white/35 uppercase tracking-wider mb-1">Alert Threshold</div>
+          <div className="text-white/80 text-base">{data.threshold}</div>
+          <div className="text-white/30 mt-0.5">consecutive failures</div>
+        </div>
+        <div
+          className="rounded-lg p-3"
+          style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
+          data-testid="classifier-health-model"
+        >
+          <div className="text-white/35 uppercase tracking-wider mb-1">Primary Model</div>
+          <div className="text-white/80 truncate">{data.primaryModel}</div>
+          <div className="text-white/30 mt-0.5">route classifier</div>
+        </div>
+      </div>
+
+      {atOrAbove && (
+        <div
+          className="rounded-lg p-3 text-xs font-mono text-red-300/80"
+          style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.20)" }}
+          data-testid="classifier-health-warning"
+        >
+          <span className="flex items-start gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            Primary classifier ({data.primaryModel}) has returned empty or unrecognized output {data.primaryEmptyOutputCount} consecutive time{data.primaryEmptyOutputCount !== 1 ? "s" : ""}. Cascade to fallback models is now systematic — investigate primary model availability.
+          </span>
+        </div>
+      )}
+
+      {data.fetchedAt && (
+        <div className="text-xs font-mono text-white/30" data-testid="classifier-health-fetched-at">
+          Fetched at: {new Date(data.fetchedAt).toLocaleString()}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ReceiptArchivePanel() {
   const { toast } = useToast();
   const { data, isLoading } = useQuery<ReceiptArchiveStatus>({
@@ -1307,6 +1425,7 @@ export default function SettingsHub() {
         <TabsContent value="schema" className="mt-6 space-y-6">
           <SchemaHealthPanel />
           <ProviderHealthPanel />
+          <ClassifierHealthPanel />
           <ModelVersionsPanel />
           <MirrorDriftPanel />
           <ReceiptArchivePanel />

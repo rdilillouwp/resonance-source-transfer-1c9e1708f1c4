@@ -101,7 +101,7 @@ Rules:
  * Exported (with underscore prefix) for test reset via _resetPrimaryEmptyOutputCount().
  */
 let _primaryEmptyOutputCount = 0;
-const PRIMARY_EMPTY_OUTPUT_HIGH_SEVERITY_THRESHOLD = 3;
+export const PRIMARY_EMPTY_OUTPUT_HIGH_SEVERITY_THRESHOLD = 3;
 
 /** Reset the module-level counter — for use in tests only. */
 export function _resetPrimaryEmptyOutputCount(): void {

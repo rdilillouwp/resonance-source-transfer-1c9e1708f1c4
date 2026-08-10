@@ -8066,6 +8066,27 @@ export async function registerRoutes(
     res.json({ ...getFinalAnswerMetrics(), fetchedAt: new Date().toISOString() });
   });
 
+  // Task #2862: Route-classifier health endpoint.
+  // Exposes the module-level primaryEmptyOutputCount counter, the configured
+  // high-severity threshold, and the primary model name so operators can detect
+  // systematic primary-classifier fallback without grepping server logs.
+  app.get("/api/admin/classifier-health", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    const {
+      _getPrimaryEmptyOutputCount,
+      PRIMARY_EMPTY_OUTPUT_HIGH_SEVERITY_THRESHOLD: threshold,
+    } = await import("./lib/runtime/llm-route-classifier");
+    const { OPENAI_MINI_MODEL: primaryModel } = await import("./lib/runtime/providers/model-defaults");
+    const count = _getPrimaryEmptyOutputCount();
+    res.json({
+      primaryEmptyOutputCount: count,
+      threshold,
+      primaryModel,
+      atOrAboveThreshold: count >= threshold,
+      fetchedAt: new Date().toISOString(),
+    });
+  });
+
   // Task #1670 — Deploy-identity diagnostics endpoint (admin-only).
   // Returns the deploy SHA, build timestamp, migration version, terminal-outcome
   // dispatch mode, and active synthesis flags for the running build. No secrets,

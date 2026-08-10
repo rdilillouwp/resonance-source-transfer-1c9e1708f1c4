@@ -667,23 +667,26 @@
     "line": 9694,
     "column": 35,
     "name": "routeProfile",
+    "context": "(lockedRouteFamily == null && routeProfile === \"personal_advisory_reflection\")",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "PAR route-family detection inside applyFinalPublicAnswerContract: `lockedRouteFamily == null && routeProfile === 'personal_advisory_reflection'`. The lockedRouteFamily null-check is the explicit precedence guard required by the OR-widening rule. Task #2739 drift: was 9561."
+    "note": "PAR route-family detection: lockedRouteFamily null-check is the explicit precedence guard per the OR-widening rule. routeProfile only consulted when lockedRouteFamily is absent. Drift from 9685."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 11877,
     "column": 14,
     "name": "routeProfile",
+    "context": "(input.routeProfile?.toLowerCase() as \"express\" | \"standard\" | \"deep\") || \"standard\"",
     "category": "display-report-or-non-enforcement",
-    "note": "GovernorTier mapping: `input.routeProfile?.toLowerCase()` used to derive delivery-tier enum value (express/standard/deep) for the session receipt. Not used for enforcement or route-family gate decisions. Task #2739 drift: was 11744."
+    "note": "GovernorTier mapping: routeProfile used to derive delivery-tier enum (express/standard/deep). Not a route-family enforcement or phase-budget gate. lockedRouteFamily cannot substitute here. Drift from 11868."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "line": 12237,
     "column": 127,
     "name": "routeProfile",
+    "context": "const _routeFamilyForDims = mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile) ?? null;",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "mapRouteProfileToRouteFamily(input.lockedRouteFamily) is called FIRST; routeProfile is only the fallback (`?? mapRouteProfileToRouteFamily(input.routeProfile)`). Correct precedence order maintained. Task #2739 drift: was 12104."
+    "note": "Correctly precedenced via ?? chain: lockedRouteFamily evaluated first; routeProfile only consulted when absent/unmappable. Regex scanner flags routeProfile token without recognizing the preceding lockedRouteFamily guard. Drift from 12228."
   }
 ]
