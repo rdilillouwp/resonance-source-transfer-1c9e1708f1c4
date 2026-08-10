@@ -3262,6 +3262,26 @@ export async function persistCanonicalTerminalState(
           `${_t2379LockErr instanceof Error ? _t2379LockErr.message : String(_t2379LockErr)}`,
         );
       }
+      // Task #2833 — emit certificationDiagnostic for ALL V2/CPA terminal paths.
+      // Watchdog-terminated sessions call persistCanonicalTerminalState directly
+      // without going through applyFinalizationGate, so this is the shared SSOT
+      // for certDiag emission on every V2 terminal write (watchdog, recovery, and
+      // normal finalization that bypassed the pre-lock early-return in applyFinalizationGate).
+      try {
+        const _pcs_certDiagTrustInputs = extractTrustInputsFromAI(ai as unknown as Record<string, unknown>);
+        const _pcs_certDiagForbidden = _actualPersistedPub !== "certified";
+        const _pcs_certDiagBlockers = buildCertificationForbiddenDiagnosticBlockers(_pcs_certDiagTrustInputs, {
+          fourLayerRunFailed: (ai as unknown as Record<string, unknown>).fourLayerEnforcementFailed === true,
+          expoBlockCertification: false,
+          falsePremiseMaterial: false,
+        });
+        await emitCertificationForbiddenDiagnostic(sessionId, { forbidden: _pcs_certDiagForbidden }, _pcs_certDiagBlockers);
+      } catch (_pcs_certDiagErr: unknown) {
+        console.warn(
+          `[CERT-DIAG][PCS-V2] session=${sessionId}: diagnostic emission failed (non-fatal):`,
+          _pcs_certDiagErr instanceof Error ? _pcs_certDiagErr.message : String(_pcs_certDiagErr),
+        );
+      }
       return {
         terminalState: v2Internal,
         publicationState: _actualPersistedPub,
@@ -5766,6 +5786,31 @@ export async function applyFinalizationGate(
         `[FINALIZATION-GATE][TASK2313] session=${sessionId}: finalization_gate_applied audit write failed (non-fatal): ` +
         `${_t2313AuditErr instanceof Error ? _t2313AuditErr.message : String(_t2313AuditErr)}`,
       );
+    }
+    // Task #2833 — emit certificationDiagnostic for pre-locked sessions too.
+    // computeFinalizationGate is never reached from this early-return branch, so
+    // emitCertificationForbiddenDiagnostic (line 4839) is never called.
+    // Reconstruct blockers from the sessionAI blob so diagnostics are emitted
+    // for canonical_arbiter-locked sessions (the dominant completion path).
+    {
+      const _prelock_trustInputs = extractTrustInputsFromAI(sessionAI as unknown as Record<string, unknown>);
+      const _prelock_lockedPubState = ((sessionAI as Record<string, unknown>)["publicationState"] as string | null) ?? null;
+      const _prelock_forbidden = _prelock_lockedPubState !== "certified";
+      const _prelock_blockers = buildCertificationForbiddenDiagnosticBlockers(_prelock_trustInputs, {
+        fourLayerRunFailed: (sessionAI as Record<string, unknown>).fourLayerEnforcementFailed === true,
+        // expoBlockCertification and falsePremiseMaterial are not computable without
+        // the full computeFinalizationGate run; both default conservatively to false.
+        expoBlockCertification: false,
+        falsePremiseMaterial: false,
+      });
+      try {
+        await emitCertificationForbiddenDiagnostic(sessionId, { forbidden: _prelock_forbidden }, _prelock_blockers);
+      } catch (_prelock_certDiagErr: unknown) {
+        console.warn(
+          `[CERT-DIAG][PRE-LOCK] session=${sessionId}: diagnostic emission failed (non-fatal):`,
+          _prelock_certDiagErr instanceof Error ? _prelock_certDiagErr.message : String(_prelock_certDiagErr),
+        );
+      }
     }
     const _t2313FinalStatus = (existingFinalStatus as FinalStatus | null | undefined) ?? "failed";
     const _t2313OutputStatus = (existingOutputStatus as OutputStatus | null | undefined) ?? "failed";

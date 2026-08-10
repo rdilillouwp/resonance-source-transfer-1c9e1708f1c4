@@ -444,20 +444,6 @@ function getTrackedSourceChanges(): string[] {
   }
 }
 
-// ── Source-change check (end-of-run, uncommitted only) ────────────────────
-
-/** H3 — Returns tracked files with uncommitted changes, excluding run artifact directories. */
-function getTrackedSourceChanges(): string[] {
-  try {
-    const output = execSync("git diff --name-only HEAD", { encoding: "utf8" }).trim();
-    return output.length > 0
-      ? output.split("\n").filter(Boolean).filter((f) => !f.startsWith("benchmarks/competitive/runs/"))
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 // ── Provenance validation (Stage 6) ───────────────────────────────────────
 
 function validateOutputProvenance(

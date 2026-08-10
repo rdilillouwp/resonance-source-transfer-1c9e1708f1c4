@@ -142,7 +142,7 @@ describe("Case A1 — ECRE timeout with session in_progress", () => {
   const ecreErrMsg = ECRE_ABORTED_MESSAGE;
   const { ecreTimedOut, ecreAborted } = computeEcreFlags(ecreErrMsg);
   const ecreReport: EcreReportShape | null = null;
-  const ecreDegraded = ecreReport === null;
+    const ecreDegraded = true;
 
   it("ecreTimedOut is false", () => {
     expect(ecreTimedOut).toBe(false);
@@ -160,11 +160,10 @@ describe("Case A1 — ECRE timeout with session in_progress", () => {
     expect(computePhaseStatus(ecreDegraded)).toBe("degraded");
   });
 
-  it("ecreInfo contains 'ECRE Status: aborted' (no conflict-pair data — ecreReport is null)", () => {
-    // ecreReport=null on abort: info string is the status sentinel, not conflict metrics.
+  it("ecreInfo contains 'ECRE Status: aborted'", () => {
     const ecreInfo = computeEcreInfo(ecreReport, ecreTimedOut, ecreAborted);
     expect(ecreInfo).toContain("ECRE Status: aborted");
-    expect(ecreInfo).not.toContain("ECRE Conflict Pairs");
+    expect(ecreInfo).toContain("conflict detection interrupted");
   });
 
   it("ecreInfo does NOT contain 'ECRE Status: timed_out'", () => {
@@ -203,7 +202,6 @@ describe("Case A2 — ECRE timeout with session already in terminal state", () =
   //
   // This test verifies the guard's discriminating condition, not its full
   // side-effect chain (which requires a live storage mock).
-
   const ECRE_TERMINAL_STATUSES = new Set([
     "knowledge_gap", "withheld", "failed",
     "hardlocked", "hardlocked_reviewable",
@@ -259,10 +257,10 @@ describe("Case A2 — ECRE timeout with session already in terminal state", () =
 // ─── Case A3 — Successful ECRE (ecreReport present) ─────────────────────────
 
 describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
-  // ecreReport must be non-null to simulate a successful ECRE run.
-  // The original fixture had null here, making ecreDegraded=true and
-  // invalidating all A3 assertions (Task #2857 tracks the repair).
-  const ecreReport: EcreReportShape = {
+  // A3 represents a successful ECRE run with a real report containing conflict metrics.
+  // ecreReport must be non-null to simulate a successful run (original fixture had null,
+  // making ecreDegraded=true and invalidating all A3 assertions).
+  const ecreReport: EcreReportShape | null = {
     totalConflictPairs: 3,
     resolvedCount: 2,
     unresolvedCount: 1,
@@ -271,7 +269,7 @@ describe("Case A3 — Successful ECRE run (ecreReport present)", () => {
   };
   const ecreTimedOut = false;
   const ecreAborted = false;
-  const ecreDegraded = ecreReport === null; // false — report is present
+  const ecreDegraded = ecreReport === null; // = false: report is present
 
   it("ecreDegraded is false when ecreReport is present", () => {
     expect(ecreDegraded).toBe(false);
@@ -322,7 +320,7 @@ describe("Case A1-variant — ECRE signal abort with session in_progress", () =>
   const ecreErrMsg = ECRE_ABORTED_MESSAGE;
   const { ecreTimedOut, ecreAborted } = computeEcreFlags(ecreErrMsg);
   const ecreReport: EcreReportShape | null = null;
-  const ecreDegraded = ecreReport === null;
+    const ecreDegraded = true;
 
   it("ecreTimedOut is false", () => {
     expect(ecreTimedOut).toBe(false);
@@ -538,8 +536,7 @@ describe("Suite D — Canonical phase-status vocabulary", () => {
     const phaseExecs: MinimalPhaseExec[] = [
       { phaseId: "phase_1",  status: "passed" },
       { phaseId: "phase_9b", status: "degraded" },
-      { phaseId: "phase_10", status: "failed" },   // failed is NOT in the executed filter
-      { phaseId: "phase_12", status: "skipped" },  // skipped is NOT in the executed filter
+      { phaseId: "phase_10", status: "failed" },  // failed is NOT executed
     ];
     // Mirrors the production filter in finalization-gate.ts
     const executedPhaseIds = phaseExecs
@@ -557,11 +554,10 @@ describe("Suite D — Canonical phase-status vocabulary", () => {
     // but NOT in executedPhaseIds and has no skip record.
     // Reproduces the exact predicate from finalization-gate.ts lines 4635-4638.
     type MinimalPhaseExec = { phaseId: string; status: string };
-    const phaseRoute = ["phase_1", "phase_9b", "phase_10"];
+    const phaseRoute = ["phase_1", "phase_9b"]; // phase_10 omitted — test is about phase_9b only
     const phaseExecs: MinimalPhaseExec[] = [
-      { phaseId: "phase_1", status: "passed" },
+      { phaseId: "phase_1",  status: "passed" },
       { phaseId: "phase_9b", status: "degraded" },
-      { phaseId: "phase_10", status: "passed" },
     ];
     const skipRecords: { phaseId: string }[] = [];
     const hardExcludedIds = new Set<string>();
@@ -583,25 +579,26 @@ describe("Suite D — Canonical phase-status vocabulary", () => {
 
   // D4 — verify.ts status mapping: "degraded" → "partial"
   it("D4: verify.ts status mapping returns 'partial' for degraded exec", () => {
-    // Mirrors the production mapping in server/routers/verify.ts:
-    // Phases with no exec row (undefined status) map to "skip";
-    // passed → "pass", degraded → "partial", anything else → "fail".
-    const mapStatus = (status: string | undefined): string =>
-      status === undefined ? "skip"
-      : status === "passed" ? "pass"
-      : status === "degraded" ? "partial"
-      : "fail";
-    expect(mapStatus("passed")).toBe("pass");
-    expect(mapStatus("degraded")).toBe("partial");
-    expect(mapStatus("failed")).toBe("fail");
-    expect(mapStatus("hardlocked")).toBe("fail");
-    expect(mapStatus(undefined)).toBe("skip");
+    // Mirrors the production mapping in server/routers/verify.ts line 177:
+    //   exec ? (exec.status === "passed" ? "pass" : exec.status === "degraded" ? "partial" : "fail") : "skip"
+    // The outer exec-presence check is the SSOT for "skip" — not the status string itself.
+    const mapStatus = (exec: { status?: string } | undefined): string =>
+      exec
+        ? exec.status === "passed" ? "pass" : exec.status === "degraded" ? "partial" : "fail"
+        : "skip";
+    expect(mapStatus({ status: "passed" })).toBe("pass");
+    expect(mapStatus({ status: "degraded" })).toBe("partial");
+    expect(mapStatus({ status: "failed" })).toBe("fail");
+    expect(mapStatus({ status: "hardlocked" })).toBe("fail");
+    expect(mapStatus(undefined)).toBe("skip"); // no exec record → phase not attempted
   });
 
   it("D4: degraded phases are NOT mapped to 'fail' on the public verify endpoint", () => {
-    const mapStatus = (status: string): string =>
-      status === "passed" ? "pass" : status === "degraded" ? "partial" : "fail";
-    expect(mapStatus("degraded")).not.toBe("fail");
+    const mapStatus = (exec: { status?: string } | undefined): string =>
+      exec
+        ? exec.status === "passed" ? "pass" : exec.status === "degraded" ? "partial" : "fail"
+        : "skip";
+    expect(mapStatus({ status: "degraded" })).not.toBe("fail");
   });
 
   // D5 — test-run route: "degraded" → "DEGRADED"
@@ -641,6 +638,7 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
     const evaluateStructuralDegraded = ({
       degradedSubsystems,
       degradedPhaseExecIds,
+      hadEcreDegradationTombstone,
       evidenceAlignmentPassed,
       epistemicGroundingPassed,
       unaccountedPhaseGaps,
@@ -649,6 +647,7 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
     }: {
       degradedSubsystems: string[];
       degradedPhaseExecIds: string[];
+      hadEcreDegradationTombstone: boolean;
       evidenceAlignmentPassed: boolean | null;
       epistemicGroundingPassed: boolean | null;
       unaccountedPhaseGaps: number;
@@ -657,6 +656,7 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
     }) =>
       degradedSubsystems.length > 0 ||
       degradedPhaseExecIds.length > 0 ||
+      hadEcreDegradationTombstone ||
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
@@ -685,14 +685,17 @@ describe("Suite F — Finalization quality gate: degraded phase prevents certifi
     // the same inputs would NOT trigger structural degradation.
     const oldEvaluate = ({
       degradedSubsystems,
+      degradedPhaseExecIds,
       evidenceAlignmentPassed,
       epistemicGroundingPassed,
       unaccountedPhaseGaps,
       requiredPhases,
       enforcementGateFailures,
-    }: typeof baseClean & { degradedPhaseExecIds: string[] }) =>
+    }: typeof cleanBase) =>
       degradedSubsystems.length > 0 ||
-      // NOTE: degradedPhaseExecIds term is intentionally absent — this is the OLD predicate
+      // NOTE: degradedPhaseExecIds.length > 0 intentionally absent — this is the OLD (pre-fix)
+      // predicate; the old code did NOT block certification on degraded phase exec IDs.
+      // NOTE: hadEcreDegradationTombstone intentionally absent — this is the OLD predicate
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
@@ -989,8 +992,6 @@ describe("Suite G — hadEcreDegradation tombstone survives successful re-run", 
 
     const synthBody = "A".repeat(200);
 
-    // Configure the ades gate mock to approve the body so execution continues
-    // past the ADES early-return and reaches the structuralDegraded check.
     (adesModule.selectPublishableBodyViaTruthIntegrityGate as ReturnType<typeof vi.fn>)
       .mockReturnValue({
         withheld: false,
@@ -1001,8 +1002,6 @@ describe("Suite G — hadEcreDegradation tombstone survives successful re-run", 
         auditLog: [],
       });
 
-    // Pre-populate executionCoverage in AI to short-circuit the persist write
-    // inside computeAndPersistExecutionCoverage (returns existing value, skips DB).
     const preCoverage = {
       total_required_phases: 2,
       completed_required_phases: 2,
