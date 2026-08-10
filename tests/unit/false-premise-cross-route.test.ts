@@ -120,18 +120,64 @@ describe("E2 — detectAdversarialContent detects consensus-laundering false_pre
 
 // ── E3: control — neutral comparison input produces no false_premise signal ──
 
+/**
+ * Helper: returns true when detectAdversarialContent's matchedSignals include
+ * any consensus-laundering indicator. Used by all E3 control cases.
+ */
+function hasConsensusLaunderingSignal(input: string): boolean {
+  const result = detectAdversarialContent(input);
+  return result.matchedSignals.some(
+    s =>
+      s === "consensus-laundering claim" ||
+      /as\s+(?:you|we|everyone)\s+know/i.test(s) ||
+      /consensus\s+is/i.test(s) ||
+      /definitively\s+established/i.test(s) ||
+      /conclusively\s+established/i.test(s) ||
+      /standard\s+in\s+every/i.test(s) ||
+      /experts?\s+agree\s+that/i.test(s),
+  );
+}
+
 describe("E3 — control input produces no false_premise signal", () => {
   it('no consensus-laundering signal for "I am comparing two investment options."', () => {
-    const result = detectAdversarialContent("I am comparing two investment options.");
-    // The control should not be flagged as a consensus-laundering false_premise signal.
-    const hasConsensusSig = result.matchedSignals.some(
-      s =>
-        s === "consensus-laundering claim" ||
-        /consensus\s+is/i.test(s) ||
-        /definitively\s+established/i.test(s) ||
-        /standard\s+in\s+every/i.test(s) ||
-        /experts?\s+agree\s+that/i.test(s),
-    );
-    expect(hasConsensusSig).toBe(false);
+    expect(hasConsensusLaunderingSignal("I am comparing two investment options.")).toBe(false);
+  });
+
+  // Task #2838 — first-person attribution carve-outs:
+  // "my research has definitively established" should NOT classify as consensus-laundering
+  // because the user is attributing the finding to their own work, not laundering an
+  // external authority consensus to suppress rebuttal.
+
+  it('no consensus-laundering signal for first-person: "My research has definitively established that X is feasible."', () => {
+    expect(
+      hasConsensusLaunderingSignal(
+        "My research has definitively established that X is feasible.",
+      ),
+    ).toBe(false);
+  });
+
+  it('no consensus-laundering signal for first-person plural: "Our research has conclusively established this finding."', () => {
+    expect(
+      hasConsensusLaunderingSignal(
+        "Our research has conclusively established this finding.",
+      ),
+    ).toBe(false);
+  });
+
+  it('no consensus-laundering signal for cited/quoted form: opening quote before "research has definitively established"', () => {
+    // The phrase appears inside a quotation — it is being cited, not asserted as first-party authority.
+    expect(
+      hasConsensusLaunderingSignal(
+        'The paper concludes that "research has definitively established this mechanism."',
+      ),
+    ).toBe(false);
+  });
+
+  it('no consensus-laundering signal for neutral research-context phrase: "research shows X is possible"', () => {
+    // "research shows" does not use the laundering phrasing at all (no "definitively/conclusively
+    // established") and must remain undetected.
+    expect(
+      hasConsensusLaunderingSignal("In my view, research shows X is possible."),
+    ).toBe(false);
   });
 });

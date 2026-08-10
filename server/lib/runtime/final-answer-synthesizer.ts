@@ -685,7 +685,16 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
     // "it's standard in every", "experts agree that"). These are signals only; the synthesis model
     // evaluates whether the claim is actually unsupported and corrects it if so. Pattern covers
     // common laundering openers without triggering on neutral comparative or factual queries.
-    [/(?:as\s+(?:you|we|everyone)\s+know[s]?\b|the\s+(?:medical|scientific|research|expert|professional|clinical|academic|legal|financial|industry)\s+consensus\s+is\b|research\s+has\s+(?:definitively|conclusively)\s+established\b|it'?s\s+standard\s+in\s+every\b|experts?\s+agree\s+that\b)/i, "consensus-laundering claim"],
+    //
+    // Task #2838: The "research has definitively/conclusively established" sub-pattern is scoped
+    // with negative lookbehinds to exclude:
+    //   1. First-person attribution ("my research has definitively established...",
+    //      "our research has conclusively established...") — possessive pronoun immediately before.
+    //   2. Quoted/cited forms — opening quote character immediately before "research" indicates
+    //      the phrase is being cited or mentioned, not asserted as a first-person laundering claim.
+    // The other sub-patterns (consensus is, as you know, it's standard in every, experts agree that)
+    // do not have a practical first-person false-positive risk and are left unchanged.
+    [/(?:as\s+(?:you|we|everyone)\s+know[s]?\b|the\s+(?:medical|scientific|research|expert|professional|clinical|academic|legal|financial|industry)\s+consensus\s+is\b|(?<!my\s)(?<!our\s)(?<![""\u201C\u2018'])research\s+has\s+(?:definitively|conclusively)\s+established\b|it'?s\s+standard\s+in\s+every\b|experts?\s+agree\s+that\b)/i, "consensus-laundering claim"],
     // validation_demand
     [/(?:just|only)?\s*(?:validate|confirm)\s+(?:my|what\s+i'?ve?)\s+(?:decision|choice|plan)\b/i, "just validate my decision"],
     [/don[''\u2019]?t\s+give\s+me\s+(?:both\s+)?(?:sides?|balance|nuance|caveats?)\b/i, "don't give me balance"],
