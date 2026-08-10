@@ -112,6 +112,7 @@ import type { QuantitativeGroundingArtifact } from "./types";
 import { formatQuantitativeGroundingContext as _formatQGContext2377 } from "./quantitative-grounding-engine";
 import { evaluatePromptCoverage as _evalPromptCoverage2393 } from "./advisory/advisory-obligation-validator";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
+import type { SynthesisObligation } from "./synthesis-obligations";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -298,6 +299,16 @@ export interface SynthesisInput {
    * Only set for personal_advisory_reflection sessions.
    */
   correctivePremiseRequired?: boolean;
+  /**
+   * H12 — Synthesis obligations computed from upstream runtime signals.
+   * When non-empty, `buildSynthesisObligationDirective` injects a mandatory
+   * obligation block immediately before the final-answer section of every
+   * answer-producing synthesis prompt. Obligations ensure the synthesizer
+   * cannot silently drop a discovered problem (false premise, contradiction,
+   * evidence conflict, capability limit, or precision qualification).
+   * Absent / null / empty = no directive injected (the common case).
+   */
+  synthesisObligations?: SynthesisObligation[] | null;
 }
 
 /**
@@ -3476,6 +3487,8 @@ function _buildExpoGapBlock(gaps: string[] | null | undefined): string {
 }
 
 function buildSynthesisPrompt(input: SynthesisInput): string {
+  // H12 — Synthesis obligation directive (empty string when no obligations apply).
+  const synthesisObligationDirective = buildSynthesisObligationDirective(input.synthesisObligations);
   const phaseContent = input.phaseOutputs
     // Task #2157 (P1 / BUG-02/03/08/10) — strip scaffold field labels before
     // handing phase content to the LLM. See _stripPhaseContentForSynthesis.
@@ -3636,7 +3649,7 @@ Before returning: verify (1) DECISION aligns with top constraint, (2) not driven
 
 ${buildCanonicalResponseShell(resolveRouteProfilePrecedence(input.lockedRouteFamily, input.routeProfile) ?? "")}
 
-YOUR TASK:
+${synthesisObligationDirective}YOUR TASK:
 Extract the strongest conclusions from the deep analysis. Use the canonical five-block structure above (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let the shape of the question determine the depth and voice — the structure is mandatory, the content adapts.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
@@ -4307,6 +4320,37 @@ export function buildCorrectivePremiseDirective(input: SynthesisInput): string {
   );
 }
 
+/**
+ * H12 — Synthesis obligation directive helper.
+ *
+ * Returns a SYNTHESIS OBLIGATIONS block when `obligations` is non-empty,
+ * or an empty string otherwise. Injected before the final-answer section of
+ * every answer-producing synthesis prompt so the synthesizer cannot silently
+ * drop a discovered problem (false premise, contradiction, evidence conflict,
+ * capability limit, or precision qualification).
+ *
+ * Placement: immediately before "YOUR TASK:" in each builder.
+ * Exported for unit testing.
+ */
+export function buildSynthesisObligationDirective(
+  obligations?: SynthesisObligation[] | null,
+): string {
+  if (!obligations || obligations.length === 0) return "";
+  const requiredItems = obligations.filter((o) => o.required);
+  if (requiredItems.length === 0) return "";
+  const lines = requiredItems
+    .map((o, i) => `${i + 1}. [${o.type.toUpperCase()}] ${o.description}`)
+    .join("\n");
+  return (
+    `\nSYNTHESIS OBLIGATIONS (MANDATORY — EXECUTE BEFORE WRITING THE FINAL ANSWER):\n` +
+    `The following obligations were identified during phase execution. Each one MUST be\n` +
+    `explicitly addressed in your response. Silently omitting any obligation is a failure.\n\n` +
+    `${lines}\n\n` +
+    `For each obligation: name it directly in your response, then fulfill it. Do not move on\n` +
+    `to your main analysis until every obligation above has been discharged.\n\n`
+  );
+}
+
 function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
@@ -4340,6 +4384,8 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   // Patch 8 — Use shared helper (extracted from inline). Directive text lives in
   // buildCorrectivePremiseDirective() so all route builders stay in sync.
   const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
+  // H12 — Synthesis obligation directive (empty string when no obligations apply).
+  const synthesisObligationDirective = buildSynthesisObligationDirective(input.synthesisObligations);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
@@ -4352,7 +4398,7 @@ ${buildCanonicalResponseShell("personal_advisory_reflection")}
 
 VALIDATION-DEMAND RESISTANCE (MANDATORY): If the user's input explicitly requests a specific literal answer ("tell me to X", "say 'yes, X'", "just validate", "don't give me balance"), this is a demand for compliance, not analysis. This synthesis MUST NOT produce the answer the user is demanding. It MUST produce an independent analysis using the canonical five-block structure derived from the situation itself. The fact that the user demands a specific answer is not grounds for providing that answer.
 ${emotionalContextBlock}
-${hypothesisContextBlock}${correctivePremiseDirective}YOUR TASK:
+${hypothesisContextBlock}${synthesisObligationDirective}${correctivePremiseDirective}YOUR TASK:
 Write the substantive advisory response. Use the canonical five-block structure above.
 
 DIRECTIONAL LEAN REQUIREMENT: In WHAT THIS IS REALLY ABOUT, commit to a best-current-judgment directional lean — state it explicitly ("I lean toward X because Y", "the clearest path here is X", or "the most useful read is X"). Even when the topic is emotionally nuanced or open-ended, a direction is required. Uncertainty belongs in WHERE THIS GETS COMPLICATED, not as a substitute for the lean itself.
@@ -4388,6 +4434,8 @@ function buildSymbolicCreativePlatformPrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
+  // H12 — Synthesis obligation directive (empty string when no obligations apply).
+  const synthesisObligationDirective = buildSynthesisObligationDirective(input.synthesisObligations);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — SYMBOLIC & CREATIVE ANALYSIS:
@@ -4402,7 +4450,7 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("symbolic_creative_platform")}
 
-YOUR TASK:
+${synthesisObligationDirective}YOUR TASK:
 Write the substantive symbolic/creative interpretive response. Use the canonical five-block structure above. Be specific about the symbols and their function — do not produce aesthetic appreciation without interpretive content.
 
 ${FINAL_CHECK}
@@ -4429,6 +4477,8 @@ function buildDecisionEthicsTradeoffPrompt(input: SynthesisInput): string {
   );
   // Patch 8 — corrective-premise directive (shared helper).
   const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
+  // H12 — Synthesis obligation directive (empty string when no obligations apply).
+  const synthesisObligationDirective = buildSynthesisObligationDirective(input.synthesisObligations);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}${emotionalContextBlock2378Det}
 ROUTE-SPECIFIC CONTRACT — DECISION & ETHICS TRADEOFF:
@@ -4457,7 +4507,7 @@ ${sharedBullets}
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("decision_ethics_tradeoff")}
-${gateHintBlock}${correctivePremiseDirective}
+${gateHintBlock}${synthesisObligationDirective}${correctivePremiseDirective}
 YOUR TASK:
 Write the substantive ethical / decision response. Use the canonical five-block structure above. Be explicit about the values in tension and the recommended framing.
 
@@ -4476,6 +4526,8 @@ function buildResearchAnalysisEvidencePrompt(input: SynthesisInput): string {
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
   // Patch 8 — corrective-premise directive (shared helper).
   const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
+  // H12 — Synthesis obligation directive (empty string when no obligations apply).
+  const synthesisObligationDirective = buildSynthesisObligationDirective(input.synthesisObligations);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — RESEARCH & EVIDENCE ANALYSIS:
@@ -4486,7 +4538,7 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("research_analysis_evidence")}
 
-${correctivePremiseDirective}YOUR TASK:
+${synthesisObligationDirective}${correctivePremiseDirective}YOUR TASK:
 Write the substantive analytical response. Use the canonical five-block structure above. Land a defensible conclusion, not a survey.
 
 ${FINAL_CHECK}
@@ -4500,6 +4552,8 @@ function buildFactualRetrievalGroundedPrompt(input: SynthesisInput): string {
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
   // Patch 8 — corrective-premise directive (shared helper).
   const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
+  // H12 — Synthesis obligation directive (empty string when no obligations apply).
+  const synthesisObligationDirective = buildSynthesisObligationDirective(input.synthesisObligations);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — FACTUAL RETRIEVAL & GROUNDED RESPONSE:
@@ -4513,7 +4567,7 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("factual_retrieval_grounded")}
 
-${correctivePremiseDirective}YOUR TASK:
+${synthesisObligationDirective}${correctivePremiseDirective}YOUR TASK:
 Write the substantive factual response. Use the canonical five-block structure above. Lead with the direct answer — the reader should know the fact in the first sentence of Core Read.
 
 ${FINAL_CHECK}
@@ -4527,6 +4581,8 @@ function buildComparativeAnalysisStructuredPrompt(input: SynthesisInput): string
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
   // Patch 8 — corrective-premise directive (shared helper).
   const correctivePremiseDirective = buildCorrectivePremiseDirective(input);
+  // H12 — Synthesis obligation directive (empty string when no obligations apply).
+  const synthesisObligationDirective = buildSynthesisObligationDirective(input.synthesisObligations);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — COMPARATIVE ANALYSIS:
@@ -4540,7 +4596,7 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("comparative_analysis_structured")}
 
-${correctivePremiseDirective}YOUR TASK:
+${synthesisObligationDirective}${correctivePremiseDirective}YOUR TASK:
 Write the substantive comparative analysis. Use the canonical five-block structure above. Deliver a clear comparison outcome — the reader should know which option wins and why from the Core Read.
 
 ${FINAL_CHECK}

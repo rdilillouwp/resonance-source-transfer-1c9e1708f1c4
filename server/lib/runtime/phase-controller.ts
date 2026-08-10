@@ -67,6 +67,98 @@ import { runInAttributionContext as __attribRunInContext } from "./attribution-c
 // module-load failure at startup instead of a silent phases=[] at runtime.
 import { buildEthicsProtocolPhases } from "./ethics-phase-graph";
 import { buildPsychProtocolPhases } from "./psych-phase-graph";
+import { NoViableSynthesisCandidateError } from "./synthesis-errors";
+import { buildSynthesisObligations } from "./synthesis-obligations";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// H8 — Phase truth invariant
+// Exported so unit tests can call it directly. Called at the central
+// phase-completion/persistence point, not in each individual phase block.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Asserts that a required phase's result is truthful.
+ * "passed" is only valid when the phase produced substantive output.
+ *
+ * Throws `[PHASE TRUTH INVARIANT]` for:
+ *   1. required + status="passed" + empty output
+ *   2. required + status="passed" + degradedReason set
+ *
+ * Non-required phases and non-passed statuses fast-path to a no-op.
+ */
+export function assertRequiredPhaseResultTruthful(input: {
+  phaseId: string;
+  phaseStatus: string;
+  output: string | null | undefined;
+  required: boolean;
+  degradedReason: string | null;
+}): void {
+  if (!input.required) return;
+  if (input.phaseStatus !== "passed") return;
+
+  const body = typeof input.output === "string" ? input.output.trim() : "";
+
+  if (body.length === 0) {
+    throw new Error(
+      `[PHASE TRUTH INVARIANT] Phase ${input.phaseId} is required and reported ` +
+      `status="passed" with empty output. This indicates a gate bypass or silent ` +
+      `executor failure. Required phases must produce substantive output when they pass.`,
+    );
+  }
+
+  if (input.degradedReason !== null) {
+    throw new Error(
+      `[PHASE TRUTH INVARIANT] Phase ${input.phaseId} is required and reported ` +
+      `status="passed" with degradedReason="${input.degradedReason}". A phase cannot ` +
+      `be both passing and degraded simultaneously.`,
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// H9 / H10 — Synthesis candidate inventory helpers
+// Exported for unit testing. Called immediately before the synthesis boundary.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Computes the set of viable synthesis candidates from eligible phase outputs.
+ * "Viable" = non-empty body AND no "[MODEL ERROR]:" prefix.
+ *
+ * Exported for unit testing — also called inline in finalizeSession.
+ */
+export function computeSynthesisCandidateInventory(
+  synthPhaseOutputs: Array<{ phaseId: string; output: string }>,
+): Array<{ phaseId: string; outputLength: number; status: string }> {
+  return synthPhaseOutputs
+    .filter((phase) => {
+      const body = typeof phase.output === "string" ? phase.output.trim() : "";
+      return body.length > 0 && !body.startsWith("[MODEL ERROR]:");
+    })
+    .map((phase) => ({
+      phaseId: phase.phaseId,
+      outputLength: typeof phase.output === "string" ? phase.output.trim().length : 0,
+      status: "passed" as const,
+    }));
+}
+
+/**
+ * Identifies required phases that failed the phase artifact gate.
+ * Used by H10 to carry root-cause detail in NoViableSynthesisCandidateError.
+ *
+ * Exported for unit testing.
+ */
+export function computeDegradedRequiredPhases(
+  rejectedPhases: Array<{ phaseId: string; eligibility: { eligible: boolean; rejectionCode?: string } }>,
+  canonicalAuthority: CanonicalRouteAuthority | null,
+): Array<{ phaseId: string; status: string }> {
+  return rejectedPhases
+    .filter((e) => isRequiredPhaseForRoute(e.phaseId, canonicalAuthority))
+    .map((e) => ({
+      phaseId: e.phaseId,
+      status: e.eligibility.rejectionCode ?? "rejected",
+    }));
+}
+
 
 /**
  * Task #1026 — wrap one phase execution with observation-only timing
@@ -4875,6 +4967,85 @@ Return ONLY the question text, nothing else.`,
         );
       }
 
+      // ─── H9 — Pre-synthesis candidate inventory ──────────────────────────────
+      // Computed BEFORE synthesisAttempted/synthesisStatus stamps so the
+      // inventory reflects the true state of available material at the
+      // moment synthesis is attempted. Persisted to adaptive_intelligence
+      // for forensic diagnosis and emitted as a structured audit event.
+      const _h9Inventory = computeSynthesisCandidateInventory(synthPhaseOutputs);
+      const _h9DegradedRequired = computeDegradedRequiredPhases(_synthRejected, _synthRouteAuth);
+      patchAdaptiveIntelligence(sessionId, {
+        preSynthesisCandidateInventory: {
+          recordedAt: new Date().toISOString(),
+          viableCandidateCount: _h9Inventory.length,
+          candidates: _h9Inventory,
+          degradedRequiredPhases: _h9DegradedRequired,
+        },
+      }).catch((e: unknown) =>
+        console.warn(
+          `[H9] preSynthesisCandidateInventory persist failed for session ${sessionId}:`,
+          e instanceof Error ? e.message : String(e),
+        ),
+      );
+      storage.createAuditLog({
+        sessionId,
+        action: "pre_synthesis_candidate_inventory",
+        details: {
+          viableCandidateCount: _h9Inventory.length,
+          candidates: _h9Inventory,
+          degradedRequiredPhases: _h9DegradedRequired,
+        },
+      }).catch((e: unknown) =>
+        console.warn(
+          `[H9] pre_synthesis_candidate_inventory audit failed for session ${sessionId}:`,
+          e instanceof Error ? e.message : String(e),
+        ),
+      );
+
+      // ─── H10 — Zero-candidate synthesis guard ─────────────────────────────
+      // If no viable phase outputs exist, emitting `synthesis_not_started_no_viable_candidates`
+      // and throwing NoViableSynthesisCandidateError causes the finalization path
+      // to return early with a machine-readable reason code rather than silently
+      // producing the generic 201-character canned body with no root cause.
+      if (_h9Inventory.length === 0) {
+        try {
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_not_started_no_viable_candidates",
+            details: {
+              reasonCode: "NO_VIABLE_PHASE_CANDIDATES" as const,
+              degradedRequiredPhases: _h9DegradedRequired,
+            },
+          });
+          throw new NoViableSynthesisCandidateError(sessionId, _h9DegradedRequired);
+        } catch (_h10Err: unknown) {
+          if (_h10Err instanceof NoViableSynthesisCandidateError) {
+            // H11 — Persist machine-readable root cause reason code BEFORE
+            // returning so callers and watchdog paths can read the code without
+            // re-scanning the audit log.
+            await patchAdaptiveIntelligence(sessionId, {
+              noUsableAnswerReason: {
+                code: "NO_VIABLE_PHASE_CANDIDATES" as const,
+                source: "pre_synthesis_check",
+                recordedAt: new Date().toISOString(),
+              },
+            }).catch((e: unknown) =>
+              console.warn(
+                `[H11] noUsableAnswerReason persist failed for session ${sessionId}:`,
+                e instanceof Error ? e.message : String(e),
+              ),
+            );
+            console.error(
+              `[H10][PHASE-TRUTH] Session ${sessionId}: No viable synthesis candidates.`,
+              { degradedRequiredPhases: _h9DegradedRequired, reasonCode: _h10Err.code },
+            );
+            if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+            return { ecpeSummary: null };
+          }
+          throw _h10Err;
+        }
+      }
+
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
       await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       // Pre-synthesis durable stamp: written BEFORE the LLM call begins so any subsequent
@@ -5222,6 +5393,21 @@ Return ONLY the question text, nothing else.`,
           }
         }
 
+        // H12 — Build synthesis obligations from runtime signals. These obligate
+        // the synthesizer to surface discovered problems (false premise, contradiction,
+        // evidence conflict, etc.) rather than silently dropping them.
+        const _h12Obligations = buildSynthesisObligations({
+          correctivePremiseRequired: _correctiveSynthesisActive || false,
+          contradictionDetected:
+            (synthCurrentAI as Record<string, unknown>).synthesisContradictionDetected === true,
+          evidenceConflictDetected:
+            (synthCurrentAI as Record<string, unknown>).synthesisEvidenceConflict === true,
+          capabilityLimitationRequired:
+            (synthCurrentAI as Record<string, unknown>).capabilityLimitationRequired === true,
+          precisionQualificationRequired:
+            (synthCurrentAI as Record<string, unknown>).precisionQualificationRequired === true,
+        });
+
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
           originalUserInput: _1701SynthInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
@@ -5257,6 +5443,8 @@ Return ONLY the question text, nothing else.`,
           // fall back to String(sessionId) for pre-2384 sessions without a plan.
           _artifactPlanId: (synthCurrentAI.executionPlan as Record<string, unknown> | null)
             ?.planId as string | undefined ?? String(sessionId),
+          // H12 — route obligations so the synthesizer must surface discovered problems.
+          synthesisObligations: _h12Obligations.length > 0 ? _h12Obligations : undefined,
           // Task #2706: Wire expo coordinator disclosed uncertainties so the LLM
           // addresses gaps in the Confidence & Fragility section before synthesis.
           // expoDisclosedUncertainties is written to the AI blob by the pre-synthesis
@@ -5376,6 +5564,8 @@ Return ONLY the question text, nothing else.`,
                   ?.planId as string | undefined ?? String(sessionId),
                 // Task #2739 — corrective-premise synthesis for PAR false-premise sessions.
                 correctivePremiseRequired: _correctiveSynthesisActive || undefined,
+                // H12 — preserve obligations through canned-envelope retry path.
+                synthesisObligations: _h12Obligations.length > 0 ? _h12Obligations : undefined,
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 // Task #2384 — append-only ledger: capture prior graph BEFORE replacing
@@ -5565,6 +5755,8 @@ Return ONLY the question text, nothing else.`,
                         gateFailureHint: _directive2393,
                         // Task #2739 — corrective-premise synthesis for PAR false-premise sessions.
                         correctivePremiseRequired: _correctiveSynthesisActive || undefined,
+                        // H12 — preserve obligations through coverage-repair retry path.
+                        synthesisObligations: _h12Obligations.length > 0 ? _h12Obligations : undefined,
                       }),
                     );
 
@@ -16388,6 +16580,18 @@ async function advanceSessionInner(
     failureReason: (result.status !== "passed" && result.status !== "timed_out") ? (result.hardlockReason || "Phase execution failed") : undefined,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
   };
+  // H8 — Phase truth invariant: required phases must not pass with empty output
+  // or a degradedReason stamp. Called here (the central persistence point) so
+  // the check is not duplicated across individual phase implementations.
+  assertRequiredPhaseResultTruthful({
+    phaseId: currentPhase.id,
+    phaseStatus: result.status,
+    output: result.output,
+    required: isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth),
+    // phaseEnforcementFailed is true when the ECPE gate or enforcement logic
+    // detected that the phase output was below-threshold even though status="passed".
+    degradedReason: phaseEnforcementFailed ? "phase_enforcement_failed" : null,
+  });
   await logPhaseCompletionSignal(sessionId, completionSignal);
 
   // ── Task #906: record validated phase output into the reuse cache ───────
