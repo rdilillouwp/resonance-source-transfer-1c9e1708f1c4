@@ -136,3 +136,4 @@
 - [Watchdog static-check vs unit-test conflict resolution](watchdog-static-vs-unit-test-conflict.md) — unit tests with Task# citations beat STATIC scripts; update the script to match the test, not vice versa
 - [Route-profile baseline must re-regen after every code edit](route-profile-baseline-every-edit.md) — even +1 line in routes.ts or cpd.ts shifts all routeProfile read line numbers; run --write + commit before readiness restart
 - [Vitest 4 poolOptions deprecation — leave as-is](vitest4-pooloptions-leave-deprecated.md) — deprecated poolOptions silently ignored → multi-fork (working); migrating to forks.singleFork → single-fork → EnvironmentTeardownError from fire-and-forget audit logs
+- [Readiness live gate constraints](readiness-live-gate-constraints.md) — canary/pilot need 8–15 min sessions; shell times out at 5 min; nohup silent-fail; fix via verifyAndReplaceDotReplit to inject $ADMIN_EMAIL/$ADMIN_PASSWORD into validation workflow command
