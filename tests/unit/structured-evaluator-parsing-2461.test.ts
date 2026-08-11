@@ -102,6 +102,15 @@ describe("P-1: parseStructuredEvaluatorResponse — all six statuses", () => {
     expect(result.data).toBeUndefined();
   });
 
+  it("truncated_response: empty output with finishReason=length still triggers truncation recovery", () => {
+    const result = parseStructuredEvaluatorResponse(
+      makeModelResult({ output: "", finishReason: "length", completionTokens: 2000 }),
+      PARSE_OPTIONS,
+    );
+    expect(result.status).toBe("truncated_response");
+    expect(result.diagnostics.finishReason).toBe("length");
+  });
+
   it("json_not_found: prose with no braces → status json_not_found", () => {
     const result = parseStructuredEvaluatorResponse(
       makeModelResult({ output: "I cannot evaluate this output." }),

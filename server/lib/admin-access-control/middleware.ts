@@ -1,47 +1,20 @@
 import type { Request, Response, NextFunction } from "express";
 import { validateNoAdminLeak, AdminDataLeakDetected, PublicSerializerBoundaryViolation, SynthesisAdminLeak } from "./validators";
-import { ROUTE_INVENTORY } from "./route-inventory";
+import { findRouteInventoryEntry } from "./route-inventory";
 
-function normalizePathForMatching(path: string): string {
-  const normalized = path
-    .replace(/\/\d+/g, "/:id")
-    .replace(/\/[a-f0-9-]{36}/g, "/:id")
-    .replace(/\/[a-f0-9]{40,}/g, "/:token");
+const INVENTORY_REQUIRED_PREFIXES = ["/api/admin", "/api/sessions", "/api/public", "/v1"] as const;
 
-  const entry = ROUTE_INVENTORY.find(r => r.path === normalized);
-  if (entry) return normalized;
-
-  const segments = normalized.split("/");
-  for (const route of ROUTE_INVENTORY) {
-    const routeSegments = route.path.split("/");
-    if (routeSegments.length !== segments.length) continue;
-    let match = true;
-    for (let i = 0; i < routeSegments.length; i++) {
-      if (routeSegments[i].startsWith(":")) continue;
-      if (routeSegments[i] !== segments[i]) { match = false; break; }
-    }
-    if (match) return route.path;
-  }
-
-  return normalized;
+function requiresInventoryEntry(path: string): boolean {
+  return INVENTORY_REQUIRED_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 function isAdminOnlyRequest(method: string, path: string): boolean {
   if (path.startsWith("/api/admin/")) return true;
-
-  const normalizedPath = normalizePathForMatching(path);
-  const entry = ROUTE_INVENTORY.find(
-    r => r.method === method.toUpperCase() && r.path === normalizedPath
-  );
-  return entry?.policy === "admin-only";
+  return findRouteInventoryEntry(method, path)?.policy === "admin-only";
 }
 
 function isPublicDataRoute(method: string, path: string): boolean {
-  const normalizedPath = normalizePathForMatching(path);
-  const entry = ROUTE_INVENTORY.find(
-    r => r.method === method.toUpperCase() && r.path === normalizedPath
-  );
-  return entry?.policy === "public-serialized";
+  return findRouteInventoryEntry(method, path)?.policy === "public-serialized";
 }
 
 export function adminCacheHeaders(_req: Request, res: Response, next: NextFunction): void {
@@ -99,7 +72,14 @@ export function publicResponseLeakGuard(req: Request, res: Response, next: NextF
     return;
   }
 
-  const isPublicData = isPublicDataRoute(req.method, req.path);
+  const inventoryEntry = findRouteInventoryEntry(req.method, req.path);
+  if (!inventoryEntry && requiresInventoryEntry(req.path)) {
+    console.error(`[LEAK-GUARD] Unmapped protected route blocked: ${req.method} ${req.path}`);
+    res.status(500).json({ message: "An internal error occurred." });
+    return;
+  }
+
+  const isPublicData = inventoryEntry?.policy === "public-serialized";
 
   if (!isPublicData) {
     next();

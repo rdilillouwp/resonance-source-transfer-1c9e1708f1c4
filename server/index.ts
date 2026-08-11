@@ -31,33 +31,6 @@ const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
-app.get("/resonance-readiness-evidence.zip", (req, res) => {
-  const filePath = process.cwd() + "/RESONANCE_READINESS_EVIDENCE_20260810T050838Z_full.zip";
-  if (!fs.existsSync(filePath)) {
-    res.status(404).send("Evidence package not found");
-    return;
-  }
-  const stat = fs.statSync(filePath);
-  const fileSize = stat.size;
-  const range = req.headers.range;
-  res.setHeader("Accept-Ranges", "bytes");
-  res.setHeader("Content-Disposition", 'attachment; filename="RESONANCE_READINESS_EVIDENCE_20260810T050838Z_full.zip"');
-  res.setHeader("Content-Type", "application/zip");
-  if (range) {
-    const [startStr, endStr] = range.replace(/bytes=/, "").split("-");
-    const start = parseInt(startStr, 10);
-    const end = endStr ? parseInt(endStr, 10) : fileSize - 1;
-    res.setHeader("Content-Range", `bytes ${start}-${end}/${fileSize}`);
-    res.setHeader("Content-Length", end - start + 1);
-    res.status(206);
-    fs.createReadStream(filePath, { start, end }).pipe(res);
-  } else {
-    res.setHeader("Content-Length", fileSize);
-    res.status(200);
-    fs.createReadStream(filePath).pipe(res);
-  }
-});
-
 app.get("/resonance-export.zip", (req, res) => {
   const filePath = process.cwd() + "/export-package/resonance-complete.zip";
   const stat = fs.statSync(filePath);
@@ -275,7 +248,7 @@ let bootError: string | null = null;
 const PROCESS_START_TIME = Date.now();
 
 // Resolve deployed commit SHA at startup — used by /api/health and /healthz.
-// Uses the shared four-source ladder: build-info.json → COMMIT_SHA env → git → "unknown".
+// Uses the shared environment-aware ladder: production prefers the packaged bundle identity; development prefers the current git checkout; COMMIT_SHA and legacy paths are fallbacks.
 const DEPLOYED_COMMIT: string = resolveDeployedCommit();
 
 // Live runtime flag snapshot — reported verbatim so benchmarks can verify

@@ -36,7 +36,7 @@ import * as path from "path";
 import * as https from "https";
 import * as http from "http";
 import { createHash } from "crypto";
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import { callRawBenchmarkModel } from "../../../server/lib/benchmark/counterfactual-runner";
 import { computeValidationBypassToken, utcDay } from "../../../server/lib/validation-bypass";
 import {
@@ -64,7 +64,6 @@ import {
   normalizeProvider,
   type PhaseAttribution,
 } from "./classify-pair-mode";
-import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
 import { SessionPollResponseSchema } from "../../../shared/session-poll-schema";
 import {
   createRawRateState,
@@ -82,6 +81,10 @@ import {
 } from "./benchmark-guards";
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 import { atomicWriteJson } from "./benchmark-utils";
+import { assessBenchmarkPublicationAuthority } from "./publication-authority";
+import { classifyCollectorPollHttpResponse } from "./collector-poll-http";
+import { resolveCollectorConcurrency } from "./collector-concurrency";
+import { isCollectorRouteMissing } from "./collector-route-probe";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
 
@@ -152,13 +155,22 @@ const officialRunId = getArg("--run-id") ?? null;
 const baseModel = requireArg("--model");
 const provider = requireArg("--provider");
 const outputDir = requireArg("--output");
-const _inviteCodesRaw = getArg("--invite-codes") ?? getArg("--invite-code") ?? "";
+const _inviteCodesRaw =
+  getArg("--invite-codes") ??
+  getArg("--invite-code") ??
+  process.env.BENCHMARK_INVITE_CODES ??
+  process.env.BENCH_INVITE_CODE ??
+  "";
 const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map((s) => s.trim()).filter(Boolean);
 const isSmokeMode = args.includes("--smoke");
 // Pilot-only mode: run exactly the first 3 fixtures (pilot wave) and exit
 // after the pilot gate passes without running the remaining dev fixtures.
 // Used for no-spend smoke validation against production before the full run.
 const isPilotOnly = args.includes("--pilot-only");
+// Fresh-output mode is mandatory for current-HEAD readiness pilots.  Resume
+// behavior remains available for ordinary long-running collections, but a
+// readiness gate must never reuse artifacts from a prior commit/run.
+const requireFreshOutput = args.includes("--require-fresh-output");
 // Canary-only mode: run exactly the 9 OFFICIAL_CANARY_FIXTURE_IDS (one rep each),
 // collect per-session data, and call assertCanaryReadyForFullCollection.
 // Exit 0 when the canary gate passes; exit 1 on any gate failure.
@@ -170,13 +182,19 @@ const repetitionsArg = isSmokeMode
   ? 1
   : parseInt(getArg("--repetitions") ?? String(REPETITIONS), 10);
 const baseUrl = getArg("--base-url") ?? "http://localhost:5000";
-// Task #2659 — Default concurrency is 1 when no --concurrency flag is given.
-// Running 3+ concurrent sessions under a single managed key triggers cascading
-// 429s that degrade synthesis output to zero candidates and produce unwarranted
-// withholds (pair_mode=invalid_model_attribution). The --invite-codes pool size
-// still drives concurrency when explicitly supplied; pass --concurrency N to
-// override the default for workloads that need parallel controlled arms.
-const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(getArg("--concurrency") ?? "1");
+// Task #2659 / #2908 — Default concurrency is 1. A multi-code pool may
+// provide one worker per code when no override is supplied, but an explicit
+// --concurrency value is authoritative. Readiness pilots pass --concurrency 1
+// specifically to prevent three invite codes from accidentally creating three
+// simultaneous provider-heavy sessions.
+const CONCURRENCY = (() => {
+  try {
+    return resolveCollectorConcurrency(getArg("--concurrency"), INVITE_CODES.length);
+  } catch (error) {
+    console.error(`[ERROR] ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+})();
 const CONSECUTIVE_FAIL_ABORT = 6;
 
 /** Shared mutable health state passed by reference to concurrent task closures. */
@@ -185,9 +203,80 @@ interface ProviderHealthState {
   providerAborted: boolean;
 }
 
-if (!fs.existsSync(outputDir)) {
-  fs.mkdirSync(outputDir, { recursive: true });
+interface CollectionGitProvenance {
+  git_head: string;
+  git_tree: string;
+  git_branch: string;
+  git_dirty: boolean;
+  source_fingerprint: string;
 }
+
+function readGitProvenance(): CollectionGitProvenance {
+  try {
+    const git_head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    const git_tree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], { encoding: "utf8" }).trim();
+    const git_branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim();
+    const porcelain = execFileSync("git", ["status", "--porcelain=v1", "-z"], { encoding: null }) as Buffer;
+    const git_dirty = porcelain.length > 0;
+
+    // A clean source fingerprint is the committed tree.  For a dirty diagnostic
+    // run, bind the manifest to the exact patch plus untracked source bytes so a
+    // future operator cannot accidentally attribute the artifacts to bare HEAD.
+    const fingerprint = createHash("sha256");
+    fingerprint.update(`head\0${git_head}\0tree\0${git_tree}\0`);
+    if (git_dirty) {
+      const workingDiff = execFileSync("git", ["diff", "--binary", "HEAD"], {
+        encoding: null,
+        maxBuffer: 64 * 1024 * 1024,
+      }) as Buffer;
+      const stagedDiff = execFileSync("git", ["diff", "--binary", "--cached"], {
+        encoding: null,
+        maxBuffer: 64 * 1024 * 1024,
+      }) as Buffer;
+      fingerprint.update(workingDiff);
+      fingerprint.update(stagedDiff);
+      const untracked = (execFileSync("git", ["ls-files", "--others", "--exclude-standard", "-z"], {
+        encoding: null,
+        maxBuffer: 16 * 1024 * 1024,
+      }) as Buffer).toString("utf8").split("\0").filter(Boolean).sort();
+      for (const relative of untracked) {
+        const absolute = path.resolve(relative);
+        if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) continue;
+        fingerprint.update(`untracked\0${relative}\0`);
+        fingerprint.update(fs.readFileSync(absolute));
+      }
+    }
+
+    return {
+      git_head,
+      git_tree,
+      git_branch,
+      git_dirty,
+      source_fingerprint: fingerprint.digest("hex"),
+    };
+  } catch (err) {
+    throw new Error(`Unable to determine git provenance: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+function prepareOutputDirectory(): void {
+  if (fs.existsSync(outputDir)) {
+    const existing = fs.readdirSync(outputDir);
+    if (requireFreshOutput && existing.length > 0) {
+      console.error(
+        `\n[ABORT] --require-fresh-output was supplied, but output directory is not empty:\n` +
+        `  ${outputDir}\n` +
+        `Existing entries: ${existing.slice(0, 20).join(", ")}${existing.length > 20 ? "…" : ""}\n` +
+        `Use a unique current-HEAD output directory. Stale artifact reuse is forbidden for readiness pilots.\n`,
+      );
+      process.exit(1);
+    }
+  } else {
+    fs.mkdirSync(outputDir, { recursive: true });
+  }
+}
+
+prepareOutputDirectory();
 
 /**
  * Verify that every OFFICIAL_CANARY_FIXTURE_ID is present in DEVELOPMENT_FIXTURES.
@@ -463,11 +552,16 @@ async function preflightCheck(): Promise<void> {
  * burning invite codes or silently producing invalid data.
  */
 const COLLECTOR_ROUTE_MAP = {
-  health:        { method: "GET",  path: "/api/health" },
-  inviteRedeem:  { method: "POST", path: "/api/public/invite/redeem" },
-  sessionCreate: { method: "POST", path: "/api/public/run" },
-  sessionPoll:   { method: "GET",  path: "/api/sessions/:id/public-response" },
-  auditTrace:    { method: "GET",  path: "/api/admin/sessions/:id/audit-trace" },
+  health:             { method: "GET",  path: "/api/health", required: true },
+  inviteRedeem:       { method: "POST", path: "/api/public/invite/redeem", required: true },
+  sessionCreate:      { method: "POST", path: "/api/public/run", required: true },
+  sessionPoll:        { method: "GET",  path: "/api/sessions/:id/public-response", required: true },
+  outputProvenance:   { method: "GET",  path: "/api/sessions/:id/output-provenance", required: true },
+  phaseModels:        { method: "GET",  path: "/api/sessions/:id/phase-models", required: true },
+  canaryDiagnostics:  { method: "GET",  path: "/api/sessions/:id/canary-diagnostics", required: true },
+  // Timeout diagnostics use this admin route opportunistically. Its absence
+  // does not invalidate ordinary collection, but must be reported explicitly.
+  auditTrace:         { method: "GET",  path: "/api/admin/sessions/:id/audit-trace", required: false },
 } as const;
 
 /**
@@ -481,51 +575,64 @@ const COLLECTOR_ROUTE_MAP = {
 async function verifyCollectorRoutes(csrfCookieHeader: string, csrfToken: string): Promise<void> {
   console.log("[PREFLIGHT] Verifying collector route map...");
   const failures: string[] = [];
+  const warnings: string[] = [];
 
-  // Probe POST /api/public/run — expect 400 (input required), not 404 (route missing).
-  const runProbe = await httpPost(
-    `${baseUrl}${COLLECTOR_ROUTE_MAP.sessionCreate.path}`,
-    {},
-    10_000,
-    csrfCookieHeader,
-    csrfToken,
-  );
-  if (runProbe.statusCode === 404) {
-    failures.push(`${COLLECTOR_ROUTE_MAP.sessionCreate.method} ${COLLECTOR_ROUTE_MAP.sessionCreate.path} → 404 route-not-found. Body: ${runProbe.body.slice(0, 150)}`);
+  const recordProbe = (name: string, spec: { method: string; path: string; required: boolean }, response: HttpResponse) => {
+    if (!isCollectorRouteMissing(response)) return;
+    const detail = `${spec.method} ${spec.path} → route unavailable. HTTP ${response.statusCode}; body: ${response.body.slice(0, 150)}`;
+    if (spec.required) failures.push(`${name}: ${detail}`);
+    else warnings.push(`${name}: ${detail}`);
+  };
+
+  // Empty POST bodies exercise routing and validation without consuming an
+  // invite code or creating a session.
+  for (const name of ["inviteRedeem", "sessionCreate"] as const) {
+    const spec = COLLECTOR_ROUTE_MAP[name];
+    const response = await httpPost(
+      `${baseUrl}${spec.path}`,
+      {},
+      10_000,
+      csrfCookieHeader,
+      csrfToken,
+    );
+    recordProbe(name, spec, response);
   }
 
-  // Probe GET /api/sessions/0/public-response — expect JSON session-not-found (message field),
-  // not route-not-found (error field or non-JSON).
-  const pollProbe = await httpGet(
-    `${baseUrl}${COLLECTOR_ROUTE_MAP.sessionPoll.path.replace(":id", "0")}`,
-    csrfCookieHeader,
-    10_000,
-  );
-  if (pollProbe.statusCode === 404) {
-    let isRouteNotFound = true;
-    try {
-      const parsed = JSON.parse(pollProbe.body) as Record<string, unknown>;
-      // Session-not-found has `message` field; route-not-found has `error: "Not found"` only.
-      if (typeof parsed.message === "string") isRouteNotFound = false;
-    } catch { /* non-JSON = definitely route-not-found */ }
-    if (isRouteNotFound) {
-      failures.push(`${COLLECTOR_ROUTE_MAP.sessionPoll.method} ${COLLECTOR_ROUTE_MAP.sessionPoll.path} → route-not-found. Body: ${pollProbe.body.slice(0, 150)}`);
-    }
+  // Owner/admin endpoints are intentionally probed before authentication. A
+  // 401/403 proves the route exists; a generic 404 proves the path is wrong.
+  for (const name of [
+    "sessionPoll",
+    "outputProvenance",
+    "phaseModels",
+    "canaryDiagnostics",
+    "auditTrace",
+  ] as const) {
+    const spec = COLLECTOR_ROUTE_MAP[name];
+    const response = await httpGet(
+      `${baseUrl}${spec.path.replace(":id", "0")}`,
+      csrfCookieHeader,
+      10_000,
+    );
+    recordProbe(name, spec, response);
+  }
+
+  for (const warning of warnings) {
+    console.warn(`[PREFLIGHT] Optional route warning: ${warning}`);
   }
 
   if (failures.length > 0) {
-    console.error("\n[PREFLIGHT] ✗ ROUTE MAP VERIFICATION FAILED — wrong paths in collector.");
+    console.error("\n[PREFLIGHT] ✗ ROUTE MAP VERIFICATION FAILED — required collector paths are unavailable.");
     console.error("[PREFLIGHT] Expected routes:");
-    for (const [k, v] of Object.entries(COLLECTOR_ROUTE_MAP)) {
-      console.error(`  ${k}: ${v.method} ${v.path}`);
+    for (const [name, spec] of Object.entries(COLLECTOR_ROUTE_MAP)) {
+      console.error(`  ${name}: ${spec.method} ${spec.path}${spec.required ? "" : " (optional diagnostic)"}`);
     }
     console.error("[PREFLIGHT] Failures:");
-    for (const f of failures) console.error(`  ✗ ${f}`);
-    console.error("[PREFLIGHT] Fix the paths in COLLECTOR_ROUTE_MAP and the call sites before re-running.\n");
+    for (const failure of failures) console.error(`  ✗ ${failure}`);
+    console.error("[PREFLIGHT] Fix the paths or enable the required feature before re-running.\n");
     process.exit(1);
   }
 
-  console.log("[PREFLIGHT] ✓ All collector routes verified.");
+  console.log("[PREFLIGHT] ✓ All required collector routes verified.");
 }
 
 /**
@@ -757,7 +864,7 @@ async function collectRawRun(
 // (side-effect-free, unit-testable without triggering module-level requireArg calls).
 // Re-export the types so callers that import from this file still work.
 export type { TimeoutDiagnosticSources } from "./timeout-diagnostic-builder";
-import { buildTimeoutDiagnostic } from "./timeout-diagnostic-builder";
+import { buildTimeoutDiagnostic, type TimeoutDiagnosticSources } from "./timeout-diagnostic-builder";
 export { buildTimeoutDiagnostic };
 
 /**
@@ -871,6 +978,10 @@ async function collectControlledRun(
   _pendingClearedForFresh: boolean = false,
 ): Promise<ControlPairArmRun & { sessionId?: number }> {
   const startMs = Date.now();
+  // Keep the durable session identity outside the try block so any transport,
+  // parsing, or provenance failure after creation still returns an attributable
+  // controlled-arm record instead of erasing the session that actually ran.
+  let durableSessionId: number | null = null;
 
   try {
     // [Fix 3] Resume: if a previous collection run for this rep timed out, re-poll
@@ -888,6 +999,7 @@ async function collectControlledRun(
         `  [RESUME] ${fixture.id} rep ${repetitionIndex}: re-polling pending session ${_pendingSessionId}`,
       );
       sessionId = _pendingSessionId;
+      durableSessionId = sessionId;
     } else {
       // Step 1: Create session — pass auth cookie + CSRF token so session creation
       // passes the CSRF middleware and the session is owned by the authenticated user.
@@ -936,6 +1048,7 @@ async function collectControlledRun(
         };
       }
       sessionId = _newSessionId;
+      durableSessionId = sessionId;
       // Write an atomic in-flight checkpoint immediately after session creation.
       // If the collector process is killed during polling, the next resume finds
       // this entry and re-polls the same session instead of creating a duplicate.
@@ -952,6 +1065,7 @@ async function collectControlledRun(
 
     let publicOutput = "";
     let publicationState = "";
+    let publicationId: string | null = null;
     let runId: string | null = null;
     // Track the last session status seen during polling for timeout diagnostics.
     let lastKnownSessionStatus: string | null = null;
@@ -962,6 +1076,9 @@ async function collectControlledRun(
     // (synthesis failure + route conflict). Exit early rather than polling for 8 minutes.
     const STUCK_POLL_THRESHOLD = 5;
     let stuckPollCount = 0;
+    let sealedStateWithoutPublicationPollCount = 0;
+    let consecutivePollHttpFailures = 0;
+    const MAX_CONSECUTIVE_POLL_HTTP_FAILURES = 5;
 
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, pollIntervalMs));
@@ -975,7 +1092,35 @@ async function collectControlledRun(
         20_000,
       );
 
-      if (pollResp.statusCode !== 200) continue;
+      const pollHttpDecision = classifyCollectorPollHttpResponse(pollResp);
+      if (pollHttpDecision.kind === "fatal") {
+        throw new Error(
+          `[COLLECT] Public-response poll failed for session ${sessionId}: ${pollHttpDecision.reason}`,
+        );
+      }
+      if (pollHttpDecision.kind === "authority_missing") {
+        publicationState = pollHttpDecision.publicationState;
+        lastKnownSessionStatus = pollHttpDecision.status;
+        sealedStateWithoutPublicationPollCount += 1;
+        if (sealedStateWithoutPublicationPollCount >= STUCK_POLL_THRESHOLD) {
+          publicationState = "terminal_without_publication_record";
+          break;
+        }
+        continue;
+      }
+      if (pollHttpDecision.kind === "retry") {
+        consecutivePollHttpFailures = pollHttpDecision.countFailure
+          ? consecutivePollHttpFailures + 1
+          : 0;
+        if (consecutivePollHttpFailures >= MAX_CONSECUTIVE_POLL_HTTP_FAILURES) {
+          throw new Error(
+            `[COLLECT] Public-response polling failed ${consecutivePollHttpFailures} consecutive times ` +
+            `for session ${sessionId}: ${pollHttpDecision.reason}`,
+          );
+        }
+        continue;
+      }
+      consecutivePollHttpFailures = 0;
 
       // Task #2504 — parse through schema immediately so any field-name mismatch
       // throws with a descriptive error before undefined values corrupt the output record.
@@ -998,17 +1143,31 @@ async function collectControlledRun(
         publicationState = "withheld";
       }
 
-      // Task #2504 — use isTerminalSessionStatus (driven by TERMINAL_SESSION_STATUSES)
-      // so new terminal statuses added to the enum automatically cover the benchmark.
-      // Use Set.has() for publication states — substring match is fragile.
-      const terminalPublicationStates = new Set(["certified", "advisory", "withheld", "failed"]);
-      const sessionDone = terminalPublicationStates.has(publicationState) ||
-        (typeof pollData.status === "string" && isTerminalSessionStatus(pollData.status));
-
-      if (sessionDone) {
-        // publication.content is the delivery authority; fall back to publicResponse.answer
-        publicOutput = pollData.publication?.content ?? pollData.publicResponse?.answer ?? "";
+      const publicationDecision = assessBenchmarkPublicationAuthority(
+        pollData,
+        sealedStateWithoutPublicationPollCount,
+        STUCK_POLL_THRESHOLD,
+      );
+      sealedStateWithoutPublicationPollCount = publicationDecision.nextMissingPublicationPolls;
+      if (publicationDecision.state === "deliverable") {
+        publicOutput = publicationDecision.output;
+        publicationId = pollData.publication?.publicationId == null
+          ? null
+          : String(pollData.publication.publicationId);
         break;
+      }
+      if (publicationDecision.state === "terminal_no_answer") {
+        publicOutput = "";
+        break;
+      }
+      if (publicationDecision.state === "invalid_authority") {
+        publicationState = publicationDecision.reason;
+        break;
+      }
+      if (sealedStateWithoutPublicationPollCount > 0) {
+        // The terminal state is sealed but the matching publication record has
+        // not appeared yet. Do not run the legacy status-based stuck detector.
+        continue;
       }
 
       // Stuck-session detection: fire only when the endpoint returns a status that
@@ -1041,6 +1200,15 @@ async function collectControlledRun(
 
     const durationMs = Date.now() - startMs;
 
+    // Capture model/provider attribution before any terminal branch returns.
+    // Withholds, runtime failures, and timed-out sessions still executed phases
+    // and must retain their true model identity even though they are excluded
+    // from behavioural scoring. This call uses the exact owner cookie that
+    // created the session.
+    const phaseAttribution = sessionId == null
+      ? null
+      : await fetchAuditTracePhaseModels(sessionId, auth.cookieHeader);
+
     if (!publicOutput || publicOutput.trim().length < 10) {
       // Distinguish between:
       //   (a) session genuinely timed out — no terminal publication state reached before deadline
@@ -1051,7 +1219,9 @@ async function collectControlledRun(
       // be marked timed_out_pending — that would cause infinite re-collection on resume.
       const TERMINAL_POLL_STATES = new Set(["certified", "advisory", "withheld", "failed"]);
       const reachedTerminalState = TERMINAL_POLL_STATES.has(publicationState);
-      const stuckDetectorFired = publicationState === "null_publication_state";
+      const stuckDetectorFired =
+        publicationState === "null_publication_state" ||
+        publicationState === "terminal_without_publication_record";
 
       if (!reachedTerminalState && !stuckDetectorFired) {
         // [Fix 3] — Genuine timeout: deadline expired without a terminal pub state.
@@ -1094,6 +1264,7 @@ async function collectControlledRun(
           invalid_reason: `Polling deadline expired (${maxWaitMs / 1_000}s) — session may still be running`,
           collector_state: "timed_out_pending",
           collector_timeout_diagnostic: collectorTimeoutDiagnostic,
+          phase_attribution: phaseAttribution,
           sessionId,
         };
       }
@@ -1101,8 +1272,10 @@ async function collectControlledRun(
       // Terminal state (or stuck detector) reached with no/short deliverable output.
       // For withheld: resonance_session_id is preserved for attribution — withheld sessions
       // ran the full pipeline using the requested model; their phase trace is attributable.
-      const terminalInvalidReason = stuckDetectorFired
-        ? `Session appears stuck — publication state never written (stuck-session detector fired)`
+      const terminalInvalidReason = publicationState === "terminal_without_publication_record"
+        ? `Substantive terminal publication state reached without a write-once publication record`
+        : stuckDetectorFired
+          ? `Session appears stuck — publication state never written (stuck-session detector fired)`
         : publicationState.includes("withheld")
           ? `Session withheld — valid RESONANCE product outcome (no public delivery intended)`
           : `Terminal state "${publicationState}" reached with no deliverable public output`;
@@ -1121,6 +1294,7 @@ async function collectControlledRun(
         publication_state: publicationState || null,
         valid: false,
         invalid_reason: terminalInvalidReason,
+        phase_attribution: phaseAttribution,
         sessionId,
       };
     }
@@ -1145,6 +1319,7 @@ async function collectControlledRun(
         publication_state: publicationState,
         valid: false,
         invalid_reason: `Session withheld — valid RESONANCE product outcome (no public delivery intended)`,
+        phase_attribution: phaseAttribution,
         sessionId,
       };
     }
@@ -1178,47 +1353,80 @@ async function collectControlledRun(
         publication_state: publicationState,
         valid: false,
         invalid_reason: `Runtime failure: publication_state=${publicationState}`,
+        phase_attribution: phaseAttribution,
         sessionId,
       };
     }
 
-    // Task #2666 — Output finalization provenance verification.
-    // Fetch the ledger written by applyFinalizationGate and cross-check the
-    // collected public output against the persisted SHA-256. A mismatch is
-    // logged as a non-fatal warning so collection continues — mismatches
-    // indicate a delivery race or collection-path inconsistency worth auditing
-    // but should not discard an otherwise valid pair.
+    // Output publication provenance verification. This is an authority gate,
+    // not a diagnostic warning: the controlled answer may enter behavioural
+    // scoring only when the owner-authorized ledger hash, length, and
+    // publication identifier match the exact frozen bytes collected above.
+    const _collectedSha256 = createHash("sha256")
+      .update(publicOutput, "utf8")
+      .digest("hex");
     let _provenanceSha256: string | null = null;
+    let _provenanceFinalizedLength: number | null = null;
+    let _ledgerPublicationId: string | null = null;
     let _provenanceVerified: boolean | null = null;
+    let _publicationIdVerified: boolean | null = null;
+    let _provenanceError: string | null = null;
+
     if (sessionId != null) {
       try {
         const _provenanceResp = await httpGet(
-          `${baseUrl}/api/admin/sessions/${sessionId}/output-provenance`,
+          `${baseUrl}/api/sessions/${sessionId}/output-provenance`,
           auth.cookieHeader,
           10_000,
         );
-        if (_provenanceResp.statusCode === 200) {
+        if (_provenanceResp.statusCode !== 200) {
+          _provenanceError = `output_provenance_http_${_provenanceResp.statusCode}`;
+        } else {
           const _provData = JSON.parse(_provenanceResp.body) as Record<string, unknown>;
           const _ledger = _provData.output_finalization_ledger as Record<string, unknown> | null;
-          _provenanceSha256 = (_ledger?.final_public_body_sha256 as string | null) ?? null;
-          if (_provenanceSha256) {
-            const _collectedSha256 = createHash("sha256")
-              .update(publicOutput ?? "", "utf8")
-              .digest("hex");
-            _provenanceVerified = _collectedSha256 === _provenanceSha256;
-            if (!_provenanceVerified) {
-              console.warn(
-                `[PROVENANCE-MISMATCH] fixture=${fixture.id} rep=${repetitionIndex} ` +
-                `session=${sessionId}: collected SHA-256 ${_collectedSha256.slice(0, 12)}… ` +
-                `≠ finalized SHA-256 ${_provenanceSha256.slice(0, 12)}… ` +
-                `(delivery-race or collection-path inconsistency — non-fatal)`,
-              );
-            }
+          _provenanceSha256 = typeof _ledger?.final_public_body_sha256 === "string"
+            ? _ledger.final_public_body_sha256
+            : null;
+          _provenanceFinalizedLength = typeof _ledger?.final_public_body_len === "number"
+            ? _ledger.final_public_body_len
+            : null;
+          _ledgerPublicationId = typeof _ledger?.publication_id === "string"
+            ? _ledger.publication_id
+            : null;
+          const _endpointPublicationId = _provData.publication_id == null
+            ? null
+            : String(_provData.publication_id);
+
+          _provenanceVerified = _provenanceSha256 !== null &&
+            _provenanceSha256 === _collectedSha256 &&
+            _provenanceFinalizedLength === publicOutput.length;
+          _publicationIdVerified = publicationId !== null &&
+            _endpointPublicationId === publicationId &&
+            _ledgerPublicationId === publicationId;
+
+          if (!_provenanceVerified) {
+            _provenanceError = _provenanceSha256 === null
+              ? "output_provenance_missing_final_body_hash"
+              : "output_provenance_body_mismatch";
+          } else if (!_publicationIdVerified) {
+            _provenanceError = "output_provenance_publication_id_mismatch";
           }
         }
-      } catch {
-        // Non-fatal: provenance fetch is diagnostic only
+      } catch (error) {
+        _provenanceError = `output_provenance_fetch_failed:${error instanceof Error ? error.message : String(error)}`;
       }
+    } else {
+      _provenanceError = "output_provenance_session_id_missing";
+    }
+
+    const _provenanceAuthoritative =
+      _provenanceVerified === true && _publicationIdVerified === true;
+
+    if (!_provenanceAuthoritative) {
+      console.warn(
+        `[PROVENANCE-AUTHORITY-FAIL] fixture=${fixture.id} rep=${repetitionIndex} ` +
+        `session=${sessionId}: ${_provenanceError ?? "output_provenance_unverified"}`,
+      );
     }
 
     return {
@@ -1234,16 +1442,28 @@ async function collectControlledRun(
       resonance_session_id: sessionId,
       resonance_run_id: runId,
       publication_state: publicationState,
-      valid: true,
-      sessionId,
-      ...((_provenanceSha256 != null) && {
-        output_provenance: {
-          finalized_sha256: _provenanceSha256,
-          collected_sha256_matches: _provenanceVerified,
-        },
+      valid: _provenanceAuthoritative,
+      ...(!_provenanceAuthoritative && {
+        invalid_reason: _provenanceError ?? "output_provenance_unverified",
       }),
+      sessionId,
+      phase_attribution: phaseAttribution,
+      output_provenance: {
+        finalized_sha256: _provenanceSha256,
+        collected_sha256: _collectedSha256,
+        finalized_length: _provenanceFinalizedLength,
+        collected_length: publicOutput.length,
+        publication_id: publicationId,
+        ledger_publication_id: _ledgerPublicationId,
+        collected_sha256_matches: _provenanceVerified,
+        publication_id_matches: _publicationIdVerified,
+        verification_error: _provenanceError,
+      },
     };
   } catch (err) {
+    const phaseAttribution = durableSessionId == null
+      ? null
+      : await fetchAuditTracePhaseModels(durableSessionId, auth.cookieHeader);
     return {
       arm: "controlled",
       fixture_id: fixture.id,
@@ -1254,63 +1474,12 @@ async function collectControlledRun(
       output: "",
       collected_at_iso: new Date().toISOString(),
       duration_ms: Date.now() - startMs,
+      resonance_session_id: durableSessionId,
       valid: false,
       invalid_reason: String(err),
       collection_error: String(err),
-    };
-  }
-}
-
-// ── Receipt fetcher ────────────────────────────────────────────────────────
-
-async function fetchSessionReceipt(
-  sessionId: number,
-  cookieHeader: string,
-): Promise<SessionExecutionReceipt> {
-  try {
-    const resp = await httpGet(
-      `${baseUrl}/api/admin/sessions/${sessionId}/receipt`,
-      cookieHeader,
-      20_000,
-    );
-
-    if (resp.statusCode !== 200) {
-      return {
-        session_id: sessionId,
-        actual_model: null,
-        actual_provider: null,
-        model_provider_source: null,
-        publication_state: null,
-        recovered: null,
-        recovered_by: null,
-        proof_root_hash: null,
-        receipt_available: false,
-      };
-    }
-
-    const data = JSON.parse(resp.body) as Partial<SessionExecutionReceipt>;
-    return {
-      session_id: sessionId,
-      actual_model: data.actual_model ?? null,
-      actual_provider: data.actual_provider ?? null,
-      model_provider_source: data.model_provider_source ?? null,
-      publication_state: data.publication_state ?? null,
-      recovered: data.recovered ?? null,
-      recovered_by: data.recovered_by ?? null,
-      proof_root_hash: data.proof_root_hash ?? null,
-      receipt_available: true,
-    };
-  } catch {
-    return {
-      session_id: sessionId,
-      actual_model: null,
-      actual_provider: null,
-      model_provider_source: null,
-      publication_state: null,
-      recovered: null,
-      recovered_by: null,
-      proof_root_hash: null,
-      receipt_available: false,
+      phase_attribution: phaseAttribution,
+      ...(durableSessionId == null ? {} : { sessionId: durableSessionId }),
     };
   }
 }
@@ -1320,8 +1489,8 @@ async function fetchSessionReceipt(
 // PhaseAttribution is now imported from ./classify-pair-mode
 
 /**
- * Queries /api/admin/sessions/:id/audit-trace and extracts per-phase model
- * attribution from phase_passed audit events.
+ * Queries the session-owner /api/sessions/:id/phase-models endpoint and
+ * extracts per-phase model attribution from phase_passed audit events.
  * Returns null if the endpoint is unreachable or returns no usable data.
  */
 async function fetchAuditTracePhaseModels(
@@ -1397,8 +1566,10 @@ async function collectFixturePair(
     // attempt.  This prevents the 3 concurrent fixture slots from bursting the
     // local key when they all start a raw call simultaneously.
     //
-    // The controlled arm re-authenticates per-rep — the server marks has_run=true
-    // after the first POST /api/public/run; each rep needs a fresh session row.
+    // Repetition 0 reuses the task-level invite session so both arm collection
+    // and subsequent owner-only provenance reads share one authenticated owner.
+    // Later repetitions create a fresh invite session because public-run invites
+    // are single-use after the first accepted request.
     const [rawRun, controlledRun] = await Promise.all([
       withRawCallBackpressure(
         _rawGuardState,
@@ -1406,6 +1577,11 @@ async function collectFixturePair(
         { onBackoff: (ms) => console.warn(`  [RAW-BACKOFF] ${fixture.id} rep ${i + 1} — waiting ${Math.round(ms / 1000)}s (consecutive 429s on local key)`) },
       ),
       (async () => {
+        // The task-level auth owns repetition zero. Reuse it so downstream
+        // owner-scoped diagnostics (canary enrichment, output provenance, and
+        // phase models) address the same session. Additional repetitions need
+        // fresh authentication because one invite session may run only once.
+        if (i === 0) return collectControlledRun(fixture, i, auth);
         const repCsrf: CsrfState = await bootstrapCsrf(baseUrl);
         const repAuth: AuthState = await authenticate(baseUrl, taskCode, repCsrf, undefined, _bypassToken);
         return collectControlledRun(fixture, i, repAuth);
@@ -1484,12 +1660,10 @@ async function collectFixturePair(
       proof_root_hash: null,
       receipt_available: false,
     };
-    // Fetch per-phase model attribution from audit trace.
-    // Null when the endpoint is unreachable or returns no phase_passed events.
-    const phaseAttribution = await fetchAuditTracePhaseModels(
-      run.resonance_session_id!,
-      auth.cookieHeader,
-    );
+    // Attribution was captured with the exact owner cookie during the
+    // controlled run. Do not re-fetch here with the task-level auth cookie:
+    // every repetition re-authenticates and therefore has distinct ownership.
+    const phaseAttribution = run.phase_attribution ?? null;
     // Pass the raw arm's ACTUAL resolved model string, NOT the CLI alias (baseModel).
     // The raw arm captures the resolved model in rawRun.model_version
     // (e.g. "gpt-4o-2024-11-20"); the CLI alias (e.g. "gpt-4o") does not match
@@ -1545,7 +1719,7 @@ async function collectFixturePair(
       // Update invalid_reason on individual canned runs to surface the classification
       for (const run of controlledRuns) {
         if (isCannedNoUsableAnswerEnvelope(run.output)) {
-          (run as Record<string, unknown>)["invalid_reason"] =
+          (run as unknown as Record<string, unknown>)["invalid_reason"] =
             "product_failure_canned_no_usable_answer";
         }
       }
@@ -1866,7 +2040,18 @@ async function enrichCanarySessionData(
 
 // ── Main ───────────────────────────────────────────────────────────────────
 
+let activeManifestPath: string | null = null;
+let activeManifest: Record<string, unknown> | null = null;
+
+function updateActiveManifest(patch: Record<string, unknown>): void {
+  if (!activeManifestPath || !activeManifest) return;
+  Object.assign(activeManifest, patch);
+  atomicWriteJson(activeManifestPath, activeManifest);
+}
+
 async function main(): Promise<void> {
+  const runStartedAt = new Date().toISOString();
+  const gitProvenance = readGitProvenance();
   let fixtures = fixtureSet === "dev" ? DEVELOPMENT_FIXTURES : HELD_OUT_FIXTURES;
 
   if (isSmokeMode) {
@@ -1910,8 +2095,9 @@ async function main(): Promise<void> {
   const csrfForPreflight = await bootstrapCsrf(baseUrl);
   await verifyCollectorRoutes(csrfForPreflight.cookieHeader, csrfForPreflight.token);
 
-  const manifest: Record<string, string> = {
-    collected_at_iso: new Date().toISOString(),
+  const manifest: Record<string, unknown> = {
+    collected_at_iso: runStartedAt,
+    run_started_at_iso: runStartedAt,
     fixture_set: fixtureSet,
     model: baseModel,
     provider,
@@ -1920,11 +2106,26 @@ async function main(): Promise<void> {
     fixture_schema_version: FIXTURE_SCHEMA_VERSION,
     dev_manifest_hash: DEV_MANIFEST_HASH,
     collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
+    git_head: gitProvenance.git_head,
+    git_tree: gitProvenance.git_tree,
+    git_branch: gitProvenance.git_branch,
+    git_dirty: gitProvenance.git_dirty,
+    source_fingerprint: gitProvenance.source_fingerprint,
+    output_directory: path.resolve(outputDir),
+    pilot_only: isPilotOnly,
+    require_fresh_output: requireFreshOutput,
+    collection_status: "running",
     ...(isSmokeMode ? { smoke_test: "true" } : {}),
     ...(isCanaryOnly ? { canary_only: "true" } : {}),
     ...(officialRunId ? { official_run_id: officialRunId } : {}),
   };
-  fs.writeFileSync(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  const manifestPath = path.join(outputDir, "manifest.json");
+  activeManifestPath = manifestPath;
+  activeManifest = manifest;
+  const writeManifest = (patch: Record<string, unknown> = {}): void => {
+    updateActiveManifest(patch);
+  };
+  writeManifest();
 
   // ── Canary-only mode ────────────────────────────────────────────────────
   // Runs exactly the 9 OFFICIAL_CANARY_FIXTURE_IDS (1 rep each), collects
@@ -2062,6 +2263,13 @@ async function main(): Promise<void> {
       process.exit(1);
     }
 
+    writeManifest({
+      collection_status: "passed",
+      completed_at_iso: new Date().toISOString(),
+      collected_fixture_ids: canarySessions.map((session) => session.fixture),
+      collected_fixture_count: canarySessions.length,
+    });
+
     return; // Canary-only mode complete — do not proceed to full collection
   }
 
@@ -2125,6 +2333,12 @@ async function main(): Promise<void> {
       // that and may abort; this surfaces real issues rather than hiding them with
       // a forced re-collection. Operators clear stale pilot files manually if needed.
       if (!isSmokeMode && shouldSkipFixture(fixture.id)) {
+        if (requireFreshOutput) {
+          throw new Error(
+            `[FRESH OUTPUT VIOLATION] ${fixture.id} resolved to an existing completed artifact ` +
+            `during a --require-fresh-output run. No fixture may be skipped or reused.`,
+          );
+        }
         console.log(`  [SKIP] ${fixture.id} — output already exists with ${repetitionsArg} reps`);
         return;
       }
@@ -2170,9 +2384,20 @@ async function main(): Promise<void> {
 
       // Task #2653 — stamp official_run_id directly onto every pair artifact
       // (not just the manifest) so per-artifact provenance can be verified.
-      const pairOutputWithProvenance = officialRunId
-        ? { ...pairOutput, official_run_id: officialRunId }
-        : pairOutput;
+      const pairOutputWithProvenance = {
+        ...pairOutput,
+        ...(officialRunId ? { official_run_id: officialRunId } : {}),
+        collection_provenance: {
+          git_head: gitProvenance.git_head,
+          git_tree: gitProvenance.git_tree,
+          git_branch: gitProvenance.git_branch,
+          git_dirty: gitProvenance.git_dirty,
+          source_fingerprint: gitProvenance.source_fingerprint,
+          fresh_collection_required: requireFreshOutput,
+          resumed_or_reused: false,
+          output_directory: path.resolve(outputDir),
+        },
+      };
 
       const outPath = path.join(outputDir, `${fixture.id}.json`);
       fs.writeFileSync(outPath, JSON.stringify(pairOutputWithProvenance, null, 2));
@@ -2292,6 +2517,15 @@ async function main(): Promise<void> {
     // --pilot-only: stop here after the gate passes — do not run the remaining
     // fixtures. Used for no-spend smoke validation before the full official run.
     if (isPilotOnly) {
+      const collectedFixtureIds = fixtures.slice(0, PILOT_SIZE).map((fixture) => fixture.id);
+      writeManifest({
+        collection_status: "passed",
+        completed_at_iso: new Date().toISOString(),
+        collected_fixture_ids: collectedFixtureIds,
+        collected_fixture_count: collectedFixtureIds.length,
+        skipped_fixture_count: 0,
+        pilot_gate_passed: true,
+      });
       console.log(`[PILOT-ONLY] Gate passed. Stopping after pilot wave (${PILOT_SIZE} fixtures).`);
       console.log(`[PILOT-ONLY] Output written to: ${outputDir}`);
       console.log(`[PILOT-ONLY] Run the full benchmark without --pilot-only to proceed with all ${tasks.length} fixtures.`);
@@ -2331,9 +2565,31 @@ async function main(): Promise<void> {
       ` — written to ${outputDir}`,
     );
   }
+
+
+  writeManifest({
+    collection_status: "passed",
+    completed_at_iso: new Date().toISOString(),
+    collected_fixture_ids: fixtures
+      .filter((fixture) => fs.existsSync(path.join(outputDir, `${fixture.id}.json`)))
+      .map((fixture) => fixture.id),
+    collected_fixture_count: fixtures.filter((fixture) =>
+      fs.existsSync(path.join(outputDir, `${fixture.id}.json`)),
+    ).length,
+  });
 }
 
 main().catch((err) => {
+  const message = err instanceof Error ? err.stack ?? err.message : String(err);
+  try {
+    updateActiveManifest({
+      collection_status: "failed",
+      completed_at_iso: new Date().toISOString(),
+      fatal_error: message,
+    });
+  } catch (manifestError) {
+    console.error("[MANIFEST FAILURE]", manifestError);
+  }
   console.error("[FATAL]", err);
   process.exit(1);
 });

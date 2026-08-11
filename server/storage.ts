@@ -781,11 +781,11 @@ export interface IStorage {
   updateSessionStandardOutput(sessionId: number, output: string, sourceType?: string, request?: Record<string, unknown>): Promise<void>;
   updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<{ written: boolean }>;
   /**
-   * Task #2666 — Output finalization ledger.
-   * Writes the provenance record for a finalized session. Captures the
-   * pre-gate synthesis body SHA-256, advisory recovery flag, chosen source,
-   * final public body SHA-256, terminal status, and publication state.
-   * Fail-open: callers wrap in try/catch and log non-fatal errors.
+   * Task #2666 / publication-authority hardening — Output finalization ledger.
+   * Atomically merges provenance fields into the existing JSONB document.
+   * Merge semantics are required because finalization and the first public
+   * publication read can legitimately overlap; a replace write would let the
+   * later writer erase the other writer's evidence.
    */
   writeOutputFinalizationLedger(sessionId: number, data: Record<string, unknown>): Promise<void>;
   updateSessionStandardError(sessionId: number, error: string): Promise<void>;
@@ -5036,10 +5036,30 @@ export class DatabaseStorage implements IStorage {
   }
 
   async writeOutputFinalizationLedger(sessionId: number, data: Record<string, unknown>): Promise<void> {
+    const payload = JSON.stringify(data);
     await retryQuery(async () => {
-      await db.update(sessions)
-        .set({ outputFinalizationLedger: data })
-        .where(eq(sessions.id, sessionId));
+      // Atomic JSONB merge rather than read/modify/write or whole-document
+      // replacement. Finalization writes synthesis/terminal evidence while the
+      // publication boundary writes the exact frozen public-body evidence. The
+      // two writers may overlap after the terminal tuple becomes visible.
+      //
+      // Use node-postgres directly with explicit parameter types. This is the
+      // same fail-safe pattern used by the finalization-lease heartbeat writer:
+      // drizzle's tagged-template preprocessing has previously produced
+      // PostgreSQL 42P18/parameter-cast failures on polymorphic JSONB paths.
+      // `$1::jsonb` makes the payload type unambiguous and the single UPDATE is
+      // row-lock serialized by PostgreSQL, so concurrent disjoint merges cannot
+      // clobber each other.
+      await (db.$client as {
+        query: (text: string, values: unknown[]) => Promise<unknown>;
+      }).query(
+        `UPDATE sessions
+         SET output_finalization_ledger =
+               COALESCE(output_finalization_ledger, '{}'::jsonb) || $1::jsonb,
+             updated_at = NOW()
+         WHERE id = $2::integer`,
+        [payload, sessionId],
+      );
     }, 2, `writeOutputFinalizationLedger(${sessionId})`);
   }
 
@@ -8156,18 +8176,22 @@ export class DatabaseStorage implements IStorage {
   }
 
   async mergeAdaptiveSubsystemEntry(sessionId: number, subsystem: string, key: string, value: unknown): Promise<void> {
-    const jsonValue = JSON.stringify(value);
+    const jsonValue = JSON.stringify(value === undefined ? null : value);
+    // jsonb_build_object is variadic/polymorphic.  Untyped bind parameters used
+    // as object keys can therefore fail with PostgreSQL 42P18 ("could not
+    // determine data type of parameter") on the exact degradation-persistence
+    // path.  Cast both dynamic keys to text and the payload to jsonb explicitly.
     await db.execute(sql`
       UPDATE sessions
       SET adaptive_intelligence = (
             COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb)
             || jsonb_build_object(
-                 ${subsystem},
+                 ${subsystem}::text,
                  COALESCE(
-                   (COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb))->${subsystem},
+                   (COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb))->(${subsystem}::text),
                    '{}'::jsonb
                  )
-                 || jsonb_build_object(${key}, ${jsonValue}::jsonb)
+                 || jsonb_build_object(${key}::text, ${jsonValue}::jsonb)
                )
           )::json,
           updated_at = NOW()

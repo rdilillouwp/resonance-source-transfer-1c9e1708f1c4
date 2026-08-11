@@ -282,8 +282,11 @@ describe("Task #2493 — buildTerminalDecisionEvidenceFromSession behavior", () 
 
     const evidence = buildTerminalDecisionEvidenceFromSession(session);
 
-    // The stale value that triggers the bug
-    expect(evidence.synthesisState).toBe("not_required");
+    // New implementation fail-closes to "failed" for an empty/unrecognized
+    // synthesisSkippedReason (Task #2765 mapSynthesisSkipReasonToState).
+    // The bug was that prior code returned "not_required" here; "failed" is
+    // the correct behaviour — it keeps the rescue path active.
+    expect(evidence.synthesisState).toBe("failed");
     // synthesisAttempted IS stamped
     expect(evidence.synthesisAttempted).toBe(true);
   });

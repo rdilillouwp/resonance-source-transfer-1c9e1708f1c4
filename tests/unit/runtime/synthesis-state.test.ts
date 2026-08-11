@@ -244,10 +244,7 @@ describe("synthesisStatus downgrade in publication decision", () => {
     expect(evidence.synthesisStatus).toBe("failed");
   });
 
-  it("false-claim session produces runtime_failure publication decision (not knowledge_gap or substantive)", () => {
-    // Build evidence that reflects the downgraded state:
-    // synthesisAttempted=true (stamp was written), synthesisStatus="failed" (downgraded
-    // from the false "completed" claim), no candidates, no artifacts, provider available.
+  it("false completion claim without a trusted start stamp is evidence-incomplete", () => {
     const ai: Record<string, unknown> = {
       synthesisAttempted: true,
       synthesisStatus: "completed",   // false claim — missing start stamp
@@ -255,13 +252,28 @@ describe("synthesisStatus downgrade in publication decision", () => {
     };
     const evidence = buildTerminalDecisionEvidenceFromSession(sessionWith(ai));
 
-    // Confirm the downgrade happened in evidence assembly.
     expect(evidence.synthesisStatus).toBe("failed");
     expect(evidence.synthesisAttempted).toBe(true);
 
-    // With no candidates and synthesis terminated abnormally (attempted + status ≠ completed),
-    // decideCanonicalPublication must land on runtime_failure.
+    // A boolean attempt marker without the trusted start timestamp does not
+    // prove that provider execution actually began. Preserve the production
+    // trust invariant instead of weakening it to satisfy a stale expectation.
     const decision = decideCanonicalPublication(evidence);
+    expect(decision.publicationClass).toBe("runtime_failure");
+    expect(decision.publicationState).toBe("failed");
+    expect(decision.terminalStatus).toBe("failed");
+    expect(decision.reasonCode).toBe("TERMINALIZATION_EVIDENCE_INCOMPLETE");
+  });
+
+  it("trusted synthesis start followed by abnormal termination is runtime failure with no recovery", () => {
+    const ai: Record<string, unknown> = {
+      synthesisAttempted: true,
+      synthesisStartedAt: "2026-08-08T10:00:00.000Z",
+      synthesisStatus: "failed",
+    };
+    const evidence = buildTerminalDecisionEvidenceFromSession(sessionWith(ai));
+    const decision = decideCanonicalPublication(evidence);
+
     expect(decision.publicationClass).toBe("runtime_failure");
     expect(decision.publicationState).toBe("failed");
     expect(decision.terminalStatus).toBe("failed");

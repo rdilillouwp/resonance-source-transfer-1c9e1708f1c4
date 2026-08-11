@@ -715,22 +715,31 @@ export async function executePhase(
   const routeTypeForTiming = (session?.routeProfile as string | undefined) ?? "standard";
   const sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined) ?? {};
   const cognitiveEnabledForTiming = Boolean(sessionAI.cognitiveModelingResult);
-  // Task #902 — structured per-phase timing contract. Snake-case field
-  // names mirror `PhaseTimingRecord` in `scripts/benchmarks/types.ts` so
-  // the benchmark harness can ingest the audit-log payload directly.
-  // Sub-component durations (cognitive/llm/validation) are emitted as
-  // `null` per the harness contract until follow-up #932 instruments
-  // them at the lower layers.
+  // Task #902/#2699 — structured per-phase timing contract.  The four
+  // instrumented execution segments are always numeric: zero means the segment
+  // did not occur.  This is materially different from "not measured" and keeps
+  // fresh-runtime observability machine-verifiable without null coercion.
+  let _llmDurationMs = Math.max(0, Math.round(_timingAcc.llmMs));
+  const _validationDurationMs = Math.max(0, Math.round(_timingAcc.validationMs));
+  const _queueWaitMs = Math.max(0, Math.round(_timingAcc.queueWaitMs));
+  const _retryBackoffMs = Math.max(0, Math.round(_timingAcc.backoffMs));
+  const _segmentSum = _llmDurationMs + _validationDurationMs + _queueWaitMs + _retryBackoffMs;
+  if (_segmentSum > durationMs) {
+    // Date.now() measurements at nested layers can differ by a millisecond at
+    // clock boundaries.  Remove only that overlap from generation time so the
+    // persisted invariant remains: sum(segments) <= total wall-clock duration.
+    _llmDurationMs = Math.max(0, _llmDurationMs - (_segmentSum - durationMs));
+  }
   result.phaseTimings = {
     session_id: ctx.sessionId,
     phase_id: phase.id,
     route_type: routeTypeForTiming,
     cognitive_enabled: cognitiveEnabledForTiming,
     cognitive_duration_ms: null,
-    llm_duration_ms: _timingAcc.llmMs > 0 ? _timingAcc.llmMs : null,
-    validation_duration_ms: _timingAcc.validationMs > 0 ? _timingAcc.validationMs : null,
-    queue_wait_ms: _timingAcc.queueWaitMs > 0 ? _timingAcc.queueWaitMs : null,
-    retry_backoff_ms: _timingAcc.backoffMs > 0 ? _timingAcc.backoffMs : null,
+    llm_duration_ms: _llmDurationMs,
+    validation_duration_ms: _validationDurationMs,
+    queue_wait_ms: _queueWaitMs,
+    retry_backoff_ms: _retryBackoffMs,
     continuation_count: continuationCountFromReceipts,
     retry_count: typeof result.retries === "number" ? result.retries : 0,
     timeout_hit: finalStatus === "timed_out",

@@ -36,6 +36,7 @@ vi.mock("../../server/storage", () => ({
     updateSessionRuntimeLayers: vi.fn().mockResolvedValue(undefined),
     updateSessionDisplayMode: vi.fn().mockResolvedValue(undefined),
     writeOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
+    persistTerminalTruthAtomic: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

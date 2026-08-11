@@ -87,7 +87,11 @@ import {
 } from "./control-run-context";
 import { isPlaceholderProvenance } from "./run-artifact";
 import { makeControlRunPaths } from "./control-run-paths";
-import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
+import {
+  BENCHMARK_JUDGE_MODEL,
+  BENCHMARK_ANTHROPIC_JUDGE_MODEL,
+  CONTROL_BENCHMARK_MAX_PRODUCT_FAILURE_RATE,
+} from "./benchmark-config";
 import {
   assertBenchmarkRoundTripPaths,
   writeBenchmarkRoundTripSentinel,
@@ -186,7 +190,7 @@ export function startHeartbeat(runDir: string): ReturnType<typeof setInterval> {
   return setInterval(() => {
     try {
       const m = loadControlRunManifest(runDir);
-      (m as Record<string, unknown>).last_heartbeat_at = new Date().toISOString();
+      (m as unknown as Record<string, unknown>).last_heartbeat_at = new Date().toISOString();
       saveControlRunManifest(runDir, m);
     } catch { /* best-effort — never crash on heartbeat write */ }
   }, 30_000);
@@ -202,8 +206,8 @@ export function recordExitSignal(signal: string, runDir: string | null = _runDir
   if (!runDir) return;
   try {
     const m = loadControlRunManifest(runDir);
-    (m as Record<string, unknown>).exit_signal = signal;
-    (m as Record<string, unknown>).exited_at = new Date().toISOString();
+    (m as unknown as Record<string, unknown>).exit_signal = signal;
+    (m as unknown as Record<string, unknown>).exited_at = new Date().toISOString();
     saveControlRunManifest(runDir, m);
   } catch { /* best effort on kill path */ }
 }
@@ -317,7 +321,7 @@ async function runScript(
   completeStage(ctx.runDir, stageName, {
     status: exitCode === 0 ? "passed" : "failed",
     exitCode,
-    notes: exitCode !== 0 ? `Exit code ${exitCode}` : null,
+    notes: exitCode !== 0 ? `Exit code ${exitCode}` : undefined,
   });
 
   return { exitCode, stdout: "", stderr: "" };
@@ -815,7 +819,8 @@ async function main(): Promise<void> {
   }
 
   let scoringJudgeA = process.env.JUDGE_A_MODEL ?? BENCHMARK_JUDGE_MODEL;
-  let scoringJudgeB = process.env.JUDGE_B_MODEL ?? "claude-sonnet-4-6";
+  let scoringJudgeB = process.env.JUDGE_B_MODEL ?? BENCHMARK_ANTHROPIC_JUDGE_MODEL;
+  let semanticJudgeAuthorityMode: "calibrated" | "diagnostic_fallback" = "calibrated";
   // Under --skip-collection, accept an explicit override dir; otherwise always
   // use the run's own calibration dir (enforced above for normal runs too).
   const calibrationDirForH4 = (SKIP_COLLECTION && CALIBRATION_DIR_OVERRIDE)
@@ -832,6 +837,7 @@ async function main(): Promise<void> {
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
     if (SKIP_COLLECTION) {
+      semanticJudgeAuthorityMode = "diagnostic_fallback";
       // Non-fatal under --skip-collection: mark non-publishable and continue
       // with the env-var fallback so re-scoring still produces a result.
       const reason =
@@ -965,6 +971,10 @@ async function main(): Promise<void> {
       "--pairs", controlledOutputsDir,
       "--output", ctx.runDir,   // ← root run dir, not pair-results subdir
       "--run-id", ctx.runId,
+      "--judge-a", scoringJudgeA,
+      "--judge-b", scoringJudgeB,
+      "--judge-authority", semanticJudgeAuthorityMode,
+      "--max-product-failure-rate", String(CONTROL_BENCHMARK_MAX_PRODUCT_FAILURE_RATE),
     ],
     { critical: true }
   );

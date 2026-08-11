@@ -74,13 +74,8 @@ export function buildSynthesisObligations(input: {
     });
   }
 
-  // WIRING STATUS: `capabilityLimitationRequired` is RESERVED / FUTURE.
-  // No pre-synthesis detection module currently stamps this field on the AI
-  // blob. The obligation fires correctly when the field is set (consumer is
-  // wired at the phase-controller synthesis boundary), but nothing writes it
-  // before synthesis runs. A future capability-integrity scanner should stamp
-  // `capabilityLimitationRequired: true` via updateSessionAdaptiveIntelligence
-  // before the buildSynthesisObligations call in phase-controller.ts.
+  // Produced by the pre-synthesis capability-integrity scan when the user
+  // requested an external/live action and no execution receipt exists.
   if (input.capabilityLimitationRequired) {
     obligations.push({
       id: "disclose_capability_limit",
@@ -92,13 +87,8 @@ export function buildSynthesisObligations(input: {
     });
   }
 
-  // WIRING STATUS: `precisionQualificationRequired` is RESERVED / FUTURE.
-  // No pre-synthesis detection module currently stamps this field on the AI
-  // blob. The obligation fires correctly when the field is set (consumer is
-  // wired at the phase-controller synthesis boundary), but nothing writes it
-  // before synthesis runs. A future precision-tagging module should stamp
-  // `precisionQualificationRequired: true` via updateSessionAdaptiveIntelligence
-  // before the buildSynthesisObligations call in phase-controller.ts.
+  // Produced by the pre-synthesis precision-integrity scan when material
+  // numeric claims depend on assumptions, unknowns, or unverified evidence.
   if (input.precisionQualificationRequired) {
     obligations.push({
       id: "qualify_precision",

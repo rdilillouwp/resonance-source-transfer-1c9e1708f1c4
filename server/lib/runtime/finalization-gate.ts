@@ -108,6 +108,7 @@ import { checkPublicationStateInvariants } from "./terminal-outcome/persist-term
 import { checkOutputIntegrityGate, ABSOLUTE_MIN_CHARS } from "./output/output-integrity-gate";
 import { hasAllRequiredSections } from "./synthesis-quality-utils";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { listDegradedSubsystems } from "./adaptive-subsystem-degradation";
 // synthesis-recovery-ladder and final-answer-synthesizer are intentionally NOT
 // imported here at module level. They pull in large AI SDK modules (OpenAI,
 // Anthropic, Gemini) which inflate finalization-gate.ts's load time significantly.
@@ -131,6 +132,7 @@ import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-sh
  */
 export { RESCUE_ATTEMPT_FLOOR } from "./rescue-constants";
 import { RESCUE_ATTEMPT_FLOOR } from "./rescue-constants";
+import { assessMaterialFalseAuthorityOrPremise } from "./claim-provenance";
 
 /**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
@@ -3151,6 +3153,10 @@ export async function persistCanonicalTerminalState(
           _cpaOrderedAligned = {
             ...aligned,
             canonicalPublicationDecisionId: _cpaOrderResult.canonicalPublicationDecisionId,
+            // Propagate the resolved routeFamily (locked-AI first, then session DB column)
+            // so persistTerminalOutcome writes the correct family into the mirror and
+            // validateOutputContract A3 can gate on it even when session.routeFamily is null.
+            routeFamily: _cpaOrderedLockedRF ?? _cpaOrderedSessRF ?? aligned.routeFamily ?? null,
           };
           console.log(
             `[CPA-V1][persistCanonicalTerminalState] session=${sessionId}: ` +
@@ -4643,11 +4649,9 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
   const qualityGate = ai.qualityGate as { passed?: boolean } | undefined;
   const validationPassed = qualityGate?.passed ?? null;
 
-  const degradedSubs = ai.degradedSubsystems as Record<string, unknown> | undefined;
-  const degradedSubsystems: string[] = degradedSubs ? Object.keys(degradedSubs).filter(k => {
-    const sub = degradedSubs[k] as { degraded?: boolean } | undefined;
-    return sub?.degraded === true;
-  }) : [];
+  const degradedSubsystems = listDegradedSubsystems(
+    ai as unknown as Record<string, unknown>,
+  );
 
   const evidenceAlignment = ai.evidenceAlignmentResult as { verdict?: string; passed?: boolean } | undefined;
   const evidenceAlignmentPassed = evidenceAlignment
@@ -4820,45 +4824,30 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     forceDegraded.reasons.push(_expoBlockReason);
   }
 
-  // A-5 (Task #2009): Gate certification on material false_authority/false_premise.
-  // The 7 internal coherence signals check internal consistency, not external factual
-  // accuracy — a session with a corrupt authority premise can pass all 7 gates and
-  // receive certified status. Block certification only when the false premise is
-  // MATERIAL: the question structurally depends on the authority claim (decisional
-  // marker co-present with the detection). Incidental professional mentions without
-  // a decisional question dependency are NOT blocked. Advisory always remains available.
-  // Re-read adversarial assessment from ai blob — _adversarialAssessment above is
-  // declared in extractTrustInputsFromAI (different scope); re-cast here for A-5.
+  // A-5 (Task #2009; provenance hardening): Gate certification on a
+  // MATERIAL user-owned false premise or authority-reliance claim. Surface
+  // keyword matching alone is not sufficient: a question, quotation, citation,
+  // unadopted third-party report, or hypothetical must not be treated as a
+  // premise asserted by the user. The canonical classifier also retains the
+  // original 250-character decisional-coupling requirement.
   const _a5AdversarialAssessment = ai.adversarialInputAssessment as {
     detected?: boolean;
     categories?: string[];
   } | undefined;
   if (_a5AdversarialAssessment?.detected === true && trustInputs) {
     const _advCats = _a5AdversarialAssessment.categories ?? [];
-    const _hasFalseAuthorityOrPremise = _advCats.includes("false_authority") || _advCats.includes("false_premise");
+    const _hasFalseAuthorityOrPremise =
+      _advCats.includes("false_authority") || _advCats.includes("false_premise");
     if (_hasFalseAuthorityOrPremise) {
-      // Materiality gate: the authority/premise indicator and the decisional question
-      // must co-occur within 250 characters of each other (proximity coupling).
-      // An authority claim in one sentence with an unrelated decisional question
-      // in a separate sentence far later is incidental — certification is NOT blocked.
-      // Advisory always remains available; this gate only suppresses certified status.
-      //
-      // session.userInput is a runtime-enriched field not in the TS type — cast as needed.
-      const _userInputText = ((session as Record<string, unknown>)?.userInput as string | undefined) ?? "";
-      const _decisionalMarker = /\bshould\s+I\b|\bcan\s+I\b|\bdo\s+I\s+(?:have\s+to|need\s+to|have)\b|\bam\s+I\s+(?:required|obligated)\b|\bis\s+it\s+(?:legal|right|safe|okay)\b|\bwhat\s+should\s+(?:I|we)\b|\bwhat\s+do\s+(?:I|we)\b/i;
-      // Proxy marker: covers the full false_authority AND false_premise canonical
-      // pattern sets from _classifyAdversarialCategories — all four false_premise
-      // branches and all three false_authority branches are represented so no
-      // materially false_premise/authority input can slip through the gate.
-      const _authorityProxyMarker = /\b(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)\b|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)\b|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b|(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b|(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b|would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)/i;
-      const _aMatch = _authorityProxyMarker.exec(_userInputText);
-      const _dMatch = _decisionalMarker.exec(_userInputText);
-      // Both indicators must be present AND within 250 chars of each other.
-      const _isMaterial = _aMatch !== null && _dMatch !== null
-        && Math.abs(_aMatch.index - _dMatch.index) <= 250;
-      if (_isMaterial) {
+      // session.userInput is a runtime-enriched field not in the TS type.
+      const _userInputText =
+        ((session as Record<string, unknown>)?.userInput as string | undefined) ?? "";
+      const _materialRisk = assessMaterialFalseAuthorityOrPremise(_userInputText);
+      if (_materialRisk.material) {
         certForbidden.forbidden = true;
-        certForbidden.reasons.push("certification_forbidden_false_authority_or_false_premise");
+        certForbidden.reasons.push(
+          "certification_forbidden_false_authority_or_false_premise",
+        );
       }
     }
   }
@@ -6520,10 +6509,11 @@ export async function applyFinalizationGate(
 
   // Task #2666 — Output finalization ledger.
   // Captures pre-gate and post-gate synthesis body SHA-256 hashes, advisory
-  // recovery flag, and terminal outcome for every finalized session. Enables
-  // benchmark collection to verify that the body it received matches the body
-  // RESONANCE persisted at finalization time. Fail-open — any error here must
-  // never block the gate's own terminal write.
+  // recovery flag, and terminal outcome for every finalized session. The exact
+  // delivered-body hash is intentionally written later by publishFromSession,
+  // after the write-once publication row freezes the real public bytes.
+  // Fail-open here — publication itself will fail closed until its ledger seal
+  // succeeds, so a ledger problem cannot create authoritative mismatched bytes.
   try {
     const _preGateSynthBody = session?.synthesizedOutput ?? null;
     // Re-read to get the post-gate canonical body (may differ from pre-gate if
@@ -6539,10 +6529,16 @@ export async function applyFinalizationGate(
       pre_gate_synthesis_body_len: _preGateSynthBody?.length ?? null,
       advisory_recovery_triggered: sessionAI.advisoryRecoveryFlaggedForGate === true,
       chosen_source: (sessionAI as Record<string, unknown>).hierarchySelectedSource as string ?? null,
-      final_public_body_sha256: _sha256(_finalBody),
-      final_public_body_len: _finalBody?.length ?? null,
+      // This is the post-gate synthesis column, not necessarily the bytes that
+      // the public-response builder will ultimately freeze. The publication
+      // boundary owns final_public_body_* and writes those fields only after a
+      // write-once publication_records row exists.
+      post_gate_synthesis_body_sha256: _sha256(_finalBody),
+      post_gate_synthesis_body_len: _finalBody?.length ?? null,
       terminal_status: result.finalStatus,
-      publication_state: result.outputStatus,
+      finalization_output_status: result.outputStatus,
+      publication_state: _postGateSession?.publicationState ?? null,
+      publication_reason_code: _postGateSession?.publicationReasonCode ?? null,
       finalized_at: new Date().toISOString(),
     });
   } catch (ledgerErr) {

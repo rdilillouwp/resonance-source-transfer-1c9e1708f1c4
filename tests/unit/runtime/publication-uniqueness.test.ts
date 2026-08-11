@@ -28,10 +28,12 @@ const {
   mockGetActivePublicationRecord,
   mockCreatePublicationRecord,
   mockDeactivatePublicationRecord,
+  mockWriteOutputFinalizationLedger,
 } = vi.hoisted(() => ({
   mockGetActivePublicationRecord: vi.fn(),
   mockCreatePublicationRecord: vi.fn(),
   mockDeactivatePublicationRecord: vi.fn(),
+  mockWriteOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("../../../server/storage", () => ({
@@ -39,6 +41,7 @@ vi.mock("../../../server/storage", () => ({
     getActivePublicationRecord: mockGetActivePublicationRecord,
     createPublicationRecord: mockCreatePublicationRecord,
     deactivatePublicationRecord: mockDeactivatePublicationRecord,
+    writeOutputFinalizationLedger: mockWriteOutputFinalizationLedger,
     touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
     updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
@@ -202,10 +205,32 @@ describe("publication write-once uniqueness", () => {
       const existing = makeRecord();
       mockGetActivePublicationRecord.mockResolvedValue(existing);
 
-      const result = await publishFromSession({ id: SESSION_ID });
+      const result = await publishFromSession({
+        id: SESSION_ID,
+        publicationState: "certified",
+        publicationReasonCode: "VALID_DECISION",
+        status: "completed",
+        finalStatus: "certified",
+        outputStatus: "delivered",
+      });
 
       expect(result).not.toBeNull();
       expect(result!.publicationId).toBe(existing.publicationId);
+      expect(mockCreatePublicationRecord).not.toHaveBeenCalled();
+    });
+
+    it("does not expose an existing record when the current terminal tuple is unsealed", async () => {
+      mockGetActivePublicationRecord.mockResolvedValue(makeRecord());
+
+      const result = await publishFromSession({
+        id: SESSION_ID,
+        publicationState: null,
+        status: "finalizing",
+        finalStatus: null,
+        outputStatus: null,
+      });
+
+      expect(result).toBeNull();
       expect(mockCreatePublicationRecord).not.toHaveBeenCalled();
     });
 
@@ -215,10 +240,81 @@ describe("publication write-once uniqueness", () => {
       const result = await publishFromSession({
         id: SESSION_ID,
         adaptiveIntelligence: null,
+        publicationState: "certified",
+        publicationReasonCode: "VALID_DECISION",
+        status: "completed",
+        finalStatus: "certified",
+        outputStatus: "delivered",
       });
 
       expect(result).toBeNull();
       expect(mockCreatePublicationRecord).not.toHaveBeenCalled();
+    });
+
+    it("does not create a publication before the terminal tuple is sealed", async () => {
+      mockGetActivePublicationRecord.mockResolvedValue(null);
+
+      const result = await publishFromSession(
+        {
+          id: SESSION_ID,
+          adaptiveIntelligence: { finalPublicAnswer: "provisional bytes" },
+          publicationState: null,
+          status: "finalizing",
+          finalStatus: null,
+          outputStatus: null,
+        },
+        "provisional bytes",
+      );
+
+      expect(result).toBeNull();
+      expect(mockCreatePublicationRecord).not.toHaveBeenCalled();
+    });
+
+    it("does not publish an answer for a withheld terminal tuple", async () => {
+      mockGetActivePublicationRecord.mockResolvedValue(null);
+
+      const result = await publishFromSession(
+        {
+          id: SESSION_ID,
+          adaptiveIntelligence: { finalPublicAnswer: "must not be released" },
+          publicationState: "withheld",
+          status: "knowledge_gap",
+          finalStatus: "knowledge_gap",
+          outputStatus: "withheld",
+        },
+        "must not be released",
+      );
+
+      expect(result).toBeNull();
+      expect(mockCreatePublicationRecord).not.toHaveBeenCalled();
+    });
+
+    it("returns the concurrently-created publication when two sealed readers race", async () => {
+      // publishFromSession read: no row yet. publishAnswer pre-insert read: still
+      // no row. INSERT then loses the unique-index race. The final read sees the
+      // winning publication and must be returned rather than surfacing a 500.
+      mockGetActivePublicationRecord
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(makeRecord());
+      mockCreatePublicationRecord.mockRejectedValueOnce(
+        Object.assign(new Error("duplicate key value"), { code: "23505" }),
+      );
+
+      const result = await publishFromSession(
+        {
+          id: SESSION_ID,
+          publicationState: "certified",
+          publicationReasonCode: "VALID_DECISION",
+          status: "completed",
+          finalStatus: "certified",
+          outputStatus: "delivered",
+        },
+        "The canonical answer body.",
+      );
+
+      expect(result?.publicationId).toBe("pub-uuid-001");
+      expect(mockGetActivePublicationRecord).toHaveBeenCalledTimes(3);
     });
 
     it("creates a publication using deliveredContent when provided", async () => {
@@ -227,7 +323,15 @@ describe("publication write-once uniqueness", () => {
       mockCreatePublicationRecord.mockResolvedValue(deliveredRecord);
 
       const result = await publishFromSession(
-        { id: SESSION_ID, adaptiveIntelligence: null },
+        {
+          id: SESSION_ID,
+          adaptiveIntelligence: null,
+          publicationState: "certified",
+          publicationReasonCode: "VALID_DECISION",
+          status: "completed",
+          finalStatus: "certified",
+          outputStatus: "delivered",
+        },
         "explicit delivered content",
       );
 

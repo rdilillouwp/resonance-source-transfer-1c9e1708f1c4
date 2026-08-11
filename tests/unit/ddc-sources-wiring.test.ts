@@ -138,8 +138,8 @@ describe("DurableDeliveryCandidate source wiring guards", () => {
     );
     // Must check the reason code
     expect(cpd).toContain('"ADVISORY_VERIFIED_PHASE_RESCUE"');
-    // Must check the artifact prefix
-    expect(cpd).toContain('.startsWith("phaseOut:")');
+    // Must check the artifact source (replaces the fragile startsWith("phaseOut:"))
+    expect(cpd).toContain('selectedArtifactSource === "phase_output"');
     // Must use source: "phase_artifact_rescue"
     expect(cpd).toContain('"phase_artifact_rescue"');
   });

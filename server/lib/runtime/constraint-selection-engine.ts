@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import { getMinimumCandidateCount, createInactiveMode } from "./inevitable-decision-mode";
@@ -23,11 +24,13 @@ import {
   confidenceLabelToScore,
 } from "./decision-state";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { parseStructuredJson } from "./structured-json";
 
 const MAX_TOURNAMENT_CANDIDATES = 7;
 const MAX_EXTRACTION_CANDIDATES = 7;
 const MIN_EXTRACTION_CANDIDATES = 1;
 const MAX_PSYCH_SELECTION_RUNS = 2;
+const MAX_STRUCTURED_MODEL_OUTPUT_CHARS = 16_000;
 
 const CATEGORY_KEYWORDS: Record<ConstraintCategory, RegExp[]> = {
   survival: [
@@ -255,12 +258,24 @@ async function modelAssistedSemanticGrouping(
       skipInspection: true,
     });
 
-    const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    if (!Array.isArray(parsed)) return null;
+    const parsedResult = parseStructuredJson<unknown[]>(result.output, {
+      finishReason: result.finishReason,
+      maxChars: MAX_STRUCTURED_MODEL_OUTPUT_CHARS,
+      validator: (value): value is unknown[] => Array.isArray(value),
+    });
+    if (parsedResult.status !== "valid" || !parsedResult.data) {
+      console.warn(
+        `[constraint-selection] Semantic grouping returned ${parsedResult.status}; using deterministic clustering`,
+      );
+      return null;
+    }
+    const parsed = parsedResult.data;
 
     const groups = new Map<string, number[]>();
-    for (const g of parsed) {
-      if (g.group && Array.isArray(g.members)) {
+    for (const value of parsed) {
+      if (!value || typeof value !== "object") continue;
+      const g = value as { group?: unknown; members?: unknown };
+      if (typeof g.group === "string" && Array.isArray(g.members)) {
         groups.set(g.group, g.members.filter((m: unknown) => typeof m === "number" && m >= 0 && m < candidates.length));
       }
     }
@@ -440,43 +455,191 @@ RULES:
 Return ONLY valid JSON:
 {"winner": "A" or "B", "winningCriterion": "one_of_the_five_criteria", "decisiveCriterionIndex": 1, "reason": "one sentence"}`;
 
-async function runStructuredPairwiseComparison(
+type StructuredPairwiseResult = {
+  winner: "A" | "B";
+  winningCriterion: WinningCriterion;
+  reason: string;
+  decisiveCriterionIndex: number;
+};
+
+type StructuredPairwisePayload = {
+  winner: "A" | "B";
+  winningCriterion: WinningCriterion;
+  decisiveCriterionIndex: number;
+  reason?: string;
+};
+
+type SequentialPairwiseCriterion = Exclude<
+  WinningCriterion,
+  "protected_system_override" | "category_rank" | "tie_break"
+>;
+
+const DETERMINISTIC_PAIRWISE_PATTERNS: Record<SequentialPairwiseCriterion, RegExp[]> = {
+  non_recoverability: [
+    /\b(?:irreversible|irreversibly|permanent|one[- ]way|non[- ]?recover(?:able|ably|ed|y)?|point\s+of\s+no\s+return|cannot\s+(?:undo|reverse)|can'?t\s+(?:undo|reverse)|forfeit(?:ed|ure)?|foreclos(?:e|ed|ing|ure)|fatal(?:ly)?)\b/i,
+    /\b(loss\s+of\s+(?:custody|license|housing|livelihood)|bridge\s+burn|locked?\s+out)\b/i,
+  ],
+  time_sensitivity: [
+    /\b(?:urgent|immediate|deadline|expires?|expiration|runway|time[- ]sensitive|window\s+(?:close[sd]?|closing|narrow(?:s|ed|ing)?)|before\s+it'?s\s+too\s+late|within\s+\d+\s+(?:days?|weeks?|months?))\b/i,
+  ],
+  dependency_impact: [
+    /\b(child|children|kid|dependent|family|spouse|partner|patient|employee|team|household|sole\s+(?:provider|earner|breadwinner))\b/i,
+  ],
+  systemic_cascade: [
+    /\b(cascade|chain\s+reaction|systemic|downstream|multiple\s+(?:systems|people|failures)|wider\s+(?:failure|impact)|across\s+(?:the\s+)?(?:business|family|system|organization))\b/i,
+  ],
+  financial_impact: [
+    /\b(?:bankrupt(?:cy|ed)?|insolven(?:t|cy)|default(?:ed|ing)?|foreclos(?:e|ed|ing|ure)|debt|mortgage|income|salary|cash\s+flow|financial\s+ruin|lose\s+everything|can'?t\s+pay|unable\s+to\s+pay)\b/i,
+    /[$€£]\s*\d[\d,.]*/,
+  ],
+};
+
+function deterministicCriterionScore(text: string, criterion: SequentialPairwiseCriterion): number {
+  const patterns = DETERMINISTIC_PAIRWISE_PATTERNS[criterion];
+  let score = 0;
+  for (const pattern of patterns) {
+    const matches = text.match(new RegExp(pattern.source, `${pattern.flags.includes("i") ? "i" : ""}g`));
+    score += matches?.length ?? 0;
+  }
+  if (criterion === "dependency_impact") {
+    const quantities = text.match(/\b\d+\s+(?:children|kids|dependents|employees|people|patients)\b/gi);
+    score += quantities?.length ? 2 : 0;
+  }
+  return score;
+}
+
+/**
+ * Fail-safe comparator used when the model returns malformed or truncated JSON.
+ * It preserves the same sequential-criterion contract and never throws.
+ */
+export function compareConstraintsDeterministically(
   constraintA: string,
   constraintB: string,
-): Promise<{ winner: "A" | "B"; winningCriterion: WinningCriterion; reason: string; decisiveCriterionIndex: number }> {
-  const result = await callModel({
+): StructuredPairwiseResult {
+  for (let index = 0; index < PAIRWISE_CRITERIA_ORDER.length; index += 1) {
+    const criterion = PAIRWISE_CRITERIA_ORDER[index] as SequentialPairwiseCriterion;
+    const scoreA = deterministicCriterionScore(constraintA, criterion);
+    const scoreB = deterministicCriterionScore(constraintB, criterion);
+    if (scoreA !== scoreB) {
+      const winner: "A" | "B" = scoreA > scoreB ? "A" : "B";
+      return {
+        winner,
+        winningCriterion: criterion,
+        decisiveCriterionIndex: index + 1,
+        reason: `Deterministic fallback: ${criterion} signal score ${scoreA} vs ${scoreB}`,
+      };
+    }
+  }
+
+  // The contract forbids ties.  Use stable lexical order only after all five
+  // criteria are exhausted so repeated runs are insertion-order independent.
+  // Use JavaScript's code-unit ordering rather than localeCompare so the
+  // fallback is reproducible across hosts with different ICU/locale data.
+  const winner: "A" | "B" = constraintA <= constraintB ? "A" : "B";
+  return {
+    winner,
+    winningCriterion: "tie_break",
+    decisiveCriterionIndex: PAIRWISE_CRITERIA_ORDER.length + 1,
+    reason: "Deterministic fallback: all five criterion scores tied; stable lexical tiebreak applied",
+  };
+}
+
+function isStructuredPairwisePayload(value: unknown): value is StructuredPairwisePayload {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return (
+    (record.winner === "A" || record.winner === "B") &&
+    typeof record.winningCriterion === "string" &&
+    PAIRWISE_CRITERIA_ORDER.includes(record.winningCriterion as WinningCriterion) &&
+    Number.isInteger(record.decisiveCriterionIndex)
+  );
+}
+
+export async function runStructuredPairwiseComparison(
+  constraintA: string,
+  constraintB: string,
+): Promise<StructuredPairwiseResult> {
+  const pairHash = createHash("sha256")
+    .update(`${constraintA}\u0000${constraintB}`)
+    .digest("hex")
+    .slice(0, 16);
+
+  const callPairwise = async (compact: boolean) => callModel({
     provider: "openai",
     model: OPENAI_MINI_MODEL,
     messages: [
-      { role: "system", content: PAIRWISE_STRUCTURED_PROMPT },
+      {
+        role: "system",
+        content: compact
+          ? `${PAIRWISE_STRUCTURED_PROMPT}\nREPAIR MODE: emit exactly one compact JSON object, no prose, no markdown. Keep reason under 80 characters.`
+          : PAIRWISE_STRUCTURED_PROMPT,
+      },
       { role: "user", content: `Constraint A: ${constraintA}\n\nConstraint B: ${constraintB}` },
     ],
-    maxTokens: 300,
+    maxTokens: compact ? 160 : 300,
     skipInspection: true,
   });
 
-  try {
-    const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    if (parsed.winner !== "A" && parsed.winner !== "B") {
-      throw new Error("Invalid winner value");
+  let lastStatus = "unknown";
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const result = await callPairwise(attempt === 2);
+      const parsedResult = parseStructuredJson<StructuredPairwisePayload>(result.output, {
+        finishReason: result.finishReason,
+        maxChars: MAX_STRUCTURED_MODEL_OUTPUT_CHARS,
+        validator: isStructuredPairwisePayload,
+      });
+      lastStatus = parsedResult.status;
+      console.log(JSON.stringify({
+        event: "constraint_pairwise_structured_attempt",
+        pairHash,
+        attempt,
+        requestedModel: OPENAI_MINI_MODEL,
+        actualModel: result.model ?? OPENAI_MINI_MODEL,
+        finishReason: result.finishReason ?? "stop",
+        promptTokens: result.promptTokens ?? 0,
+        completionTokens: result.completionTokens ?? 0,
+        parseStatus: parsedResult.status,
+        extractionMethod: parsedResult.extractionMethod,
+      }));
+
+      if (parsedResult.status !== "valid" || !parsedResult.data) {
+        if (attempt === 1) continue;
+        break;
+      }
+
+      const parsed = parsedResult.data;
+      const winningCriterion = parsed.winningCriterion;
+      const expectedIndex = PAIRWISE_CRITERIA_ORDER.indexOf(winningCriterion) + 1;
+      if (parsed.decisiveCriterionIndex !== expectedIndex) {
+        lastStatus = "criterion_order_mismatch";
+        if (attempt === 1) continue;
+        break;
+      }
+      const reason = typeof parsed.reason === "string" && parsed.reason.trim()
+        ? parsed.reason.trim().slice(0, 500)
+        : "Model did not provide a reason";
+      return {
+        winner: parsed.winner,
+        winningCriterion,
+        reason,
+        decisiveCriterionIndex: parsed.decisiveCriterionIndex,
+      };
+    } catch (error) {
+      lastStatus = "provider_error";
+      console.warn(
+        `[constraint-selection] Pairwise structured attempt ${attempt} failed (${pairHash}):`,
+        error instanceof Error ? error.message : String(error),
+      );
+      if (attempt === 1) continue;
     }
-    if (!PAIRWISE_CRITERIA_ORDER.includes(parsed.winningCriterion)) {
-      throw new Error(`Invalid winningCriterion "${parsed.winningCriterion}" — must be one of: ${PAIRWISE_CRITERIA_ORDER.join(", ")}`);
-    }
-    const winningCriterion: WinningCriterion = parsed.winningCriterion;
-    const expectedIndex = PAIRWISE_CRITERIA_ORDER.indexOf(winningCriterion) + 1;
-    const declaredIndex = typeof parsed.decisiveCriterionIndex === "number" ? parsed.decisiveCriterionIndex : null;
-    if (declaredIndex === null) {
-      throw new Error(`Pairwise comparison missing required decisiveCriterionIndex — strict sequential criteria contract violated`);
-    }
-    if (declaredIndex !== expectedIndex) {
-      throw new Error(`Criterion order violation: winningCriterion "${winningCriterion}" requires decisiveCriterionIndex=${expectedIndex} but got ${declaredIndex}`);
-    }
-    const reason = typeof parsed.reason === "string" ? parsed.reason : "Model did not provide a reason";
-    return { winner: parsed.winner, winningCriterion, reason, decisiveCriterionIndex: declaredIndex };
-  } catch (e) {
-    throw new Error(`Structured pairwise comparison failed: ${e instanceof Error ? e.message : "parse error"}`);
   }
+
+  const fallback = compareConstraintsDeterministically(constraintA, constraintB);
+  console.warn(
+    `[constraint-selection] Pairwise structured output exhausted bounded repair (${pairHash}, last=${lastStatus}); using deterministic fallback`,
+  );
+  return fallback;
 }
 
 function isStrongerIrreversibleCounterConstraint(
@@ -588,14 +751,24 @@ async function classifyNonConstraintsWithModel(
       skipInspection: true,
     });
 
-    const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    if (Array.isArray(parsed)) {
-      for (const item of parsed) {
-        if (item.classification === "non_constraint") {
+    const parsedResult = parseStructuredJson<unknown[]>(result.output, {
+      finishReason: result.finishReason,
+      maxChars: MAX_STRUCTURED_MODEL_OUTPUT_CHARS,
+      validator: (value): value is unknown[] => Array.isArray(value),
+    });
+    if (parsedResult.status === "valid" && parsedResult.data) {
+      for (const value of parsedResult.data) {
+        if (!value || typeof value !== "object") continue;
+        const item = value as { classification?: unknown; text?: unknown };
+        if (item.classification === "non_constraint" && typeof item.text === "string") {
           const match = unresolved.find(c => c.constraint === item.text);
           if (match) nonConstraints.add(match.constraint);
         }
       }
+    } else {
+      console.warn(
+        `[constraint-selection] Non-constraint classifier returned ${parsedResult.status}; retaining unresolved candidates`,
+      );
     }
   } catch (e) { console.warn("[constraint-selection] Non-constraint filtering failed:", e); }
 
@@ -664,17 +837,23 @@ async function classifyConstraintsWithModel(
       skipInspection: true,
     });
 
-    let parsed: ClassificationModelEntry[];
-    try {
-      const rawParsed: unknown = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-      if (!Array.isArray(rawParsed)) {
-        return constraints.map(c => buildCandidate(c, classifyConstraintLocally(c), userInput, true, isPsych));
-      }
-      parsed = rawParsed as ClassificationModelEntry[];
-    } catch (e) {
-      console.warn("[constraint-selection] Classification model JSON parse failed:", e);
+    const parsedResult = parseStructuredJson<unknown[]>(result.output, {
+      finishReason: result.finishReason,
+      maxChars: MAX_STRUCTURED_MODEL_OUTPUT_CHARS,
+      validator: (value): value is unknown[] => Array.isArray(value),
+    });
+    if (parsedResult.status !== "valid" || !parsedResult.data) {
+      console.warn(
+        `[constraint-selection] Classification model returned ${parsedResult.status}; using local classification`,
+      );
       return constraints.map(c => buildCandidate(c, classifyConstraintLocally(c), userInput, true, isPsych));
     }
+    const parsed: ClassificationModelEntry[] = parsedResult.data.flatMap((value) => {
+      if (!value || typeof value !== "object") return [];
+      const record = value as Record<string, unknown>;
+      if (typeof record.constraint !== "string" || typeof record.category !== "string") return [];
+      return [{ constraint: record.constraint, category: record.category }];
+    });
 
     const validCategories: ConstraintCategory[] = ["survival", "dependency", "time", "irreversibility", "structural", "opportunity"];
     return constraints.map(c => {

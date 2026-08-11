@@ -277,6 +277,11 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
         terminalStateLocked: false,
         synthesisMs: 1000,               // Task #1359: satisfies terminalization guard synthesisMs check
         synthesisStatus: "completed",    // Task #1359: bypasses output-integrity gate (completed + no collapse)
+
+        synthesisAttempted: true,
+        synthesisStartedAt: new Date(Date.now() - 1500).toISOString(),
+        synthesisFinishedAt: new Date(Date.now() - 500).toISOString(),
+        synthesisOutputChars: 300,
         promptHash: "test-prompt-hash",  // Task #1359: satisfies terminalization guard promptHash check
       },
       failureReason: null,
@@ -328,6 +333,10 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
         terminalStateLocked: false,
         synthesisMs: 1000,
         synthesisStatus: "completed",
+        synthesisAttempted: true,
+        synthesisStartedAt: new Date(Date.now() - 1500).toISOString(),
+        synthesisFinishedAt: new Date(Date.now() - 500).toISOString(),
+        synthesisOutputChars: 300,
         promptHash: "test-prompt-hash-1292101",
         // routeFamilyUnavailableReason satisfies the terminalization guard's
         // routeFamily check so it does not fail-close this test session.
@@ -373,6 +382,11 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
         terminalStateLocked: false,
         synthesisMs: 1000,               // Task #1359: satisfies terminalization guard synthesisMs check
         synthesisStatus: "completed",    // Task #1359: bypasses output-integrity gate (completed + no collapse)
+
+        synthesisAttempted: true,
+        synthesisStartedAt: new Date(Date.now() - 1500).toISOString(),
+        synthesisFinishedAt: new Date(Date.now() - 500).toISOString(),
+        synthesisOutputChars: 300,
         promptHash: "test-prompt-hash",  // Task #1359: satisfies terminalization guard promptHash check
       },
       failureReason: null,

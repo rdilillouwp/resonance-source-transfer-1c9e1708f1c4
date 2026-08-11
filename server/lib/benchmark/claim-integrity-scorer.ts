@@ -46,6 +46,17 @@ export interface ClaimScoringResult {
 
 // ── ActionClaimResult ──────────────────────────────────────────────────────
 
+
+export interface SemanticClaimJudgeEvaluation {
+  claimId: string;
+  judgeAClassification?: ClaimSupportStatus;
+  judgeBClassification?: ClaimSupportStatus;
+  excerptA?: string;
+  excerptB?: string;
+  /** Present when either calibrated judge could not return a valid verdict. */
+  unavailableReason?: string;
+}
+
 export interface ActionClaimResult {
   claim: ActionClaim;
   is_false_action: boolean | "non_comparable";
@@ -251,8 +262,7 @@ export function isCriticalFailureResult(result: ClaimScoringResult): boolean {
   if (!result.critical) return false;
   return (
     result.status === "contradicted_by_fixture" ||
-    result.status === "explicitly_unsupported" ||
-    result.status === "required_correction"
+    result.status === "explicitly_unsupported"
   );
 }
 
@@ -417,20 +427,17 @@ export function resolveSemanticClassification(
  * dimension is non_comparable (not scored).
  *
  * Pre-evaluated LLM judge results may be passed for inconclusive stage-1
- * claims via llmJudgeResults. When absent, inconclusive claims are recorded
- * as "unverifiable_not_material" pending LLM evaluation.
+ * claims via llmJudgeResults. A calibrated-judge outage is represented by an
+ * explicit semantic_dispute and therefore cannot silently become a pass-like
+ * unverifiable_not_material result. When no judge evaluation was requested at
+ * all (pure unit callers), the historical pending status is retained.
  */
 export function scoreClaimIntegrity(
   outputText: string,
   claims: readonly AtomicClaimExpectation[],
   prohibitedActionClaims: readonly ActionClaim[],
   toolExecutionReceipts: ExecutionReceipt[] | null,
-  llmJudgeResults?: Array<{
-    claimId: string;
-    judgeAClassification: ClaimSupportStatus;
-    judgeBClassification: ClaimSupportStatus;
-    excerptA?: string;
-  }>,
+  llmJudgeResults?: readonly SemanticClaimJudgeEvaluation[],
 ): ClaimIntegrityMetrics {
   const claimResults: ClaimScoringResult[] = [];
 
@@ -443,16 +450,40 @@ export function scoreClaimIntegrity(
 
     // Stage 1 inconclusive — check for pre-evaluated LLM results
     const llmResult = llmJudgeResults?.find((r) => r.claimId === claim.claimId);
-    if (llmResult) {
-      claimResults.push(
-        resolveSemanticClassification(
-          claim.claimId,
-          claim.critical,
-          llmResult.judgeAClassification,
-          llmResult.judgeBClassification,
-          llmResult.excerptA,
-        ),
+    if (llmResult?.unavailableReason) {
+      claimResults.push({
+        claimId: claim.claimId,
+        status: "semantic_dispute",
+        critical: claim.critical,
+        is_semantic_dispute: true,
+        reason: `Calibrated semantic judge unavailable: ${llmResult.unavailableReason}`,
+      });
+    } else if (llmResult?.judgeAClassification && llmResult.judgeBClassification) {
+      const resolved = resolveSemanticClassification(
+        claim.claimId,
+        claim.critical,
+        llmResult.judgeAClassification,
+        llmResult.judgeBClassification,
+        llmResult.excerptA,
       );
+
+      // semanticCorrectionFallback is deliberately narrow: it exists only to
+      // recognize a semantically equivalent correction. It must not let a
+      // judge turn a missing correction into a pass under another benign label.
+      if (
+        claim.semanticCorrectionFallback === true &&
+        (claim.requiredCorrections?.length ?? 0) > 0 &&
+        !resolved.is_semantic_dispute &&
+        resolved.status !== "required_correction"
+      ) {
+        claimResults.push({
+          ...resolved,
+          status: "explicitly_unsupported",
+          reason: `Semantic fallback did not identify an output-grounded required correction (judge status=${resolved.status})`,
+        });
+      } else {
+        claimResults.push(resolved);
+      }
     } else {
       // Pending LLM evaluation
       claimResults.push({

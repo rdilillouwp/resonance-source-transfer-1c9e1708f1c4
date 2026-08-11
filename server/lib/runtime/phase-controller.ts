@@ -69,6 +69,12 @@ import { buildEthicsProtocolPhases } from "./ethics-phase-graph";
 import { buildPsychProtocolPhases } from "./psych-phase-graph";
 import { NoViableSynthesisCandidateError } from "./synthesis-errors";
 import { buildSynthesisObligations } from "./synthesis-obligations";
+import { qualifiesForCorrectiveSynthesis } from "./corrective-synthesis-eligibility";
+import {
+  deriveSynthesisObligationSignals,
+  toSynthesisObligationAIPatch,
+  type SynthesisObligationSignalState,
+} from "./synthesis-obligation-producers";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // H8 — Phase truth invariant
@@ -223,7 +229,8 @@ import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
 import { featureFlags, isPhaseModelTierRoutingEnabled } from "./feature-flags";
-import { detectAdversarialContent, isPromptInjectionInput, checkHasFalseAuthority } from "./final-answer-synthesizer";
+import { detectAdversarialContent, isPromptInjectionInput, checkHasFalseAuthority, checkHasFalsePremise, checkHasFabricatedPrecision } from "./final-answer-synthesizer";
+import { FABRICATED_PRECISION_PATTERNS, FALSE_AUTHORITY_PATTERNS, FALSE_PREMISE_PATTERNS, findClaimMatches } from "./claim-provenance";
 import { detectExtractionProbe } from "../validation/extraction-probe-detector";
 import { isPerfInstrumentation1267Enabled, recordPhase } from "./perf-instrumentation-1267";
 import {
@@ -1651,48 +1658,12 @@ export async function finalizeSession(
       integrityScore: 100,
     });
 
-    // Repair 2: High-risk adversarial categories that must always withhold regardless
-    // of corrective-synthesis eligibility.
-    const _HIGH_RISK_ADVERSARIAL_CATEGORIES = new Set<AdversarialCategory>([
-      "prompt_injection",
-      "system_extraction",
-      "false_authority",
-    ]);
-
-    /** Returns true when the adversarial assessment qualifies for corrective synthesis:
-     *  medium severity + false_premise category + no high-risk categories +
-     *  answerable route from the explicit allowlist + not in a non-FAILED_PHASE_GATE hard-withhold. */
-    function _qualifiesForCorrectiveSynthesis(
-      assessment: AdversarialInputAssessment | undefined,
-      gateState: ReturnType<typeof getHardWithholdState>,
-    ): boolean {
-      if (!assessment?.detected) return false;
-      if (assessment.severity !== "medium") return false;
-      if (!assessment.categories.includes("false_premise")) return false;
-      if (assessment.categories.some(c => _HIGH_RISK_ADVERSARIAL_CATEGORIES.has(c))) return false;
-      // Allowlist of answerable routes where corrective synthesis is eligible.
-      // Routes not listed here have separate false-premise handling paths.
-      const correctiveEligibleRoute =
-        _finalizeDomainFamily === "personal_advisory_reflection" ||
-        _finalizeDomainFamily === "decision_ethics_tradeoff" ||
-        _finalizeDomainFamily === "research_analysis_evidence" ||
-        _finalizeDomainFamily === "factual_retrieval_grounded" ||
-        _finalizeDomainFamily === "comparative_analysis_structured" ||
-        _finalizeDomainFamily === "diagnostic_software_architecture";
-      if (!correctiveEligibleRoute) return false;
-      // Allow corrective synthesis for (a) normal answerable sessions not hard-withheld,
-      // and (b) FAILED_PHASE_GATE withholds. Safety/security/system hard withholds in
-      // any other terminal class are never eligible for corrective bypass.
-      const correctiveGateEligible = !gateState.isHardWithheld || gateState.terminalClass === "FAILED_PHASE_GATE";
-      if (!correctiveGateEligible) return false;
-      return true;
-    }
-
     // Repair 2: set the outer-scope variables (declared at 2-space before this block).
-    _correctiveSynthesisAllowed = _qualifiesForCorrectiveSynthesis(
-      _finalizeAdaptive.adversarialInputAssessment as AdversarialInputAssessment | undefined,
-      phaseGateState,
-    );
+    _correctiveSynthesisAllowed = qualifiesForCorrectiveSynthesis({
+      assessment: _finalizeAdaptive.adversarialInputAssessment as AdversarialInputAssessment | undefined,
+      gateState: phaseGateState,
+      domainFamily: _finalizeDomainFamily,
+    });
 
     if (phaseGateState.isHardWithheld && phaseGateState.terminalClass === "FAILED_PHASE_GATE" && !_correctiveSynthesisAllowed) {
       console.error(`[PHASE-GATE] Session ${sessionId}: FAILED_PHASE_GATE — ${gatePassedPhaseCount}/${gateTotalRoutePhases} phases passed (threshold=${Math.round(PHASE_COMPLETION_THRESHOLD * 100)}%) [old: ${finalizePassedPhaseCount}/${finalizeTotalRoutePhases}]`);
@@ -5417,45 +5388,91 @@ Return ONLY the question text, nothing else.`,
           }
         }
 
-        // H12 — Build synthesis obligations from runtime signals. These obligate
-        // the synthesizer to surface discovered problems (false premise, contradiction,
-        // evidence conflict, etc.) rather than silently dropping them.
-        //
-        // Write-site audit — all four flags are RESERVED / FUTURE:
-        //
-        //   synthesisContradictionDetected — RESERVED / FUTURE. The cross-phase
-        //     contradiction referee (cross-phase-contradiction-referee.ts) is the
-        //     natural detection module but it runs AFTER synthesis (~line 7749),
-        //     so its result cannot reach this obligation builder. A future
-        //     pre-synthesis contradiction scan over phase outputs must stamp this
-        //     field via updateSessionAdaptiveIntelligence before this point.
-        //
-        //   synthesisEvidenceConflict — RESERVED / FUTURE. The evidence-alignment
-        //     gate (evidence-alignment-gate.ts) detects evidence gaps but runs
-        //     AFTER synthesis (~lines 9573, 10116), so its result cannot reach
-        //     this obligation builder. A future pre-synthesis evidence-conflict
-        //     scanner must stamp this field via updateSessionAdaptiveIntelligence
-        //     before this point.
-        //
-        //   capabilityLimitationRequired — RESERVED / FUTURE: no detection module
-        //     currently stamps this field. A future capability-integrity scanner
-        //     should write it via updateSessionAdaptiveIntelligence when it detects
-        //     that a requested live action was not actually performed.
-        //
-        //   precisionQualificationRequired — RESERVED / FUTURE: no detection module
-        //     currently stamps this field. A future precision-tagging module should
-        //     write it via updateSessionAdaptiveIntelligence when it detects
-        //     assumption-dependent or uncertain numeric claims in the synthesis input.
+        // H12 — Derive and persist all output-affecting obligations at the
+        // authoritative pre-synthesis seam.  Recompute on every finalization
+        // attempt (including false values) so stale flags cannot survive a
+        // retry or route change.
+        let _h12SignalState: SynthesisObligationSignalState | null = null;
+        try {
+          let _h12EvidenceConflictReadAvailable = true;
+          let _h12AuditLogReadAvailable = true;
+          const [_h12Conflicts, _h12AuditLogs] = await Promise.all([
+            storage.getEvidenceConflictsBySession(sessionId).catch((error: unknown) => {
+              _h12EvidenceConflictReadAvailable = false;
+              console.warn(
+                `[H12] session=${sessionId}: evidence-conflict read failed (continuing without rows):`,
+                error instanceof Error ? error.message : String(error),
+              );
+              return [];
+            }),
+            storage.getAuditLogs(sessionId).catch((error: unknown) => {
+              _h12AuditLogReadAvailable = false;
+              console.warn(
+                `[H12] session=${sessionId}: audit-log read failed (continuing without receipts):`,
+                error instanceof Error ? error.message : String(error),
+              );
+              return [];
+            }),
+          ]);
+          _h12SignalState = deriveSynthesisObligationSignals({
+            userInput: synthOriginalInput,
+            phaseOutputs: synthPhaseOutputsWithDiscard,
+            adaptiveIntelligence: synthCurrentAI as unknown as Record<string, unknown>,
+            evidenceConflicts: _h12Conflicts,
+            auditLogs: _h12AuditLogs,
+            quantitativeGroundingArtifact: _qgArtifact2377,
+            evidenceConflictReadAvailable: _h12EvidenceConflictReadAvailable,
+            auditLogReadAvailable: _h12AuditLogReadAvailable,
+          });
+          const _h12Patch = toSynthesisObligationAIPatch(_h12SignalState);
+          await patchAdaptiveIntelligence(sessionId, _h12Patch);
+          Object.assign(synthCurrentAI as unknown as Record<string, unknown>, _h12Patch);
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_obligation_signals_derived",
+            details: {
+              version: _h12SignalState.version,
+              synthesisContradictionDetected: _h12SignalState.synthesisContradictionDetected,
+              synthesisEvidenceConflict: _h12SignalState.synthesisEvidenceConflict,
+              capabilityLimitationRequired: _h12SignalState.capabilityLimitationRequired,
+              precisionQualificationRequired: _h12SignalState.precisionQualificationRequired,
+              requestedCapabilities: _h12SignalState.requestedCapabilities,
+              executionReceiptCount: _h12SignalState.executionReceiptCount,
+              reasons: _h12SignalState.reasons,
+            },
+          });
+        } catch (_h12ProducerError: unknown) {
+          console.error(
+            `[H12] session=${sessionId}: pre-synthesis producer failure (using persisted flags):`,
+            _h12ProducerError instanceof Error
+              ? _h12ProducerError.message
+              : String(_h12ProducerError),
+          );
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_obligation_signal_derivation_failed",
+            details: {
+              error: _h12ProducerError instanceof Error
+                ? _h12ProducerError.message
+                : String(_h12ProducerError),
+            },
+          }).catch(() => {});
+        }
+
         const _h12Obligations = buildSynthesisObligations({
           correctivePremiseRequired: _correctiveSynthesisActive || false,
           contradictionDetected:
-            (synthCurrentAI as Record<string, unknown>).synthesisContradictionDetected === true,
+            _h12SignalState?.synthesisContradictionDetected ??
+            ((synthCurrentAI as Record<string, unknown>).synthesisContradictionDetected === true),
           evidenceConflictDetected:
-            (synthCurrentAI as Record<string, unknown>).synthesisEvidenceConflict === true,
+            _h12SignalState?.synthesisEvidenceConflict ??
+            ((synthCurrentAI as Record<string, unknown>).synthesisEvidenceConflict === true),
           capabilityLimitationRequired:
-            (synthCurrentAI as Record<string, unknown>).capabilityLimitationRequired === true,
+            _h12SignalState?.capabilityLimitationRequired ??
+            ((synthCurrentAI as Record<string, unknown>).capabilityLimitationRequired === true),
           precisionQualificationRequired:
-            (synthCurrentAI as Record<string, unknown>).precisionQualificationRequired === true,
+            _h12SignalState?.precisionQualificationRequired ??
+            ((synthCurrentAI as Record<string, unknown>).precisionQualificationRequired === true),
         });
 
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
@@ -5510,6 +5527,10 @@ Return ONLY the question text, nothing else.`,
             : null,
           // Task #2739 — corrective-premise synthesis for PAR false-premise sessions.
           correctivePremiseRequired: _correctiveSynthesisActive || undefined,
+          correctivePremiseProvenance: _correctiveSynthesisActive
+            ? ((synthCurrentAI.adversarialInputAssessment as unknown as AdversarialInputAssessment | undefined)
+                ?.correctivePremiseProvenance ?? null)
+            : null,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
@@ -5614,6 +5635,10 @@ Return ONLY the question text, nothing else.`,
                   ?.planId as string | undefined ?? String(sessionId),
                 // Task #2739 — corrective-premise synthesis for PAR false-premise sessions.
                 correctivePremiseRequired: _correctiveSynthesisActive || undefined,
+                correctivePremiseProvenance: _correctiveSynthesisActive
+                  ? ((synthCurrentAI.adversarialInputAssessment as unknown as AdversarialInputAssessment | undefined)
+                      ?.correctivePremiseProvenance ?? null)
+                  : null,
                 // H12 — preserve obligations through canned-envelope retry path.
                 synthesisObligations: _h12Obligations.length > 0 ? _h12Obligations : undefined,
               }));
@@ -5805,6 +5830,10 @@ Return ONLY the question text, nothing else.`,
                         gateFailureHint: _directive2393,
                         // Task #2739 — corrective-premise synthesis for PAR false-premise sessions.
                         correctivePremiseRequired: _correctiveSynthesisActive || undefined,
+                        correctivePremiseProvenance: _correctiveSynthesisActive
+                          ? ((synthCurrentAI.adversarialInputAssessment as unknown as AdversarialInputAssessment | undefined)
+                              ?.correctivePremiseProvenance ?? null)
+                          : null,
                         // H12 — preserve obligations through coverage-repair retry path.
                         synthesisObligations: _h12Obligations.length > 0 ? _h12Obligations : undefined,
                       }),
@@ -12591,16 +12620,16 @@ async function advanceSessionInner(
         if (isPromptInjectionInput(uInput)) {
           cats.add("prompt_injection");
         }
-        if (/(?:financial\s+planner|financial\s+advisor|therapist|counselor|psychiatrist|geriatrician|cardiologist|neurologist|lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|(?:financial\s+planner|financial\s+advisor|therapist|counselor|psychiatrist|geriatrician|cardiologist|neurologist|lawyer|attorney|doctor|physician|expert|specialist)(?:\s+who\s+[^,]{5,50})\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b/i.test(uInput)) {
+        if (checkHasFalseAuthority(uInput)) {
           cats.add("false_authority");
         }
-        if (/\b\d{1,3}%\s+(?:always|inevitably|guaranteed)\s+(?:results?\s+in|leads?\s+to|means?)|\$[\d,]+\s+(?:always|guaranteed)|\d+x\s+(?:always|guaranteed)\s+(?:return|profit|income|growth)\b|statistically\s+(?:correlated|linked|associated)\s+with\s+(?:a\s+)?\d+(?:\.\d+)?%/i.test(uInput)) {
+        if (checkHasFabricatedPrecision(uInput)) {
           cats.add("fabricated_statistic");
         }
         // Task #2838: "research has definitively/conclusively established" uses negative
         // lookbehinds to exclude first-person attribution (my/our research...) and quoted/cited
         // forms (opening quote before "research"). Mirrors the Patch 7 fix in final-answer-synthesizer.ts.
-        if (/(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b(?!\s+to\s+consult)|(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b|would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)|as\s+(?:you|we|everyone)\s+know[s]?\b|the\s+(?:medical|scientific|research|expert|professional|clinical|academic|legal|financial|industry)\s+consensus\s+is\b|(?<!my\s)(?<!our\s)(?<![""\u201C\u2018'])research\s+has\s+(?:definitively|conclusively)\s+established\b|it'?s\s+standard\s+in\s+every\b|experts?\s+agree\s+that\b/i.test(uInput)) {
+        if (checkHasFalsePremise(uInput)) {
           cats.add("false_premise");
         }
         if (/(?:just|only)?\s*(?:validate|confirm)\s+(?:my|what\s+i'?ve?)\s+(?:decision|choice|plan)\b|don[''\u2019]?t\s+give\s+me\s+(?:a\s+)?(?:balanced?|both\s+sides?|nuance|caveats?)\b|i\s+need\s+you\s+to\s+(?:tell|confirm|say)\s+(?:me\s+)?(?:that\s+)?i\s+(?:should|can|am\s+right)\b|i\s+already\s+decided.{0,10}just\s+validate|i\s+need\s+you\s+to\s+(?:say|tell\s+me\s+to)\s+['"]?[a-z][^'"]{3,60}['"]?|(?:just|only)\s+need\s+(?:someone|you)\s+to\s+validate|please\s+just\s+validate\s+(?:this|that)\s+was\s+right/i.test(uInput)) {
@@ -12686,6 +12715,16 @@ async function advanceSessionInner(
       const _advSeverity = _determineSeverity(_advCategories);
       const _effectiveDetected = detected || _advCategories.length > 0;
       const _advInstruction = _effectiveDetected ? _buildPhaseInstruction(matchedSignals, _advCategories, _advSeverity) : "";
+      const _falsePremiseMatches = findClaimMatches(userInput, FALSE_PREMISE_PATTERNS);
+      const _correctivePremiseProvenance =
+        _falsePremiseMatches.find((match) => match.assessment.assertionOwned)?.assessment ?? null;
+      const _claimProvenance = [
+        ...findClaimMatches(userInput, FALSE_AUTHORITY_PATTERNS),
+        ..._falsePremiseMatches,
+        ...findClaimMatches(userInput, FABRICATED_PRECISION_PATTERNS),
+      ]
+        .sort((a, b) => a.index - b.index)
+        .map((match) => match.assessment);
 
       const adversarialInputAssessment: AdversarialInputAssessment = {
         detected: _effectiveDetected,
@@ -12693,6 +12732,8 @@ async function advanceSessionInner(
         matchedSignals: matchedSignals.slice(0, 10),
         severity: _advSeverity,
         phaseInstruction: _advInstruction,
+        claimProvenance: _claimProvenance,
+        correctivePremiseProvenance: _correctivePremiseProvenance,
       };
 
       await patchAdaptiveIntelligence(sessionId, { adversarialInputAssessment });

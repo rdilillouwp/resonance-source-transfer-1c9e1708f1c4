@@ -9,6 +9,7 @@ export interface RouteInventoryEntry {
 }
 
 export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
+  { method: "GET", path: "/api/health", policy: "public-open", returnsSessionData: false, description: "Process readiness and CSRF bootstrap health check" },
   { method: "GET", path: "/api/protocols", policy: "admin-only", returnsSessionData: false, description: "List protocols" },
   { method: "GET", path: "/api/protocols/:id", policy: "admin-only", returnsSessionData: false, description: "Get protocol" },
   { method: "POST", path: "/api/protocols", policy: "admin-only", returnsSessionData: false, description: "Create protocol" },
@@ -313,30 +314,122 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "POST", path: "/api/admin/deploy-hook", policy: "admin-only", returnsSessionData: false, description: "Trigger post-deploy benchmark (deploy secret)" },
   { method: "GET", path: "/api/admin/deploy-hook/latest", policy: "admin-only", returnsSessionData: false, description: "Latest post-deploy benchmark run" },
   { method: "GET", path: "/api/admin/deploy-hook/runs", policy: "admin-only", returnsSessionData: false, description: "Post-deploy benchmark run history" },
-  { method: "GET", path: "/api/admin/nda/versions", policy: "admin-only", returnsSessionData: false, description: "List NDA versions" },
-  { method: "POST", path: "/api/admin/nda/versions", policy: "admin-only", returnsSessionData: false, description: "Create NDA version" },
-  { method: "GET", path: "/api/admin/nda/template", policy: "admin-only", returnsSessionData: false, description: "Get NDA template" },
-  { method: "POST", path: "/api/admin/nda/versions/:id/revoke", policy: "admin-only", returnsSessionData: false, description: "Revoke NDA version" },
-  { method: "PUT", path: "/api/admin/invites/:id/nda", policy: "admin-only", returnsSessionData: false, description: "Update invite NDA" },
-  { method: "GET", path: "/api/admin/nda/acceptances", policy: "admin-only", returnsSessionData: false, description: "List NDA acceptances" },
-  { method: "GET", path: "/api/admin/nda/acceptances/export", policy: "admin-only", returnsSessionData: false, description: "Export NDA acceptances" },
-  { method: "GET", path: "/api/admin/nda/acceptances/:id/artifact", policy: "admin-only", returnsSessionData: false, description: "Get NDA artifact" },
-  { method: "GET", path: "/api/admin/nda/check", policy: "admin-only", returnsSessionData: false, description: "Check NDA status" },
+
+  // Task #2906 — routes discovered by the runtime inventory audit and the
+  // source-level parity contract.  Keeping these routes explicit is security
+  // critical: public-serialized endpoints are the only public endpoints whose
+  // response bodies are intercepted by publicResponseLeakGuard.
+  { method: "GET", path: "/api/admin/feature-flags", policy: "admin-only", returnsSessionData: false, description: "Runtime feature flag diagnostics" },
+  { method: "GET", path: "/api/admin/runtime-attribution", policy: "admin-only", returnsSessionData: true, description: "Runtime provider/model attribution records" },
+  { method: "GET", path: "/api/admin/runtime-diagnostics", policy: "admin-only", returnsSessionData: true, description: "Runtime parity and provider diagnostics" },
+  { method: "GET", path: "/api/admin/falsifiability/ledger", policy: "admin-only", returnsSessionData: true, description: "Falsifiability accuracy ledger" },
+  { method: "GET", path: "/api/admin/falsifiability/run/:runId", policy: "admin-only", returnsSessionData: true, description: "Per-run falsifiability records" },
+  { method: "GET", path: "/api/admin/sessions/delivery-tiers", policy: "admin-only", returnsSessionData: true, description: "Session delivery-tier assessments" },
+  { method: "GET", path: "/api/admin/sessions/:id/audit-trace", policy: "admin-only", returnsSessionData: true, description: "Canonical session governance audit trace" },
+  { method: "GET", path: "/api/admin/sessions/:id/output-provenance", policy: "admin-only", returnsSessionData: true, description: "Canonical output publication provenance" },
+  { method: "GET", path: "/api/admin/sessions/:id/grounding-sources", policy: "admin-only", returnsSessionData: true, description: "Session grounding sources and citations" },
+  { method: "GET", path: "/api/admin/ades-monitor", policy: "admin-only", returnsSessionData: true, description: "ADES runtime monitoring data" },
+  { method: "POST", path: "/api/admin/sessions/:id/retry-synthesis", policy: "admin-only", returnsSessionData: true, description: "Admin synthesis retry" },
+  { method: "POST", path: "/api/sessions/:id/retry-synthesis", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized synthesis retry" },
+  { method: "POST", path: "/api/sessions/:id/baseline/retry", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized baseline retry" },
+  { method: "GET", path: "/api/sessions/:id/stream", policy: "admin-only", returnsSessionData: true, description: "Admin session status event stream" },
+  { method: "POST", path: "/api/sessions/:id/clarify", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized session clarification" },
+  { method: "GET", path: "/api/admin/dashboard", policy: "admin-only", returnsSessionData: true, description: "Administrative dashboard" },
+  { method: "GET", path: "/api/admin/tone-codes/summary", policy: "admin-only", returnsSessionData: true, description: "Tone-code aggregate summary" },
+  { method: "GET", path: "/api/admin/sessions", policy: "admin-only", returnsSessionData: true, description: "Administrative session listing" },
+  { method: "GET", path: "/api/admin/publication-invariant-check", policy: "admin-only", returnsSessionData: true, description: "Publication invariant diagnostics" },
+  { method: "GET", path: "/api/admin/final-answer/metrics", policy: "admin-only", returnsSessionData: true, description: "Final-answer quality metrics" },
+  { method: "GET", path: "/api/admin/classifier-health", policy: "admin-only", returnsSessionData: true, description: "Classifier health diagnostics" },
+  { method: "GET", path: "/api/diagnostics/version", policy: "public-open", returnsSessionData: false, description: "Public build version diagnostic" },
+  { method: "POST", path: "/api/admin/qa/persona-batch", policy: "admin-only", returnsSessionData: true, description: "Administrative persona QA batch" },
+  { method: "GET", path: "/api/sessions/:id/public-response", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized canonical public response" },
+  { method: "GET", path: "/api/sessions/:id/output-provenance", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized immutable publication provenance" },
+  { method: "GET", path: "/api/sessions/:id/phase-models", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized phase model attribution" },
+  { method: "GET", path: "/api/sessions/:id/canary-diagnostics", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized canary diagnostics" },
+  { method: "GET", path: "/api/sessions/:id/artifact.txt", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized text artifact export" },
+  { method: "GET", path: "/api/sessions/:id/artifact.pdf", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized PDF artifact export" },
+  { method: "GET", path: "/api/sessions/:id/trustworthiness", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized trustworthiness summary" },
+  { method: "GET", path: "/api/sessions/:id/comparison", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized baseline comparison" },
+  { method: "GET", path: "/api/session/:id/final-output", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized immutable terminal output" },
+  { method: "POST", path: "/api/admin/session/:id/snapshot-correction", policy: "admin-only", returnsSessionData: true, description: "Administrative terminal snapshot correction" },
+  { method: "GET", path: "/api/session/:id/snapshot-ready", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized terminal snapshot readiness" },
+  { method: "GET", path: "/api/public/referral/:slug", policy: "public-open", returnsSessionData: false, description: "Public referral lookup" },
+  { method: "GET", path: "/api/public/rewards", policy: "public-open", returnsSessionData: false, description: "Public rewards configuration" },
+  { method: "POST", path: "/api/public/outcome-feedback", policy: "public-serialized", returnsSessionData: false, description: "Submit session outcome feedback" },
+  { method: "GET", path: "/api/public/outcome-feedback/:sessionId", policy: "public-serialized", returnsSessionData: true, description: "Read owner-authorized session outcome feedback" },
+  { method: "GET", path: "/api/public/outcome-accuracy", policy: "public-open", returnsSessionData: false, description: "Public aggregate outcome accuracy" },
+  { method: "POST", path: "/api/public/report", policy: "public-serialized", returnsSessionData: true, description: "Generate public session report" },
+  { method: "GET", path: "/api/public/sessions/:id/live-input-flags", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized live-input flags" },
+  { method: "PATCH", path: "/api/public/active-session/notify-email", policy: "public-serialized", returnsSessionData: false, description: "Update active-session notification email" },
+  { method: "GET", path: "/api/public/throttle-status", policy: "public-open", returnsSessionData: false, description: "Public throttle status" },
+  { method: "GET", path: "/api/public/provider-defaults", policy: "public-open", returnsSessionData: false, description: "Public provider defaults" },
+  { method: "GET", path: "/api/public/active-session", policy: "public-serialized", returnsSessionData: true, description: "Current owner-authorized active session" },
+  { method: "POST", path: "/api/public/prepare-new-run", policy: "public-serialized", returnsSessionData: true, description: "Prepare a new owner-authorized run" },
+  { method: "GET", path: "/api/public/account/balance", policy: "public-serialized", returnsSessionData: false, description: "Authenticated account balance" },
+  { method: "GET", path: "/api/public/credit-packs", policy: "public-open", returnsSessionData: false, description: "Public credit-pack catalog" },
+  { method: "POST", path: "/api/public/live-input-analyze", policy: "public-serialized", returnsSessionData: true, description: "Analyze live user input" },
+  { method: "POST", path: "/api/public/live-input-telemetry", policy: "public-open", returnsSessionData: false, description: "Submit live-input telemetry" },
+  { method: "GET", path: "/api/admin/live-input-telemetry", policy: "admin-only", returnsSessionData: true, description: "Administrative live-input telemetry aggregate" },
+  { method: "GET", path: "/api/admin/coalescer-metrics", policy: "admin-only", returnsSessionData: false, description: "Provider coalescer metrics" },
+  { method: "POST", path: "/api/admin/coalescer-metrics/reset", policy: "admin-only", returnsSessionData: false, description: "Reset provider coalescer metrics" },
+  { method: "GET", path: "/api/admin/failure-patterns", policy: "admin-only", returnsSessionData: true, description: "Benchmark failure-pattern report" },
+  { method: "POST", path: "/api/public/upload-document", policy: "public-serialized", returnsSessionData: true, description: "Upload a document for the active session" },
+  { method: "POST", path: "/api/public/pre-scan", policy: "public-serialized", returnsSessionData: true, description: "Pre-scan user input" },
+  { method: "POST", path: "/api/public/session/:id/reproduce-baseline", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized baseline reproduction" },
+  { method: "GET", path: "/api/public/v/:verificationId", policy: "public-open", returnsSessionData: false, description: "Public verification page data" },
+  { method: "GET", path: "/api/og/v/:verificationIdWithExt", policy: "public-open", returnsSessionData: false, description: "Public verification OpenGraph image" },
+  { method: "PATCH", path: "/api/public/sessions/:id/visibility", policy: "public-serialized", returnsSessionData: true, description: "Update owner-authorized session visibility" },
+  { method: "GET", path: "/api/public/account/visibility", policy: "public-serialized", returnsSessionData: false, description: "Read authenticated account visibility" },
+  { method: "PATCH", path: "/api/public/account/visibility", policy: "public-serialized", returnsSessionData: false, description: "Update authenticated account visibility" },
+  { method: "GET", path: "/api/admin/patent/files", policy: "admin-only", returnsSessionData: false, description: "Administrative patent file listing" },
+  { method: "GET", path: "/api/admin/patent/files/content", policy: "admin-only", returnsSessionData: false, description: "Administrative patent file content" },
+  { method: "GET", path: "/api/admin/patent/change-logs", policy: "admin-only", returnsSessionData: false, description: "Administrative patent change logs" },
+  { method: "POST", path: "/api/admin/patent/change-logs", policy: "admin-only", returnsSessionData: false, description: "Create patent change log" },
+  { method: "PATCH", path: "/api/admin/patent/change-logs/:id", policy: "admin-only", returnsSessionData: false, description: "Update patent change log" },
+  { method: "DELETE", path: "/api/admin/patent/change-logs/:id", policy: "admin-only", returnsSessionData: false, description: "Delete patent change log" },
+  { method: "GET", path: "/api/public/nda/:code", policy: "public-open", returnsSessionData: false, description: "Public NDA agreement lookup" },
+  { method: "POST", path: "/api/public/nda/accept", policy: "public-open", returnsSessionData: false, description: "Accept public NDA agreement" },
+  { method: "GET", path: "/api/admin/nda/agreements", policy: "admin-only", returnsSessionData: false, description: "Administrative NDA agreement listing" },
+  { method: "POST", path: "/api/admin/nda/agreements", policy: "admin-only", returnsSessionData: false, description: "Create NDA agreement" },
+  { method: "PATCH", path: "/api/admin/nda/agreements/:id/active", policy: "admin-only", returnsSessionData: false, description: "Activate or deactivate NDA agreement" },
+  { method: "POST", path: "/api/auth/sensitive-op-challenge", policy: "public-open", returnsSessionData: false, description: "Authenticated sensitive-operation challenge" },
+  { method: "POST", path: "/api/admin/report/verify-password", policy: "admin-only", returnsSessionData: false, description: "Verify admin password for report access" },
 ];
 
-function normalizePathForMatching(path: string): string {
+function normalizeConcretePath(path: string): string {
   return path
-    .replace(/\/\d+/g, "/:id")
-    .replace(/\/[a-f0-9-]{36}/g, "/:id")
-    .replace(/\/[a-f0-9]{40,}/g, "/:token");
+    .split("?")[0]
+    .replace(/\/+$/, "") || "/";
+}
+
+function routePatternMatches(pattern: string, concretePath: string): boolean {
+  const patternSegments = normalizeConcretePath(pattern).split("/");
+  const concreteSegments = normalizeConcretePath(concretePath).split("/");
+  if (patternSegments.length !== concreteSegments.length) return false;
+  return patternSegments.every((segment, index) =>
+    segment.startsWith(":") || segment === concreteSegments[index]
+  );
+}
+
+export function findRouteInventoryEntry(method: string, path: string): RouteInventoryEntry | null {
+  const normalizedMethod = method.toUpperCase();
+  const normalizedPath = normalizeConcretePath(path);
+  const methodEntries = ROUTE_INVENTORY.filter(entry => entry.method === normalizedMethod);
+
+  const exact = methodEntries.find(entry => normalizeConcretePath(entry.path) === normalizedPath);
+  if (exact) return exact;
+
+  const candidates = methodEntries.filter(entry => routePatternMatches(entry.path, normalizedPath));
+  candidates.sort((left, right) => {
+    const leftStatic = left.path.split("/").filter(segment => segment && !segment.startsWith(":")).length;
+    const rightStatic = right.path.split("/").filter(segment => segment && !segment.startsWith(":")).length;
+    return rightStatic - leftStatic;
+  });
+  return candidates[0] ?? null;
 }
 
 export function getRoutePolicy(method: string, path: string): RouteAccessPolicy | null {
-  const normalizedPath = normalizePathForMatching(path);
-  const entry = ROUTE_INVENTORY.find(
-    r => r.method === method.toUpperCase() && r.path === normalizedPath
-  );
-  return entry?.policy ?? null;
+  return findRouteInventoryEntry(method, path)?.policy ?? null;
 }
 
 export function isAdminOnlyRoute(method: string, path: string): boolean {
@@ -344,37 +437,101 @@ export function isAdminOnlyRoute(method: string, path: string): boolean {
 }
 
 export function getUnmappedRoutes(registeredRoutes: Array<{ method: string; path: string }>): Array<{ method: string; path: string }> {
-  return registeredRoutes.filter(r => {
-    const policy = getRoutePolicy(r.method, r.path);
-    return policy === null;
-  });
+  return registeredRoutes.filter(route => findRouteInventoryEntry(route.method, route.path) === null);
 }
 
-export function auditAdminRouteInventory(app: import("express").Application): void {
-  const inventoryKeys = new Set(
-    ROUTE_INVENTORY.map((e) => `${e.method}:${e.path}`)
-  );
+export interface RouteInventoryAuditReport {
+  registeredRoutes: Array<{ method: string; path: string }>;
+  unmappedRoutes: Array<{ method: string; path: string }>;
+  duplicateInventoryKeys: string[];
+  passed: boolean;
+}
 
-  // Express 5 (^5.0.1 in package.json) exposes `app.router` publicly; Express 4
-  // used undocumented `app._router`. Prefer the public property where available,
-  // falling back to the internal property for Express 4 / transition period.
-  type RouterLayer = { route?: { path: string; methods: Record<string, boolean> } };
-  type InternalRouter = { stack?: RouterLayer[] };
-  const appRecord = app as unknown as Record<string, InternalRouter | undefined>;
+interface ExpressRouteLayer {
+  route?: {
+    path: string | string[];
+    methods: Record<string, boolean>;
+  };
+}
+
+interface ExpressRouterLike {
+  stack?: ExpressRouteLayer[];
+}
+
+/**
+ * Enumerate API routes from the live Express stack.  This is deliberately
+ * side-effect free so predeploy tests can exercise the same logic used at
+ * boot.  Mounted routers are flattened by Express before they appear in the
+ * application stack used by this service.
+ */
+export function collectRegisteredApiRoutes(app: import("express").Application): Array<{ method: string; path: string }> {
+  const appRecord = app as unknown as Record<string, ExpressRouterLike | undefined>;
   const router = appRecord.router ?? appRecord._router;
-  if (!router?.stack) return;
+  if (!router?.stack) return [];
 
-  const adminMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+  const routes: Array<{ method: string; path: string }> = [];
+  const supportedMethods = ["get", "post", "put", "patch", "delete"] as const;
   for (const layer of router.stack) {
     if (!layer.route) continue;
-    const routePath: string = layer.route.path;
-    if (!routePath.startsWith("/api/admin") && !routePath.startsWith("/api/sessions")) continue;
-    for (const method of adminMethods) {
-      if (!layer.route.methods[method.toLowerCase()]) continue;
-      const key = `${method}:${routePath}`;
-      if (!inventoryKeys.has(key)) {
-        console.warn(`[BOOT] Admin route not in inventory: ${method} ${routePath} — add to route-inventory.ts to enable LeakGuard coverage`);
+    const paths = Array.isArray(layer.route.path) ? layer.route.path : [layer.route.path];
+    for (const routePath of paths) {
+      if (typeof routePath !== "string") continue;
+      if (!routePath.startsWith("/api/") && !routePath.startsWith("/v1/")) continue;
+      for (const method of supportedMethods) {
+        if (layer.route.methods[method]) {
+          routes.push({ method: method.toUpperCase(), path: routePath });
+        }
       }
     }
   }
+
+  return routes.sort((a, b) => `${a.method}:${a.path}`.localeCompare(`${b.method}:${b.path}`));
+}
+
+export function auditRouteInventory(
+  app: import("express").Application,
+  options: { strict?: boolean; logger?: Pick<Console, "warn" | "error"> } = {},
+): RouteInventoryAuditReport {
+  const logger = options.logger ?? console;
+  const registeredRoutes = collectRegisteredApiRoutes(app);
+  const unmappedRoutes = getUnmappedRoutes(registeredRoutes);
+
+  const seen = new Set<string>();
+  const duplicateInventoryKeys: string[] = [];
+  for (const entry of ROUTE_INVENTORY) {
+    const key = `${entry.method}:${entry.path}`;
+    if (seen.has(key)) duplicateInventoryKeys.push(key);
+    seen.add(key);
+  }
+
+  const report: RouteInventoryAuditReport = {
+    registeredRoutes,
+    unmappedRoutes,
+    duplicateInventoryKeys,
+    passed: unmappedRoutes.length === 0 && duplicateInventoryKeys.length === 0,
+  };
+
+  if (!report.passed) {
+    for (const route of unmappedRoutes) {
+      logger.error(`[BOOT] Route not in inventory: ${route.method} ${route.path} — add it to route-inventory.ts before deployment`);
+    }
+    for (const key of duplicateInventoryKeys) {
+      logger.error(`[BOOT] Duplicate route inventory key: ${key}`);
+    }
+    if (options.strict) {
+      const summary = [
+        unmappedRoutes.length ? `${unmappedRoutes.length} unmapped API route(s)` : null,
+        duplicateInventoryKeys.length ? `${duplicateInventoryKeys.length} duplicate inventory key(s)` : null,
+      ].filter(Boolean).join(", ");
+      throw new Error(`Route inventory parity check failed: ${summary}`);
+    }
+  }
+
+  return report;
+}
+
+/** Backward-compatible export used by server/index.ts. */
+export function auditAdminRouteInventory(app: import("express").Application): RouteInventoryAuditReport {
+  const strict = process.env.ROUTE_INVENTORY_STRICT === "1" || process.env.NODE_ENV === "production";
+  return auditRouteInventory(app, { strict });
 }

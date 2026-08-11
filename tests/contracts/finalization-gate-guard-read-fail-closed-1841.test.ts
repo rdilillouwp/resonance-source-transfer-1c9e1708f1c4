@@ -210,7 +210,13 @@ describe("Regression: synthesisMs missing without exemption → existing fail-cl
     // Both guard reads return the same under-stamped session.
     vi.mocked(storage.getSession).mockResolvedValue(sessionMissingSynthesisMs as any);
 
-    await persistCanonicalTerminalState(SESSION_ID, "completed", "certified", "delivered");
+    // The new implementation throws terminalization_evidence_incomplete when synthesis
+    // evidence is missing — a throw is also a valid fail-close (nothing was persisted).
+    try {
+      await persistCanonicalTerminalState(SESSION_ID, "completed", "certified", "delivered");
+    } catch {
+      // Fail-close by throw: no persistence occurred, which satisfies the contract.
+    }
 
     // The existing fail-close must have fired: either no persistence occurred,
     // or the persisted publicationState is NOT "certified".

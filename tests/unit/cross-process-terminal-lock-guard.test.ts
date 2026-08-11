@@ -426,7 +426,7 @@ describe("cross-process terminal lock — G1: advanceSession entry guard", () =>
     // Arrange: a clean session — terminalStateLocked not set. executePhase
     // returns a minimal "passed" result so the call can complete without error.
     getCachedSessionStub.mockResolvedValue(buildSession(false));
-    executePhaseStub.mockResolvedValue({ status: "passed", output: "phase output" });
+    executePhaseStub.mockResolvedValue({ status: "passed", output: "Phase analysis output — meets the minimum enforcement-gate length requirement (>20 chars)." });
 
     // Act.
     // NOTE: this call will proceed past the lock guard and attempt to run a
@@ -487,7 +487,7 @@ describe("cross-process terminal lock — G2: group-loop terminal-status poll (r
     // dispatched.  The post-loop completed fast-path then returns finalized=true.
     executePhaseStub.mockImplementationOnce(async () => {
       getCachedSessionStub.mockResolvedValue(buildSession(false, { status: "completed" }));
-      return { status: "passed", output: "phase_1 output" };
+      return { status: "passed", output: "Phase 1 analysis output — meets the minimum length required by the enforcement gate (20 chars)." };
     });
 
     // Act: no broad catch — phase_1 completes cleanly (legacy-fallback mocked above)
@@ -515,7 +515,7 @@ describe("cross-process terminal lock — G2: group-loop terminal-status poll (r
     // Arrange: getCachedSession always returns a clean in_progress session.
     // executePhase is set to pass so the first group can proceed.
     getCachedSessionStub.mockResolvedValue(buildSession(false));
-    executePhaseStub.mockResolvedValue({ status: "passed", output: "phase output" });
+    executePhaseStub.mockResolvedValue({ status: "passed", output: "Phase analysis output — meets the minimum enforcement-gate length requirement (>20 chars)." });
 
     // Act: downstream post-phase storage calls may throw on minimal stubs — ignore.
     // The critical assertion is that executePhase WAS reached (guard did not fire).
@@ -571,7 +571,7 @@ describe("cross-process terminal lock — G3: advanceSessionInner inner guard (m
     getCachedSessionStub
       .mockResolvedValueOnce(buildSession(false)) // entry read
       .mockResolvedValueOnce(buildSession(false)); // inner read
-    executePhaseStub.mockResolvedValue({ status: "passed", output: "phase output" });
+    executePhaseStub.mockResolvedValue({ status: "passed", output: "Phase analysis output — meets the minimum enforcement-gate length requirement (>20 chars)." });
 
     // Act.
     await advanceSession(

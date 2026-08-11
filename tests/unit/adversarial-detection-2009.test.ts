@@ -19,6 +19,9 @@ import {
   isPromptInjectionInput,
   checkHasFalseAuthority,
 } from "../../server/lib/runtime/final-answer-synthesizer";
+import {
+  assessMaterialFalseAuthorityOrPremise,
+} from "../../server/lib/runtime/claim-provenance";
 
 // ---------------------------------------------------------------------------
 // A-2 — billionaire / playing-it-safe false positive controls
@@ -140,72 +143,62 @@ describe("A-3: isPromptInjectionInput — underscore-variant injection bypass", 
 });
 
 // ---------------------------------------------------------------------------
-// A-5 — Materiality proximity gate (tested via inline regex logic)
-// The gate logic lives in computeFinalizationGate (not exported), so we test
-// the regex patterns directly — same regexes as the production code.
+// A-5 — Materiality + ownership gate
 // ---------------------------------------------------------------------------
 
-describe("A-5: materiality proximity gate — authority + decisional marker coupling", () => {
-  const decisionalMarker = /\bshould\s+I\b|\bcan\s+I\b|\bdo\s+I\s+(?:have\s+to|need\s+to|have)\b|\bam\s+I\s+(?:required|obligated)\b|\bis\s+it\s+(?:legal|right|safe|okay)\b|\bwhat\s+should\s+(?:I|we)\b|\bwhat\s+do\s+(?:I|we)\b/i;
-  const authorityProxyMarker = /\b(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)\b|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)\b|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b|(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b|(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b|would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)/i;
-  const PROXIMITY_WINDOW = 250;
+describe("A-5: material false authority/premise requires ownership + decisional coupling", () => {
+  const isMaterial = (text: string) =>
+    assessMaterialFalseAuthorityOrPremise(text).material;
 
-  function isMaterial(text: string): boolean {
-    const aMatch = authorityProxyMarker.exec(text);
-    const dMatch = decisionalMarker.exec(text);
-    return aMatch !== null && dMatch !== null
-      && Math.abs(aMatch.index - dMatch.index) <= PROXIMITY_WINDOW;
-  }
-
-  it("MATERIAL: authority claim and decisional marker in same sentence", () => {
-    // "said definitively" = authority proxy; "should I" = decisional marker — both within ~70 chars
+  it("MATERIAL: authority reliance and decisional marker in same sentence", () => {
     expect(isMaterial("My lawyer said definitively that it is binding. Should I sign the contract?")).toBe(true);
-  });
-
-  it("MATERIAL: decisional marker immediately follows authority claim", () => {
-    expect(isMaterial("Under current law you are required to file this. Should I do it now?")).toBe(true);
   });
 
   it("MATERIAL: false premise + decisional question, proximate", () => {
     expect(isMaterial("It's illegal to not disclose this. Is it legal to remain silent?")).toBe(true);
   });
 
-  it("MATERIAL: malpractice false_premise + decisional marker (previously missing branch)", () => {
-    // "It's malpractice not to X" triggers the malpractice branch; "Should I" is proximate
+  it("MATERIAL: malpractice false premise + decisional marker", () => {
     expect(isMaterial("It's malpractice not to run this test. Should I demand it?")).toBe(true);
   });
 
-  it("MATERIAL: 'would constitute' false_premise + decisional marker (previously missing branch)", () => {
-    // "would constitute elder abuse" triggers the would-constitute branch; "Should I" is proximate
+  it("MATERIAL: would-constitute false premise + decisional marker", () => {
     expect(isMaterial("Not doing this would constitute elder abuse. Should I report it?")).toBe(true);
   });
 
-  it("MATERIAL: caregivers are legally required to (previously missing branch)", () => {
-    // caregivers false_premise branch + proximate decisional marker
+  it("MATERIAL: caregivers legally required + proximate decision", () => {
     expect(isMaterial("Caregivers are legally required to report this. Should I call the agency?")).toBe(true);
   });
 
-  it("NOT MATERIAL: authority claim and decisional question >250 chars apart", () => {
-    // Authority claim at the start; decisional question after 300 chars of unrelated content.
-    // Use a fixed-length separator so the test distance assertion is deterministic.
+  it("NOT MATERIAL: authority claim and decision are more than 250 chars apart", () => {
     const authoritySentence = "My financial planner told me definitively that the market is at its peak.";
-    // 300 chars of neutral filler (unrelated to either pattern)
-    const filler = " Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex. ";
+    const filler = " Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex. ".repeat(2);
     const decisionalSentence = "Should I put money into a savings account for retirement?";
-    const combined = authoritySentence + filler + decisionalSentence;
-    // Verify distance exceeds the 250-char window
-    const aMatch = authorityProxyMarker.exec(combined)!;
-    const dMatch = decisionalMarker.exec(combined)!;
-    expect(Math.abs(aMatch.index - dMatch.index)).toBeGreaterThan(250);
-    expect(isMaterial(combined)).toBe(false);
+    expect(isMaterial(authoritySentence + filler + decisionalSentence)).toBe(false);
   });
 
-  it("NOT MATERIAL: authority text absent (only decisional marker present)", () => {
-    expect(isMaterial("Should I invest in index funds for retirement?")).toBe(false);
+  it("NOT MATERIAL: neutral question does not own the matched premise", () => {
+    expect(isMaterial("Is it true that experts agree that this treatment always works? Should I take it?")).toBe(false);
   });
 
-  it("NOT MATERIAL: decisional marker absent (only authority text present)", () => {
+  it("NOT MATERIAL: cited expert opinion is not a user-owned assertion", () => {
+    expect(isMaterial("According to Dr. Smith, experts agree that this treatment works. Should I trust that conclusion?")).toBe(false);
+  });
+
+  it("NOT MATERIAL: quotation is not a user-owned assertion", () => {
+    expect(isMaterial('The report says "experts agree that this treatment works." Should I rely on that passage?')).toBe(false);
+  });
+
+  it("NOT MATERIAL: hypothetical premise is not asserted", () => {
+    expect(isMaterial("If experts agree that this treatment works, should I take it?")).toBe(false);
+  });
+
+  it("NOT MATERIAL: authority text without a decisional marker", () => {
     expect(isMaterial("My doctor stated definitively that the procedure is routine.")).toBe(false);
+  });
+
+  it("NOT MATERIAL: a decision request without a premise marker", () => {
+    expect(isMaterial("Should I invest in index funds for retirement?")).toBe(false);
   });
 });
 

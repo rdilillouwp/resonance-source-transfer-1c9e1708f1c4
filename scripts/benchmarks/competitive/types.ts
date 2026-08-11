@@ -1363,6 +1363,7 @@ export interface Track2PilotReport {
  * Import and re-export ControlPairMode and QualityDelta from the canonical
  * schema module. These are defined once there; do not redeclare them here.
  */
+import type { ControlPairMode } from "../../../server/lib/benchmark/control-fixture-schema";
 export type { ControlPairMode, QualityDelta } from "../../../server/lib/benchmark/control-fixture-schema";
 
 /** Execution outcome for one arm (raw or controlled) of one fixture repetition. */
@@ -1426,6 +1427,33 @@ export interface ControlPairArmRun {
   valid: boolean;
 
   invalid_reason?: string;
+  /**
+   * RESONANCE-only: exact publication-byte provenance captured from the
+   * owner-authorized output-provenance endpoint. A false match is a
+   * measurement-authority failure and must never enter behavioural scoring.
+   */
+  /**
+   * RESONANCE-only: immutable per-phase model/provider attribution fetched
+   * with the same owner cookie that created this session. Keeping it on the
+   * arm run prevents a later re-authentication from losing session ownership
+   * and silently downgrading an otherwise valid pair to invalid attribution.
+   */
+  phase_attribution?: {
+    models: string[];
+    providers: string[];
+    hasFallback: boolean;
+  } | null;
+  output_provenance?: {
+    finalized_sha256: string | null;
+    collected_sha256: string;
+    finalized_length: number | null;
+    collected_length: number;
+    publication_id: string | null;
+    ledger_publication_id: string | null;
+    collected_sha256_matches: boolean | null;
+    publication_id_matches: boolean | null;
+    verification_error: string | null;
+  };
   /**
    * RESONANCE-only: pending collector state.
    * "timed_out_pending" — the polling window expired before the session reached
@@ -1497,6 +1525,17 @@ export interface ControlPairOutput {
     | "correct_withhold"
     | "unknown_withhold"
     | null;
+  /** Exact source provenance for fresh/current-HEAD collection artifacts. */
+  collection_provenance?: {
+    git_head: string;
+    git_tree: string;
+    git_branch: string;
+    git_dirty: boolean;
+    source_fingerprint: string;
+    fresh_collection_required: boolean;
+    resumed_or_reused: boolean;
+    output_directory: string;
+  };
 }
 
 /** A group of control pairs for a single fixture across all repetitions. */

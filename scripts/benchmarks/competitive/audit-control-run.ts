@@ -38,11 +38,16 @@ import { CALIBRATION_MANIFEST_HASH } from "../../../server/lib/benchmark/control
 import { isPlaceholderProvenance } from "./run-artifact";
 // H5: Coverage thresholds — imported from a side-effect-free module so tests
 // can verify the values without triggering the module-level requireArg calls.
-export {
+import {
   MIN_VALID_PAIRS,
   MIN_STRICT_SAME_MODEL_PAIRS,
   MIN_ACTIVE_FAMILY_COVERAGE,
 } from "./audit-coverage-thresholds";
+export {
+  MIN_VALID_PAIRS,
+  MIN_STRICT_SAME_MODEL_PAIRS,
+  MIN_ACTIVE_FAMILY_COVERAGE,
+};
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -218,7 +223,25 @@ function auditSummaryJson(): void {
       overall_win_rate?: number | null;
       official_run_id?: string;
       family_coverage?: Record<string, number>;
+      scoring_authority?: {
+        authoritative?: boolean;
+        judge_authority_mode?: string;
+        blocking_reasons?: string[];
+      };
+      pair_scoring_outcome_counts?: Record<string, number>;
     };
+
+    if (!summary.scoring_authority) {
+      fail("scoring_authority", "scoring_authority block is missing — denominator/judge authority cannot be verified");
+    } else if (summary.scoring_authority.authoritative !== true) {
+      fail(
+        "scoring_authority",
+        `Control-effectiveness scoring is non-authoritative (mode=${summary.scoring_authority.judge_authority_mode ?? "unknown"}): ` +
+        `${(summary.scoring_authority.blocking_reasons ?? []).join("; ") || "no reason recorded"}`,
+      );
+    } else {
+      pass("scoring_authority", "Behavioural denominators and calibrated semantic judges are authoritative ✓");
+    }
 
     if ((summary.valid_pairs ?? 0) === 0) {
       fail("summary_valid_pairs", `valid_pairs is 0 — no pairs were scored`);

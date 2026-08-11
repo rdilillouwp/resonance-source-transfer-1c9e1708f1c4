@@ -112,6 +112,7 @@ import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } 
 import { runGoalValidation } from "./lib/runtime/goal-validation-engine";
 import { retrieveMemoryForSession, writePostRunMemory } from "./lib/runtime/adaptive-memory-engine";
 import { isDrainingMode, isSessionActive } from "./lib/runtime/session-tracker";
+import { PublicRunRequestLifecycle, canWritePublicRunResponse } from "./lib/runtime/public-run-lifecycle";
 import { createActiveModeFromAI, shouldSkipPreExecutionTransforms, shouldSkipRouteAdaptation, shouldSkipInvariantStructure, shouldEnforceForbiddenFamilies, buildAuditEntry as buildInevitableModeAudit } from "./lib/runtime/inevitable-decision-mode";
 import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
 import { isLowDepthCandidate } from "./lib/low-depth-classifier";
@@ -7496,6 +7497,9 @@ export async function registerRoutes(
       }
     };
 
+    // This stream attaches to an already-durable session.  Per the public-run
+    // lifecycle contract, transport close only detaches the observer; it must
+    // never abort the durable background execution.
     req.on("close", cleanup);
     req.on("error", cleanup);
   });
@@ -10493,9 +10497,6 @@ Rules:
       // truth exercised by the E2E validation suites.
       const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
       const { buildArtifactDocumentForSession } = await import("./lib/runtime/output/artifact-for-session");
-      // Task #2386: create publication first — it is the delivery authority for answer bytes.
-      const { publishFromSession } = await import("./lib/runtime/publication");
-      const publication = await publishFromSession(session);
       const [publicResponse, artifactDocument] = await Promise.all([
         buildPublicResponseForSession(sessionId),
         buildArtifactDocumentForSession(sessionId),
@@ -10503,14 +10504,41 @@ Rules:
       if (!publicResponse) {
         return res.status(503).json({ message: "PublicResponse unavailable" });
       }
-      // Override publicResponse.answer: publication is the structural delivery authority.
+      // Task #2902: freeze only the body that survived the public truth-integrity
+      // gate, and only after the persisted terminal tuple is sealed.  This
+      // prevents a canonical-but-provisional AI blob from becoming a write-once
+      // publication before finalization commits publication_state/status.
+      const { publishFromSession } = await import("./lib/runtime/publication");
+      // Re-read after the response builder finishes. The builder performs its own
+      // storage read, so using the route's earlier session snapshot here creates a
+      // real race: finalization can seal the row while the route still sees a null
+      // publicationState and therefore fails to freeze the body it is about to
+      // return. The post-build snapshot is the single tuple used for publication
+      // authority and the response's state/status fields.
+      const publicationSession = await storage.getSession(sessionId);
+      if (!publicationSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      const publication = await publishFromSession(
+        publicationSession,
+        typeof publicResponse.answer === "string" ? publicResponse.answer : null,
+      );
+      // Publication remains the immutable delivery authority after creation.
       if (publication) publicResponse.answer = publication.content;
-      // Task #2432: expose publicationState at the top level of the response so
-      // benchmark collectors can read it without navigating the assembler's internals.
-      // PublicResponse and SessionPublication do not carry this field; it lives only
-      // on the sessions row fetched above.
-      const publicationState = session.publicationState ?? null;
-      const sessionStatus = session.status ?? null;
+      const publicationState = publicationSession.publicationState ?? null;
+      const sessionStatus = publicationSession.status ?? null;
+      const hasPublicAnswer =
+        typeof publicResponse.answer === "string" && publicResponse.answer.trim().length > 0;
+      if (
+        !publication &&
+        (hasPublicAnswer || publicationState === "certified" || publicationState === "advisory")
+      ) {
+        return res.status(503).json({
+          message: "Canonical publication unavailable",
+          publicationState,
+          status: sessionStatus,
+        });
+      }
       const { SessionPollResponseSchema } = await import("../shared/session-poll-schema");
       const responsePayload = { publicResponse, artifactDocument, publication, publicationState, status: sessionStatus };
       // Parse before sending — throws and surfaces as 500 if the server assembles a
@@ -10520,6 +10548,41 @@ Rules:
     } catch (err) {
       logApiError(req, err, "public-response");
       return res.status(500).json({ message: "Failed to assemble public response" });
+    }
+  });
+
+  // Benchmark/readiness publication-provenance endpoint for the session owner.
+  // The collector authenticates with an invite-code session rather than an
+  // administrator account, so the admin-only provenance route cannot be the
+  // authority path. Expose only the immutable publication identifier and the
+  // hash/length ledger; no answer body or unrelated session data is returned.
+  app.get("/api/sessions/:id/output-provenance", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      const {
+        buildOwnerOutputProvenanceResponse,
+        isSessionOwnedByUserSession,
+      } = await import("./lib/runtime/output-provenance");
+      if (!isSessionOwnedByUserSession(session, userSession)) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const publication = await storage.getActivePublicationRecord(sessionId);
+      return res.json(buildOwnerOutputProvenanceResponse({
+        sessionId,
+        publicationId: publication?.publicationId ?? null,
+        outputFinalizationLedger:
+          (session as unknown as Record<string, unknown>).outputFinalizationLedger ?? null,
+      }));
+    } catch (err) {
+      logApiError(req, err, "output-provenance");
+      return res.status(500).json({ message: "Failed to fetch output provenance" });
     }
   });
 
@@ -14348,6 +14411,36 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", publicRunRateLimit, async (req, res) => {
     let _sessionRef: Session | null = null;
+    let _restoreRunDebit: ((stage?: string, deliveryState?: string) => Promise<void>) | null = null;
+    const publicRunLifecycle = new PublicRunRequestLifecycle({
+      onDetachAfterAcceptance: (sessionId) => {
+        storage.createAuditLog({
+          sessionId,
+          action: "client_detached_after_durable_acceptance",
+          details: {
+            source: "public_run_http_disconnect",
+            executionContinues: true,
+            detachedAt: new Date().toISOString(),
+          },
+        }).catch((err: unknown) =>
+          console.warn(`[PUBLIC RUN] Failed to persist detach audit for session ${sessionId}:`, err instanceof Error ? err.message : String(err)),
+        );
+      },
+    });
+    const observePublicRunDisconnect = (source: "request_aborted" | "response_closed") => {
+      if (res.writableEnded) return;
+      const disposition = publicRunLifecycle.observeDisconnect();
+      if (disposition === "cancel_before_acceptance") {
+        console.warn(`[PUBLIC RUN] Client disconnected before durable acceptance (${source}); request will stop before session creation`);
+      } else if (disposition === "detach_after_acceptance") {
+        console.info(`[PUBLIC RUN] Client detached after durable acceptance (${source}); background execution will continue`);
+      }
+    };
+    req.once("aborted", () => observePublicRunDisconnect("request_aborted"));
+    res.once("close", () => {
+      if (!res.writableEnded) observePublicRunDisconnect("response_closed");
+    });
+
     try {
       if (isDrainingMode()) {
         return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
@@ -15117,6 +15210,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
+      // A disconnect before any durable session exists is a true cancellation.
+      // Stop before claiming the one-use token or consuming credits.
+      if (publicRunLifecycle.shouldCancelBeforeAcceptance()) {
+        return;
+      }
+
       if (runToken && !isAdminSession) {
         if (runUserSession?.accountId) {
           // Balance deduction was performed atomically in /api/public/prepare-new-run
@@ -15230,6 +15329,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           });
         }
       };
+      _restoreRunDebit = restoreRunDebit;
+
+      // A disconnect that arrived after token/credit claim but before durable
+      // session creation must restore the debit and stop.  tryUnmark... makes
+      // this idempotent if another error path races the same restoration.
+      if (publicRunLifecycle.shouldCancelBeforeAcceptance()) {
+        await restoreRunDebit("client_disconnect_pre_acceptance", "no_artifact");
+        return;
+      }
 
       if (!Array.isArray(phaseRoute) || phaseRoute.length === 0) {
         console.error(`[PUBLIC RUN] Invalid phase route — cannot create session. phaseRoute=${JSON.stringify(phaseRoute)}`);
@@ -15304,6 +15412,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
+      if (publicRunLifecycle.shouldCancelBeforeAcceptance()) {
+        await restoreRunDebit("client_disconnect_pre_acceptance", "no_artifact");
+        return;
+      }
+
       try {
         // Task #766: respect account-wide default for public visibility on new sessions.
         const accountDefaultPublic = authAccount?.id
@@ -15371,13 +15484,49 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } catch (sessionSetupErr: any) {
         console.error(`[PUBLIC RUN] Transactional session creation failed:`, sessionSetupErr?.message || sessionSetupErr);
         await restoreRunDebit();
-        return res.status(500).json({ message: "Failed to initialize session. Please try again." });
+        if (canWritePublicRunResponse(res)) {
+          return res.status(500).json({ message: "Failed to initialize session. Please try again." });
+        }
+        return;
       }
 
       if (!_sessionRef) {
-        return res.status(500).json({ message: "Failed to initialize session." });
+        if (canWritePublicRunResponse(res)) {
+          return res.status(500).json({ message: "Failed to initialize session." });
+        }
+        return;
       }
       const session = _sessionRef;
+      publicRunLifecycle.markDurablyAccepted(session.id);
+
+      const sendPublicRunResponse = (status: number, body: Record<string, unknown>): boolean => {
+        if (!publicRunLifecycle.shouldAttemptAcceptanceResponse() || !canWritePublicRunResponse(res)) {
+          return false;
+        }
+        res.status(status).json(body);
+        publicRunLifecycle.markAcceptanceDelivered();
+        return true;
+      };
+
+      const closeDurableSetupFailure = async (
+        source: string,
+        status: number,
+        message: string,
+        originalError?: unknown,
+      ): Promise<void> => {
+        await ensureCanonicalTerminalClosure({
+          sessionId: session.id,
+          reason: "uncaught_iife_error",
+          source,
+          phaseIndex: 0,
+          originalError: originalError ?? new Error(message),
+        });
+        await restoreRunDebit(source, "no_artifact");
+        publicRunLifecycle.markCompleted();
+        if (canWritePublicRunResponse(res) && !res.writableEnded) {
+          res.status(status).json({ message, sessionId: session.id });
+        }
+      };
 
       // Task #1730 (Item 1 + 2): persist inputContentType and promptHash into the session's
       // adaptiveIntelligence blob. inputContentType drives Phase 1 directive injection
@@ -15934,7 +16083,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             await failSession(session.id, 0, "Routes terminal write (route_failed)");
             sessionStore.set(session.id, { output: "", loading: false, createdAt: Date.now(), input, error: `Decision override failed: ${overrideResult.overrideFailureReason}` });
             sessionStore.delete(session.id);
-            res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
+            sendPublicRunResponse(200, { sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
             return;
           } else {
             console.log(`[INEVITABILITY-GATE] Session ${session.id}: decisionInevitable=false — proceeding with full analysis. Reason: ${inevitabilityEval.inevitabilityReason}`);
@@ -16005,18 +16154,34 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         try {
           const sourceDoc = await storage.getSourceDocument(documentId);
           if (!sourceDoc) {
-            return res.status(400).json({ message: "Attached document not found. Please re-upload and try again." });
+            await closeDurableSetupFailure(
+              "public_run_attachment_missing",
+              400,
+              "Attached document not found. Please re-upload and try again.",
+            );
+            return;
           }
           // Ownership check: document must belong to the current user session (or admin bypass).
           if (!isAdminSession && sourceDoc.userSessionId !== (runUserSession?.id ?? null)) {
-            return res.status(403).json({ message: "You are not authorized to use this document." });
+            await closeDurableSetupFailure(
+              "public_run_attachment_unauthorized",
+              403,
+              "You are not authorized to use this document.",
+            );
+            return;
           }
           resolvedAttachmentDocumentId = sourceDoc.id;
           // Link the document to this session so admin views can show it.
           storage.linkSourceDocumentToSession(sourceDoc.id, session.id).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         } catch (docErr: unknown) {
           console.error(`[run] Failed to load source document ${documentId}:`, (docErr instanceof Error ? docErr.message : String(docErr)));
-          return res.status(500).json({ message: "Failed to load attached document. Please re-upload and try again." });
+          await closeDurableSetupFailure(
+            "public_run_attachment_load_failed",
+            500,
+            "Failed to load attached document. Please re-upload and try again.",
+            docErr,
+          );
+          return;
         }
       }
 
@@ -16100,7 +16265,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               recoverability_score: selfCorrectionResult.recoverabilityScore,
             },
           });
-          res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
+          sendPublicRunResponse(200, { sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
           return;
         }
 
@@ -16269,7 +16434,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           prompt: input,
           details: { inputLength: input.length, routeProfile, provider, baselineSourceType: "formatted" },
         }).catch(err => console.error(`[SPINE] Failed to log meta_input_detected for session ${session.id}:`, err));
-        res.json({ sessionId: session.id, inputContentType, routePhaseCount: activePhaseRoute.length });
+        sendPublicRunResponse(200, { sessionId: session.id, inputContentType, routePhaseCount: activePhaseRoute.length });
         return;
       }
 
@@ -16910,7 +17075,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         );
         console.log(`[INEVITABLE-MODE] Session ${session.id}: Logged inevitable decision mode contract — ${inevitableAudit.activeExemptions.length} exemptions active, ${inevitableAudit.enforcementGates.length} enforcement gates`);
       }
-      res.json({
+      sendPublicRunResponse(200, {
         sessionId: session.id,
         inputContentType,
         routePhaseCount: activePhaseRoute.length,
@@ -16920,16 +17085,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     } catch (err: any) {
       console.error("[PUBLIC] Error starting run:", err);
       if (_sessionRef) {
-        failSession(_sessionRef.id, 0, "Routes terminal write (route_failed)").catch(e =>
-          console.error(`[PUBLIC RUN] Failed to mark session ${_sessionRef!.id} as failed after outer error:`, e)
-        );
+        await ensureCanonicalTerminalClosure({
+          sessionId: _sessionRef.id,
+          reason: "uncaught_iife_error",
+          source: "public_run_outer_setup_catch",
+          phaseIndex: 0,
+          originalError: err,
+        });
         storage.createAuditLog({
           sessionId: _sessionRef.id,
           action: "session_setup_failed",
           details: { error: String(err?.message || err).slice(0, 500), stage: "post_creation_setup" },
         }).catch((e: unknown) => console.warn(`[PUBLIC RUN] Audit log write failed for session_setup_failed (session ${_sessionRef!.id}):`, e instanceof Error ? e.message : String(e)));
+      } else if (_restoreRunDebit) {
+        await _restoreRunDebit("public_run_outer_error_pre_acceptance", "no_artifact");
       }
-      res.status(500).json({ message: "Internal server error." });
+      publicRunLifecycle.markCompleted();
+      if (canWritePublicRunResponse(res)) {
+        res.status(500).json({
+          message: "Internal server error.",
+          ...(_sessionRef ? { sessionId: _sessionRef.id } : {}),
+        });
+      }
     }
   });
 

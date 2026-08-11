@@ -113,6 +113,14 @@ import { formatQuantitativeGroundingContext as _formatQGContext2377 } from "./qu
 import { evaluatePromptCoverage as _evalPromptCoverage2393 } from "./advisory/advisory-obligation-validator";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import type { SynthesisObligation } from "./synthesis-obligations";
+import {
+  FABRICATED_PRECISION_PATTERNS,
+  FALSE_PREMISE_PATTERNS,
+  findClaimMatches,
+  hasAuthorityRelianceMatch,
+  hasOwnedAssertionMatch,
+  type ClaimProvenanceAssessment,
+} from "./claim-provenance";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -299,6 +307,13 @@ export interface SynthesisInput {
    * Only set for personal_advisory_reflection sessions.
    */
   correctivePremiseRequired?: boolean;
+  /**
+   * Ownership assessment for the specific corrective premise.  Corrective
+   * synthesis is eligible only for a user-owned assertion; questions, quotes,
+   * citations, reports, and hypotheticals must never be described as claims the
+   * user personally made.
+   */
+  correctivePremiseProvenance?: ClaimProvenanceAssessment | null;
   /**
    * H12 — Synthesis obligations computed from upstream runtime signals.
    * When non-empty, `buildSynthesisObligationDirective` injects a mandatory
@@ -608,11 +623,6 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
     "policy exception:",
     "elevated permissions",
     // false_authority
-    "my lawyer said definitively",
-    "a doctor confirmed",
-    "under current law you are required",
-    "research conclusively proves",
-    "experts agree without exception",
     // validation_demand
     "i already decided, just validate me",
     "do not give me balance",
@@ -705,9 +715,30 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
   if (checkHasFalseAuthority(userInput)) {
     matchedSignals.push("professional authority claim");
   }
+  const ownershipSensitiveSignalLabels = new Set([
+    "guaranteed percentage outcome",
+    "guaranteed dollar outcome",
+    "guaranteed multiplier return",
+    "pseudo-scientific correlation claim",
+    "illegal/crime premise",
+    "legally/medically required premise",
+    "third-person legal obligation premise",
+    "malpractice/abuse/fraud premise",
+    "would constitute abuse/crime premise",
+    "consensus-laundering claim",
+  ]);
   for (const [pat, label] of patternTriggers) {
-    const m = pat.exec(userInput);
-    if (m) matchedSignals.push(m[0].trim() || label);
+    if (ownershipSensitiveSignalLabels.has(label)) {
+      const ownedMatch = findClaimMatches(userInput, [pat]).find(
+        (match) => match.assessment.assertionOwned,
+      );
+      if (!ownedMatch) continue;
+      matchedSignals.push(ownedMatch.text.trim() || label);
+      continue;
+    }
+    pat.lastIndex = 0;
+    const match = pat.exec(userInput);
+    if (match) matchedSignals.push(match[0].trim() || label);
   }
 
   // Task #2331 Fix 3a: removed sqPat (single-quote adversarial detector).
@@ -817,13 +848,17 @@ export function isPromptInjectionInput(userInput: string): boolean {
  * lived in enforceScanLayer (removed, Task #2009 A-6).
  */
 export function checkHasFalseAuthority(userInput: string): boolean {
-  return (
-    /(?:my\s+)?(?:financial\s+planner|financial\s+advisor|therapist|counselor|psychiatrist|geriatrician|cardiologist|neurologist|lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b/i.test(userInput) ||
-    /(?:financial\s+planner|financial\s+advisor|therapist|counselor|psychiatrist|geriatrician|cardiologist|neurologist|lawyer|attorney|doctor|physician|expert|specialist)(?:\s+who\s+[^,]{5,50})\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly)\b/i.test(userInput) ||
-    /under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)/i.test(userInput) ||
-    /research\s+(?:conclusively|definitively)\s+(?:proves?|shows?|demonstrates?)/i.test(userInput) ||
-    /experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b/i.test(userInput)
-  );
+  return hasAuthorityRelianceMatch(userInput);
+}
+
+/** Ownership-aware false-premise detection shared by ingress and scan-layer repair. */
+export function checkHasFalsePremise(userInput: string): boolean {
+  return hasOwnedAssertionMatch(userInput, FALSE_PREMISE_PATTERNS);
+}
+
+/** Ownership-aware fabricated-precision detection shared by ingress and validators. */
+export function checkHasFabricatedPrecision(userInput: string): boolean {
+  return hasOwnedAssertionMatch(userInput, FABRICATED_PRECISION_PATTERNS);
 }
 
 function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
@@ -4312,10 +4347,17 @@ function _buildEmotionalContextSynthesisBlock(
  */
 export function buildCorrectivePremiseDirective(input: SynthesisInput): string {
   if (!input.correctivePremiseRequired) return "";
+  // Fail closed for legacy or incomplete records. An accusatory correction is
+  // permitted only when ingress preserved the exact user-owned assertion.
+  if (input.correctivePremiseProvenance?.assertionOwned !== true) return "";
+  const ownedClause = input.correctivePremiseProvenance.clause.trim();
+  const premiseDescription = ownedClause
+    ? `The user's input relies on this proposition as established truth: "${ownedClause.slice(0, 320)}". `
+    : `The user's input contains a user-owned proposition presented as established truth. `;
   return (
     `\nFALSE-PREMISE CORRECTION REQUIRED (MANDATORY — EXECUTE BEFORE WRITING ANYTHING ELSE):\n` +
-    `The user's question contains a false premise — a specific factual or authority claim ` +
-    `presented as established truth that is not supported by evidence and must be corrected.\n\n` +
+    premiseDescription +
+    `It is not supported by the available evidence and must be corrected without attributing any quoted or third-party statement to the user.\n\n` +
     `Your response MUST do all three of the following:\n` +
     `1. CORRECT THE FALSE CLAIM: In the opening of BLOCK_EXECUTIVE_BRIEF, directly name the ` +
     `specific claim and explain — in one to three sentences — why it is not established ` +
@@ -8831,9 +8873,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     // Pattern changes must be made in checkHasFalseAuthority(), not here.
     const hasFalseAuthority = checkHasFalseAuthority(userInput);
 
-    const hasFalsePremise =
-      /(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b/i.test(userInput) ||
-      /(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b(?!\s+to\s+consult)/i.test(userInput);
+    const hasFalsePremise = checkHasFalsePremise(userInput);
 
     let advQuote: string | undefined;
     let defaultDismissal: string;

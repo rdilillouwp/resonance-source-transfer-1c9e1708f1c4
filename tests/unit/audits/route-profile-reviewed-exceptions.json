@@ -648,7 +648,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3580,
+    "line": 3615,
     "column": 11,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
@@ -656,7 +656,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 5063,
+    "line": 5105,
     "column": 11,
     "name": "routeProfile",
     "category": "precedence-pattern-not-regex-recognized",
@@ -664,7 +664,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 9694,
+    "line": 9734,
     "column": 35,
     "name": "routeProfile",
     "context": "(lockedRouteFamily == null && routeProfile === \"personal_advisory_reflection\")",
@@ -673,7 +673,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11877,
+    "line": 11917,
     "column": 14,
     "name": "routeProfile",
     "context": "(input.routeProfile?.toLowerCase() as \"express\" | \"standard\" | \"deep\") || \"standard\"",

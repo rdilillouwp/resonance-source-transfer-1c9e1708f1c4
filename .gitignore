@@ -1,103 +1,109 @@
-node_modules
-dist
+# Dependencies and generated build output
+node_modules/
+dist/
+coverage/
+.cache/
+.vite/
+
+# Local runtime/readiness artifacts
+.local/
+artifacts/readiness/
+*.log
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# OS/editor files
 .DS_Store
-server/public
-vite.config.ts.*
+*.swp
+
+# Benchmark run outputs (generated at runtime, not source)
+benchmarks/competitive/runs/
+benchmarks/competitive/track2/
+
+# Attached assets (user uploads, not source)
+attached_assets/
+
+# Root-level report/audit artifacts (generated, not source)
 *.tar.gz
-!exports/RESONANCE_patent_package.tar.gz
+*.zip
 cookiejar
-session_856_results.txt
-resonance-protocol.tar.gz
-tests/e2e/results.json
+exports/
+reports/
+test-output/
 test-results/
-playwright-report/
+tests/e2e/results.json
 
-# Generated audit/session/validation/screenshot artifacts at repo root.
-# Keep them in reports/archive/ if they have historical value; do not let
-# them accumulate at the project root.
-/RESONANCE_*.md
-/RESONANCE_*.txt
-/resonance-*.txt
-/resonance-*.md
-/resonance-*.pdf
-/resonance-*.rtf
-/resonance-*.json
-/resonance_*.pdf
-/resonance_*.rtf
-/resonance_*.json
-/session-*.txt
-/session-*.json
-/session-*.html
-/session-*.pdf
-/session_*.md
-/session_*.txt
-/session_*.json
-/session_*.html
-/session_*.pdf
-/session*.txt
-/STRESS_*.md
-/STRESS_*.txt
-/*_AUDIT*.md
-/*-audit*.md
-/*_AUDIT*.txt
-/*-audit*.txt
-/*-report*.md
-/*-report*.txt
-/*-report*.html
-/*-report*.pdf
-/*_report*.md
-/*_report*.txt
-/*_verification.png
-/test*_state.png
-/test*-state.png
-/initial-state.png
-/cog_area.png
-/command-input-area.png
-/mode*.png
-/sessions_table.png
-/task-*-runtime*.log
-/*.pdf
-/*.rtf
-
-# Regenerated test artifacts (timestamps differ each run)
-test-output/artifact-quality/
-
-# Task #1825 full-system audit export zip: a one-time downloadable deliverable
-# that must never be committed to the repo (per the task's own "Done looks
-# like" and replit.md's documentation/deliverable rule). It was committed by
-# mistake in the original task; untracked and ignored during #2283 verification.
-/resonance_full_audit_export.zip
-
-# Patent project (task #1136): the canonical, version-controlled
-# location for the ADES patent project is `patent_publication_state/`
-# at the repo root, NOT `.local/patent/`. The system gitignore
-# (/etc/.gitignore) excludes `.local/` and the platform's per-task
-# auto-commit cannot enroll a previously-ignored directory's contents,
-# so any edits made under `.local/patent/` will be silently dropped on
-# the way to `main`. See `patent_publication_state/README.md` for the
-# full history and rules for future tasks.
-
-# Task #1223 diagnostic harness state. `.local/task1223/state.json`
-# contains serialized session cookies captured by
-# `scripts/qa/diagnose-task1223-withholds.ts`. The system gitignore
-# excludes `.local/` already; this repo-level pin documents the
-# intent and protects the cookie file in environments where the
-# system gitignore is not enforced (e.g. forks, mirrors, CI images).
-.local/task1223/
-
-
-# Generated at build time — contains git SHA and timestamps. Not committed.
+# Generated server build metadata
 server/build-info.json
 
-# Benchmark orchestrator PID lock files — ephemeral, must never be committed
-**/.benchmark.pid
-**/harness.pid
+# Root-level session/run report files (generated artifacts)
+session-*.md
+session-*.json
+session-*.txt
+session-*.pdf
+session-*.html
+session_*.md
+session_*.json
+session_*.txt
+resonance-*.txt
+resonance-*.pdf
+resonance_*.json
+resonance_*.pdf
+resonance_*.rtf
+*.png
+*.pdf
+*_report.md
+*_report.txt
+*-report.md
+*-report.txt
+*-audit-report.md
+*-validation.txt
+*-audit.md
+*-audit.txt
+pre-publication-report.md
+forensic-audit-*.md
+brutal_honest_comparison_report.md
+full-spectrum-hostile-audit-report.md
+total_system_reality_audit_report.md
+torture-audit-report.md
+cognition-verification-report.md
+real-world-validation-report.md
+admin-mode-routing-report.md
 
-# Transient benchmark run output files (re-generated at collection time)
-benchmarks/competitive/track2/t2a/*.json
-benchmarks/competitive/track2/t2d/*.json
-benchmarks/competitive/track2/t2b/*.json
-benchmarks/competitive/track2/rebench-1920-base/
-
-# Uploaded forensic/patch files (not part of product)
-attached_assets/
+# Large report files committed accidentally (exclude by name)
+ADVERSARIAL_AUDIT_REPORT.md
+FEATURE_INTEGRITY_AUDIT_2026-05-27.md
+FINAL_REALITY_AUDIT.md
+LAUNCH_READINESS_AUDIT.md
+RED_TEAM_AUDIT.md
+RESONANCE_ACQUIRER_SUMMARY.md
+RESONANCE_ARCHITECTURE.md
+RESONANCE_AUDIT.txt
+RESONANCE_BEHAVIORAL_VALIDATION_REPORT.md
+RESONANCE_CLAIM_MATRIX.md
+RESONANCE_COMMERCIAL_ASSESSMENT.md
+RESONANCE_Decision_Certificate_756.md
+RESONANCE_DUE_DILIGENCE.md
+RESONANCE_EXPANSION_SCAN.md
+RESONANCE_FINAL_EXPERIENCE_LOCKIN_VALIDATION.md
+RESONANCE_IP_TECHNICAL_ASSESSMENT.md
+RESONANCE_LIVE_VALIDATION_REPORT.md
+RESONANCE_MILESTONE_PLAN.md
+RESONANCE_Patent_Preparation_Package.md
+RESONANCE_Product_Evaluation.md
+RESONANCE_REPLACEMENT_COST.md
+RESONANCE_RISK_REGISTER.md
+RESONANCE_SECURITY_AUDIT.md
+RESONANCE_SESSION_938_RESULTS.md
+RESONANCE_SESSION_940_RESULTS.md
+RESONANCE_TECHNICAL_FINDINGS.md
+RESONANCE_TEST_AUDIT.md
+RESONANCE_VALUATION.md
+STRESS_13PROMPTS_REPORT.md
+STRESS_8PROMPTS_REPORT.md
+STRESS_8PROMPTS_SUMMARY.md
+STRESS_TEST_REPORT.md
+session957_result.txt

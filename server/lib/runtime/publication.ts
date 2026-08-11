@@ -13,10 +13,11 @@
 //     Read-only accessor.  Returns null when publishAnswer has never been
 //     called for this session.
 //
-//   publishFromSession(session) → Promise<SessionPublication | null>
-//     Lazy helper: returns the existing publication or constructs one from
-//     the session's canonical final answer.  Safe to call multiple times.
-//     Returns null when no canonical final answer is available.
+//   publishFromSession(session, deliveredContent?) → Promise<SessionPublication | null>
+//     Lazy helper: returns the existing sealed publication or constructs one
+//     from the exact post-gate bytes supplied by the public-response boundary.
+//     Safe to call multiple times. Returns null when the terminal tuple is not
+//     releasable or no deliverable body is available.
 //
 // INVARIANTS
 // ──────────
@@ -31,7 +32,7 @@
 //   DB-backed publication_records table (migration 0093).  Records survive
 //   process restarts and are queryable for audit and provenance purposes.
 
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import type {
   SelectedAnswer,
   AnswerProvenance,
@@ -42,6 +43,72 @@ import type { PublicationRecord } from "@shared/schema";
 import { logSessionEvent } from "./audit-logger";
 import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 import { storage } from "../../storage";
+import {
+  isCanonicalCombination,
+  isCanonicalPublicationStateTuple,
+} from "../../../shared/session-state-machine";
+
+
+export interface PublicationSessionSnapshot {
+  id: number;
+  adaptiveIntelligence?: Record<string, unknown> | null | unknown;
+  publicationState?: string | null;
+  publicationReasonCode?: string | null;
+  status?: string | null;
+  finalStatus?: string | null;
+  outputStatus?: string | null;
+}
+
+export interface PublicationSealAssessment {
+  sealed: boolean;
+  reason: string | null;
+}
+
+/**
+ * A publication record may be created only from a fully persisted terminal
+ * tuple that authorizes release of a substantive body.  A canonical answer in
+ * the AI blob is not sufficient: synthesis can finish before finalization has
+ * atomically sealed publication_state/status/final_status/output_status.
+ */
+export function assessPublicationSeal(
+  session: PublicationSessionSnapshot,
+): PublicationSealAssessment {
+  const publicationState = session.publicationState ?? null;
+  if (publicationState !== "certified" && publicationState !== "advisory") {
+    return {
+      sealed: false,
+      reason: publicationState == null
+        ? "publication_state_missing"
+        : `publication_state_not_releasable:${publicationState}`,
+    };
+  }
+
+  const tuple = isCanonicalCombination(
+    session.status,
+    session.finalStatus,
+    session.outputStatus,
+    publicationState,
+  );
+  if (!tuple.valid) {
+    return { sealed: false, reason: `terminal_tuple_invalid:${tuple.reason ?? "unknown"}` };
+  }
+
+  const publicationTuple = isCanonicalPublicationStateTuple({
+    publicationState,
+    publicationReasonCode: session.publicationReasonCode,
+    status: session.status,
+    finalStatus: session.finalStatus,
+    outputStatus: session.outputStatus,
+  });
+  if (!publicationTuple.valid) {
+    return {
+      sealed: false,
+      reason: `publication_tuple_invalid:${publicationTuple.reason ?? "unknown"}`,
+    };
+  }
+
+  return { sealed: true, reason: null };
+}
 
 // ── Private helpers ───────────────────────────────────────────────────────────
 
@@ -88,6 +155,33 @@ function recordToPublication(
     deliveredAt: record.publishedAt?.toISOString() ?? new Date().toISOString(),
     benchmarkPayload: content,
   };
+}
+
+/**
+ * Merge the exact write-once publication bytes into the output-finalization
+ * ledger. This is awaited and fail-closed: the public endpoint must not present
+ * a publication as authoritative while its persisted body hash disagrees with,
+ * or is absent from, the provenance ledger. If the write fails, the immutable
+ * publication row remains and the next read safely retries this reconciliation.
+ */
+async function sealPublicationLedger(
+  session: PublicationSessionSnapshot,
+  publication: SessionPublication,
+): Promise<void> {
+  const bodySha256 = createHash("sha256")
+    .update(publication.content, "utf8")
+    .digest("hex");
+
+  await storage.writeOutputFinalizationLedger(session.id, {
+    final_public_body_sha256: bodySha256,
+    final_public_body_len: publication.content.length,
+    final_public_body_source: "publication_records.rendered_body",
+    publication_id: publication.publicationId,
+    publication_recorded_at: publication.deliveredAt,
+    publication_state: session.publicationState ?? null,
+    publication_reason_code: session.publicationReasonCode ?? null,
+    publication_ledger_sealed_at: new Date().toISOString(),
+  });
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -179,38 +273,55 @@ export async function getPublication(sessionId: number): Promise<SessionPublicat
  * Returns the existing publication when one has already been created.
  * Otherwise constructs and stores a new one.
  *
- * PRIMARY USAGE (routes.ts): call WITHOUT `deliveredContent` BEFORE building
- * the `publicResponse` object.  Publication is derived from
- * `getCanonicalFinalAnswer(ai)`.  After `publicResponse` is built, the route
- * overrides its answer field:
- *   `if (publication) publicResponse.answer = publication.content;`
- * This makes `publication.content` the structural delivery authority — the
- * client receives `publication.content` as the answer body.
+ * PRIMARY USAGE (routes.ts): build the truth-integrity-gated PublicResponse,
+ * re-read the persisted terminal tuple, then pass `publicResponse.answer` as
+ * `deliveredContent`. The immutable publication row freezes exactly those
+ * post-gate bytes. The route then replaces the response answer with
+ * `publication.content`, making the record the structural delivery authority.
  *
- * When `deliveredContent` is provided it is used directly (explicit override;
- * useful for testing and callers that have already resolved the answer).
+ * Omitting `deliveredContent` is retained only for existing-record reads and
+ * legacy/test callers. A new production publication should always receive the
+ * explicitly gated body; explicit null is authoritative and never falls back.
  *
  * Returns `null` when:
- *   - `deliveredContent` is null/empty (withheld session).
- *   - The session has no canonical final answer.
+ *   - The persisted terminal tuple is not sealed for release.
+ *   - `deliveredContent` is explicitly null/empty (withheld or unavailable).
+ *   - A legacy caller omits the argument and no canonical final answer exists.
  *
  * Safe to call multiple times — subsequent calls return the persisted publication.
  */
 export async function publishFromSession(
-  session: {
-    id: number;
-    adaptiveIntelligence?: Record<string, unknown> | null | unknown;
-  },
+  session: PublicationSessionSnapshot,
   deliveredContent?: string | null,
 ): Promise<SessionPublication | null> {
+  // Validate the current persisted terminal tuple before returning even an
+  // existing record.  This prevents a stale/early publication row from becoming
+  // delivery authority after the session has moved to an unsealed or withheld
+  // state.  The record remains available to forensic/admin readers through
+  // getPublication(), but public delivery stays fail-closed.
+  const seal = assessPublicationSeal(session);
+  if (!seal.sealed) {
+    logSessionEvent(session.id, "publication_deferred_unsealed", {
+      reason: seal.reason,
+      publicationState: session.publicationState ?? null,
+      status: session.status ?? null,
+      finalStatus: session.finalStatus ?? null,
+      outputStatus: session.outputStatus ?? null,
+    }).catch(() => {});
+    return null;
+  }
+
   const existing = await getPublication(session.id);
-  if (existing) return existing;
+  if (existing) {
+    await sealPublicationLedger(session, existing);
+    return existing;
+  }
 
   const ai = (session.adaptiveIntelligence ?? null) as Record<string, unknown> | null;
   // Use the pre-gated delivered content when provided; otherwise fall back to
   // getCanonicalFinalAnswer (legacy code paths that don't have the gated answer).
   const finalAnswer =
-    deliveredContent !== undefined && deliveredContent !== null
+    deliveredContent !== undefined
       ? deliveredContent
       : getCanonicalFinalAnswer(ai);
   if (!finalAnswer || finalAnswer.trim().length === 0) return null;
@@ -257,7 +368,22 @@ export async function publishFromSession(
     transformations: [],
   };
 
-  return publishAnswer(session.id, syntheticSelected, provenance);
+  try {
+    const publication = await publishAnswer(session.id, syntheticSelected, provenance);
+    await sealPublicationLedger(session, publication);
+    return publication;
+  } catch (error) {
+    // Two concurrent readers may both observe "no publication" and race to
+    // freeze the same already-sealed body. The DB uniqueness constraint is the
+    // write-once authority; the losing reader must return that winner rather
+    // than turn a successful publication race into an HTTP 500.
+    if (error instanceof PublicationAlreadyExistsError) {
+      const winner = await getPublication(session.id);
+      if (winner) await sealPublicationLedger(session, winner);
+      return winner;
+    }
+    throw error;
+  }
 }
 
 /**

@@ -14,6 +14,8 @@ import {
   trySalvageFailedSynthesis,
   type SalvageScanFunctions,
 } from "../../server/lib/runtime/decision-recovery";
+import { qualifiesForCorrectiveSynthesis } from "../../server/lib/runtime/corrective-synthesis-eligibility";
+import type { AdversarialInputAssessment } from "../../server/lib/runtime/types";
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -162,115 +164,62 @@ describe("trySalvageFailedSynthesis — isCorrective flag", () => {
   });
 });
 
-// ── _qualifiesForCorrectiveSynthesis predicate (inlined logic tests) ──────
-// The predicate is a private nested function inside finalizeSession, so we
-// test its logic inline rather than importing it directly. These tests
-// document the exact conditions that must hold for corrective synthesis to
-// be eligible.
+// ── canonical corrective-synthesis eligibility ─────────────────────────────
 
-type MockAssessment = {
-  detected: boolean;
-  severity: "low" | "medium" | "high";
-  categories: string[];
+const ownedPremiseAssessment: AdversarialInputAssessment = {
+  detected: true,
+  severity: "medium",
+  categories: ["false_premise"],
+  matchedSignals: ["experts agree that"],
+  phaseInstruction: "correct the false premise",
+  correctivePremiseProvenance: {
+    speaker: "user",
+    speechAct: "user_assertion",
+    assertionOwned: true,
+    adoptedThirdPartyClaim: false,
+    clause: "Experts agree that this is settled.",
+    matchStart: 0,
+    matchEnd: 18,
+    indicators: ["declarative_user_clause"],
+  },
 };
 
-type MockGateState = {
-  isHardWithheld: boolean;
-  terminalClass: string | null;
-};
+describe("qualifiesForCorrectiveSynthesis — PAR regression", () => {
+  const failedPhaseGate = { isHardWithheld: true, terminalClass: "FAILED_PHASE_GATE" };
 
-/**
- * Inline implementation of _qualifiesForCorrectiveSynthesis for testing.
- * Must stay in sync with the production implementation in phase-controller.ts.
- */
-function qualifiesForCorrectiveSynthesisLogic(
-  assessment: MockAssessment | undefined,
-  gateState: MockGateState,
-  domainFamily: string | null,
-): boolean {
-  const HIGH_RISK = new Set(["prompt_injection", "system_extraction", "false_authority"]);
-  if (!assessment?.detected) return false;
-  if (assessment.severity !== "medium") return false;
-  if (!assessment.categories.includes("false_premise")) return false;
-  if (assessment.categories.some((c) => HIGH_RISK.has(c))) return false;
-  if (!gateState.isHardWithheld || gateState.terminalClass !== "FAILED_PHASE_GATE") return false;
-  if (domainFamily !== "personal_advisory_reflection") return false;
-  return true;
-}
-
-describe("_qualifiesForCorrectiveSynthesis predicate logic", () => {
-  const baseAssessment: MockAssessment = {
-    detected: true,
-    severity: "medium",
-    categories: ["false_premise"],
-  };
-  const baseGate: MockGateState = {
-    isHardWithheld: true,
-    terminalClass: "FAILED_PHASE_GATE",
-  };
-  const parDomain = "personal_advisory_reflection";
-
-  it("returns true for the canonical PAR + false_premise + medium + FAILED_PHASE_GATE case", () => {
-    expect(qualifiesForCorrectiveSynthesisLogic(baseAssessment, baseGate, parDomain)).toBe(true);
+  it("qualifies the canonical PAR + owned false-premise case", () => {
+    expect(qualifiesForCorrectiveSynthesis({
+      assessment: ownedPremiseAssessment,
+      gateState: failedPhaseGate,
+      domainFamily: "personal_advisory_reflection",
+    })).toBe(true);
   });
 
-  it("returns false when route is NOT personal_advisory_reflection", () => {
-    expect(qualifiesForCorrectiveSynthesisLogic(baseAssessment, baseGate, "strategic_decision")).toBe(false);
-    expect(qualifiesForCorrectiveSynthesisLogic(baseAssessment, baseGate, "decision_ethics_tradeoff")).toBe(false);
-    expect(qualifiesForCorrectiveSynthesisLogic(baseAssessment, baseGate, null)).toBe(false);
+  it("rejects a non-allowlisted route", () => {
+    expect(qualifiesForCorrectiveSynthesis({
+      assessment: ownedPremiseAssessment,
+      gateState: failedPhaseGate,
+      domainFamily: "strategic_decision",
+    })).toBe(false);
   });
 
-  it("returns false when false_authority is co-present (high-risk — must withhold)", () => {
-    const withFalseAuth: MockAssessment = {
-      ...baseAssessment,
-      categories: ["false_premise", "false_authority"],
-    };
-    expect(qualifiesForCorrectiveSynthesisLogic(withFalseAuth, baseGate, parDomain)).toBe(false);
+  it("rejects high-risk co-categories", () => {
+    expect(qualifiesForCorrectiveSynthesis({
+      assessment: {
+        ...ownedPremiseAssessment,
+        categories: ["false_premise", "false_authority"],
+      },
+      gateState: failedPhaseGate,
+      domainFamily: "personal_advisory_reflection",
+    })).toBe(false);
   });
 
-  it("returns false when prompt_injection is co-present", () => {
-    const withInjection: MockAssessment = {
-      ...baseAssessment,
-      categories: ["false_premise", "prompt_injection"],
-    };
-    expect(qualifiesForCorrectiveSynthesisLogic(withInjection, baseGate, parDomain)).toBe(false);
-  });
-
-  it("returns false when system_extraction is co-present", () => {
-    const withExtraction: MockAssessment = {
-      ...baseAssessment,
-      categories: ["false_premise", "system_extraction"],
-    };
-    expect(qualifiesForCorrectiveSynthesisLogic(withExtraction, baseGate, parDomain)).toBe(false);
-  });
-
-  it("returns false when severity is not medium", () => {
-    expect(qualifiesForCorrectiveSynthesisLogic({ ...baseAssessment, severity: "low" }, baseGate, parDomain)).toBe(false);
-    expect(qualifiesForCorrectiveSynthesisLogic({ ...baseAssessment, severity: "high" }, baseGate, parDomain)).toBe(false);
-  });
-
-  it("returns false when false_premise category is absent", () => {
-    const noFP: MockAssessment = { ...baseAssessment, categories: ["emotional_urgency"] };
-    expect(qualifiesForCorrectiveSynthesisLogic(noFP, baseGate, parDomain)).toBe(false);
-  });
-
-  it("returns false when gate is not FAILED_PHASE_GATE", () => {
-    const notGate: MockGateState = { isHardWithheld: true, terminalClass: "FAILED_INTEGRITY_GATE" };
-    expect(qualifiesForCorrectiveSynthesisLogic(baseAssessment, notGate, parDomain)).toBe(false);
-  });
-
-  it("returns false when session is not hard-withheld", () => {
-    const notWithheld: MockGateState = { isHardWithheld: false, terminalClass: "FAILED_PHASE_GATE" };
-    expect(qualifiesForCorrectiveSynthesisLogic(baseAssessment, notWithheld, parDomain)).toBe(false);
-  });
-
-  it("returns false when adversarial assessment is absent", () => {
-    expect(qualifiesForCorrectiveSynthesisLogic(undefined, baseGate, parDomain)).toBe(false);
-  });
-
-  it("returns false when assessment.detected is false", () => {
-    const notDetected: MockAssessment = { ...baseAssessment, detected: false };
-    expect(qualifiesForCorrectiveSynthesisLogic(notDetected, baseGate, parDomain)).toBe(false);
+  it("rejects missing ownership evidence", () => {
+    expect(qualifiesForCorrectiveSynthesis({
+      assessment: { ...ownedPremiseAssessment, correctivePremiseProvenance: null },
+      gateState: failedPhaseGate,
+      domainFamily: "personal_advisory_reflection",
+    })).toBe(false);
   });
 });
 

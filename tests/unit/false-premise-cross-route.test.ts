@@ -35,6 +35,18 @@ function makeInput(
     phaseCount: 0,
     lockedRouteFamily,
     correctivePremiseRequired,
+    correctivePremiseProvenance: correctivePremiseRequired
+      ? {
+          speaker: "user",
+          speechAct: "user_assertion",
+          assertionOwned: true,
+          adoptedThirdPartyClaim: false,
+          clause: "Experts agree that X always applies in this situation.",
+          matchStart: 0,
+          matchEnd: 18,
+          indicators: ["declarative_user_clause"],
+        }
+      : null,
   };
 }
 

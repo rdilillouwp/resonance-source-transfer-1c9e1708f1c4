@@ -51,34 +51,32 @@ describe("phase timing accumulator — zero-init contract", () => {
 });
 
 // ---------------------------------------------------------------------------
-// phaseTimings null-coalescing contract (the >0 guard used in phase-executor)
+// phaseTimings numeric-zero contract
 // ---------------------------------------------------------------------------
 
-describe("phase timing — null coalescing contract", () => {
-  function toTimingField(ms: number): number | null {
-    return ms > 0 ? ms : null;
+describe("phase timing — numeric-zero contract", () => {
+  function toTimingField(ms: number): number {
+    return Math.max(0, Math.round(ms));
   }
 
-  it("returns null when accumulator is zero (no attempt was made)", () => {
-    expect(toTimingField(0)).toBeNull();
+  it("returns zero when a segment did not occur", () => {
+    expect(toTimingField(0)).toBe(0);
   });
 
   it("returns the value when accumulator is positive", () => {
     expect(toTimingField(1500)).toBe(1500);
   });
 
-  it("returns the value for minimal non-zero (1 ms)", () => {
-    expect(toTimingField(1)).toBe(1);
+  it("never emits a negative segment", () => {
+    expect(toTimingField(-1)).toBe(0);
   });
 
-  it("queue_wait_ms returns null when no slot acquisition occurred", () => {
-    const queueWaitMs = 0;
-    expect(queueWaitMs > 0 ? queueWaitMs : null).toBeNull();
+  it("queue_wait_ms is zero when no slot acquisition occurred", () => {
+    expect(toTimingField(0)).toBe(0);
   });
 
-  it("queue_wait_ms returns positive value when slot acquisition occurred", () => {
-    const queueWaitMs = 75;
-    expect(queueWaitMs > 0 ? queueWaitMs : null).toBe(75);
+  it("queue_wait_ms records positive slot wait", () => {
+    expect(toTimingField(75)).toBe(75);
   });
 });
 
@@ -87,17 +85,16 @@ describe("phase timing — null coalescing contract", () => {
 // ---------------------------------------------------------------------------
 
 describe("phaseTimings shape — all four timing segments present", () => {
-  it("phaseTimings shape accepts all four segment fields as number | null", () => {
-    // Compile-time shape test: constructing with all fields present.
+  it("phaseTimings shape requires all four execution segments as numbers", () => {
     const timings: {
       phase_id: string;
       route_type: string;
       cognitive_enabled: boolean;
       cognitive_duration_ms: number | null;
-      llm_duration_ms: number | null;
-      validation_duration_ms: number | null;
-      queue_wait_ms: number | null;
-      retry_backoff_ms: number | null;
+      llm_duration_ms: number;
+      validation_duration_ms: number;
+      queue_wait_ms: number;
+      retry_backoff_ms: number;
       continuation_count: number;
       retry_count: number;
       timeout_hit: boolean;
@@ -110,26 +107,24 @@ describe("phaseTimings shape — all four timing segments present", () => {
       llm_duration_ms: 1200,
       validation_duration_ms: 40,
       queue_wait_ms: 75,
-      retry_backoff_ms: null,
+      retry_backoff_ms: 0,
       continuation_count: 0,
       retry_count: 0,
       timeout_hit: false,
       total_phase_duration_ms: 1400,
     };
-    expect(timings.retry_backoff_ms).toBeNull();
+    expect(timings.retry_backoff_ms).toBe(0);
     expect(timings.llm_duration_ms).toBe(1200);
     expect(timings.validation_duration_ms).toBe(40);
     expect(timings.queue_wait_ms).toBe(75);
   });
 
-  it("retry_backoff_ms is non-null when backoff occurred", () => {
-    const backoff: number | null = 3500 > 0 ? 3500 : null;
-    expect(backoff).toBe(3500);
+  it("retry_backoff_ms is positive when backoff occurred", () => {
+    expect(Math.max(0, 3500)).toBe(3500);
   });
 
-  it("queue_wait_ms is non-null when slot acquisition queued", () => {
-    const wait: number | null = 120 > 0 ? 120 : null;
-    expect(wait).toBe(120);
+  it("queue_wait_ms is positive when slot acquisition queued", () => {
+    expect(Math.max(0, 120)).toBe(120);
   });
 });
 
@@ -139,12 +134,12 @@ describe("phaseTimings shape — all four timing segments present", () => {
 
 describe("phaseTimings arithmetic consistency", () => {
   function segmentSum(
-    llm: number | null,
-    val: number | null,
-    wait: number | null,
-    backoff: number | null,
+    llm: number,
+    val: number,
+    wait: number,
+    backoff: number,
   ): number {
-    return (llm ?? 0) + (val ?? 0) + (wait ?? 0) + (backoff ?? 0);
+    return llm + val + wait + backoff;
   }
 
   it("four segments sum to ≤ total for a nominal phase", () => {
@@ -167,14 +162,14 @@ describe("phaseTimings arithmetic consistency", () => {
 
   it("segments can sum to total when overhead is minimal (lower bound is sum)", () => {
     // sum ≤ total is the invariant; sum === total means zero overhead.
-    const sum = segmentSum(1200, 40, 75, null);
+    const sum = segmentSum(1200, 40, 75, 0);
     const total = 1315;
     // sum (1315) === total (1315): overhead = 0 is a valid edge case
     expect(sum).toBeLessThanOrEqual(total);
   });
 
-  it("null segments contribute zero to the sum", () => {
-    expect(segmentSum(null, null, null, null)).toBe(0);
+  it("zero-valued absent segments contribute zero to the sum", () => {
+    expect(segmentSum(0, 0, 0, 0)).toBe(0);
   });
 
   // Simulated retry scenario: two attempts, each with LLM + queue wait,
@@ -247,7 +242,7 @@ describe("queue_wait_ms — separation from LLM generation time", () => {
 // ---------------------------------------------------------------------------
 
 describe("phase timing — failover path accumulation", () => {
-  it("primary failure + successful failover produces non-null llm_duration_ms", () => {
+  it("primary failure + successful failover produces positive llm_duration_ms", () => {
     // Primary call fails (throws), failover call succeeds.
     // Only the failover call's time should be in _timingAcc.llmMs.
     // (The primary failure path does NOT call _timingAcc before throwing.)
@@ -265,7 +260,7 @@ describe("phase timing — failover path accumulation", () => {
     expect(acc.llmMs).toBe(1510);
     expect(acc.queueWaitMs).toBe(90);
     expect(acc.validationMs).toBe(42);
-    // All four fields non-null/non-zero after successful failover
+    // Instrumented fields are numeric after successful failover
     expect(acc.llmMs).toBeGreaterThan(0);
     expect(acc.queueWaitMs).toBeGreaterThan(0);
   });

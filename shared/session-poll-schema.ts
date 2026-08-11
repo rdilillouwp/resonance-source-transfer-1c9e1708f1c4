@@ -32,6 +32,7 @@ export const SessionPollResponseSchema = z.object({
     .optional(),
   publication: z
     .object({
+      publicationId: z.union([z.string(), z.number()]).nullable().optional(),
       content: z.string().nullable().optional(),
       publicationState: z.string().nullable().optional(),
     })

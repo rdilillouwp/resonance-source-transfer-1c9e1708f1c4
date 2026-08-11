@@ -15,6 +15,7 @@
 // returns null, falls back to FAIL_CLOSED_CONTRACT_ROW (withheld with no
 // optional blocks).
 
+import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

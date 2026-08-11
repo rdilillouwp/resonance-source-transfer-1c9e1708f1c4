@@ -1305,7 +1305,14 @@ export function buildTerminalDecisionEvidenceFromSession(
   // fallback — never body presence alone.
   const _rawSynthesisStatus =
     asNonEmptyString(ai.synthesisStatus) ??
-    asNonEmptyString(ai.synthesisFinalStatus);
+    asNonEmptyString(ai.synthesisFinalStatus) ??
+    // Legacy backward-compat: sessions that completed before the full sextuple
+    // was implemented carry no explicit synthesisStatus stamp but DO have the
+    // trusted metadata triplet (synthesisFinishedAt + finite synthesisMs +
+    // synthesisOutputChars ≥ 150).  The metadata triplet is stronger evidence
+    // than body presence alone — it requires a non-empty timestamp, a finite
+    // non-negative duration, and substantial output length.
+    (_isTrustedCompletionMetadata(ai) ? "completed" : null);
   // Downgrade: if the status claims "completed" but the trusted metadata sextuple
   // (synthesisAttempted + synthesisStartedAt + synthesisStatus="completed/succeeded" +
   // synthesisFinishedAt + synthesisMs + synthesisOutputChars) does not support it, treat
@@ -2030,7 +2037,21 @@ export async function runCanonicalPublicationForSession(
     }
   }
   const decision = decideCanonicalPublication(evidence);
-  const persisted = await persistCanonicalPublicationDecision(storage, decision, { sessionId });
+  // Resolve routeFamily from session DB column first (authoritative), then
+  // ai.lockedRouteFamily (fallback for sessions where the column was never
+  // set). This propagates into persistCanonicalPublicationDecision →
+  // terminalOutcome.routeFamily so the output-contract A3 gate and downstream
+  // analytics see the correct family even when session.routeFamily is null.
+  const _rcpSessionRecord = (session as Record<string, unknown> | null) ?? {};
+  const _rcpSessionAIBlob = (_rcpSessionRecord.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+  const _rcpResolvedRouteFamily =
+    asNonEmptyString(_rcpSessionRecord.routeFamily as string | null | undefined) ??
+    asNonEmptyString(_rcpSessionAIBlob.lockedRouteFamily as string | null | undefined) ??
+    null;
+  const persisted = await persistCanonicalPublicationDecision(storage, decision, {
+    sessionId,
+    routeFamily: _rcpResolvedRouteFamily,
+  });
   return { decision, persisted };
 }
 

@@ -151,8 +151,9 @@ export interface PhaseExecutionResult {
    * `PhaseTimingRecord` for aggregate reports. Snake-case field names
    * mirror `PhaseTimingRecord` in `scripts/benchmarks/types.ts` so the
    * harness can ingest the audit-log payload directly without a name
-   * remap. Unknown sub-component durations are emitted as `null` (not
-   * omitted) per the harness contract. All durations are milliseconds.
+   * remap. The four instrumented execution segments are always numeric;
+   * zero means the segment did not occur. Cognitive timing remains nullable
+   * until that separate subsystem is instrumented. All durations are milliseconds.
    */
   phaseTimings?: {
     session_id?: number;
@@ -160,12 +161,12 @@ export interface PhaseExecutionResult {
     route_type: string;
     cognitive_enabled: boolean;
     cognitive_duration_ms: number | null;
-    llm_duration_ms: number | null;
-    validation_duration_ms: number | null;
+    llm_duration_ms: number;
+    validation_duration_ms: number;
     /** Task #2699 — provider-slot acquisition wait time in milliseconds. */
-    queue_wait_ms: number | null;
+    queue_wait_ms: number;
     /** Task #2699 — total time spent sleeping in retry backoff across all attempts. */
-    retry_backoff_ms: number | null;
+    retry_backoff_ms: number;
     continuation_count: number;
     retry_count: number;
     timeout_hit: boolean;
@@ -396,6 +397,15 @@ export interface AdversarialInputAssessment {
   matchedSignals: string[];
   severity: "low" | "medium" | "high";
   phaseInstruction: string;
+  /** Ownership/speech-act assessments for premise/authority/precision matches. */
+  claimProvenance?: import("./claim-provenance").ClaimProvenanceAssessment[];
+  /**
+   * The specific user-owned false-premise assertion eligible for corrective
+   * synthesis. Null means no owned assertion was found. This field is separate
+   * from the mixed provenance inventory so an authority or precision match can
+   * never be mistaken for the premise being corrected.
+   */
+  correctivePremiseProvenance?: import("./claim-provenance").ClaimProvenanceAssessment | null;
 }
 
 /**

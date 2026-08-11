@@ -209,18 +209,21 @@ export function parseStructuredEvaluatorResponse<T>(
     finalClassification,
   });
 
-  // Step 1: empty response
-  if (!rawOutput || rawOutput.trim().length === 0) {
-    const diag = makeDiag("none", "skipped", "skipped", "empty_response");
-    emitDiagnostics(diag);
-    return { status: "empty_response", diagnostics: diag, rawOutput };
-  }
-
-  // Step 2: finish_reason === "length" → truncated before JSON.parse
+  // Step 1: finish_reason === "length" → truncated before any content check.
+  // Providers may return an empty string when the token ceiling is reached.  The
+  // finish reason is the authoritative signal in that case; classifying it as an
+  // ordinary empty response would suppress the bounded compact-schema retry.
   if (finishReason === "length") {
     const diag = makeDiag("none", "skipped", "skipped", "truncated_response");
     emitDiagnostics(diag);
     return { status: "truncated_response", diagnostics: diag, rawOutput };
+  }
+
+  // Step 2: empty response (only after ruling out provider-declared truncation)
+  if (!rawOutput || rawOutput.trim().length === 0) {
+    const diag = makeDiag("none", "skipped", "skipped", "empty_response");
+    emitDiagnostics(diag);
+    return { status: "empty_response", diagnostics: diag, rawOutput };
   }
 
   // Step 3: extract JSON

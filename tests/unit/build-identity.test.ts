@@ -2,12 +2,12 @@
  * build-identity.test.ts — deterministic unit coverage for the deployed-commit
  * resolver (server/lib/build-identity.ts).
  *
- * Five scenarios:
- *   1. No .git directory but a valid generated build-info artifact.
- *   2. No build-info artifact but a valid COMMIT_SHA env variable.
- *   3. No build-info, no COMMIT_SHA → local git fallback.
- *   4. All sources unavailable → "unknown".
- *   5. Health endpoint resolver and admin diagnostics both expose the identical SHA.
+ * Scenarios cover the execution-aware identity ladder:
+ *   1. Production bundle identity wins over deployment labels and moved checkouts.
+ *   2. Development checkout identity wins over stale packaged artifacts.
+ *   3. COMMIT_SHA is a fallback when no stronger execution artifact exists.
+ *   4. Fallbacks and unknown state.
+ *   5. Health and admin diagnostics expose the identical SHA.
  */
 
 import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -72,24 +72,26 @@ function stubGit(sha: string): void {
 // ── Env management ────────────────────────────────────────────────────────────
 
 let _savedCommitSha: string | undefined;
+let _savedNodeEnv: string | undefined;
 
 beforeEach(() => {
   vi.resetAllMocks();
   _savedCommitSha = process.env.COMMIT_SHA;
+  _savedNodeEnv = process.env.NODE_ENV;
   delete process.env.COMMIT_SHA;
+  process.env.NODE_ENV = "test";
 });
 
 afterEach(() => {
-  if (_savedCommitSha !== undefined) {
-    process.env.COMMIT_SHA = _savedCommitSha;
-  } else {
-    delete process.env.COMMIT_SHA;
-  }
+  if (_savedCommitSha !== undefined) process.env.COMMIT_SHA = _savedCommitSha;
+  else delete process.env.COMMIT_SHA;
+  if (_savedNodeEnv !== undefined) process.env.NODE_ENV = _savedNodeEnv;
+  else delete process.env.NODE_ENV;
 });
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-describe("resolveDeployedCommit — four-source priority ladder", () => {
+describe("resolveDeployedCommit — execution-aware identity ladder", () => {
   it("1. no .git directory but valid build-info → returns gitSha from build-info", () => {
     stubBuildInfo("build-info-sha-fixture-001");
     stubNoGit();
@@ -107,6 +109,45 @@ describe("resolveDeployedCommit — four-source priority ladder", () => {
     stubNoFiles();
     stubGit("git-local-sha-fixture-003");
     expect(resolveDeployedCommit()).toBe("git-local-sha-fixture-003");
+  });
+
+
+  it("3b. development source execution uses current git rather than stale dist", () => {
+    process.env.NODE_ENV = "development";
+    stubBuildInfo("stale-build-info-sha");
+    stubGit("current-git-sha");
+    expect(resolveDeployedCommit()).toBe("current-git-sha");
+  });
+
+  it("3c. production execution identifies the built bundle rather than a later checkout", () => {
+    process.env.NODE_ENV = "production";
+    stubBuildInfo("running-bundle-sha");
+    stubGit("newer-unbuilt-checkout-sha");
+    expect(resolveDeployedCommit()).toBe("running-bundle-sha");
+  });
+
+  it("3d. production build-info cannot be relabelled by a conflicting COMMIT_SHA", () => {
+    process.env.NODE_ENV = "production";
+    stubBuildInfo("running-bundle-sha");
+    stubGit("local-git-sha");
+    process.env.COMMIT_SHA = "incorrect-deployment-label";
+    expect(resolveDeployedCommit()).toBe("running-bundle-sha");
+  });
+
+  it("3e. production falls back to COMMIT_SHA when packaged identity is absent", () => {
+    process.env.NODE_ENV = "production";
+    stubNoFiles();
+    stubNoGit();
+    process.env.COMMIT_SHA = "deployed-env-sha";
+    expect(resolveDeployedCommit()).toBe("deployed-env-sha");
+  });
+
+  it("3f. development checkout identity cannot be relabelled by COMMIT_SHA", () => {
+    process.env.NODE_ENV = "development";
+    stubNoFiles();
+    stubGit("current-dev-checkout");
+    process.env.COMMIT_SHA = "stale-env-label";
+    expect(resolveDeployedCommit()).toBe("current-dev-checkout");
   });
 
   it("4. all sources unavailable → 'unknown'", () => {
@@ -127,7 +168,7 @@ describe("resolveDeployedCommit — four-source priority ladder", () => {
   });
 });
 
-describe("5. health endpoint and admin diagnostics expose identical SHA", () => {
+describe("6. health endpoint and admin diagnostics expose identical SHA", () => {
   it("both call resolveDeployedCommit() — returns the same value from the same source", () => {
     const TEST_SHA = "shared-identity-sha-005";
     stubBuildInfo(TEST_SHA);

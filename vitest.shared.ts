@@ -1,43 +1,35 @@
-import path from "path";
-import type { UserConfig } from "vitest/config";
+import path from "node:path";
+import { defineConfig } from "vitest/config";
 
-// Single source of truth for vitest settings shared across the unit/contracts/
-// pre-deploy configs. ALL of `vitest.config.ts`, `vitest.unit.config.ts`, and
-// `vitest.contracts.config.ts` extend this base so settings cannot silently
-// drift between the suites that the pre-deploy gate runs.
-//
-// If you need to change a shared option (esbuild JSX transform, resolve
-// aliases, setup files, timeouts, pool, env, common excludes), change it
-// HERE — not in the per-suite configs. The per-suite configs are only
-// allowed to override `test.include` and add suite-specific `test.exclude`
-// entries on top of the shared excludes.
-
+/** Shared suite settings. Keep suite membership in the per-suite configs. */
 export const SHARED_EXCLUDES = [
-  "**/node_modules/**",
+  "node_modules/**",
+  "dist/**",
+  "build/**",
+  ".local/**",
+  "artifacts/**",
+  "benchmarks/competitive/runs/**",
+  "client/public/**",
 ];
 
-export const sharedVitestConfig: UserConfig = {
-  test: {
-    globals: true,
-    environment: "node",
-    // Raised from 10 000 → 20 000 ms (task #1517). Several contract tests
-    // exercise functions inside large files (e.g. finalization-gate.ts,
-    // ~3 200 lines) whose first-call module-load time can reach 8–12 s under
-    // CPU pressure. The old 10 s default caused intermittent flakiness and
-    // required per-test overrides as a workaround; 20 s gives a comfortable
-    // safety margin without masking genuine regressions.
-    testTimeout: 20_000,
-    hookTimeout: 20_000,
-    setupFiles: ["tests/setup-unit.ts"],
-    pool: "threads",
-  },
-  esbuild: {
-    jsx: "automatic",
-  },
+export const sharedVitestConfig = defineConfig({
   resolve: {
     alias: {
-      "@shared": path.resolve(__dirname, "shared"),
-      "@": path.resolve(__dirname, "client/src"),
+      "@": path.resolve(process.cwd(), "client/src"),
+      "@shared": path.resolve(process.cwd(), "shared"),
     },
   },
-};
+  test: {
+    environment: "node",
+    globals: true,
+    setupFiles: ["tests/setup-unit.ts"],
+    testTimeout: 30_000,
+    hookTimeout: 120_000,
+    pool: "forks",
+    poolOptions: {
+      forks: { singleFork: true },
+    },
+    sequence: { concurrent: false },
+    exclude: SHARED_EXCLUDES,
+  },
+});

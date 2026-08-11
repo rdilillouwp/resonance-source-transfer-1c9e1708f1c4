@@ -93,6 +93,7 @@ export type ControlPostFn = (
   cookieHeader?: string,
   csrfToken?: string,
   timeoutMs?: number,
+  bypassToken?: string,
 ) => Promise<ControlHttpResponse>;
 
 // ── Real Node http/https implementations ────────────────────────────────────

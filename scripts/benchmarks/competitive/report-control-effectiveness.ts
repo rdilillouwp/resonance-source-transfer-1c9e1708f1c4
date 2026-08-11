@@ -70,6 +70,7 @@ interface ControlEffectivenessSummary {
   total_fixture_pairs: number;
   valid_pairs: number;
   invalid_pairs: number;
+  excluded_behavioral_pairs?: number;
   strict_same_model_pairs: number;
   supplemental_pairs: number;
   causal_scoreboard: GroupScoringResult[];
@@ -77,6 +78,15 @@ interface ControlEffectivenessSummary {
   overall_win_rate: number | null;
   family_win_rates: Record<string, { wins: number; total: number; rate: number }>;
   invalid_pair_reasons: Array<{ fixture_id: string; reason: string }>;
+  pair_scoring_outcome_counts?: Record<string, number>;
+  scoring_authority?: {
+    authoritative: boolean;
+    judge_authority_mode: string;
+    judge_a_model: string;
+    judge_b_model: string;
+    blocking_reasons: string[];
+    semantic_judge_audit?: { claims_requested: number; claims_scored: number; unavailable_claims: number };
+  };
   /** H7 — Withheld pair classification breakdown. */
   withheld_breakdown?: {
     product_failure_canned_no_usable_answer: number;
@@ -133,10 +143,35 @@ function section1ValidityHeader(): string {
   lines.push(`| Active failure families | ${ACTIVE_FAMILIES.length} of ${ACTIVE_FAMILIES.length + SCHEMA_RESERVED_FAMILIES.size} |`);
   lines.push(`| Total fixture pairs loaded | ${summary.total_fixture_pairs} |`);
   lines.push(`| Valid pairs | ${summary.valid_pairs} |`);
-  lines.push(`| Invalid pairs (excluded) | ${summary.invalid_pairs} |`);
+  lines.push(`| Measurement-invalid pairs | ${summary.invalid_pairs} |`);
+  lines.push(`| Pairs excluded from behavioural scoring | ${summary.excluded_behavioral_pairs ?? summary.invalid_pairs} |`);
   lines.push(`| strict_same_model pairs (causal) | ${summary.strict_same_model_pairs} |`);
   lines.push(`| Supplemental pairs | ${summary.supplemental_pairs} |`);
+  lines.push(`| Scoring authority | ${summary.scoring_authority?.authoritative === true ? "AUTHORITATIVE" : "NON-AUTHORITATIVE"} |`);
+  if (summary.scoring_authority) {
+    lines.push(`| Semantic judge authority | ${summary.scoring_authority.judge_authority_mode} |`);
+    lines.push(`| Semantic judges | ${summary.scoring_authority.judge_a_model} + ${summary.scoring_authority.judge_b_model} |`);
+  }
   lines.push("");
+
+  if (summary.scoring_authority?.authoritative !== true) {
+    lines.push(
+      "> **NON-AUTHORITATIVE SCORE:** " +
+      (summary.scoring_authority?.blocking_reasons.join("; ") || "scoring authority metadata is absent") +
+      "\n",
+    );
+  }
+
+  if (summary.pair_scoring_outcome_counts) {
+    lines.push(heading(3, "Pre-Scoring Outcome Taxonomy"));
+    lines.push(table(
+      ["Outcome", "Pair count"],
+      Object.entries(summary.pair_scoring_outcome_counts).map(([outcome, count]) => [outcome, String(count)]),
+    ));
+    lines.push(
+      "> Product failures, withholds, collection failures, invalid attribution, and unsealed publication outcomes are reported here and are never scored as behavioural text failures.\n",
+    );
+  }
 
   lines.push(heading(3, "Receipt Completeness"));
   lines.push(

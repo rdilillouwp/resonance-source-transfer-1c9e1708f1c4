@@ -33,25 +33,6 @@ author = "agent"
 task = "workflow.run"
 args = "Start application"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "typecheck"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "structural-proof-audits"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "benchmark-dev-collection"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "benchmark-pilot"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "benchmark-official-part1"
 
 [[workflows.workflow]]
 name = "Start application"
@@ -93,10 +74,23 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts --fixtures dev --model gpt-4o --provider openai --output .local/benchmark-run/dev-collection --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --repetitions 3 --base-url http://localhost:5000"
+args = "npm run readiness:pilot"
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+
+[[workflows.workflow]]
+name = "current-head-readiness"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "console"
+isValidation = true
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm run readiness:all"
 
 [[workflows.workflow]]
 name = "benchmark-official-part1"
@@ -118,7 +112,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts --fixtures dev --model gpt-4o --provider openai --output .local/benchmark-run/pilot-20260806T162059Z --invite-codes BENCH-OC1,BENCH-OC2,BENCH-OC3 --repetitions 1 --base-url https://urbanwolfprotocol.com --pilot-only"
+args = "npm run readiness:pilot"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

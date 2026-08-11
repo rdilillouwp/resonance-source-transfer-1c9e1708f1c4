@@ -26,7 +26,7 @@ import type { PublicationRecord } from "@shared/schema";
 // from the factory must be hoisted via vi.hoisted() so they are defined when
 // the factory runs.
 
-const { mockGetActive, mockCreate, mockDeactivate } = vi.hoisted(() => {
+const { mockGetActive, mockCreate, mockDeactivate, mockWriteLedger } = vi.hoisted(() => {
   // In-memory store keyed by sessionId — simulates the DB partial unique index.
   const store = new Map<number, PublicationRecord>();
 
@@ -66,8 +66,9 @@ const { mockGetActive, mockCreate, mockDeactivate } = vi.hoisted(() => {
   );
 
   const mockDeactivate = vi.fn(async (_sessionId: number) => undefined);
+  const mockWriteLedger = vi.fn(async (_sessionId: number, _data: Record<string, unknown>) => undefined);
 
-  return { mockGetActive, mockCreate, mockDeactivate, _store: store };
+  return { mockGetActive, mockCreate, mockDeactivate, mockWriteLedger, _store: store };
 });
 
 vi.mock("../../server/storage", () => ({
@@ -75,6 +76,7 @@ vi.mock("../../server/storage", () => ({
     getActivePublicationRecord: mockGetActive,
     createPublicationRecord: mockCreate,
     deactivatePublicationRecord: mockDeactivate,
+    writeOutputFinalizationLedger: mockWriteLedger,
     touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
     updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   },
@@ -97,6 +99,7 @@ import {
   publishFromSession,
   PublicationAlreadyExistsError,
 } from "../../server/lib/runtime/publication";
+import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 
 // ── Fixture helpers ───────────────────────────────────────────────────────────
 
@@ -195,15 +198,34 @@ describe("publication — T1–T5 regression tests", () => {
   });
 
   // ── T3 (API delivery authority) ───────────────────────────────────────────
+  it("T3 — explicit null is authoritative and never falls back to an ungated canonical answer", async () => {
+    const sessionId = freshId();
+    vi.mocked(getCanonicalFinalAnswer).mockReturnValueOnce(
+      "UNGATED adaptive-intelligence answer that must never be published",
+    );
+
+    const pub = await publishFromSession({
+      id: sessionId,
+      adaptiveIntelligence: { finalAnswer: "UNGATED adaptive-intelligence answer" },
+      publicationState: "certified",
+      publicationReasonCode: "VALID_DECISION",
+      status: "completed",
+      finalStatus: "certified",
+      outputStatus: "delivered",
+    }, null);
+
+    expect(pub).toBeNull();
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(getCanonicalFinalAnswer).not.toHaveBeenCalled();
+  });
+
   it("T3 — route delivery authority: publicResponse.answer overridden by publication.content", async () => {
-    // routes.ts (Task #2386) creates publication FIRST, then overrides the
-    // response answer field so publication.content is the structural source:
-    //   const publication = await publishFromSession(session);   // created before response
-    //   ...build publicResponse from session fields...
-    //   if (publication) publicResponse.answer = publication.content;
-    // This removes the route's dependency on session-field answer selection.
+    // routes.ts builds the truth-integrity-gated PublicResponse first, then
+    // freezes exactly those bytes after the terminal tuple is sealed. Once the
+    // write-once publication exists, publication.content is the structural
+    // delivery authority for all subsequent reads.
     const CANONICAL = "Canonical answer — publication is the structural delivery authority.";
-    const pub = await publishFromSession({ id: freshId(), adaptiveIntelligence: null }, CANONICAL);
+    const pub = await publishFromSession({ id: freshId(), adaptiveIntelligence: null, publicationState: "certified", publicationReasonCode: "VALID_DECISION", status: "completed", finalStatus: "certified", outputStatus: "delivered" }, CANONICAL);
     expect(pub).not.toBeNull();
 
     // Simulate buildPublicResponseForSession returning a session-field-derived body.
@@ -216,8 +238,69 @@ describe("publication — T1–T5 regression tests", () => {
     expect(mockResponse.answer).toBe(pub!.content);
 
     // Withheld session (no canonical answer): no publication created, no override.
-    const nullPub = await publishFromSession({ id: freshId(), adaptiveIntelligence: null }, null);
+    const nullPub = await publishFromSession({ id: freshId(), adaptiveIntelligence: null, publicationState: "withheld", status: "knowledge_gap", finalStatus: "knowledge_gap", outputStatus: "withheld" }, null);
     expect(nullPub).toBeNull();
+  });
+
+  it("T3 — finalization ledger is sealed to exact frozen publication bytes", async () => {
+    const sessionId = freshId();
+    const delivered = "Public bytes selected after truth-integrity and presentation gates.";
+
+    const pub = await publishFromSession({
+      id: sessionId,
+      adaptiveIntelligence: null,
+      publicationState: "advisory",
+      publicationReasonCode: "DEGRADED_CONFIDENCE",
+      status: "completed_with_errors",
+      finalStatus: "degraded",
+      outputStatus: "delivered",
+    }, delivered);
+
+    expect(pub?.content).toBe(delivered);
+    expect(mockWriteLedger).toHaveBeenCalledOnce();
+    const [writtenSessionId, ledger] = mockWriteLedger.mock.calls[0] as [number, Record<string, unknown>];
+    expect(writtenSessionId).toBe(sessionId);
+    expect(ledger.final_public_body_len).toBe(delivered.length);
+    expect(ledger.final_public_body_sha256).toBe(
+      "74ebd5e9a9a137b9c70d860db1e6121dae3e87bf06a2e537dba21c80d54c9228",
+    );
+    expect(ledger.final_public_body_source).toBe("publication_records.rendered_body");
+    expect(ledger.publication_id).toBe(pub?.publicationId);
+    expect(ledger.publication_state).toBe("advisory");
+  });
+
+  it("T3 — existing publication rows are reconciled to the ledger before delivery", async () => {
+    const sessionId = freshId();
+    const selected = makeSelectedAnswer({ content: "Previously frozen public bytes." });
+    const provenance = makeProvenance();
+    await publishAnswer(sessionId, selected, provenance);
+    mockWriteLedger.mockClear();
+
+    const pub = await publishFromSession({
+      id: sessionId,
+      publicationState: "certified",
+      publicationReasonCode: "VALID_DECISION",
+      status: "completed",
+      finalStatus: "certified",
+      outputStatus: "delivered",
+    });
+
+    expect(pub?.content).toBe(selected.content);
+    expect(mockWriteLedger).toHaveBeenCalledOnce();
+  });
+
+  it("T3 — ledger persistence failure prevents an unverified publication response", async () => {
+    const sessionId = freshId();
+    mockWriteLedger.mockRejectedValueOnce(new Error("ledger unavailable"));
+
+    await expect(publishFromSession({
+      id: sessionId,
+      publicationState: "certified",
+      publicationReasonCode: "VALID_DECISION",
+      status: "completed",
+      finalStatus: "certified",
+      outputStatus: "delivered",
+    }, "Frozen bytes whose ledger write must succeed.")).rejects.toThrow("ledger unavailable");
   });
 
   // ── T4 ────────────────────────────────────────────────────────────────────
