@@ -3879,47 +3879,38 @@ export class DatabaseStorage implements IStorage {
 
     for (const { id } of staleSessions) {
       try {
-        await db.transaction(async (tx) => {
-          // Mark session failed inside the transaction.
-          await tx.update(sessions)
-            .set({
-              status: "failed",
-              standardError: "WATCHDOG_STUCK_SESSION",
-              publicationState: sql`COALESCE(publication_state, 'failed')`,
-              updatedAt: new Date(),
-            })
-            .where(and(
-              eq(sessions.id, id),
-              sql`NOT (
-                status IN ('completed','completed_with_errors','knowledge_gap','hardlocked','hardlocked_reviewable')
-                AND publication_state IS NOT NULL
-              )`,
-            ));
+        // Step 1: Delegate failure marking to the canonical terminal writer.
+        // markSessionFailedWithRetry handles the WHERE-clause guard against
+        // overwriting already-terminal sessions, marks phase executions failed,
+        // and emits the terminal-state-transition audit event atomically.
+        // On CPA rejection the session is already being finalized by the V2
+        // path — log and continue so the remaining cleanup steps still run.
+        let _msfwrSucceeded = false;
+        try {
+          _msfwrSucceeded = await this.markSessionFailedWithRetry(id, 0, "WATCHDOG_STUCK_SESSION");
+        } catch (cpaErr: unknown) {
+          console.warn(
+            `[stale-cleanup] markSessionFailedWithRetry rejected for session ${id} (CPA gate or concurrent writer): `,
+            cpaErr instanceof Error ? cpaErr.message : String(cpaErr),
+          );
+        }
 
-          // Write audit log inside the same transaction — either both commit or both roll back.
-          await tx.insert(auditLogs).values({
-            sessionId: id,
-            action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
-            details: {
-              reason: "WATCHDOG_STUCK_SESSION",
-              humanReason: "Session stuck — cleaned up by watchdog",
-              source: "cleanupStaleSessions",
-              priorStatus: "in_progress",
-              priorPublicationState: null,
-            },
-          });
+        // Step 2: Emit canonical audit event fire-and-forget — does not block
+        // or roll back the failure marking above if the DB write fails.
+        this.createAuditLog({
+          sessionId: id,
+          action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+          details: {
+            reason: "WATCHDOG_STUCK_SESSION",
+            humanReason: "Session stuck — cleaned up by watchdog",
+            source: "cleanupStaleSessions",
+            priorStatus: "in_progress",
+            priorPublicationState: null,
+            msfwrSucceeded: _msfwrSucceeded,
+          },
+        }).catch(() => {});
 
-          // BUG B - H6: Immediately fail any executing phases for this session
-          await tx.update(phaseExecutions)
-            .set({ status: "failed", updatedAt: new Date() })
-            .where(and(
-              eq(phaseExecutions.sessionId, id),
-              eq(phaseExecutions.status, "executing")
-            ));
-        });
-
-        // Credit restore runs after the transaction commits — it's a separate
-        // concern and should not roll back the failure marking if it fails.
+        // Step 3: Credit restore after failure is committed.
         await this.restoreSessionCredits(id).catch((creditErr: unknown) => {
           console.error(`[stale-cleanup] Failed to restore credits for session ${id}:`, creditErr instanceof Error ? creditErr.message : String(creditErr));
         });

@@ -1292,6 +1292,9 @@ app.use((req, res, next) => {
               );
               continue;
             }
+            // V1-only fallback: isTerminalOutcomeV2Enabled() returned false (_watchdogV2=false);
+            // legacyTerminalWriteShouldBypass() = false on this path — V2 is off, so we fall
+            // through to the legacy writer.
             await legacyWriteSessionStatusColumns(s.id, "failed", s.currentPhaseIndex);
             await storage.updateSessionStandardError(
               s.id,

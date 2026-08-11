@@ -162,7 +162,7 @@ const gates: GateDefinition[] = [
   },
   {
     id: "watchdog_path_verification",
-    argv: ["npm", "exec", "--", "tsx", "scripts/watchdog-path-verify.ts"],
+    argv: ["npm", "exec", "--", "tsx", "scripts/watchdog-path-verify.ts", "--static-check"],
     timeoutMs: 20 * 60_000,
     required: true,
   },

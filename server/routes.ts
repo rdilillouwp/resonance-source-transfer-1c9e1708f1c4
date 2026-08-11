@@ -5152,6 +5152,7 @@ export async function registerRoutes(
                 // the compat flag, so all higher-level helpers (_markFT, _markFR) are permanently
                 // blocked for these sessions. Call persistTerminalTruthAtomic directly.
                 const _abandonedAt = new Date().toISOString();
+                // terminal-write-allow: direct persistTerminalTruthAtomic call — canonical V2 chokepoint; pre-CPA-V1 dead session permanent abandonment path requires calling it directly (higher-level helpers _markFT/_markFR are permanently blocked for legacy sessions without canonicalPublicationCompatibility in their payload)
                 await storage.persistTerminalTruthAtomic({
                   sessionId: s.id,
                   publicationState: "failed",
