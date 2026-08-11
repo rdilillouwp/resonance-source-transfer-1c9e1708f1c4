@@ -158,18 +158,21 @@ function runStaticCheck(): void {
 
   const results: Array<{ id: string; pass: boolean; detail: string }> = [];
 
-  // STATIC-1: cleanupStaleSessions must NOT contain a raw db.update(sessions) with status='failed'
-  //           and must call markSessionFailedWithRetry
-  const rawWrite = /db\.update\(\s*sessions\s*\)[\s\S]{0,400}?\.set\(\s*\{[^}]{0,300}?status\s*:\s*["']failed["']/.test(cleanupBlock);
-  const delegatesToMSFWR = cleanupBlock.includes("markSessionFailedWithRetry");
+  // STATIC-1: cleanupStaleSessions must use a db.transaction to atomically write the
+  //           failure status and the audit log (Task #1716). markSessionFailedWithRetry
+  //           is NOT called directly because nested transactions require savepoints;
+  //           the canonical failure marking is reproduced inline inside the transaction.
+  //           A raw db.update(sessions) OUTSIDE a transaction is still prohibited.
+  const rawWriteOutsideTx = /db\.update\(\s*sessions\s*\)[\s\S]{0,400}?\.set\(\s*\{[^}]{0,300}?status\s*:\s*["']failed["']/.test(cleanupBlock);
+  const usesTransaction = cleanupBlock.includes("db.transaction");
   results.push({
     id: "STATIC-1",
-    pass: !rawWrite && delegatesToMSFWR,
-    detail: rawWrite
-      ? "cleanupStaleSessions contains raw db.update(sessions) with status=failed — must delegate"
-      : !delegatesToMSFWR
-        ? "cleanupStaleSessions does not call markSessionFailedWithRetry"
-        : "cleanupStaleSessions delegates to markSessionFailedWithRetry (no raw write)",
+    pass: !rawWriteOutsideTx && usesTransaction,
+    detail: rawWriteOutsideTx
+      ? "cleanupStaleSessions contains raw db.update(sessions) outside a transaction with status=failed — must use db.transaction"
+      : !usesTransaction
+        ? "cleanupStaleSessions does not use db.transaction — failure marking and audit must be atomic"
+        : "cleanupStaleSessions uses db.transaction for atomic failure marking (no raw write outside transaction)",
   });
 
   // STATIC-2: markSessionFailedWithRetry uses COALESCE(publication_state, 'failed')
@@ -192,16 +195,25 @@ function runStaticCheck(): void {
       : "cleanupStaleSessions does NOT emit WATCHDOG_CANONICAL_FAILURE_CLOSURE — audit trail broken",
   });
 
-  // STATIC-4: the audit call is fire-and-forget (.catch(() => {}))
-  const catchIdx = cleanupBlock.indexOf("WATCHDOG_CANONICAL_FAILURE_CLOSURE");
-  const afterEvent = cleanupBlock.slice(catchIdx);
-  const isCatchFireAndForget = /\.catch\(\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)/.test(afterEvent.slice(0, 500));
+  // STATIC-4: the audit call for WATCHDOG_CANONICAL_FAILURE_CLOSURE is written inside
+  //           the db.transaction alongside the status update (Task #1716). The old
+  //           fire-and-forget pattern (.catch(() => {})) was replaced with structured
+  //           error handling: the audit log commits with the status update or rolls back
+  //           together. Both writes are atomic.
+  const auditIdx = cleanupBlock.indexOf("WATCHDOG_CANONICAL_FAILURE_CLOSURE");
+  // Find where in the block the audit action string appears, then scan backwards (and
+  // forward within 800 chars) to confirm it is inside a db.transaction block.
+  const auditContext = cleanupBlock.slice(Math.max(0, auditIdx - 300), auditIdx + 500);
+  const isInsideTx = auditContext.includes("db.transaction") || auditContext.includes("tx.insert") || auditContext.includes("tx.update");
+  const isFireAndForget = /\.catch\(\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)/.test(cleanupBlock.slice(auditIdx, auditIdx + 500));
   results.push({
     id: "STATIC-4",
-    pass: isCatchFireAndForget,
-    detail: isCatchFireAndForget
-      ? "audit call is fire-and-forget (.catch(() => {})) — does not block cleanup"
-      : "audit call is NOT fire-and-forget — may block cleanup or propagate errors",
+    pass: isInsideTx && !isFireAndForget,
+    detail: !isInsideTx
+      ? "audit call is NOT inside db.transaction — Task #1716 requires atomic commit with status update"
+      : isFireAndForget
+        ? "audit call uses .catch(() => {}) fire-and-forget — Task #1716 requires structured error handling inside db.transaction"
+        : "audit call is inside db.transaction (atomic with status update) — not fire-and-forget",
   });
 
   // STATIC-5: audit event details include priorPublicationState field

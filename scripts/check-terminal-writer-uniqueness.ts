@@ -519,8 +519,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "persistTerminalTruthAtomic — finalization status step (new site)",
     sites: [
       {
-        startLine: 5371,
-        endLine: 5386,
+        startLine: 5386,
+        endLine: 5401,
         note:
           "tx.update(sessions).set({ finalStatus:payload.finalStatus, " +
           "outputStatus:payload.outputStatus, failureReason:payload.failureReason }) — " +
@@ -543,8 +543,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "updateSessionFinalizationStatus (drift-addendum — new site)",
     sites: [
       {
-        startLine: 5506,
-        endLine: 5521,
+        startLine: 5521,
+        endLine: 5536,
         note:
           "db.update(sessions).set({ finalStatus, outputStatus, failureReason?, " +
           "updatedAt, status?, terminalAssessment? }) — same site as original " +
@@ -633,8 +633,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "updateSessionPublicationState (drift-addendum)",
     sites: [
       {
-        startLine: 5140,
-        endLine: 5161,
+        startLine: 5155,
+        endLine: 5176,
         note:
           "db.update(sessions).set({ publicationState:fields.publicationState, " +
           "publicationReasonCode, r6OutcomeReason, synthValidationState, advisoryReason?, " +
@@ -654,8 +654,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "persistTerminalTruthAtomic (drift-addendum)",
     sites: [
       {
-        startLine: 5306,
-        endLine: 5326,
+        startLine: 5321,
+        endLine: 5341,
         note:
           "tx.update(sessions).set({ publicationState:payload.publicationState, " +
           "publicationReasonCode, synthValidationState, ... }) — same site as " +
