@@ -1326,7 +1326,14 @@ export function buildTerminalDecisionEvidenceFromSession(
   // implemented carry no explicit synthesisStatus stamp but DO have the metadata
   // triplet.  hasTrustedCompletedSynthesis requires the explicit status field,
   // which would incorrectly downgrade those sessions to "failed".
-  const synthesisStatus = _rawSynthesisStatus === "completed" && !_isTrustedCompletionMetadata(ai)
+  //
+  // Retain the synthesisAttempted=false guard explicitly: a session stamped
+  // synthesisAttempted=false with a metadata triplet and explicit "completed"
+  // status is a contradiction — OCG or arbitration paths can emit this; trust
+  // synthesisAttempted=false as the authoritative signal and downgrade.
+  const _synthesisAttemptedFalse = ai.synthesisAttempted === false;
+  const synthesisStatus = _rawSynthesisStatus === "completed" &&
+      (!_isTrustedCompletionMetadata(ai) || _synthesisAttemptedFalse)
     ? "failed"
     : _rawSynthesisStatus;
   const providerAvailable =
