@@ -31,28 +31,6 @@ const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
-app.get("/resonance-export.zip", (req, res) => {
-  const filePath = process.cwd() + "/export-package/resonance-complete.zip";
-  const stat = fs.statSync(filePath);
-  const fileSize = stat.size;
-  const range = req.headers.range;
-  res.setHeader("Accept-Ranges", "bytes");
-  res.setHeader("Content-Disposition", 'attachment; filename="resonance-export.zip"');
-  res.setHeader("Content-Type", "application/zip");
-  if (range) {
-    const [startStr, endStr] = range.replace(/bytes=/, "").split("-");
-    const start = parseInt(startStr, 10);
-    const end = endStr ? parseInt(endStr, 10) : fileSize - 1;
-    res.setHeader("Content-Range", `bytes ${start}-${end}/${fileSize}`);
-    res.setHeader("Content-Length", end - start + 1);
-    res.status(206);
-    fs.createReadStream(filePath, { start, end }).pipe(res);
-  } else {
-    res.setHeader("Content-Length", fileSize);
-    res.status(200);
-    fs.createReadStream(filePath).pipe(res);
-  }
-});
 
 // Task #1554 — gzip compression. Registered as the first middleware so all
 // eligible responses (JSON, HTML, JS, CSS, text) are compressed before

@@ -107,3 +107,6 @@ STRESS_8PROMPTS_REPORT.md
 STRESS_8PROMPTS_SUMMARY.md
 STRESS_TEST_REPORT.md
 session957_result.txt
+
+# Export and database archive bundles — must never ship in production
+export-package/

@@ -780,7 +780,8 @@ router.post("/api/admin/settings/pricing", async (req, res) => {
   }
 });
 
-router.get("/api/admin/settings/shielded", async (_req, res) => {
+router.get("/api/admin/settings/shielded", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   res.json({ enabled: true, mode: "deep-shield", locked: true });
 });
 
