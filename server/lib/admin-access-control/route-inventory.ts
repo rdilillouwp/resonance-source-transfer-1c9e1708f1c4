@@ -28,6 +28,7 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "POST", path: "/api/admin/sessions/:id/force-fail", policy: "admin-only", returnsSessionData: false, description: "Force fail session" },
   { method: "GET", path: "/api/admin/sessions/stuck", policy: "admin-only", returnsSessionData: true, description: "Stuck sessions" },
   { method: "GET", path: "/api/sessions/:id/logs", policy: "admin-only", returnsSessionData: true, description: "Session audit logs" },
+  { method: "GET", path: "/api/logs", policy: "admin-only", returnsSessionData: true, description: "Global audit log list; accepts optional sessionId query param (guarded by requireAdminToken)" },
   { method: "GET", path: "/api/sessions/:id/phases", policy: "admin-only", returnsSessionData: true, description: "Session phases" },
   { method: "PATCH", path: "/api/sessions/:id/notify-email", policy: "public-serialized", returnsSessionData: false, description: "Set notification email" },
   { method: "GET", path: "/api/runtime-stats", policy: "public-open", returnsSessionData: false, description: "Runtime stats" },

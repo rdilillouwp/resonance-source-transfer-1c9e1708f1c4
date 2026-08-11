@@ -90,7 +90,7 @@ isValidation = true
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npm run readiness:all"
+args = "RESONANCE_ADMIN_EMAIL=$ADMIN_EMAIL RESONANCE_ADMIN_PASSWORD=$ADMIN_PASSWORD npm run readiness:all"
 
 [[workflows.workflow]]
 name = "benchmark-official-part1"
@@ -113,6 +113,17 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npm run readiness:pilot"
+
+[[workflows.workflow]]
+name = "e2e-playwright"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx playwright test tests/e2e/new-run-flow.spec.ts tests/e2e/draft-preview-isolation.spec.ts tests/e2e/ux-overhaul-regressions.spec.ts tests/e2e/protocol.spec.ts tests/e2e/deployment.spec.ts"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

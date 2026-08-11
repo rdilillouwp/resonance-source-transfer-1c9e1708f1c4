@@ -3,13 +3,15 @@ import express from "express";
 import { createServer, type Server } from "http";
 import supertest from "supertest";
 import { registerRoutes } from "../../server/routes";
-import { ROUTE_INVENTORY } from "../../server/lib/admin-access-control/route-inventory";
+import { ROUTE_INVENTORY, auditRouteInventory } from "../../server/lib/admin-access-control/route-inventory";
 
 let server: Server;
 let request: supertest.Agent;
+/** Exposed at module scope so the parity test can call auditRouteInventory(app). */
+let app: ReturnType<typeof express>;
 
 beforeAll(async () => {
-  const app = express();
+  app = express();
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "15mb" }));
   app.use(express.urlencoded({ extended: false }));
@@ -107,6 +109,24 @@ describe("Admin Access Control Invariants (Task #527 audit)", () => {
       } else {
         expect([401, 403, 404]).toContain(res.status);
       }
+    });
+  });
+
+  describe("Route inventory parity — every registered API route must be declared in the inventory", () => {
+    it("no unmapped routes (zero-gap guarantee: any new route missing from route-inventory.ts fails this test)", () => {
+      const report = auditRouteInventory(app, { strict: false });
+      expect(
+        report.unmappedRoutes,
+        `Unmapped routes found — add them to server/lib/admin-access-control/route-inventory.ts with the correct policy:\n${JSON.stringify(report.unmappedRoutes, null, 2)}`,
+      ).toHaveLength(0);
+    });
+
+    it("no duplicate inventory keys (each method+path pair is registered exactly once)", () => {
+      const report = auditRouteInventory(app, { strict: false });
+      expect(
+        report.duplicateInventoryKeys,
+        `Duplicate route inventory keys found — each route must appear exactly once:\n${JSON.stringify(report.duplicateInventoryKeys, null, 2)}`,
+      ).toHaveLength(0);
     });
   });
 });

@@ -107,6 +107,22 @@ function gitBuffer(args: string[], cwd: string, maxBuffer = 64 * 1024 * 1024): B
 }
 
 /**
+ * Path prefixes that belong to agent-internal metadata rather than runtime source.
+ * Changes under these paths are intentionally excluded from the "source clean"
+ * determination and from the source fingerprint so that agent memory writes
+ * mid-session cannot block an otherwise-clean readiness run. Any change to a
+ * real source/config/test file still fails the gate.
+ */
+const METADATA_PATH_PREFIXES: readonly string[] = [".agents/memory/"];
+
+/** Returns true when a porcelain-v1 status line refers to a metadata-only path. */
+function isMetadataStatusLine(line: string): boolean {
+  // porcelain v1: "XY <space> path" — path starts at char index 3.
+  const filePath = line.length >= 3 ? line.slice(3) : "";
+  return METADATA_PATH_PREFIXES.some((prefix) => filePath.startsWith(prefix));
+}
+
+/**
  * Source fingerprint shared with the benchmark collector.
  *
  * A clean run is bound to HEAD and HEAD^{tree}. A dirty diagnostic run also
@@ -114,23 +130,29 @@ function gitBuffer(args: string[], cwd: string, maxBuffer = 64 * 1024 * 1024): B
  * authoritative readiness scripts reject dirty trees, but retaining the dirty
  * branch here makes diagnostic manifests honest rather than falsely labeling
  * them as bare HEAD.
+ *
+ * Agent-metadata files (.agents/memory/) are excluded from the fingerprint so
+ * that memory writes do not produce a distinct fingerprint from the clean HEAD.
  */
 export function sourceFingerprint(cwd = repoRoot()): string {
   const head = gitText(["rev-parse", "HEAD"], cwd);
   const tree = gitText(["rev-parse", "HEAD^{tree}"], cwd);
-  const porcelain = gitBuffer(["status", "--porcelain=v1", "-z"], cwd);
+  // Exclude metadata directory so that agent memory writes don't alter the fingerprint.
+  const metaExclude = ":(exclude).agents/memory/";
+  const porcelain = gitBuffer(["status", "--porcelain=v1", "-z", "--", metaExclude], cwd);
   const digest = createHash("sha256");
   digest.update(`head\0${head}\0tree\0${tree}\0`);
 
   if (porcelain.length > 0) {
-    digest.update(gitBuffer(["diff", "--binary", "HEAD"], cwd));
-    digest.update(gitBuffer(["diff", "--binary", "--cached"], cwd));
+    digest.update(gitBuffer(["diff", "--binary", "HEAD", "--", metaExclude], cwd));
+    digest.update(gitBuffer(["diff", "--binary", "--cached", "--", metaExclude], cwd));
     const untracked = gitBuffer(
       ["ls-files", "--others", "--exclude-standard", "-z"],
       cwd,
       16 * 1024 * 1024,
     ).toString("utf8").split("\0").filter(Boolean).sort();
     for (const relative of untracked) {
+      if (METADATA_PATH_PREFIXES.some((prefix) => relative.startsWith(prefix))) continue;
       const absolute = path.resolve(cwd, relative);
       if (!existsSync(absolute) || !statSync(absolute).isFile()) continue;
       digest.update(`untracked\0${relative}\0`);
@@ -142,13 +164,19 @@ export function sourceFingerprint(cwd = repoRoot()): string {
 
 export function getGitProvenance(cwd = repoRoot()): GitProvenance {
   const head = gitText(["rev-parse", "HEAD"], cwd);
-  const dirtyStatus = gitText(["status", "--porcelain=v1", "--untracked-files=all"], cwd);
+  const rawDirtyStatus = gitText(["status", "--porcelain=v1", "--untracked-files=all"], cwd);
+  // Filter out agent-metadata lines so that uncommitted memory writes do not
+  // block the readiness clean-source gate. Real source/config/test changes still fail.
+  const sourceDirtyLines = rawDirtyStatus
+    .split("\n")
+    .filter((line) => line.length > 0 && !isMetadataStatusLine(line));
+  const dirtyStatus = sourceDirtyLines.join("\n");
   return {
     head,
     shortHead: head.slice(0, 12),
     tree: gitText(["rev-parse", "HEAD^{tree}"], cwd),
     branch: gitText(["rev-parse", "--abbrev-ref", "HEAD"], cwd) || "DETACHED",
-    dirty: dirtyStatus.length > 0,
+    dirty: sourceDirtyLines.length > 0,
     dirtyStatus,
     sourceFingerprint: sourceFingerprint(cwd),
   };
