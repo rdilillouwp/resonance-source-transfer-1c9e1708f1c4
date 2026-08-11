@@ -1313,15 +1313,20 @@ export function buildTerminalDecisionEvidenceFromSession(
     // than body presence alone — it requires a non-empty timestamp, a finite
     // non-negative duration, and substantial output length.
     (_isTrustedCompletionMetadata(ai) ? "completed" : null);
-  // Downgrade: if the status claims "completed" but the trusted metadata sextuple
-  // (synthesisAttempted + synthesisStartedAt + synthesisStatus="completed/succeeded" +
-  // synthesisFinishedAt + synthesisMs + synthesisOutputChars) does not support it, treat
-  // the status as "failed" so Step 6 (runtime_failure) fires correctly on sessions where
-  // the OCG or arbitration path falsely stamped synthesisAttempted/completed without an
-  // actual LLM synthesis call.  The legacy body-presence fallback
-  // (_isTrustedCompletionMetadata(ai) ? "completed" : null) is removed: body presence
-  // alone is not proof that synthesis completed.
-  const synthesisStatus = _rawSynthesisStatus === "completed" && !hasTrustedCompletedSynthesis(ai)
+  // Downgrade: if the status claims "completed" but the trusted metadata triplet
+  // (non-empty synthesisFinishedAt + finite non-negative synthesisMs +
+  // synthesisOutputChars ≥ 150) does not support it, treat the status as "failed"
+  // so Step 6 (runtime_failure) fires correctly on sessions where the OCG or
+  // arbitration path falsely stamped synthesisAttempted/completed without an actual
+  // LLM synthesis call.
+  //
+  // We use _isTrustedCompletionMetadata rather than hasTrustedCompletedSynthesis
+  // because _rawSynthesisStatus can legally arrive via the metadata-triplet fallback
+  // path (line 1315) — sessions that completed before the full sextuple was
+  // implemented carry no explicit synthesisStatus stamp but DO have the metadata
+  // triplet.  hasTrustedCompletedSynthesis requires the explicit status field,
+  // which would incorrectly downgrade those sessions to "failed".
+  const synthesisStatus = _rawSynthesisStatus === "completed" && !_isTrustedCompletionMetadata(ai)
     ? "failed"
     : _rawSynthesisStatus;
   const providerAvailable =
