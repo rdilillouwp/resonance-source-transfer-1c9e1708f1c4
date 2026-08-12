@@ -2822,19 +2822,25 @@ export class DatabaseStorage implements IStorage {
   // completes. Also used by persistTerminalOutcome on guard failure.
   // Race-safe: only clears the row when finalization_claimed_by = claimId.
   async clearFinalizationClaim(sessionId: number, claimId: string): Promise<boolean> {
-    const result = await db.execute(sql`
-      UPDATE sessions
-      SET finalization_claimed_at = NULL,
-          finalization_claimed_by = NULL,
-          adaptive_intelligence = CASE
-            WHEN adaptive_intelligence -> 'finalizationLease' ->> 'claimId' = ${claimId}
-            THEN COALESCE(adaptive_intelligence, '{}'::jsonb) - 'finalizationLease'
-            ELSE adaptive_intelligence
-          END
-      WHERE id = ${sessionId}
-        AND finalization_claimed_by = ${claimId}
-      RETURNING id
-    `);
+    // Use db.$client.query() to avoid drizzle's json↔jsonb coercion issue with
+    // the COALESCE+jsonb-delete-key expression inside the CASE branch.
+    // (db.execute(sql`...`) causes "COALESCE could not convert type jsonb to json"
+    // when the adaptive_intelligence column is a jsonb column and drizzle's sql
+    // template tries to unify the CASE arms with implicit json typing.)
+    const result = await db.$client.query<{ id: number }>(
+      `UPDATE sessions
+       SET finalization_claimed_at = NULL,
+           finalization_claimed_by = NULL,
+           adaptive_intelligence = CASE
+             WHEN adaptive_intelligence -> 'finalizationLease' ->> 'claimId' = $1
+             THEN COALESCE(adaptive_intelligence, '{}'::jsonb) - 'finalizationLease'
+             ELSE adaptive_intelligence
+           END
+       WHERE id = $2
+         AND finalization_claimed_by = $3
+       RETURNING id`,
+      [claimId, sessionId, claimId],
+    );
     const cleared = (result.rows?.length ?? 0) > 0;
     if (cleared) {
       console.info(

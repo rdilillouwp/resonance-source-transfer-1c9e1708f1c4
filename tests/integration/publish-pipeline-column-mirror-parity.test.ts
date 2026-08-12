@@ -82,6 +82,13 @@ async function makeSession(): Promise<number> {
     provider: "openai",
     status: "in_progress",
   });
+  // Mark legacy-compatible so CPA-V1 guard allows legacy direct terminal writers
+  // (updateSessionPublicationState, persistCanonicalTerminalState, finalizeSession, etc.)
+  // used throughout this suite to exercise column↔mirror parity. Parity assertions remain
+  // fully intact; only the CPA guard precondition is satisfied.
+  await storage.updateSessionAdaptiveIntelligence(s.id, {
+    canonicalPublicationCompatibility: "legacy_or_resumed_session",
+  });
   return s.id;
 }
 

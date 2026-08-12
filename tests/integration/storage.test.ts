@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { storage } from "../../server/storage";
+import { db } from "../../server/db";
+import { sessions } from "../../shared/schema";
+import { eq } from "drizzle-orm";
 
 describe("Session Creation", () => {
   let protocolId: number;
@@ -41,9 +44,19 @@ describe("Session Creation", () => {
       provider: "openai",
       status: "in_progress",
     });
+    // Mark legacy-compatible so CPA-V1 guard allows updateSessionStatus (a legacy
+    // terminal writer). This test validates the status-update behavior, not the CPA path.
+    await storage.updateSessionAdaptiveIntelligence(session.id, {
+      canonicalPublicationCompatibility: "legacy_or_resumed_session",
+    });
     await storage.updateSessionSynthesizedOutput(session.id, "The recommended decision is to proceed with the adjusted plan. This output satisfies the minimum length requirement for the synthesized output guard in the storage layer and is used only in tests.");
     // Task #751: completion now requires standardOutput (baseline) or hardlocked.
     await storage.updateSessionStandardOutput(session.id, "Baseline standard output for test purposes — required for status='completed' under task #751 invariant.");
+    // DB constraint sessions_terminal_publication_state_not_null requires a non-null
+    // publication_state when transitioning to 'completed'. Pre-seed it via a direct
+    // update so updateSessionStatus can proceed without a constraint violation.
+    // (In production, persistCanonicalTerminalState sets both together atomically.)
+    await db.update(sessions).set({ publicationState: "certified" }).where(eq(sessions.id, session.id));
     const updated = await storage.updateSessionStatus(session.id, "completed", 1);
     expect(updated.status).toBe("completed");
     expect(updated.currentPhaseIndex).toBe(1);

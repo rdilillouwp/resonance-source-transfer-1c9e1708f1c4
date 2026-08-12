@@ -9,13 +9,24 @@
  *   - The same verificationId survives a re-read.
  */
 
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { storage } from "../../server/storage";
 import { db } from "../../server/db";
-import { sessions, type InsertSession } from "../../shared/schema";
+import { sessions } from "../../shared/schema";
 import { eq } from "drizzle-orm";
 
 const createdSessionIds: number[] = [];
+let protocolId: number;
+
+beforeAll(async () => {
+  const protocol = await storage.createProtocol({
+    name: "Task764 VerificationId Atomicity Protocol",
+    version: "1.0",
+    description: "fixture for verification-id atomicity tests",
+    definition: { phases: [{ id: "phase_1", name: "p1" }] },
+  });
+  protocolId = protocol.id;
+});
 
 afterAll(async () => {
   for (const id of createdSessionIds) {
@@ -23,14 +34,12 @@ afterAll(async () => {
   }
 });
 
-const fixture: InsertSession = {
-  userInput: "verification-id atomicity test prompt",
-  phaseRoute: ["analysis_baseline"],
-  integrityScore: 0,
-};
-
 async function createBareSession() {
-  const s = await storage.createSession(fixture);
+  const s = await storage.createSession({
+    protocolId,
+    provider: "openai",
+    status: "in_progress",
+  });
   createdSessionIds.push(s.id);
   return s;
 }

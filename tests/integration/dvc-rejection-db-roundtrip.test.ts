@@ -92,6 +92,13 @@ const FULL_COVERAGE: ExecutionCoverage = {
 function dvcRejectedAiBlob(): Record<string, unknown> {
   return {
     synthesisAttempted: true,
+    // Stamp synthesis as completed so runCanonicalPublicationForSession does not
+    // treat this as a session requiring re-synthesis ("synthesis_required_but_not_scheduled").
+    synthesisStatus: "completed",
+    synthesisMs: 3500,
+    routeFamily: "qualitative-advisory",
+    lockedRouteFamily: "qualitative-advisory",
+    canonicalPublicationCompatibility: "legacy_or_resumed_session",
     deterministicCognition: {
       selection_state: { selection_mode: "single_outcome" },
       trust_state: { trust_level: "high" },

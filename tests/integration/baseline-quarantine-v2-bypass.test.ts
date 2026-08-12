@@ -162,7 +162,15 @@ async function buildFixture(opts: FixtureOptions): Promise<number> {
   // guards so we can assemble the exact production-like row described
   // in the task. This is the standard pattern integration tests use
   // when constructing pathological-but-real terminal states.
-  const targetStatus = opts.status ?? "knowledge_gap";
+  //
+  // When publicationState=null, use status='in_progress' instead of the
+  // 'knowledge_gap' default: the DB constraint sessions_terminal_publication_state_not_null
+  // prevents terminal-status rows with null publication_state. The quarantine
+  // guard fires based on standardOutput=null + no V2 lock marker regardless
+  // of which non-terminal status is used, so the behavioral assertion is
+  // unaffected by this status choice.
+  const targetStatus =
+    opts.status ?? (opts.publicationState === null ? "in_progress" : "knowledge_gap");
   await db
     .update(sessions)
     .set({

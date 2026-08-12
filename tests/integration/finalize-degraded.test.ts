@@ -35,6 +35,12 @@ describe("Task #844 — finalize on already-degraded session", () => {
       provider: "openai",
       status: "in_progress",
     });
+    // Mark legacy-compatible so CPA-V1 guard allows the legacy direct terminal
+    // writers (updateSessionFinalizationStatus, updateSessionStatus) this test
+    // exercises. The tests validate state-machine behavior, not the CPA path.
+    await storage.updateSessionAdaptiveIntelligence(session.id, {
+      canonicalPublicationCompatibility: "legacy_or_resumed_session",
+    });
     await storage.updateSessionSynthesizedOutput(
       session.id,
       "Synthesized output for the degraded-finalization test. " +

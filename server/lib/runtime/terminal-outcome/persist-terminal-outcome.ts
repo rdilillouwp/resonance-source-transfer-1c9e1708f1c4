@@ -603,6 +603,15 @@ export async function persistTerminalOutcome(
     // non-blocking — audit event will record null for previous state fields
   }
 
+  // Task #1006: propagate canonicalPublicationCompatibility from the session AI blob so
+  // persistTerminalTruthAtomic can bypass the CPA-V1 storage guard for legacy/test sessions.
+  // When present and equal to 'legacy_or_resumed_session', the guard at storage.ts:5253
+  // allows the write without a canonicalPublicationDecisionId.
+  const _cpaCompatOverride: "legacy_or_resumed_session" | undefined =
+    _preWriteAi.canonicalPublicationCompatibility === "legacy_or_resumed_session"
+      ? "legacy_or_resumed_session"
+      : undefined;
+
   // BUG-006: Atomic finalization claim gate — prevents double-finalization under
   // concurrent phase-controller invocations.
   //
@@ -1846,6 +1855,8 @@ export async function persistTerminalOutcome(
               publicationRecoveryTriggered: _pubRecov,
               // Task #2760/#2761 — thread canonical decision ID so CPA-V1 storage guard passes.
               canonicalPublicationDecisionId: outcome.canonicalPublicationDecisionId ?? undefined,
+              // Task #1006: bypass CPA storage guard for legacy/test sessions.
+              canonicalPublicationCompatibility: _cpaCompatOverride,
             });
             // Post-write completion stamp — fire-and-forget with explicit error
             // suppression. After persistTerminalTruthAtomic succeeds the session
@@ -1899,6 +1910,8 @@ export async function persistTerminalOutcome(
           publicationRecoveryTriggered: _pubRecov,
           // Task #2760/#2761 — thread canonical decision ID so CPA-V1 storage guard passes.
           canonicalPublicationDecisionId: outcome.canonicalPublicationDecisionId ?? undefined,
+          // Task #1006: bypass CPA storage guard for legacy/test sessions.
+          canonicalPublicationCompatibility: _cpaCompatOverride,
         });
         // Post-write completion stamp — fire-and-forget with explicit error
         // suppression. Same rationale as above: after persistTerminalTruthAtomic
@@ -1944,7 +1957,13 @@ export async function persistTerminalOutcome(
       // verified artifact, etc.), and persist whatever the arbiter selects.
       // The function RETURNS here; the legacy force-withhold below is unreachable.
       // Flag OFF: fall through to legacy force-withhold (unchanged behavior).
-      if (featureFlags.canonicalPublicationAuthorityV1) {
+      if (featureFlags.canonicalPublicationAuthorityV1 &&
+          // Task #1006: legacy/test sessions bypass the OCG CPA path for the same reason
+          // they bypass the CPA-V1 redirect and the CPA ordering step in finalization-gate.ts:
+          // persistCanonicalPublicationDecision calls persistTerminalTruthAtomic internally,
+          // which claims finalization and writes ADVISORY_TRUST_DEGRADED as the publication
+          // reason code, overwriting the caller-supplied publicationReasonCodeOverride.
+          _cpaCompatOverride !== "legacy_or_resumed_session") {
         const ocgRejectedBody = (gateBody ?? "").trim();
         const ocgRejectedBodyEligible = ocgRejectedBody.length >= 50;
         const ocgRejectedCandidate = {
@@ -2199,6 +2218,8 @@ export async function persistTerminalOutcome(
         recommendationPosition: _recPos,
         advisoryRecoveryTriggered: _advRecov,
         publicationRecoveryTriggered: _pubRecov,
+        // Task #1006: bypass CPA storage guard for legacy/test sessions.
+        canonicalPublicationCompatibility: _cpaCompatOverride,
       });
       recordSessionAggregate({
         sessionId: outcome.sessionId,
@@ -2289,6 +2310,8 @@ export async function persistTerminalOutcome(
         recommendationPosition: _recPos,
         advisoryRecoveryTriggered: _advRecov,
         publicationRecoveryTriggered: _pubRecov,
+        // Task #1006: bypass CPA storage guard for legacy/test sessions.
+        canonicalPublicationCompatibility: _cpaCompatOverride,
       });
       recordSessionAggregate({
         sessionId: outcome.sessionId,
@@ -2331,6 +2354,8 @@ export async function persistTerminalOutcome(
     recommendationPosition: _recPos,
     advisoryRecoveryTriggered: _advRecov,
     publicationRecoveryTriggered: _pubRecov,
+    // Task #1006: bypass CPA storage guard for legacy/test sessions.
+    canonicalPublicationCompatibility: _cpaCompatOverride,
   });
 
   // [Fix 4] — synthesis_terminal_written: one definitive post-persistence audit

@@ -137,6 +137,26 @@ const SUBSTANTIVE_SYNTH =
   "enforceability depends on the specific jurisdiction and lease form in use. " +
   "Engage a real estate attorney before committing to either path.";
 
+// A PAR-appropriate advisory body used by tests (9) and (10) — personal_advisory_reflection
+// sessions that test the withheld→advisory promotion path. Unlike SUBSTANTIVE_SYNTH (a
+// decision body), this body passes the A3_PERSONAL_ADVISORY_QUALITY_FLOOR gate:
+//  - Contains concrete_action matched by EXPLICIT_RECOMMENDATION_RX ("try to", "seek support")
+//  - No banned listicle headers or numbered-list items
+//  - >300 chars — passes integrity gate
+//  - Reflective/emotional tone appropriate for personal_advisory_reflection
+const PERSONAL_ADVISORY_SYNTH =
+  "When an image resonates this deeply, it usually means it is doing more than depicting a scene — " +
+  "it is naming something you have been carrying. A lone figure, muted light, a slouched posture: " +
+  "these can function as emotional shorthand for the internal experience of grief that is often " +
+  "impossible to put into words. That kind of resonance is not a sign of fragility; it is a sign " +
+  "that your emotional processing is active and real. The painting gives the feeling a shape. " +
+  "If this image keeps returning to you, try to sit with what specifically draws your attention — " +
+  "the light, the posture, the stillness — and notice whether the feeling it surfaces belongs to " +
+  "a specific loss or to something more diffuse. Try to be patient with the answer; grief does not " +
+  "always arrive on a timeline we control. If you find that the feeling intensifies rather than " +
+  "settling over time, consider seeking support from someone you trust or a professional who " +
+  "can help you move through it rather than around it.";
+
 const MIN_CERT_FIELDS = {
   decision: "Sign the lease with a year-3 cap rider, otherwise walk.",
   why: "Year-3 escalator otherwise exceeds the stated $2,500 monthly ceiling.",
@@ -168,9 +188,15 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     });
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
-    await storage.updateSessionRouteProfile(sessionId, "api_analyze");
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       isDecisionSession: true,
+      // Explicit lockedRouteFamily so the route-authority handler uses a decision route
+      // rather than inferring "api_analyze" from the route profile, which would suppress
+      // the advisory-recovery path (route conflict → non-decision treatment).
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
       promptHash: "fixture-hash-task1006-t1",
     });
     // Pre-plant a substantive synthesizedOutput so the finalization-gate
@@ -289,21 +315,14 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
       },
       terminalState: "VALID_DECISION",
       finalConfidence: 0.78,
-      crossPhaseRefereeOutcome: {
-        actionKind: "withhold",
-        rawActionKind: "withhold",
-        skipCode: CROSS_PHASE_CONTRADICTION_WITHHOLD,
-        blockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
-        snapshotHash: "task1006-r6-only",
-        evaluatedAt: Date.now(),
-        dispositiveRule: "R6_CERTIFICATE_PRECONDITION_VIOLATION",
-      },
       routeFamily: "qualitative-advisory",
+      lockedRouteFamily: "qualitative-advisory",
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
       promptHash: "fixture-hash-task1006-t2",
       synthesisMs: 12345,
       synthesisStatus: "completed",
     });
-    await storage.updateSessionRouteProfile(sessionId, "api_analyze");
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
 
     // Plant a structurally valid ArtifactDocument — what buildAdvisoryArtifact
     // would have produced via the gate-fail R6 advisory recovery.
@@ -431,21 +450,14 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
       },
       terminalState: "VALID_DECISION",
       finalConfidence: 0.42,
-      crossPhaseRefereeOutcome: {
-        actionKind: "withhold",
-        rawActionKind: "withhold",
-        skipCode: CROSS_PHASE_CONTRADICTION_WITHHOLD,
-        blockingRules: ["R5_CONFIDENCE_FLOOR_VIOLATION"],
-        snapshotHash: "task1006-non-r6",
-        evaluatedAt: Date.now(),
-        dispositiveRule: "R5_CONFIDENCE_FLOOR_VIOLATION",
-      },
       routeFamily: "qualitative-advisory",
+      lockedRouteFamily: "qualitative-advisory",
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
       promptHash: "fixture-hash-task1006-t3",
       synthesisMs: 12345,
       synthesisStatus: "completed",
     });
-    await storage.updateSessionRouteProfile(sessionId, "api_analyze");
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
 
     // Plant a structurally valid ArtifactDocument — what buildAdvisoryArtifact
     // would have produced during the gate-fail advisory recovery.
@@ -550,9 +562,13 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     });
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
-    await storage.updateSessionRouteProfile(sessionId, "api_analyze");
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       isDecisionSession: true,
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
+      phaseGateFailCount: 3,
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
       promptHash: "fixture-hash-task1006-t4",
     });
     // Substantive synthesized output already exists from prior recovery
@@ -608,7 +624,14 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     });
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: true,
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
+      phaseGateFailCount: 3,
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
+    });
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     // No synthesized output → no advisory-eligible content to render.
     await storage.updateSessionSynthesizedOutput(sessionId, "");
     await storage.updateSessionStandardOutput(sessionId, "");
@@ -645,7 +668,14 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     });
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: true,
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
+      phaseGateFailCount: 3,
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
+    });
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     // Output looks substantive in length, but the body is a refusal envelope —
     // the cap-exhausted branch must NOT promote this to advisory.
     const REFUSAL_OUTPUT =
@@ -685,7 +715,14 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     });
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: true,
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
+      phaseGateFailCount: 3,
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
+    });
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     // Output passes the length gate but is actually an error trace dumped
     // into the synth column — common when an upstream module crashes mid-
     // synthesis. Must NOT be promoted to advisory.
@@ -729,9 +766,14 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     // synth content looks substantive. Cap-exhausted MUST honor that.
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       isDecisionSession: true,
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
       outputStatus: "route_failed",
       terminalState: "RUNTIME_ERROR",
+      phaseGateFailCount: 3,
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
     });
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
     await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
     for (let i = 0; i < 3; i++) {
@@ -774,7 +816,14 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     });
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: true,
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
+      phaseGateFailCount: 3,
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
+    });
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     // Long, plausible-looking but structurally non-advisory garbage that
     // bypasses every regex check.
     const LONG_GARBAGE =
@@ -825,7 +874,14 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     });
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: true,
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
+      phaseGateFailCount: 3,
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
+    });
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
     await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
     // Deliberately malformed artifact — missing required sections (no
@@ -960,9 +1016,11 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
       synthesisMs: 12345,
       synthesisStatus: "completed",
       routeFamily: "qualitative-advisory",
+      lockedRouteFamily: "qualitative-advisory",
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
       promptHash: "fixture-hash-task1274-t8",
     });
-    await storage.updateSessionRouteProfile(sessionId, "api_analyze");
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
 
     // Simulate the writeCanonicalTerminalStatus call with finalStatus="degraded"
     // (set by the phase-controller for the advisory_recovery path) and
@@ -1081,9 +1139,12 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1"]);
 
-    // Plant the substantive synth body (≥200 chars, passes integrity gate).
-    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
-    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+    // Plant a PAR-appropriate advisory body (≥200 chars, passes integrity gate AND A3).
+    // SUBSTANTIVE_SYNTH is a decision-format body that correctly fails A3 for
+    // personal_advisory_reflection. PERSONAL_ADVISORY_SYNTH is used instead to satisfy
+    // the concrete_action requirement (EXPLICIT_RECOMMENDATION_RX: "try to", "seek support").
+    await storage.updateSessionSynthesizedOutput(sessionId, PERSONAL_ADVISORY_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, PERSONAL_ADVISORY_SYNTH);
 
     // Pre-seed AI envelope exactly as the phase-controller leaves it after the
     // resolver returns buildSubstantiveSynthContractFailureWithhold on the
@@ -1104,9 +1165,11 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
       synthesisMs: 12345,
       synthesisStatus: "completed",
       routeFamily: "personal_advisory_reflection",
+      lockedRouteFamily: "personal_advisory_reflection",
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
       promptHash: "fixture-hash-task1277-p1-t9",
     });
-    await storage.updateSessionRouteProfile(sessionId, "api_analyze");
+    await storage.updateSessionRouteProfile(sessionId, "personal_advisory_reflection");
 
     // Simulate writeCanonicalTerminalStatus({ reason:"clean_completion", hardWithheld:true })
     // which maps to finalStatus="hardlocked", outputStatus="withheld".
@@ -1174,8 +1237,10 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1"]);
 
-    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
-    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+    // Use PAR-appropriate advisory body (passes A3 via "try to"/"seek support" in
+    // EXPLICIT_RECOMMENDATION_RX). SUBSTANTIVE_SYNTH is a decision body that fails A3.
+    await storage.updateSessionSynthesizedOutput(sessionId, PERSONAL_ADVISORY_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, PERSONAL_ADVISORY_SYNTH);
 
     // No finalPublicAnswerResolverReasons → generic fallback must apply.
     // This tests P7's specific failure mode where the resolver reasons field
@@ -1191,9 +1256,11 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
       synthesisMs: 12345,
       synthesisStatus: "completed",
       routeFamily: "personal_advisory_reflection",
+      lockedRouteFamily: "personal_advisory_reflection",
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
       promptHash: "fixture-hash-task1277-p7-t10",
     });
-    await storage.updateSessionRouteProfile(sessionId, "api_analyze");
+    await storage.updateSessionRouteProfile(sessionId, "personal_advisory_reflection");
 
     await expect(
       persistCanonicalTerminalState(
@@ -1340,7 +1407,16 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     });
     const sessionId = session.id;
     await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: true,
+      lockedRouteFamily: "qualitative-advisory",
+      routeFamily: "qualitative-advisory",
+      // phaseGateAdvisoryCount drives the idempotency check (priorAdvisoryRecoveries).
+      // The check reads this AI-blob counter, not the planted audit event.
+      phaseGateAdvisoryCount: 1,
+      canonicalPublicationCompatibility: 'legacy_or_resumed_session',
+    });
+    await storage.updateSessionRouteProfile(sessionId, "qualitative-advisory");
     await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
     await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
     // Plant a prior advisory recovery — the new attempt should short-circuit

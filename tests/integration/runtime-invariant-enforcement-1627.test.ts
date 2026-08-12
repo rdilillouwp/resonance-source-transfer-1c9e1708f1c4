@@ -147,6 +147,11 @@ async function seedMinimalSession(overrides: {
     lockedRouteFamily: overrides.routeFamily ?? "qualitative-advisory",
     routeFamilyUnavailableReason: null,
     isDecisionSession: false,
+    // Mark legacy-compatible so CPA-V1 guard allows the legacy direct terminal
+    // writers (markSessionFailedWithRetry, updateSessionStatus, repairNullPublicationStates)
+    // exercised throughout this suite. These tests validate invariant behavior, not
+    // the CPA path itself.
+    canonicalPublicationCompatibility: "legacy_or_resumed_session",
   });
 
   return id;

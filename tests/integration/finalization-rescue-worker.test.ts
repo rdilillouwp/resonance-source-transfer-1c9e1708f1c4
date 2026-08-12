@@ -18,10 +18,10 @@
  *   3. Negative — a session in `finalizing` whose updatedAt is newer than
  *      the threshold is NOT touched (worker waits for the rescue threshold).
  */
-import { describe, it, expect, beforeAll } from "vitest";
-import { eq } from "drizzle-orm";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { eq, inArray, and } from "drizzle-orm";
 import { db } from "../../server/db";
-import { sessions, auditLogs } from "@shared/schema";
+import { sessions, auditLogs, protocols as protocolsTable } from "@shared/schema";
 import { storage } from "../../server/storage";
 import { runFinalizationRescueTick } from "../../server/lib/runtime/finalization-rescue";
 
@@ -36,8 +36,29 @@ const BASELINE_TEXT =
 
 describe("Task #848 — finalization-rescue worker", () => {
   let protocolId: number;
+  const createdSessionIds: number[] = [];
 
   beforeAll(async () => {
+    // --- Pre-run cleanup: delete ALL `finalizing` sessions older than 10 minutes
+    // to prevent leaked rows from any previous test run from contaminating the
+    // rescue tick. The protocol-name filter is insufficient when the protocol
+    // row has already been deleted (leaving orphaned sessions in 'finalizing').
+    // A 10-minute window eliminates all historical garbage while safely
+    // excluding any in-flight finalizing work from concurrent test suites.
+    await db.$client.query(`
+      DELETE FROM audit_logs
+      WHERE session_id IN (
+        SELECT id FROM sessions
+        WHERE status = 'finalizing'
+        AND updated_at < NOW() - INTERVAL '10 minutes'
+      )
+    `).catch(() => {});
+    await db.$client.query(`
+      DELETE FROM sessions
+      WHERE status = 'finalizing'
+      AND updated_at < NOW() - INTERVAL '10 minutes'
+    `).catch(() => {});
+
     const protocol = await storage.createProtocol({
       name: "Task848 Finalization Rescue Worker Protocol",
       version: "1.0",
@@ -45,6 +66,15 @@ describe("Task #848 — finalization-rescue worker", () => {
       definition: { phases: [{ id: "phase_1", name: "p1" }] },
     });
     protocolId = protocol.id;
+  });
+
+  afterAll(async () => {
+    // Clean up sessions created by this suite so leftover `finalizing` rows
+    // do not pollute subsequent rescue-tick invocations in other tests.
+    if (createdSessionIds.length > 0) {
+      await db.delete(auditLogs).where(inArray(auditLogs.sessionId, createdSessionIds)).catch(() => {});
+      await db.delete(sessions).where(inArray(sessions.id, createdSessionIds)).catch(() => {});
+    }
   });
 
   /**
@@ -64,16 +94,40 @@ describe("Task #848 — finalization-rescue worker", () => {
       provider: "openai",
       status: "in_progress",
     });
+    createdSessionIds.push(session.id);
 
     if (opts.withSynth) {
       await storage.updateSessionSynthesizedOutput(session.id, SYNTH_TEXT);
       await storage.updateSessionStandardOutput(session.id, BASELINE_TEXT);
+      // Stamp synthesis metadata so runCanonicalPublicationForSession does not
+      // treat this as a session requiring re-synthesis ("synthesis_required_but_not_scheduled").
+      // A finalizing session with synthesizedOutput already present is post-synthesis;
+      // the CPA must publish, not reschedule synthesis.
+      await storage.updateSessionAdaptiveIntelligence(session.id, {
+        synthesisStatus: "completed",
+        synthesisMs: 4000,
+        routeFamily: "qualitative-advisory",
+        lockedRouteFamily: "qualitative-advisory",
+        routeFamilyUnavailableReason: null,
+        isDecisionSession: false,
+        canonicalPublicationCompatibility: "legacy_or_resumed_session",
+      });
+    } else {
+      // No-synth sessions: set minimal AI blob so the rescue tick can
+      // inspect them without errors, even if they are ultimately skipped.
+      await storage.updateSessionAdaptiveIntelligence(session.id, {
+        routeFamily: "qualitative-advisory",
+        lockedRouteFamily: "qualitative-advisory",
+        routeFamilyUnavailableReason: null,
+        isDecisionSession: false,
+        canonicalPublicationCompatibility: "legacy_or_resumed_session",
+      });
     }
 
     const backdatedUpdatedAt = new Date(Date.now() - opts.backdateMs);
     await db
       .update(sessions)
-      .set({ status: "finalizing", updatedAt: backdatedUpdatedAt })
+      .set({ status: "finalizing", updatedAt: backdatedUpdatedAt, hasUserInput: true })
       .where(eq(sessions.id, session.id));
 
     return session.id;

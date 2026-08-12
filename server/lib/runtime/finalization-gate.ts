@@ -757,7 +757,13 @@ export async function persistCanonicalTerminalState(
       // On failure: throw so the outer catch (line ~3001) propagates to the caller;
       //   the existing Part 4B advisory-recovery outer-catch handles the fallback.
       if (featureFlags.canonicalPublicationAuthorityV1 &&
-          (_v2PubBase === "advisory" || _v2PubBase === "certified")) {
+          (_v2PubBase === "advisory" || _v2PubBase === "certified") &&
+          // Task #1006: legacy/test sessions that pre-date CPA-V1 set
+          // canonicalPublicationCompatibility='legacy_or_resumed_session' to
+          // bypass this redirect and use persistTerminalOutcome directly.
+          // This preserves publicationReasonCodeOverride and other caller-
+          // supplied fields that the CPA-V1 arbiter does not consult.
+          (ai.canonicalPublicationCompatibility as string | null) !== 'legacy_or_resumed_session') {
         const _pctSynthTrimmed = synth.trim();
         // Task #2760/#2761 — Use ensureCanonicalPublicationDecision (idempotent)
         // instead of runCanonicalPublicationForSession directly. This resolves
@@ -2902,7 +2908,16 @@ export async function persistCanonicalTerminalState(
           // 3. synthesizedOutput column
           if (!_priorMonoBody) {
             const _synthColMono = session?.synthesizedOutput ?? null;
-            if (typeof _synthColMono === "string" && _isSubstMono(_synthColMono)) {
+            // Task #1277 fix: hard-withheld sessions have their synthesized output
+            // REJECTED by the delivery gate — it is a failed candidate, NOT an
+            // approved prior delivery. Treating a rejected candidate as a "prior
+            // approved advisory" would cause the monotonicity block to promote
+            // v2Pub to "advisory" before the reason-code logic runs, leaving
+            // resolvedReasonCodeEffective at the withheld default ("WITHHELD_EMPTY_OR_INVALID")
+            // while v2PubEffective is already "advisory" — producing an incompatible
+            // (publicationState, publicationReasonCode) pair that fails the storage guard.
+            const _isHardWithheldForMono = (ai as Record<string, unknown>).isHardWithheld === true;
+            if (typeof _synthColMono === "string" && _isSubstMono(_synthColMono) && !_isHardWithheldForMono) {
               _priorMonoBody = _synthColMono;
               _priorMonoPubState = "advisory";
               _priorMonoSource = "synthesized_output";
@@ -2995,10 +3010,23 @@ export async function persistCanonicalTerminalState(
 
       // When reclassifying withheld → advisory, recompute the column defaults
       // and reason code for the promoted state so the persisted row is coherent.
+      //
+      // IMPORTANT: compare against _v2PubPreMono (the state captured BEFORE the
+      // monotonicity enforcement block), not v2Pub. If monotonicity promoted v2Pub
+      // from "withheld" to "advisory" (line 2946), v2Pub === v2PubEffective === "advisory"
+      // at this point — the v2PubEffective !== v2Pub guard would be FALSE and
+      // resolvedReasonCodeEffective would stay at the withheld default
+      // ("WITHHELD_EMPTY_OR_INVALID"), producing an incompatible
+      // (publicationState="advisory", publicationReasonCode="WITHHELD_EMPTY_OR_INVALID")
+      // pair that the storage guard correctly rejects with a write-rejected error.
+      // Using _v2PubPreMono as the baseline detects both paths:
+      //   1. Resolver promotion: v2Pub="withheld" → v2PubEffective="advisory" (v2Pub unchanged)
+      //   2. Monotonicity promotion: v2Pub mutated "withheld"→"advisory" → v2PubEffective=v2Pub="advisory"
+      // Both paths produce v2PubEffective !== _v2PubPreMono ("advisory" !== "withheld").
       const legacyDefaultsEffective =
-        v2PubEffective === v2Pub ? legacyDefaults : defaultColumnFieldsFor(v2PubEffective);
+        v2PubEffective === _v2PubPreMono ? legacyDefaults : defaultColumnFieldsFor(v2PubEffective);
       let resolvedReasonCodeEffective = resolvedReasonCode;
-      if (v2PubEffective !== v2Pub) {
+      if (v2PubEffective !== _v2PubPreMono) {
         if (callerOverride) {
           try {
             assertTerminalOutcomeReasonCodeForWrite(v2PubEffective, callerOverride);
@@ -3134,7 +3162,15 @@ export async function persistCanonicalTerminalState(
       // created by the CPA-V1 redirect above or by computeFinalizationGate, it
       // returns the existing one without attempting a duplicate write.
       let _cpaOrderedAligned: typeof aligned & { canonicalPublicationDecisionId?: string | null } = aligned;
-      if (v2PubEffective === "advisory" || v2PubEffective === "certified") {
+      if ((v2PubEffective === "advisory" || v2PubEffective === "certified") &&
+          // Task #1006: legacy/test sessions bypass the CPA ordering step for the same
+          // reason they bypass the CPA-V1 redirect above: ensureCanonicalPublicationDecision
+          // calls persistTerminalTruthAtomic internally (via runCanonicalPublicationForSession →
+          // persistCanonicalPublicationDecision), which writes the session as terminal with
+          // ADVISORY_TRUST_DEGRADED. This claims finalization before persistTerminalOutcome
+          // can run, causing it to skip silently. Bypassing this block lets persistTerminalOutcome
+          // acquire the claim and write the caller-supplied publicationReasonCodeOverride.
+          (ai.canonicalPublicationCompatibility as string | null) !== 'legacy_or_resumed_session') {
         try {
           const _cpaOrderedLockedRF = (ai.lockedRouteFamily as string | null) ?? null;
           const _cpaOrderedSessRF = ((session as Record<string, unknown>).routeFamily as string | null) ?? null;

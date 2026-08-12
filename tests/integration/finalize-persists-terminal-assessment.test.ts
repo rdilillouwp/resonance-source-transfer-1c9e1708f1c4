@@ -28,6 +28,12 @@ describe("Task #936 — updateSessionFinalizationStatus persists terminalAssessm
       provider: "openai",
       status: "in_progress",
     });
+    // Mark legacy-compatible so CPA-V1 guard allows updateSessionFinalizationStatus
+    // calls. This test validates that the legacy writer persists terminalAssessment,
+    // not that the CPA path is taken.
+    await storage.updateSessionAdaptiveIntelligence(session.id, {
+      canonicalPublicationCompatibility: "legacy_or_resumed_session",
+    });
     await storage.updateSessionSynthesizedOutput(
       session.id,
       "Synthesized output for the terminal-assessment persistence test. This text is long enough to satisfy any minimum-length guard the storage layer enforces on the synthesized output column when finalizing a session.",

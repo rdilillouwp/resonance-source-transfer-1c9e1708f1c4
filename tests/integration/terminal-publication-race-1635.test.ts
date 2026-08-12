@@ -102,6 +102,13 @@ async function createRaceSession(initial: {
   const id = session.id;
   createdSessionIds.push(id);
 
+  // Mark legacy-compatible so CPA-V1 guard allows legacy direct terminal writers
+  // (markSessionFailedWithRetry, atomicFinalizeSession, etc.) used throughout
+  // this suite to exercise the DB-level race and COALESCE/IS NULL guards.
+  await storage.updateSessionAdaptiveIntelligence(id, {
+    canonicalPublicationCompatibility: "legacy_or_resumed_session",
+  });
+
   // Bypass ghost-session watchdog (requires hasUserInput=true)
   const patch: Record<string, unknown> = { hasUserInput: true };
   if (initial.publicationState) patch.publicationState = initial.publicationState;

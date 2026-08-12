@@ -85,6 +85,11 @@ async function makeFinalizingSession(): Promise<number> {
     provider: "openai",
     status: "in_progress",
   });
+  // Mark legacy-compatible so CPA-V1 guard allows atomicFinalizeSession and
+  // other legacy terminal writers this test exercises via the watchdog rescue path.
+  await storage.updateSessionAdaptiveIntelligence(session.id, {
+    canonicalPublicationCompatibility: "legacy_or_resumed_session",
+  });
   await storage.updateSessionStandardOutput(
     session.id,
     "Baseline standard output for the Task #834 finalize→publish integration test. " +

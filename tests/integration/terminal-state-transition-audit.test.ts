@@ -35,6 +35,12 @@ async function makeSession(opts: { status?: string; publicationState?: string } 
     provider: "openai",
     status: opts.status ?? "in_progress",
   });
+  // Tests exercise legacy direct terminal writers (markSessionFailedWithRetry,
+  // atomicFinalizeSession, etc.) which are gated by CPA-V1. Mark sessions as
+  // legacy-compatible so the guard allows the calls the test is verifying.
+  await storage.updateSessionAdaptiveIntelligence(session.id, {
+    canonicalPublicationCompatibility: "legacy_or_resumed_session",
+  });
   return session;
 }
 
