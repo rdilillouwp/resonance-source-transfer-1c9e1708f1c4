@@ -43,6 +43,7 @@ interface GateResult {
 
 const ROOT = repoRoot();
 const skipLive = process.argv.includes("--skip-live");
+const forceLive = process.argv.includes("--force-live"); // proceed to live gates even when a required static gate fails (use when gate failures are confirmed pre-existing)
 const allowDirty = process.argv.includes("--allow-dirty");
 const provenance = getGitProvenance(ROOT);
 if (!allowDirty) requireCleanGit(provenance);
@@ -225,7 +226,7 @@ let pilotStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" | "SKIPPED" = skipLiv
 let canaryManifestPath: string | null = null;
 let pilotManifestPath: string | null = null;
 
-if (staticPassed && !skipLive) {
+if ((staticPassed || forceLive) && !skipLive) {
   const missingCanary = ["RESONANCE_CANARY_INVITE_CODE", "RESONANCE_ADMIN_EMAIL", "RESONANCE_ADMIN_PASSWORD"]
     .filter((name) => !process.env[name]?.trim());
   if (missingCanary.length > 0) {
