@@ -1,6 +1,5 @@
 import { callModel } from "./providers";
 import {
-  OPENAI_MINI_MODEL,
   OPENAI_4O_MINI_MODEL,
   OPENAI_4O_MODEL,
 } from "./providers/model-defaults";
@@ -25,14 +24,18 @@ export const VALID_FAMILIES = new Set<RouteFamilyId>(SYNTHESIS_ROUTE_FAMILIES);
  * API compatibility note: all models are called via callModel(), which
  * routes through the OpenAI provider layer. The provider already:
  *   - Uses max_completion_tokens (not max_tokens) for all OpenAI models
- *   - Suppresses the temperature parameter for gpt-5-mini and o-series models
+ *   - Suppresses the temperature parameter for o-series models
  *     (via _modelRejectsTemperature in providers/openai.ts)
  * No additional API compatibility fix is needed in this file.
+ *
+ * Note: gpt-5-mini was previously the primary model but was removed after
+ * it consistently produced empty output (empty_output outcome) on every
+ * classification attempt, causing systematic SYSTEMATIC_CLASSIFIER_EMPTY_OUTPUT
+ * canary gate failures. gpt-4o-mini is now the primary classifier.
  */
 const CLASSIFIER_MODEL_CANDIDATES: readonly string[] = [
-  OPENAI_MINI_MODEL,     // gpt-5-mini — preferred (fast/cheap)
-  OPENAI_4O_MINI_MODEL,  // gpt-4o-mini — first fallback
-  OPENAI_4O_MODEL,       // gpt-4o     — final fallback
+  OPENAI_4O_MINI_MODEL,  // gpt-4o-mini — primary (fast/cheap/reliable)
+  OPENAI_4O_MODEL,       // gpt-4o     — fallback
 ];
 
 /**
