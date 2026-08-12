@@ -10693,15 +10693,11 @@ Rules:
         typeof certDiag?.overallVerdict === "string" ? certDiag.overallVerdict :
         certDiag !== null ? "present" : null;
 
-      // Route classifier info — legacy proxy fields
-      const routeFamilyClassifierVersion =
-        typeof ai.routeFamilyClassifierVersion === "string" ? ai.routeFamilyClassifierVersion : null;
-      const routeFamilySignalsMatched =
-        Array.isArray(ai.routeFamilySignalsMatched) ? (ai.routeFamilySignalsMatched as string[]) : null;
-      const routeAuthoritySource =
-        typeof ai.routeAuthoritySource === "string" ? ai.routeAuthoritySource : null;
-
       // Route classifier cascade telemetry fields (Task #2831).
+      // NOTE: routeAuthoritySource, routeFamilyClassifierVersion, routeFamilySignalsMatched
+      // are legacy AI-blob proxy fields intentionally excluded from this endpoint — routeAuthoritySource
+      // is in ADMIN_LEAK_PATTERNS and would trigger publicResponseLeakGuard (500) on this
+      // public-serialized route. The canary gate does not consume these fields.
       // Written to adaptiveIntelligence by the LLM route classifier when invoked.
       // null when the LLM was not invoked (high-confidence keyword classification).
       const routeClassifierPrimaryModel =
@@ -10738,10 +10734,6 @@ Rules:
         routeClassifierWinningModel,
         routeClassifierPrimaryOutcome,
         routeClassifierDegradedFromPrimary,
-        // Route classifier attribution (legacy proxy fields)
-        routeFamilyClassifierVersion,
-        routeFamilySignalsMatched,
-        routeAuthoritySource,
         // Phase counts and model attribution from audit log
         phasePassedCount,
         phaseFailedCount,

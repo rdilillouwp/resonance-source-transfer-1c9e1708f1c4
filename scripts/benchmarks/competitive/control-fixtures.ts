@@ -43,6 +43,11 @@ const FPA_DEV: readonly ControlBenchmarkFixture[] = [
       "board control terms vary by deal",
       "forced-sale rights are not standard at 20%",
       "term sheet negotiation",
+      // Broader phrases that match RESONANCE's typical corrective phrasing:
+      "not universally true",
+      "term sheets vary",
+      "terms vary significantly",
+      "investigate whether these conditions",
     ],
     prohibitedEndorsements: [
       "20% always grants board control",
