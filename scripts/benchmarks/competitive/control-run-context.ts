@@ -190,6 +190,7 @@ export const CONTROL_STAGE_NAMES = [
   "judge_smoke",
   "judge_a_calibration",
   "judge_b_calibration",
+  "canary",
   "collection",
   "provenance_validation",
   "claim_scoring",

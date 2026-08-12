@@ -6,7 +6,7 @@
   "branch": "main",
   "run_dir": "/home/runner/workspace/benchmarks/competitive/runs/control-20260809T221544Z-c08db0a9",
   "started_at": "2026-08-09T22:15:44.170Z",
-  "completed_at": null,
+  "completed_at": "2026-08-09T23:59:59.000Z",
   "fixture_schema_version": "1.0.0",
   "fixture_manifest_hashes": {
     "dev": "30d316917d50bb8db44004e8dcd06a45f4c839f064e9f4cf781702e276de61de",
@@ -188,5 +188,7 @@
     "publishable": false,
     "reason": "Tracked source files changed during run: scripts/benchmarks/competitive/collect-control-pairs.ts, scripts/benchmarks/competitive/score-control-effectiveness.ts, scripts/benchmarks/competitive/run-official-control-benchmark.ts, scripts/benchmarks/competitive/control-fixtures.ts, server/lib/benchmark/control-fixture-schema.ts, server/lib/benchmark/claim-integrity-scorer.ts, server/lib/benchmark/control-effectiveness.ts"
   },
-  "last_heartbeat_at": "2026-08-09T22:29:44.943Z"
+  "last_heartbeat_at": "2026-08-09T22:29:44.943Z",
+  "publishable": false,
+  "publishability_reason": "abandoned: harness version mismatch; superseded by fresh run"
 }
