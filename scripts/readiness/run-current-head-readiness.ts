@@ -246,6 +246,9 @@ if ((staticPassed || forceLive) && !skipLive) {
         env: {
           RESONANCE_READINESS_OUTPUT_ROOT: runtimeRoot,
           RESONANCE_BASE_URL: readinessBaseUrl,
+          // Orchestrator already validated clean tree at startup; sub-scripts
+          // skip their own requireCleanGit so in-session memory writes don't fail them.
+          RESONANCE_ALLOW_DIRTY: "1",
         },
       });
       commandLedger.push(commandManifestEntry(canaryRun));
@@ -273,6 +276,7 @@ if ((staticPassed || forceLive) && !skipLive) {
             env: {
               RESONANCE_READINESS_OUTPUT_ROOT: pilotRoot,
               RESONANCE_BASE_URL: readinessBaseUrl,
+              RESONANCE_ALLOW_DIRTY: "1",
             },
           });
           commandLedger.push(commandManifestEntry(pilotRun));

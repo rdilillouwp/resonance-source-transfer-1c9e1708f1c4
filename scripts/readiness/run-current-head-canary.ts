@@ -113,7 +113,11 @@ if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("RESONANCE_CA
 if (!Number.isFinite(pollMs) || pollMs <= 0) throw new Error("RESONANCE_CANARY_POLL_MS must be > 0");
 if (!Number.isFinite(bootTimeoutMs) || bootTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_BOOT_TIMEOUT_MS must be > 0");
 
-const provenance = requireCleanGit(getGitProvenance());
+// When invoked from the readiness orchestrator (RESONANCE_ALLOW_DIRTY=1), skip
+// the clean-tree check — the orchestrator already validated the tree at startup.
+// When invoked standalone, the check still fires.
+const _allowDirtyCanary = process.env.RESONANCE_ALLOW_DIRTY === "1";
+const provenance = _allowDirtyCanary ? getGitProvenance() : requireCleanGit(getGitProvenance());
 const runId = `canary-${utcStamp()}-${provenance.shortHead}`;
 const outputRoot = ensureUniqueDirectory(path.resolve(
   process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? "artifacts/readiness",

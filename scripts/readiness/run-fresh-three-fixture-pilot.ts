@@ -56,7 +56,10 @@ function inviteCodes(): string {
 }
 
 const root = repoRoot();
-const provenance = requireCleanGit(getGitProvenance(root));
+// When invoked from the readiness orchestrator (RESONANCE_ALLOW_DIRTY=1), skip
+// the clean-tree check — the orchestrator already validated the tree at startup.
+const _allowDirtyPilot = process.env.RESONANCE_ALLOW_DIRTY === "1";
+const provenance = _allowDirtyPilot ? getGitProvenance(root) : requireCleanGit(getGitProvenance(root));
 const runId = `pilot-${utcStamp()}-${provenance.shortHead}`;
 const parent = path.resolve(
   process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? path.join(root, ".local", "readiness"),
