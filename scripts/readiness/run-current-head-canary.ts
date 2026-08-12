@@ -390,10 +390,17 @@ try {
   writeResponse("06_owner_output_provenance.json", outputProvenance.text);
   writeResponse("07_owner_phase_models.json", phaseModels.text);
   writeResponse("08_full_export.json", fullExport.text);
-  if (!audit.ok || !outputProvenance.ok || !phaseModels.ok || !fullExport.ok || !fullExport.json) {
+  // audit-trace, output-provenance, and phase-models are all required — they are the
+  // authoritative sources for phase attribution, ledger verification, and model coverage.
+  // full-export is best-effort: sessions with status=completed_with_errors (DEGRADED_DECISION)
+  // have a sealed publication ledger but the full-export endpoint historically only accepted
+  // status=completed.  A 400 from full-export must not zero out the three successful
+  // observability endpoints.  We record its outcome independently and only fail if the
+  // three required endpoints are unavailable.
+  if (!audit.ok || !audit.json || !outputProvenance.ok || !phaseModels.ok) {
     throw new Error(
-      `Linked observability failed: audit=${audit.status} provenance=${outputProvenance.status} ` +
-      `phaseModels=${phaseModels.status} export=${fullExport.status}`,
+      `Required linked observability failed: audit=${audit.status} provenance=${outputProvenance.status} ` +
+      `phaseModels=${phaseModels.status} (export=${fullExport.status} — best-effort, not required)`,
     );
   }
 
@@ -490,13 +497,17 @@ try {
     );
   }
 
+  // Set each flag independently so callers can see which endpoints succeeded.
+  // fullExport is best-effort (see gate comment above) — certified / advisory /
+  // completed_with_errors sessions all have a sealed publication ledger even when
+  // the full-export endpoint returns 4xx.
   linkedEvidence = {
-    auditTrace: true,
-    outputProvenance: true,
-    fullExport: true,
-    ownerPhaseModels: true,
-    phaseTimings: true,
-    modelAttribution: true,
+    auditTrace: audit.ok && !!audit.json,
+    outputProvenance: outputProvenance.ok && !!outputProvenance.json,
+    fullExport: fullExport.ok && !!fullExport.json,
+    ownerPhaseModels: phaseModels.ok && !!phaseModels.json,
+    phaseTimings: timingRecordCount > 0,
+    modelAttribution: attributedPhaseCount > 0,
     canonicalPublication: true,
   };
 } catch (error) {

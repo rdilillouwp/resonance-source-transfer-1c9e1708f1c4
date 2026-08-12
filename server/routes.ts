@@ -8146,14 +8146,20 @@ export async function registerRoutes(
       ]);
 
       if (!session) return res.status(404).json({ message: "Session not found" });
-      if (session.status !== "completed") {
+      // Export is available for any fully-terminal session that has a sealed publication
+      // ledger.  "completed" is the clean path; "completed_with_errors" (DEGRADED_DECISION)
+      // is equally terminal and equally sealed — the runtime cannot write that status without
+      // going through the finalization lease.  Non-terminal statuses (in_progress, failed,
+      // failed_recoverable, etc.) are still rejected.
+      const FULL_EXPORT_ELIGIBLE_STATUSES = new Set(["completed", "completed_with_errors"]);
+      if (!FULL_EXPORT_ELIGIBLE_STATUSES.has(session.status)) {
         return res.status(400).json({ message: "Export is only available for completed sessions" });
       }
 
       const protocol = await storage.getProtocol(session.protocolId);
 
       let finalBundleRecord = bundleRecord;
-      if (!finalBundleRecord && session.status === "completed") {
+      if (!finalBundleRecord && FULL_EXPORT_ELIGIBLE_STATUSES.has(session.status)) {
         const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
         await assembleOutputBundle(sessionId);
         finalBundleRecord = await storage.getOutputBundleBySession(sessionId);
