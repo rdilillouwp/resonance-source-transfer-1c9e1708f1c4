@@ -90,7 +90,7 @@ isValidation = true
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "RESONANCE_ADMIN_EMAIL=$ADMIN_EMAIL RESONANCE_ADMIN_PASSWORD=$ADMIN_PASSWORD npm run readiness:all"
+args = "RESONANCE_ADMIN_EMAIL=$ADMIN_EMAIL RESONANCE_ADMIN_PASSWORD=$ADMIN_PASSWORD npx tsx scripts/readiness/run-current-head-readiness.ts --force-live"
 
 [[workflows.workflow]]
 name = "benchmark-official-part1"
