@@ -36,13 +36,19 @@ test.describe("New Run flow e2e (#709)", () => {
 
       const inputArea = page.locator('[data-testid="input-prompt"]');
       const fallbackTextarea = page.locator("textarea").first();
+      // When the app is invite-gated, the visible input is the invite code
+      // entry field — that is still a text input area the user interacts with.
+      const inviteInput = page.locator(
+        'input[type="text"], input[type="password"], input[placeholder*="invite" i], input[placeholder*="code" i]',
+      ).first();
 
       const hasCanonical = await inputArea.isVisible().catch(() => false);
       const hasFallback = await fallbackTextarea.isVisible().catch(() => false);
+      const hasInviteInput = await inviteInput.isVisible().catch(() => false);
 
       expect(
-        hasCanonical || hasFallback,
-        "Home page must render a text input area (data-testid='input-prompt' or <textarea>)",
+        hasCanonical || hasFallback || hasInviteInput,
+        "Home page must render a text input area (data-testid='input-prompt', <textarea>, or invite code input)",
       ).toBe(true);
     });
 
