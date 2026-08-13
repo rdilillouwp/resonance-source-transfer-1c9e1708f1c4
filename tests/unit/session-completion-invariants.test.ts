@@ -120,7 +120,7 @@ describe("classifyGhostInProgress", () => {
     const result = classifyGhostInProgress({
       hasSessionInput: false,
       phaseExecutionCount: 0,
-      hasHeartbeat: false,
+      mostRecentHeartbeatAgeMs: null,
       sessionAgeMs: 90_000,
     });
     expect(result).toBe("no_input_recorded");
@@ -130,8 +130,8 @@ describe("classifyGhostInProgress", () => {
     const result = classifyGhostInProgress({
       hasSessionInput: true,
       phaseExecutionCount: 0,
-      hasHeartbeat: false,
-      sessionAgeMs: 90_000,
+      mostRecentHeartbeatAgeMs: null,
+      sessionAgeMs: 130_000,
     });
     expect(result).toBe("execution_pipeline_stalled");
   });
@@ -140,7 +140,7 @@ describe("classifyGhostInProgress", () => {
     const result = classifyGhostInProgress({
       hasSessionInput: true,
       phaseExecutionCount: 3,
-      hasHeartbeat: true,
+      mostRecentHeartbeatAgeMs: 10_000,
       sessionAgeMs: 30_000,
     });
     expect(result).toBeNull();

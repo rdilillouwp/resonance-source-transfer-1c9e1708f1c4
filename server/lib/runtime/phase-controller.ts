@@ -58,6 +58,7 @@ import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEf
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
+import { EXECUTION_HEARTBEAT_INTERVAL_MS, startExecutionHeartbeat } from "./execution-heartbeat";
 // Task #1026 — diagnostic-only Runtime Attribution recorder. All entry
 // points are no-ops when RUNTIME_ATTRIBUTION_ENABLED is OFF.
 import { recordPhaseStart as __attribRecordPhaseStart, recordPhaseEnd as __attribRecordPhaseEnd, finalizeAndPersist as __attribFinalize } from "./attribution-recorder";
@@ -11128,8 +11129,11 @@ export interface RunToCompletionOpts {
   prePhaseGuard?: (phaseId: string, phaseIndex: number) => Promise<"continue" | "abort" | "restart">;
 
   // ── Group heartbeat ──────────────────────────────────────────────────────────
-  /** Fire-and-forget callback emitted before each group. Errors are swallowed. */
-  onGroupHeartbeat?: (groupPhaseIds: string[], firstIndex: number) => void;
+  /**
+   * Awaited before each group dispatch. The canonical wrapper uses this as the
+   * durable liveness handoff; caller callback failures remain non-fatal.
+   */
+  onGroupHeartbeat?: (groupPhaseIds: string[], firstIndex: number) => void | Promise<void>;
 
   // ── Ethics route indicator ────────────────────────────────────────────────────
   /**
@@ -11262,12 +11266,64 @@ export async function runSessionToCompletion(
   signal?: AbortSignal,
   opts?: RunToCompletionOpts,
 ): Promise<RunSessionToCompletionResult> {
-  // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
-  // so concurrent sessions never contaminate each other's LLM-call tallies.
-  const { runWithLlmCallCounter } = await import("./providers");
-  return runWithLlmCallCounter(() => runSessionToCompletionInner(
-    sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, opts,
-  ));
+  // Acquire a durable pre-phase liveness lease before any long execution-engine
+  // preflight/DG/governor work.  The ghost watchdog observes this audit action
+  // cross-process, so legitimate zero-phase work cannot be mistaken for a ghost.
+  const executionHeartbeat = await startExecutionHeartbeat(
+    sessionId,
+    entry => storage.createAuditLog(entry),
+    { source: "runSessionToCompletion" },
+  );
+
+  let firstGroupDispatchObserved = false;
+  const callerOnGroupHeartbeat = opts?.onGroupHeartbeat;
+  const heartbeatAwareOpts: RunToCompletionOpts = {
+    ...(opts ?? {}),
+    onGroupHeartbeat: async (groupPhaseIds: string[], firstIndex: number) => {
+      // Handoff the liveness lease to the phase contract before any serial or
+      // parallel member can dispatch. Keep the pre-phase lease alive until this
+      // durable write succeeds so there is no zero-heartbeat transition gap.
+      await storage.createAuditLog({
+        sessionId,
+        action: "phase_heartbeat",
+        details: {
+          phaseIndex: firstIndex,
+          phaseIds: groupPhaseIds,
+          stage: "pre_group_dispatch",
+          source: "runSessionToCompletion",
+          timestamp: Date.now(),
+        },
+      });
+
+      if (!firstGroupDispatchObserved) {
+        firstGroupDispatchObserved = true;
+        executionHeartbeat.stop();
+      }
+
+      // Preserve the historical non-fatal callback contract for callers.
+      try {
+        await callerOnGroupHeartbeat?.(groupPhaseIds, firstIndex);
+      } catch (error) {
+        console.warn(
+          `[RUN-TO-COMPLETION] onGroupHeartbeat callback failed for session ${sessionId}:`,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    },
+  };
+
+  try {
+    // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
+    // so concurrent sessions never contaminate each other's LLM-call tallies.
+    const { runWithLlmCallCounter } = await import("./providers");
+    return await runWithLlmCallCounter(() => runSessionToCompletionInner(
+      sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, heartbeatAwareOpts,
+    ));
+  } finally {
+    // Idempotent: clears the interval on every pre-dispatch return/throw and is
+    // already stopped once first group dispatch transfers liveness ownership.
+    executionHeartbeat.stop();
+  }
 }
 
 async function runSessionToCompletionInner(
@@ -11568,6 +11624,43 @@ async function runSessionToCompletionInner(
     // that leaves only 1 remaining member falls through to the serial path.
     const useParallel = !_disableParallel && _effectiveGroup.length > 1;
 
+    // ── Pre-dispatch heartbeat + decision-override guard ─────────────────────
+    // This MUST run before both the parallel and serial paths.  In particular,
+    // no Promise.all/advanceSession call may start before the guard has had the
+    // opportunity to abort/restart the group.
+    if (opts) {
+      if (opts.onGroupHeartbeat) {
+        await opts.onGroupHeartbeat(_effectiveGroup, _effectiveGroupStart);
+      }
+      if (opts.prePhaseGuard) {
+        for (let _pgK = 0; _pgK < _effectiveGroup.length; _pgK++) {
+          const _pgPhaseId = _effectiveGroup[_pgK];
+          const _pgDecision = await opts.prePhaseGuard(
+            _pgPhaseId,
+            _effectiveGroupStart + _pgK,
+          ).catch(() => "continue" as const);
+          if (_pgDecision === "abort") {
+            clearSessionCache(sessionId);
+            return {
+              finalized: false,
+              hardlocked: true,
+              hardlockReason: `prePhaseGuard aborted ${_pgPhaseId}`,
+              phaseEvents,
+            };
+          }
+          if (_pgDecision === "restart") {
+            clearSessionCache(sessionId);
+            return {
+              finalized: false,
+              hardlocked: false,
+              restartRequested: true,
+              phaseEvents,
+            };
+          }
+        }
+      }
+    }
+
     const runOneSingle = async (phaseId: string) => {
       const startTs = Date.now();
       const llmCallsBefore = getActiveLlmCallCount();
@@ -11803,34 +11896,6 @@ async function runSessionToCompletionInner(
           }
         } finally {
           await storage.releaseSessionLock(sessionId);
-        }
-      }
-    }
-
-    // ── Pre-phase guard: decision-override breach + heartbeat ─────────────────
-    // Runs before every group dispatch (serial and parallel). When prePhaseGuard
-    // returns "abort" for any member, the session is immediately terminated.
-    // onGroupHeartbeat is fire-and-forget.
-    if (opts) {
-      if (opts.onGroupHeartbeat) {
-        try { opts.onGroupHeartbeat(_effectiveGroup, _effectiveGroupStart); } catch (_hbE) { /* fire-and-forget */ }
-      }
-      if (opts.prePhaseGuard) {
-        for (let _pgK = 0; _pgK < _effectiveGroup.length; _pgK++) {
-          const _pgPhaseId = _effectiveGroup[_pgK];
-          const _pgDecision = await opts.prePhaseGuard(_pgPhaseId, _effectiveGroupStart + _pgK).catch(() => "continue" as const);
-          if (_pgDecision === "abort") {
-            clearSessionCache(sessionId);
-            return { finalized: false, hardlocked: true, hardlockReason: `prePhaseGuard aborted ${_pgPhaseId}`, phaseEvents };
-          }
-          if (_pgDecision === "restart") {
-            // Caller (e.g. runSequentialLoop) wants to stop this pass cleanly and
-            // re-drive the session with a mutated route (decision-route reroute).
-            // Return without hardlocking so the caller can call atomicIncrementGenerationAndUpdateRoute
-            // and re-call runSessionToCompletion for the new route.
-            clearSessionCache(sessionId);
-            return { finalized: false, hardlocked: false, restartRequested: true, phaseEvents };
-          }
         }
       }
     }
@@ -12942,7 +13007,10 @@ async function advanceSessionInner(
   // heartbeat ≤ watchdogTimeout / 3 (so at least 3 heartbeats fit in the
   // detection window before a stale-loop alarm could possibly fire). At
   // 120s vs 480s, that's 4 heartbeats per window — comfortably safe.
-  const HEARTBEAT_INTERVAL_MS = 120_000;
+  // Use the same 30s cadence as pre-phase liveness. The ghost watchdog's
+  // 120s stale threshold therefore has four heartbeat opportunities instead
+  // of racing a 120s heartbeat timer at the exact same boundary.
+  const HEARTBEAT_INTERVAL_MS = EXECUTION_HEARTBEAT_INTERVAL_MS;
   // Task #2219 — top layer of the ordered timeout hierarchy, derived from the
   // coalescer eviction layer plus the watchdog margin (= 480_000 at the 180_000
   // provider-call default, matching the routes.ts stageThresholds value). The

@@ -4416,7 +4416,7 @@ export async function registerRoutes(
           const isLoopActive = activeSequentialLoops.has(s.id);
 
           const recentLogs = auditLogsBatch.get(s.id) || [];
-          const heartbeats = recentLogs.filter(l => l.action === "heartbeat" || l.action === "phase_heartbeat");
+          const heartbeats = recentLogs.filter(l => l.action === "execution_heartbeat" || l.action === "heartbeat" || l.action === "phase_heartbeat");
           // recentLogs are DESC ordered (newest first), so [0] is the most recent heartbeat.
           const lastHeartbeat = heartbeats.length > 0 ? heartbeats[0] : null;
           const lastHeartbeatAge = lastHeartbeat ? Date.now() - new Date(lastHeartbeat.createdAt).getTime() : null;
@@ -4441,7 +4441,7 @@ export async function registerRoutes(
           // If the currently-active stage's last heartbeat is still within its threshold, the session
           // is ALIVE (just in a long-running stage) and must NOT be marked stuck.
           const stageHeartbeatActions: Record<string, string[]> = {
-            phase_execution: ["heartbeat", "phase_heartbeat"],
+            phase_execution: ["execution_heartbeat", "heartbeat", "phase_heartbeat"],
             synthesis:       ["synthesis_heartbeat", "synthesis_started"],
             finalization:    ["finalization_heartbeat", "finalization_started"],
             baseline:        ["baseline_heartbeat", "baseline_started"],
@@ -5456,7 +5456,7 @@ export async function registerRoutes(
           const earlyKind = classifyGhostInProgress({
             hasSessionInput,
             phaseExecutionCount: 0,
-            hasHeartbeat: false,
+            mostRecentHeartbeatAgeMs: null,
             sessionAgeMs: sessionAge,
           });
           if (earlyKind === "no_input_recorded") {
@@ -5565,25 +5565,33 @@ export async function registerRoutes(
           // Task #751: column-driven check, no audit-log scan.
           const hasSessionInput = s.hasUserInput === true;
           if (hasSessionInput) {
-            const logs = await storage.getAuditLogs(s.id, 50);
+            // Pull a bounded-but-wide slice because pre-phase execution can emit
+            // multiple diagnostic rows between 30s execution heartbeats.
+            const logs = await storage.getAuditLogs(s.id, 200);
             const phaseExecs = await storage.getPhaseExecutions(s.id).catch(() => []);
-            const hasHeartbeat = logs.some(l => l.action === "phase_heartbeat" || l.action === "heartbeat");
-            // Task #764: shared classification predicate (see import above).
-            // Task #1508: raise threshold to 120 s so sessions waiting in the concurrency
-            // throttle queue (up to 11 sessions in a 15-parallel QA run with MAX_CONCURRENT=4)
-            // are not mis-classified as stalled before they have had time to acquire a slot
-            // and emit their first phase_execution row.  The phase_heartbeat written just
-            // before advanceSession() is called (see parallel/serial dispatch paths above)
-            // provides a first line of defence; this extended threshold is belt-and-suspenders.
+            const _heartbeatAgeMs = computeHeartbeatAgeMs(
+              logs as Array<{ action: string; createdAt: string | Date }>,
+              now,
+            );
+            // A heartbeat is a lease, not a boolean exemption.  A zero-phase
+            // session is only stalled when the newest durable execution/phase
+            // heartbeat is absent or older than the 120s stall threshold.
             const stallKind = classifyGhostInProgress({
               hasSessionInput,
               phaseExecutionCount: phaseExecs.length,
-              hasHeartbeat,
+              mostRecentHeartbeatAgeMs: _heartbeatAgeMs,
               sessionAgeMs: sessionAge,
               stallThresholdMs: 120_000,
             });
             if (stallKind === "execution_pipeline_stalled") {
-              console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
+              const _heartbeatDescription = _heartbeatAgeMs === null
+                ? "no heartbeat ever observed"
+                : `last heartbeat stale by ${Math.round(_heartbeatAgeMs / 1000)}s`;
+              console.warn(
+                `[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions; ` +
+                `${_heartbeatDescription} after ${Math.round(sessionAge / 1000)}s — ` +
+                `marking failed (execution_pipeline_stalled)`,
+              );
               const ghostTransition = await failSession(s.id, 0, "Routes terminal write (route_failed)");
               if (!ghostTransition.applied) {
                 // Another writer raced and wrote a terminal state before this watchdog — do NOT restore credits.
@@ -5606,7 +5614,9 @@ export async function registerRoutes(
                   reason: "execution_pipeline_stalled",
                   sessionAgeMs: sessionAge,
                   hasSessionInput: true,
-                  phaseExecutionCount: 0,
+                  phaseExecutionCount: phaseExecs.length,
+                  mostRecentHeartbeatAgeMs: _heartbeatAgeMs,
+                  stallThresholdMs: 120_000,
                   detectedAt: now,
                 },
               });
@@ -5672,12 +5682,6 @@ export async function registerRoutes(
             // phases. Uses the canonical terminal writer (hard_withhold path) so the user
             // receives a clean withheld/advisory outcome, never a raw failed status.
             if (stallKind !== "execution_pipeline_stalled") {
-              // computeHeartbeatAgeMs is a pure helper extracted to session-state-guards.ts
-              // so the unit suite can verify per-phase heartbeat tracking without a DB.
-              const _heartbeatAgeMs = computeHeartbeatAgeMs(
-                logs as Array<{ action: string; createdAt: string | Date }>,
-                now,
-              );
               const _routePhaseCount = Array.isArray(s.phaseRoute) ? (s.phaseRoute as string[]).length : 0;
               const _midRunStalled = classifyMidRunStalled({
                 phaseExecutionCount: phaseExecs.length,
@@ -16730,15 +16734,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     return "continue" as const;
                   }
                 : undefined,
-              onGroupHeartbeat: (groupPhaseIds: string[], firstIndex: number) => {
+              onGroupHeartbeat: () => {
+                // Defensive only: the canonical wrapper now owns durable
+                // pre-group phase_heartbeat persistence.
                 executionPipelinePhaseStarted = true;
-                storage.createAuditLog({
-                  sessionId: session.id,
-                  action: "phase_heartbeat",
-                  details: { phaseIndex: firstIndex, phaseIds: groupPhaseIds, stage: "pre_group_dispatch" },
-                }).catch((e: unknown) => console.warn(`[IIFE] phase_heartbeat failed (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
               },
             };
+            // The fast-fail flag means "the background IIFE reached the canonical
+            // execution engine", not "phase 1 dispatched within 10 seconds".
+            // Legitimate DG/pre-phase work may exceed that window.
+            executionPipelinePhaseStarted = true;
             const _execResult = await _runExec(
               session.id, protocolDef, enrichedInput, provider, liveRoute,
               resolvedUserApiKey, inputContentType, /* signal */ undefined, _ieOpts,
@@ -17032,7 +17037,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       setTimeout(async () => {
         if (!executionPipelinePhaseStarted) {
-          console.error(`[FAST-FAIL] Session ${session.id}: Execution pipeline phase not started within 10 seconds — marking failed`);
+          console.error(`[FAST-FAIL] Session ${session.id}: Execution pipeline did not reach the canonical execution engine within 10 seconds — marking failed`);
           try {
             const currentSess = await storage.getSession(session.id);
             if (currentSess && currentSess.status === "in_progress") {

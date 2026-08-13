@@ -85,25 +85,32 @@ export function shouldReclassifyCompletedAsGhost(opts: {
  * Ghost-watchdog reclassification predicate for `in_progress` sessions.
  * Two failure modes:
  *   - no_input_recorded: session has no session_input audit log
- *   - execution_pipeline_stalled: has input but no phase exec/heartbeat
- *     and is older than the stall threshold (default 60s).
+ *   - execution_pipeline_stalled: has input, zero phase executions, is older
+ *     than the stall threshold, and has no fresh durable liveness heartbeat.
+ *
+ * A heartbeat is a lease, not a permanent exemption: a historical heartbeat
+ * only protects the session while its age remains within the threshold.
  */
 export function classifyGhostInProgress(opts: {
   hasSessionInput: boolean;
   phaseExecutionCount: number;
-  hasHeartbeat: boolean;
+  mostRecentHeartbeatAgeMs: number | null;
   sessionAgeMs: number;
   stallThresholdMs?: number;
 }): "no_input_recorded" | "execution_pipeline_stalled" | null {
   if (!opts.hasSessionInput) return "no_input_recorded";
-  const threshold = opts.stallThresholdMs ?? 60_000;
+  if (opts.phaseExecutionCount > 0) return null;
+
+  const threshold = opts.stallThresholdMs ?? 120_000;
+  if (opts.sessionAgeMs <= threshold) return null;
+
   if (
-    opts.sessionAgeMs > threshold &&
-    opts.phaseExecutionCount === 0 &&
-    !opts.hasHeartbeat
+    opts.mostRecentHeartbeatAgeMs === null ||
+    opts.mostRecentHeartbeatAgeMs > threshold
   ) {
     return "execution_pipeline_stalled";
   }
+
   return null;
 }
 
@@ -149,29 +156,45 @@ export interface HeartbeatLogEntry {
 }
 
 /**
- * Given a slice of audit-log rows ordered chronologically (oldest first),
- * returns the age in milliseconds of the most-recent `phase_heartbeat` or
- * `heartbeat` entry relative to `nowMs`.
+ * Given any ordering of audit-log rows, returns the age in milliseconds of the
+ * newest durable execution heartbeat relative to `nowMs`.
  *
- * Returns `null` when no matching entry is found — callers must treat null
- * as "heartbeat unknown" and must not fire a stall alarm on null alone.
+ * Recognized liveness actions:
+ *   - execution_heartbeat: pre-phase execution lease
+ *   - phase_heartbeat: phase/group execution lease
+ *   - heartbeat: legacy phase liveness action
  *
- * This is intentionally a pure, side-effect-free helper so the unit suite
- * can verify per-phase heartbeat tracking without a database.
+ * Invalid timestamps are ignored.  Returns `null` when no valid matching
+ * heartbeat exists.  The result is clamped to zero if a clock-skewed timestamp
+ * is slightly in the future.
  */
 export function computeHeartbeatAgeMs(
   logs: HeartbeatLogEntry[],
   nowMs: number,
 ): number | null {
-  const heartbeatLogs = logs.filter(
-    l => l.action === "phase_heartbeat" || l.action === "heartbeat",
-  );
-  if (heartbeatLogs.length === 0) return null;
-  const mostRecent = heartbeatLogs[heartbeatLogs.length - 1];
-  const ts = mostRecent.createdAt instanceof Date
-    ? mostRecent.createdAt.getTime()
-    : new Date(mostRecent.createdAt).getTime();
-  return nowMs - ts;
+  let newestTimestampMs: number | null = null;
+
+  for (const log of logs) {
+    if (
+      log.action !== "execution_heartbeat" &&
+      log.action !== "phase_heartbeat" &&
+      log.action !== "heartbeat"
+    ) {
+      continue;
+    }
+
+    const timestampMs = log.createdAt instanceof Date
+      ? log.createdAt.getTime()
+      : new Date(log.createdAt).getTime();
+    if (!Number.isFinite(timestampMs)) continue;
+
+    if (newestTimestampMs === null || timestampMs > newestTimestampMs) {
+      newestTimestampMs = timestampMs;
+    }
+  }
+
+  if (newestTimestampMs === null) return null;
+  return Math.max(0, nowMs - newestTimestampMs);
 }
 
 export interface CompletionInvariantViolation {

@@ -53,7 +53,7 @@ describe("Ghost-watchdog reclassification (Task #764 critical path)", () => {
       const r = classifyGhostInProgress({
         hasSessionInput: false,
         phaseExecutionCount: 0,
-        hasHeartbeat: false,
+        mostRecentHeartbeatAgeMs: null,
         sessionAgeMs: 5_000,
       });
       expect(r).toBe("no_input_recorded");
@@ -63,7 +63,7 @@ describe("Ghost-watchdog reclassification (Task #764 critical path)", () => {
       const r = classifyGhostInProgress({
         hasSessionInput: true,
         phaseExecutionCount: 0,
-        hasHeartbeat: false,
+        mostRecentHeartbeatAgeMs: null,
         sessionAgeMs: 30_000,
       });
       expect(r).toBeNull();
@@ -73,27 +73,39 @@ describe("Ghost-watchdog reclassification (Task #764 critical path)", () => {
       const r = classifyGhostInProgress({
         hasSessionInput: true,
         phaseExecutionCount: 0,
-        hasHeartbeat: false,
-        sessionAgeMs: 90_000,
+        mostRecentHeartbeatAgeMs: null,
+        sessionAgeMs: 130_000,
       });
       expect(r).toBe("execution_pipeline_stalled");
     });
 
-    it("does NOT flag stalled when a heartbeat is present", () => {
+    it("does NOT flag a 210s zero-phase session when its execution heartbeat is fresh", () => {
       const r = classifyGhostInProgress({
         hasSessionInput: true,
         phaseExecutionCount: 0,
-        hasHeartbeat: true,
-        sessionAgeMs: 600_000,
+        mostRecentHeartbeatAgeMs: 30_000,
+        sessionAgeMs: 210_000,
+        stallThresholdMs: 120_000,
       });
       expect(r).toBeNull();
+    });
+
+    it("flags a zero-phase session when its historical heartbeat is stale", () => {
+      const r = classifyGhostInProgress({
+        hasSessionInput: true,
+        phaseExecutionCount: 0,
+        mostRecentHeartbeatAgeMs: 121_000,
+        sessionAgeMs: 300_000,
+        stallThresholdMs: 120_000,
+      });
+      expect(r).toBe("execution_pipeline_stalled");
     });
 
     it("does NOT flag stalled when phase executions exist", () => {
       const r = classifyGhostInProgress({
         hasSessionInput: true,
         phaseExecutionCount: 1,
-        hasHeartbeat: false,
+        mostRecentHeartbeatAgeMs: null,
         sessionAgeMs: 600_000,
       });
       expect(r).toBeNull();
@@ -227,12 +239,19 @@ describe("Ghost-watchdog reclassification (Task #764 critical path)", () => {
       expect(computeHeartbeatAgeMs([], NOW)).toBeNull();
     });
 
-    it("returns null when no phase_heartbeat or heartbeat entries exist", () => {
+    it("returns null when no recognized execution/phase heartbeat entries exist", () => {
       const logs: HeartbeatLogEntry[] = [
         { action: "session_input", createdAt: new Date(NOW - 5_000) },
         { action: "route_adaptation", createdAt: new Date(NOW - 3_000) },
       ];
       expect(computeHeartbeatAgeMs(logs, NOW)).toBeNull();
+    });
+
+    it("counts execution_heartbeat as durable pre-phase liveness", () => {
+      const logs: HeartbeatLogEntry[] = [
+        { action: "execution_heartbeat", createdAt: new Date(NOW - 30_000) },
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(30_000);
     });
 
     it("returns age of the single phase_heartbeat entry", () => {
@@ -250,6 +269,34 @@ describe("Ghost-watchdog reclassification (Task #764 critical path)", () => {
         { action: "phase_heartbeat", createdAt: new Date(NOW - 90_000) }, // phase_1
         { action: "phase_heartbeat", createdAt: new Date(NOW - 50_000) }, // phase_2
         { action: "phase_heartbeat", createdAt: new Date(NOW - 10_000) }, // phase_3 (most recent)
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(10_000);
+    });
+
+    it("uses the newest timestamp when storage returns newest-first rows", () => {
+      const logs: HeartbeatLogEntry[] = [
+        { action: "execution_heartbeat", createdAt: new Date(NOW - 10_000) },
+        { action: "execution_heartbeat", createdAt: new Date(NOW - 50_000) },
+        { action: "execution_heartbeat", createdAt: new Date(NOW - 90_000) },
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(10_000);
+    });
+
+    it("uses the newest timestamp when rows are oldest-first", () => {
+      const logs: HeartbeatLogEntry[] = [
+        { action: "execution_heartbeat", createdAt: new Date(NOW - 90_000) },
+        { action: "execution_heartbeat", createdAt: new Date(NOW - 50_000) },
+        { action: "execution_heartbeat", createdAt: new Date(NOW - 10_000) },
+      ];
+      expect(computeHeartbeatAgeMs(logs, NOW)).toBe(10_000);
+    });
+
+    it("uses the newest timestamp when rows are unsorted and ignores invalid dates", () => {
+      const logs: HeartbeatLogEntry[] = [
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 50_000) },
+        { action: "execution_heartbeat", createdAt: "not-a-date" },
+        { action: "heartbeat", createdAt: new Date(NOW - 10_000) },
+        { action: "phase_heartbeat", createdAt: new Date(NOW - 90_000) },
       ];
       expect(computeHeartbeatAgeMs(logs, NOW)).toBe(10_000);
     });
