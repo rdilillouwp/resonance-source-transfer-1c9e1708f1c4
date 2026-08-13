@@ -242,7 +242,8 @@ if ((staticPassed || forceLive) && !skipLive) {
         cwd: ROOT,
         id: "fresh_authenticated_runtime_canary",
         logDir: commandLogDir,
-        timeoutMs: 30 * 60_000,
+        // No absolute wall-clock timeout: the canary owns session liveness and
+        // exits only on terminal publication or stale durable heartbeat.
         env: {
           RESONANCE_READINESS_OUTPUT_ROOT: runtimeRoot,
           RESONANCE_BASE_URL: readinessBaseUrl,
@@ -272,7 +273,8 @@ if ((staticPassed || forceLive) && !skipLive) {
             cwd: ROOT,
             id: "fresh_three_fixture_pilot",
             logDir: commandLogDir,
-            timeoutMs: 90 * 60_000,
+            // No absolute wall-clock timeout: each pilot fixture is governed by
+            // the collector's durable-liveness timeout, not total runtime.
             env: {
               RESONANCE_READINESS_OUTPUT_ROOT: pilotRoot,
               RESONANCE_BASE_URL: readinessBaseUrl,

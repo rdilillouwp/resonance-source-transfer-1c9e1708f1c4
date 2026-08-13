@@ -26,6 +26,7 @@ import {
   mergeCookieHeaders,
   readCookie,
 } from "./http";
+import type { SessionLivenessSnapshot } from "../../shared/session-liveness";
 
 interface LoginResponse {
   requires2FA?: boolean;
@@ -36,6 +37,11 @@ interface PhaseModelsResponse {
   models?: unknown;
   providers?: unknown;
   hasFallback?: unknown;
+  liveness?: {
+    action?: unknown;
+    at?: unknown;
+    ageMs?: unknown;
+  } | null;
 }
 
 interface AuditTraceResponse {
@@ -106,12 +112,21 @@ const password = requireEnv("RESONANCE_ADMIN_PASSWORD");
 const totpCode = process.env.RESONANCE_ADMIN_TOTP_CODE?.trim() || undefined;
 const provider = process.env.RESONANCE_CANARY_PROVIDER?.trim() || "openai";
 const model = process.env.RESONANCE_CANARY_MODEL?.trim() || undefined;
-const timeoutMs = Number(process.env.RESONANCE_CANARY_TIMEOUT_MS ?? 900_000);
+// Session lifetime is heartbeat-governed, not wall-clock-governed.
+// A healthy run may take arbitrarily long; the canary fails only when durable
+// runtime liveness goes stale. Keep this threshold comfortably above the 30 s
+// heartbeat cadence while remaining strict enough to surface a dead pipeline.
+const stallTimeoutMs = Number(process.env.RESONANCE_CANARY_STALL_TIMEOUT_MS ?? 180_000);
+const livenessPollMs = Number(process.env.RESONANCE_CANARY_LIVENESS_POLL_MS ?? 10_000);
 const pollMs = Number(process.env.RESONANCE_CANARY_POLL_MS ?? 2_000);
 const bootTimeoutMs = Number(process.env.RESONANCE_CANARY_BOOT_TIMEOUT_MS ?? 120_000);
-if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("RESONANCE_CANARY_TIMEOUT_MS must be > 0");
+if (!Number.isFinite(stallTimeoutMs) || stallTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_STALL_TIMEOUT_MS must be > 0");
+if (!Number.isFinite(livenessPollMs) || livenessPollMs <= 0) throw new Error("RESONANCE_CANARY_LIVENESS_POLL_MS must be > 0");
 if (!Number.isFinite(pollMs) || pollMs <= 0) throw new Error("RESONANCE_CANARY_POLL_MS must be > 0");
 if (!Number.isFinite(bootTimeoutMs) || bootTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_BOOT_TIMEOUT_MS must be > 0");
+if (process.env.RESONANCE_CANARY_TIMEOUT_MS?.trim()) {
+  console.warn("[readiness-canary] RESONANCE_CANARY_TIMEOUT_MS is deprecated and ignored; session lifetime is governed by durable liveness freshness.");
+}
 
 // When invoked from the readiness orchestrator (RESONANCE_ALLOW_DIRTY=1), skip
 // the clean-tree check — the orchestrator already validated the tree at startup.
@@ -194,6 +209,15 @@ async function waitForReadyHealth(): Promise<Awaited<ReturnType<typeof fetchJson
     await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, 2_000)));
   }
   throw new Error(`Runtime did not become ready within ${bootTimeoutMs}ms: ${lastFailure}`);
+}
+
+function parseSessionLiveness(value: unknown): SessionLivenessSnapshot | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  if (typeof record.action !== "string" || typeof record.at !== "string") return null;
+  const ageMs = Number(record.ageMs);
+  if (!Number.isFinite(ageMs) || ageMs < 0) return null;
+  return { action: record.action, at: record.at, ageMs };
 }
 
 function assertTimingRecord(timing: TimingRecord): void {
@@ -313,9 +337,15 @@ try {
   sessionId = Number(run.json?.sessionId);
   if (!Number.isFinite(sessionId) || sessionId <= 0) throw new Error("Public run returned no valid sessionId");
 
-  const deadline = Date.now() + timeoutMs;
+  const pollingStartedAtMs = Date.now();
   let pollIndex = 0;
-  while (Date.now() < deadline) {
+  let livenessPollIndex = 0;
+  let nextLivenessPollAtMs = 0;
+  let lastFreshLivenessObservedAtMs = pollingStartedAtMs;
+  let lastLiveness: SessionLivenessSnapshot | null = null;
+  let lastLivenessHttpFailure: string | null = null;
+
+  while (true) {
     pollIndex += 1;
     const poll = await fetchJson<PollResponse>(
       `${baseUrl}/api/sessions/${sessionId}/public-response`,
@@ -341,6 +371,8 @@ try {
         publication_state: state,
         answer_length: answer.length,
         publication_length: publicationContent.length,
+        liveness_action: lastLiveness?.action ?? null,
+        liveness_age_ms: lastLiveness?.ageMs ?? null,
       });
       if (!TERMINAL_PUBLICATION_STATES.has(state ?? "") && (answer.length > 0 || publicationContent.length > 0)) {
         throw new Error(`Canonical answer bytes were exposed before sealed publication (state=${state ?? "null"})`);
@@ -348,10 +380,58 @@ try {
       finalPoll = poll.json;
       if (TERMINAL_PUBLICATION_STATES.has(state ?? "")) break;
     }
+
+    const nowMs = Date.now();
+    if (nowMs >= nextLivenessPollAtMs) {
+      livenessPollIndex += 1;
+      nextLivenessPollAtMs = nowMs + livenessPollMs;
+      try {
+        const livenessResponse = await fetchJson<PhaseModelsResponse>(
+          `${baseUrl}/api/sessions/${sessionId}/phase-models`,
+          { headers: { cookie: userCookieHeader, "x-readiness-run-id": runId } },
+          15_000,
+        );
+        recordHttp(`liveness_${livenessPollIndex}`, livenessResponse);
+        writeResponse(`liveness_${String(livenessPollIndex).padStart(4, "0")}.json`, livenessResponse.text);
+        if (livenessResponse.status === 401 || livenessResponse.status === 403) {
+          throw new Error(`Owner liveness poll was rejected with HTTP ${livenessResponse.status}`);
+        }
+        if (!livenessResponse.ok || !livenessResponse.json) {
+          lastLivenessHttpFailure = `HTTP ${livenessResponse.status}`;
+        } else {
+          lastLivenessHttpFailure = null;
+          lastLiveness = parseSessionLiveness(livenessResponse.json.liveness);
+          if (lastLiveness && lastLiveness.ageMs <= stallTimeoutMs) {
+            lastFreshLivenessObservedAtMs = Date.now();
+          }
+        }
+      } catch (error) {
+        lastLivenessHttpFailure = error instanceof Error ? error.message : String(error);
+      }
+
+      const sessionAgeMs = Date.now() - pollingStartedAtMs;
+      const staleByServerClock = lastLiveness !== null && lastLiveness.ageMs > stallTimeoutMs;
+      const noHeartbeatPastGrace = lastLiveness === null && sessionAgeMs > stallTimeoutMs;
+      const livenessEndpointDark =
+        lastLivenessHttpFailure !== null &&
+        Date.now() - lastFreshLivenessObservedAtMs > stallTimeoutMs;
+
+      if (staleByServerClock || noHeartbeatPastGrace || livenessEndpointDark) {
+        throw new Error(
+          `Canary session ${sessionId} lost durable liveness: ` +
+          `last_action=${lastLiveness?.action ?? "none"} ` +
+          `last_age_ms=${lastLiveness?.ageMs ?? "null"} ` +
+          `stall_threshold_ms=${stallTimeoutMs} ` +
+          `liveness_http=${lastLivenessHttpFailure ?? "ok"}. ` +
+          `Total wall-clock runtime is not a failure criterion.`,
+        );
+      }
+    }
+
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
   if (!finalPoll || !TERMINAL_PUBLICATION_STATES.has(finalPoll.publicationState ?? "")) {
-    throw new Error("Canary timed out without a sealed terminal publication");
+    throw new Error("Canary ended without a sealed terminal publication");
   }
 
   const publicationState = finalPoll.publicationState ?? "";

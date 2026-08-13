@@ -72,9 +72,8 @@ const startedAtMs = Date.now();
 const baseUrl = process.env.RESONANCE_BASE_URL?.trim() || "http://127.0.0.1:5000";
 const provider = process.env.RESONANCE_PILOT_PROVIDER?.trim() || "openai";
 const model = process.env.RESONANCE_PILOT_MODEL?.trim() || "gpt-5";
-const timeoutMs = Number(process.env.RESONANCE_PILOT_TIMEOUT_MS ?? 2_700_000);
-if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-  throw new Error("RESONANCE_PILOT_TIMEOUT_MS must be a positive number");
+if (process.env.RESONANCE_PILOT_TIMEOUT_MS?.trim()) {
+  console.warn("[readiness-pilot] RESONANCE_PILOT_TIMEOUT_MS is deprecated and ignored; each controlled session is governed by durable liveness freshness.");
 }
 
 const command = runCommand([
@@ -104,7 +103,8 @@ const command = runCommand([
   runId,
 ], {
   cwd: root,
-  timeoutMs,
+  // No absolute wall-clock timeout. collect-control-pairs.ts terminates a
+  // controlled session only when durable liveness itself becomes stale.
   label: "fresh-three-fixture-pilot",
   outputDir: commandDir,
 });

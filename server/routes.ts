@@ -28,6 +28,7 @@ import { resolveWatchdogStageThresholdMs } from "./lib/runtime/providers/keepali
 import { sql, eq, and, or, desc, asc, ilike, gte, lte, inArray } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP, REASONING_ESCALATION_EXTRA_CREDIT_COST } from "@shared/constants";
+import { getLatestSessionLiveness } from "@shared/session-liveness";
 import {
   getCanonicalFinalAnswer,
   getCanonicalFinalAnswerSource,
@@ -10646,7 +10647,12 @@ Rules:
           (l.details as Record<string, unknown>)?.failover === true ||
           (l.details as Record<string, unknown>)?.recovered === true,
       );
-      return res.json({ models, providers, hasFallback });
+      // Readiness and benchmark collectors must never use total wall-clock age
+      // as a session death criterion. Expose only the newest durable runtime
+      // liveness signal so owner-scoped collectors can wait indefinitely while
+      // execution/synthesis/finalization is demonstrably alive.
+      const liveness = getLatestSessionLiveness(auditLogs);
+      return res.json({ models, providers, hasFallback, liveness });
     } catch (err) {
       logApiError(req, err, "phase-models");
       return res.status(500).json({ message: "Failed to fetch phase models" });

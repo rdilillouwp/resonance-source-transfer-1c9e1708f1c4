@@ -65,6 +65,7 @@ import {
   type PhaseAttribution,
 } from "./classify-pair-mode";
 import { SessionPollResponseSchema } from "../../../shared/session-poll-schema";
+import type { SessionLivenessSnapshot } from "../../../shared/session-liveness";
 import {
   createRawRateState,
   createRunTimeState,
@@ -1055,13 +1056,26 @@ async function collectControlledRun(
       writeInFlightCheckpoint(fixture.id, repetitionIndex, sessionId);
     }
 
-    // Step 2: Poll for completion
-    // 1200 s (20 min) to cover production deep-route sessions that can reach ~733 s
-    // under load.  The previous 720 s window was too tight — fp-eth-01 class sessions
-    // regularly hit the deadline, producing timed_out_pending controlled runs.
-    const maxWaitMs = 1_200_000;
+    // Step 2: Poll for completion. Session lifetime is governed by durable
+    // heartbeat/progress freshness, never by total wall-clock age. A healthy
+    // RESONANCE session may run for 20+ minutes (or longer) and must remain
+    // collectible as long as execution/synthesis/finalization liveness is fresh.
+    const stallTimeoutMs = Number(process.env.BENCHMARK_SESSION_STALL_TIMEOUT_MS ?? 180_000);
+    const livenessPollIntervalMs = Number(process.env.BENCHMARK_LIVENESS_POLL_MS ?? 10_000);
+    if (!Number.isFinite(stallTimeoutMs) || stallTimeoutMs <= 0) {
+      throw new Error("BENCHMARK_SESSION_STALL_TIMEOUT_MS must be > 0");
+    }
+    if (!Number.isFinite(livenessPollIntervalMs) || livenessPollIntervalMs <= 0) {
+      throw new Error("BENCHMARK_LIVENESS_POLL_MS must be > 0");
+    }
     const pollIntervalMs = 4_000;
-    const deadline = Date.now() + maxWaitMs;
+    const pollingStartedAtMs = Date.now();
+    let nextLivenessPollAtMs = 0;
+    let lastFreshLivenessObservedAtMs = pollingStartedAtMs;
+    let lastLiveness: SessionLivenessSnapshot | null = null;
+    let lastLivenessHttpFailure: string | null = null;
+    let collectorLivenessStalled = false;
+    let collectorLivenessReason = "";
 
     let publicOutput = "";
     let publicationState = "";
@@ -1080,8 +1094,40 @@ async function collectControlledRun(
     let consecutivePollHttpFailures = 0;
     const MAX_CONSECUTIVE_POLL_HTTP_FAILURES = 5;
 
-    while (Date.now() < deadline) {
+    while (true) {
       await new Promise((r) => setTimeout(r, pollIntervalMs));
+
+      const nowMs = Date.now();
+      if (nowMs >= nextLivenessPollAtMs) {
+        nextLivenessPollAtMs = nowMs + livenessPollIntervalMs;
+        const livenessProbe = await fetchSessionLiveness(sessionId, auth.cookieHeader);
+        if (livenessProbe.ok) {
+          lastLivenessHttpFailure = null;
+          lastLiveness = livenessProbe.liveness;
+          if (lastLiveness && lastLiveness.ageMs <= stallTimeoutMs) {
+            lastFreshLivenessObservedAtMs = Date.now();
+          }
+        } else {
+          lastLivenessHttpFailure = livenessProbe.error;
+        }
+
+        const pollingAgeMs = Date.now() - pollingStartedAtMs;
+        const staleByServerClock = lastLiveness !== null && lastLiveness.ageMs > stallTimeoutMs;
+        const noHeartbeatPastGrace = lastLiveness === null && pollingAgeMs > stallTimeoutMs;
+        const livenessEndpointDark =
+          lastLivenessHttpFailure !== null &&
+          Date.now() - lastFreshLivenessObservedAtMs > stallTimeoutMs;
+
+        if (staleByServerClock || noHeartbeatPastGrace || livenessEndpointDark) {
+          collectorLivenessStalled = true;
+          collectorLivenessReason =
+            `last_action=${lastLiveness?.action ?? "none"} ` +
+            `last_age_ms=${lastLiveness?.ageMs ?? "null"} ` +
+            `stall_threshold_ms=${stallTimeoutMs} ` +
+            `liveness_http=${lastLivenessHttpFailure ?? "ok"}`;
+          break;
+        }
+      }
 
       // Route: GET /api/sessions/:id/public-response (not /public)
       // Response shape: { publicResponse, publication, publicationState, ... }
@@ -1211,7 +1257,7 @@ async function collectControlledRun(
 
     if (!publicOutput || publicOutput.trim().length < 10) {
       // Distinguish between:
-      //   (a) session genuinely timed out — no terminal publication state reached before deadline
+      //   (a) durable session liveness went stale before terminal publication
       //   (b) terminal state reached with no deliverable output (withheld, failed, or stuck)
       //
       // IMPORTANT: withheld is a valid RESONANCE product outcome. A withheld session
@@ -1224,16 +1270,18 @@ async function collectControlledRun(
         publicationState === "terminal_without_publication_record";
 
       if (!reachedTerminalState && !stuckDetectorFired) {
-        // [Fix 3] — Genuine timeout: deadline expired without a terminal pub state.
-        // Session is still in-flight. Persist a resumable timed_out_pending state so
-        // the next collector run re-polls the same session instead of creating a duplicate.
-        //
-        // Before writing the record, query the session's last known runtime state
-        // so the timed_out_pending artifact carries machine-readable diagnostics
-        // for post-mortem analysis (P4 — collector timeout root-cause classification).
+        // Session lifetime is unlimited while durable liveness remains fresh.
+        // Reaching this branch therefore means liveness itself went stale (or
+        // became unobservable), not that the fixture exceeded an arbitrary age.
+        if (!collectorLivenessStalled) {
+          throw new Error(
+            `[COLLECT] session ${sessionId} left the polling loop without terminal publication or stale-liveness classification`,
+          );
+        }
         console.warn(
-          `[TIMEOUT] session ${sessionId} — polling deadline expired after ${Math.round(durationMs / 1_000)}s. ` +
-          `Collecting timeout diagnostic...`,
+          `[LIVENESS-STALL] session ${sessionId} — durable progress became stale after ` +
+          `${Math.round(durationMs / 1_000)}s total runtime (${collectorLivenessReason}). ` +
+          `Collecting diagnostic...`,
         );
         const collectorTimeoutDiagnostic = await collectTimeoutDiagnostic(
           sessionId,
@@ -1241,11 +1289,17 @@ async function collectControlledRun(
           durationMs,
           lastKnownSessionStatus,
         );
+        collectorTimeoutDiagnostic["liveness_reason"] = collectorLivenessReason;
+        collectorTimeoutDiagnostic["last_liveness_action"] = lastLiveness?.action ?? null;
+        collectorTimeoutDiagnostic["last_liveness_at"] = lastLiveness?.at ?? null;
+        collectorTimeoutDiagnostic["last_liveness_age_ms"] = lastLiveness?.ageMs ?? null;
+        collectorTimeoutDiagnostic["liveness_stall_threshold_ms"] = stallTimeoutMs;
         console.warn(
-          `[TIMEOUT-DIAG] session ${sessionId}: ` +
+          `[LIVENESS-DIAG] session ${sessionId}: ` +
           `status=${collectorTimeoutDiagnostic["last_session_status"] ?? "unknown"} ` +
           `pub=${collectorTimeoutDiagnostic["last_publication_state"] ?? "null"} ` +
-          `synthesis=${collectorTimeoutDiagnostic["last_synthesis_status"] ?? "unknown"}`,
+          `synthesis=${collectorTimeoutDiagnostic["last_synthesis_status"] ?? "unknown"} ` +
+          `${collectorLivenessReason}`,
         );
         return {
           arm: "controlled",
@@ -1261,7 +1315,9 @@ async function collectControlledRun(
           resonance_run_id: runId,
           publication_state: publicationState || null,
           valid: false,
-          invalid_reason: `Polling deadline expired (${maxWaitMs / 1_000}s) — session may still be running`,
+          invalid_reason: `Durable session liveness became stale (${collectorLivenessReason})`,
+          // Keep the historical state token for resume/gate compatibility. Its
+          // meaning is now "inactivity timeout", never "total runtime exceeded".
           collector_state: "timed_out_pending",
           collector_timeout_diagnostic: collectorTimeoutDiagnostic,
           phase_attribution: phaseAttribution,
@@ -1484,9 +1540,55 @@ async function collectControlledRun(
   }
 }
 
-// ── Per-phase model attribution via audit trace ────────────────────────────
+// ── Per-phase model attribution + durable liveness ───────────────────────
 
 // PhaseAttribution is now imported from ./classify-pair-mode
+
+interface OwnerPhaseModelsResponse {
+  models?: string[];
+  providers?: string[];
+  hasFallback?: boolean;
+  liveness?: {
+    action?: unknown;
+    at?: unknown;
+    ageMs?: unknown;
+  } | null;
+}
+
+function parseOwnerLiveness(value: unknown): SessionLivenessSnapshot | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.action !== "string" || typeof record.at !== "string") return null;
+  const ageMs = Number(record.ageMs);
+  if (!Number.isFinite(ageMs) || ageMs < 0) return null;
+  return { action: record.action, at: record.at, ageMs };
+}
+
+async function fetchOwnerPhaseModelsPayload(
+  sessionId: number,
+  cookieHeader: string,
+): Promise<OwnerPhaseModelsResponse | null> {
+  try {
+    const resp = await httpGet(
+      `${baseUrl}/api/sessions/${sessionId}/phase-models`,
+      cookieHeader,
+      15_000,
+    );
+    if (resp.statusCode !== 200) return null;
+    return JSON.parse(resp.body) as OwnerPhaseModelsResponse;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchSessionLiveness(
+  sessionId: number,
+  cookieHeader: string,
+): Promise<{ ok: true; liveness: SessionLivenessSnapshot | null } | { ok: false; error: string }> {
+  const payload = await fetchOwnerPhaseModelsPayload(sessionId, cookieHeader);
+  if (!payload) return { ok: false, error: "phase-models liveness endpoint unavailable" };
+  return { ok: true, liveness: parseOwnerLiveness(payload.liveness) };
+}
 
 /**
  * Queries the session-owner /api/sessions/:id/phase-models endpoint and
@@ -1498,21 +1600,8 @@ async function fetchAuditTracePhaseModels(
   cookieHeader: string,
 ): Promise<PhaseAttribution | null> {
   try {
-    // Use the non-admin session-owner endpoint /api/sessions/:id/phase-models
-    // which returns per-phase model/provider attribution for the session owner
-    // without requiring admin credentials.
-    const resp = await httpGet(
-      `${baseUrl}/api/sessions/${sessionId}/phase-models`,
-      cookieHeader,
-      15_000,
-    );
-    if (resp.statusCode !== 200) return null;
-
-    const data = JSON.parse(resp.body) as {
-      models?: string[];
-      providers?: string[];
-      hasFallback?: boolean;
-    };
+    const data = await fetchOwnerPhaseModelsPayload(sessionId, cookieHeader);
+    if (!data) return null;
 
     const models = (data.models ?? []).filter(
       (m): m is string => typeof m === "string" && m.length > 0,
