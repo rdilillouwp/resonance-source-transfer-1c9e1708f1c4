@@ -5248,29 +5248,28 @@ export async function registerRoutes(
             continue;
           }
 
-          // (E) in_progress with synthesizedOutput set > 20 min — synthesis complete, finalization never ran
-          if (s.synthesizedOutput && s.synthesizedOutput.trim().length > 0 && ageMs > SYNTH_COMPLETE_TIMEOUT_MS) {
+          // (E) synthesized output exists but the synthesis→finalization handoff
+          // itself has been stale for >20 min.
+          //
+          // Task #2915: never key this recovery off total session age and never
+          // pre-write failed_recoverable. Long sessions may finish synthesis after
+          // 20+ minutes; recovery timing starts at synthesisFinishedAt and the
+          // canonical publication authority owns the terminal decision.
+          if (s.synthesizedOutput && s.synthesizedOutput.trim().length > 0) {
             try {
-              const synthLen = s.synthesizedOutput.trim().length;
-              const recoveryEvent = _buildRecoveryEvent("synthesis_complete_not_finalized", ageMs, s.currentPhaseIndex ?? 0, "failed_recoverable");
-              const _resultE = await _markFR(s.id, s.currentPhaseIndex ?? 0, "synthesis_complete_not_finalized_watchdog", {
-                errorClass: "SynthesisCompleteNotFinalized",
-                errorPhase: String(s.currentPhaseIndex ?? "unknown"),
-                reason: `Session has synthesizedOutput (${synthLen} chars) but remained in_progress for ${Math.round(ageMs / 60000)} min — finalization gate did not execute.`,
-                userVisibleImpact: "Analysis completed synthesis but could not be finalized. Please retry if the output is not visible.",
+              const { recoverSynthesisCompleteNotFinalizedSession } = await import(
+                "./lib/runtime/synthesis-finalization-watchdog"
+              );
+              const _resultE = await recoverSynthesisCompleteNotFinalizedSession(s.id, {
+                nowMs: now,
+                graceMs: SYNTH_COMPLETE_TIMEOUT_MS,
               });
-              if (_resultE.skipped) {
-                console.warn(`[WATCHDOG-RECOVERY][E] session=${s.id} — terminal write skipped (claim denied or locked incompatible); no recovery event emitted`);
-              } else if (_resultE.lockedIdempotent) {
-                console.log(`[WATCHDOG-RECOVERY][E] session=${s.id} — already in compatible terminal state (idempotent); no recovery event emitted`);
-              } else {
-                await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, synthesized_output_len: synthLen } }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "watchdog_synthesis_complete_not_finalized_recovered",
-                  details: { ...recoveryEvent, synthesized_output_len: synthLen },
-                });
-                console.warn(`[WATCHDOG-RECOVERY][E] session=${s.id} condition=synthesis_complete_not_finalized synthLen=${synthLen} age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+              if (_resultE.recovered) {
+                console.warn(
+                  `[WATCHDOG-RECOVERY][E] session=${s.id} condition=synthesis_complete_not_finalized ` +
+                  `synthAge=${Math.round((_resultE.synthesisAgeMs ?? 0) / 60000)}min ` +
+                  `→ CPA ${_resultE.publicationState ?? "unknown"}`,
+                );
               }
             } catch (e) {
               console.error(`[WATCHDOG-RECOVERY][E] session=${s.id} error:`, e instanceof Error ? e.message : String(e));

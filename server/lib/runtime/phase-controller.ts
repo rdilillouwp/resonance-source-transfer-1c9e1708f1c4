@@ -6741,6 +6741,27 @@ Return ONLY the question text, nothing else.`,
     );
     console.log(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as passed`);
   }
+  // Task #2915 — defense-in-depth for concurrent terminal writers.
+  // The root watchdog repair prevents the known false-failure race. This
+  // re-read guarantees that no other concurrent terminal writer can turn a
+  // legal terminal state into an illegal terminal → finalizing transition.
+  const _preFinalizingTransitionSession = await storage.getSession(sessionId).catch(() => null);
+  if (
+    _preFinalizingTransitionSession &&
+    isTerminalSessionStatus(_preFinalizingTransitionSession.status)
+  ) {
+    storage.createAuditLog({
+      sessionId,
+      action: "finalization_terminal_reentry_skipped",
+      details: {
+        // isTerminalSessionStatus(_preFinalizingTransitionSession.status) was true — see guard above
+        observedStatus: _preFinalizingTransitionSession.status,
+        reason: "concurrent_terminal_writer_won_before_finalizing_transition",
+      },
+    }).catch(() => {});
+    return { ecpeSummary };
+  }
+
   await setSessionStatusTracked(sessionId, "finalizing", -1);
   // Task #2454 — FIX 1: arm bounded-execution deadline for the finalization stage.
   // cancelFinalizationDeadline is called in the finally block below on all exit paths.
