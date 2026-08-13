@@ -286,33 +286,6 @@ import {
   TONE_CLASSIFIER_VERSION,
   type ToneClassificationResult,
 } from "./tone-classifier";
-import { OPENAI_MINI_MODEL, ANTHROPIC_BUDGET_FAILOVER_MODEL } from "./providers/model-defaults";
-
-// Task #2701 — resolve the per-phase model override for lightweight phases.
-// Returns the lightweight model constant when the flag is ON and all conditions
-// are met; returns baseModel unchanged when any exclusion applies:
-//   • flag OFF, or
-//   • phase not in LIGHTWEIGHT_PHASE_IDS, or
-//   • HIGH-tier session with reasoning escalation active (o3 takes precedence), or
-//   • Gemini provider (already uses Flash; no separate lightweight variant), or
-//   • BYOK session with a non-OpenAI, non-Anthropic key.
-function resolvePhaseLightweightModel(
-  phaseId: string,
-  provider: string,
-  baseModel: string | undefined,
-  governorTier: string | undefined,
-  reasoningEscalationOptIn: boolean,
-): string | undefined {
-  if (!isPhaseModelTierRoutingEnabled()) return baseModel;
-  if (
-    governorTier === "HIGH" &&
-    (featureFlags.reasoningEscalationEnabled || reasoningEscalationOptIn)
-  ) return baseModel;
-  if (!LIGHTWEIGHT_PHASE_IDS.has(phaseId)) return baseModel;
-  if (provider === "anthropic") return ANTHROPIC_BUDGET_FAILOVER_MODEL;
-  if (provider === "gemini") return baseModel;
-  return OPENAI_MINI_MODEL;
-}
 import { buildFoqgRejectedCandidate } from "../../../shared/synthesis-candidate";
 import { deriveResponseObligations } from "@shared/response-obligations";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
@@ -2976,7 +2949,7 @@ export async function finalizeSession(
 
           const clarQuestionResult = await callModel({
             provider: "openai",
-            model: OPENAI_MINI_MODEL,
+            role: "finalization_clarifying_question",
             messages: [
               {
                 role: "system",
@@ -5106,6 +5079,11 @@ Return ONLY the question text, nothing else.`,
       // Task #856: capture provider receipts emitted by every callSynthesis
       // invocation inside synthesizeFinalAnswer (and any nested helpers).
       let synthProviderReceipts: string[] = [];
+      let synthProviderAttributions: Array<{
+        provider: string | null;
+        model: string;
+        providerRequestId: string | null;
+      }> = [];
       // Task #905: record true-speed final synthesis wall-clock so the
       // streaming benchmark can report perceived vs. true speed separately,
       // emit explicit synthesis_started + final_validation_started events
@@ -5534,6 +5512,7 @@ Return ONLY the question text, nothing else.`,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
+        synthProviderAttributions = collected.providerAttributions;
         // Task #2377 — Quantitative claim enforcement gate (deterministic, non-fatal).
         if (_qgArtifact2377 && synthResult?.synthesizedOutput) {
           try {
@@ -5652,6 +5631,7 @@ Return ONLY the question text, nothing else.`,
                   synthResult.artifactGraph.artifacts.unshift(..._cannedPriorGraph1968.artifacts);
                 }
                 synthProviderReceipts = _retryCollected1968.providerReceipts;
+                synthProviderAttributions = _retryCollected1968.providerAttributions;
                 // Task #2377 — Claim gate on canned-envelope retry result.
                 if (_qgArtifact2377 && synthResult?.synthesizedOutput) {
                   try {
@@ -6189,15 +6169,11 @@ Return ONLY the question text, nothing else.`,
         synthesisFinishedAt: new Date(_synthFinishedAt).toISOString(),
         synthesisInputChars: typeof synthOriginalInput === "string" ? synthOriginalInput.length : null,
         synthesisOutputChars: synthResult.synthesizedOutput.length,
-        synthesisProvider: synthProviderReceipts.length > 0 ? synthProviderReceipts[0] : null,
+        synthesisProvider: synthProviderAttributions.at(-1)?.provider ?? null,
+        synthesisModel: synthProviderAttributions.at(-1)?.model ?? null,
+        synthesisProviderRequestId: synthProviderAttributions.at(-1)?.providerRequestId ?? null,
         synthesisAttempted: true,
-        // Task #2676 — stamp "completed" (the canonical CPA-Step-6 sentinel) so
-        // that CPA _synthTerminatedAbnormally fires ONLY for genuinely failed
-        // synthesis, not for every successful run. Phase-controller previously
-        // stamped "succeeded" but CPA Step 6 checks !== "completed"; treating
-        // "succeeded" as abnormal caused advisory-capable sessions with degraded
-        // synthesis to land as runtime_failure when candidateInventory was empty.
-        // output-integrity-gate.ts:342 already accepts both values as equivalent.
+        // "completed" is the canonical CPA Step-6 success sentinel.
         synthesisStatus: "completed",
         // Task #1701 — cognitive mode stored for admin review and accuracy auditing.
         ...(_1701CognitiveMode ? { cognitiveMode: _1701CognitiveMode } : {}),
@@ -6334,6 +6310,9 @@ Return ONLY the question text, nothing else.`,
           // during synthesizeFinalAnswer (primary, repair, retry, etc.).
           providerReceipts: synthProviderReceipts,
           providerReceiptCount: synthProviderReceipts.length,
+          providerAttributions: synthProviderAttributions,
+          selectedProvider: synthProviderAttributions.at(-1)?.provider ?? null,
+          selectedModel: synthProviderAttributions.at(-1)?.model ?? null,
         },
       });
       // Task #1227 — mirror the candidate-contract attribution into the
@@ -14809,14 +14788,10 @@ async function advanceSessionInner(
     phaseDefinition: currentPhase,
     phaseIndex: currentPhaseIndex,
     provider,
-    // Task #2701 — resolve lightweight model for eligible phases when flag is ON.
-    model: resolvePhaseLightweightModel(
-      currentPhase.id,
-      provider,
-      modelOverride,
-      governorTier,
-      session.reasoningEscalationOptIn === true,
-    ),
+    // The canonical runtime waterfall owns model-tier selection. A supplied
+    // override is a compatibility hint and may never outrank the strongest
+    // approved model in production runtime mode.
+    model: modelOverride,
     userInput: processedInput,
     priorOutputs: augmentedPriorOutputs,
     userApiKey,

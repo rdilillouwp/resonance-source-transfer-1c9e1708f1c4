@@ -1,8 +1,5 @@
 import { callModel } from "./providers";
-import {
-  OPENAI_4O_MINI_MODEL,
-  OPENAI_4O_MODEL,
-} from "./providers/model-defaults";
+import { getProviderModelPriority } from "./providers/runtime-model-cascade";
 import type { RouteFamilyId } from "./route-families";
 import { SYNTHESIS_ROUTE_FAMILIES } from "@shared/synthesis-failure";
 
@@ -15,28 +12,13 @@ import { SYNTHESIS_ROUTE_FAMILIES } from "@shared/synthesis-failure";
 export const VALID_FAMILIES = new Set<RouteFamilyId>(SYNTHESIS_ROUTE_FAMILIES);
 
 /**
- * Ordered model fallback candidates for route classification.
- * Mini-first (fast/cheap), then progressively more capable models.
- * Derived from constants in model-defaults.ts to stay consistent with
- * OPENAI_JUDGE_MODEL_PRIORITY. The total 12 s timeout budget is shared
- * across all attempts (not per-attempt).
- *
- * API compatibility note: all models are called via callModel(), which
- * routes through the OpenAI provider layer. The provider already:
- *   - Uses max_completion_tokens (not max_tokens) for all OpenAI models
- *   - Suppresses the temperature parameter for o-series models
- *     (via _modelRejectsTemperature in providers/openai.ts)
- * No additional API compatibility fix is needed in this file.
- *
- * Note: gpt-5-mini was previously the primary model but was removed after
- * it consistently produced empty output (empty_output outcome) on every
- * classification attempt, causing systematic SYSTEMATIC_CLASSIFIER_EMPTY_OUTPUT
- * canary gate failures. gpt-4o-mini is now the primary classifier.
+ * Route classification uses the same canonical production waterfall as every
+ * other RESONANCE runtime call. The configured strongest OpenAI model remains
+ * the primary identity even when it is temporarily quarantined and skipped.
  */
-const CLASSIFIER_MODEL_CANDIDATES: readonly string[] = [
-  OPENAI_4O_MINI_MODEL,  // gpt-4o-mini — primary (fast/cheap/reliable)
-  OPENAI_4O_MODEL,       // gpt-4o     — fallback
-];
+function getClassifierPrimaryModel(): string {
+  return getProviderModelPriority("openai")[0];
+}
 
 /**
  * Outcome of a single route classifier attempt.
@@ -61,7 +43,7 @@ export type RouteClassifierAttemptOutcome =
 export interface RouteClassifierCascadeResult {
   /** Classified route family, or null when all candidates failed. */
   family: RouteFamilyId | null;
-  /** The model that was attempted first (index 0 in CLASSIFIER_MODEL_CANDIDATES). */
+  /** The strongest configured OpenAI model at the start of the canonical runtime waterfall. */
   primaryModel: string;
   /** The model that produced the winning result, or null when all failed. */
   winningModel: string | null;
@@ -171,199 +153,128 @@ function _emitCascadeResolvedEvent(params: {
  */
 export async function classifyRouteFamilyWithLLMDetailed(
   input: string,
-  timeoutMs = 12000,
+  timeoutMs = 12_000,
 ): Promise<RouteClassifierCascadeResult> {
   const truncated = input.slice(0, 1200);
-  const primaryModel = CLASSIFIER_MODEL_CANDIDATES[0];
-
-  // Shared cancellation flag: set to true by whichever path wins the race.
-  // Once set, the losing path suppresses all event emission and state mutation.
+  const primaryModel = getClassifierPrimaryModel();
+  const controller = new AbortController();
   let timedOut = false;
-  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error(`Route classifier timed out after ${timeoutMs}ms`));
+  }, timeoutMs);
+  timer.unref?.();
 
-  const raceTimeout = new Promise<RouteClassifierCascadeResult>((resolve) => {
-    timeoutHandle = setTimeout(() => {
-      if (timedOut) return; // cascade already won — should not happen, but guard anyway
-      timedOut = true;
-      // Emit a timeout attempt event for the primary model — we know index 0
-      // was at least started. The in-flight classifyCall is abandoned (fenced).
+  try {
+    const result = await callModel({
+      provider: "openai",
+      role: "route_classifier",
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: truncated },
+      ],
+      maxTokens: 64,
+      skipInspection: true,
+      signal: controller.signal,
+      modelAttemptTimeoutMs: Math.max(3_000, Math.min(12_000, Math.floor(timeoutMs / 3))),
+    });
+
+    const attempts = result.modelCascade?.attempts ?? [{
+      provider: result.provider ?? "openai",
+      model: result.model,
+      role: "route_classifier",
+      outcome: "success" as const,
+    }];
+    for (let i = 0; i < attempts.length; i++) {
+      const attempt = attempts[i];
+      const outcome: RouteClassifierAttemptOutcome = attempt.outcome === "success"
+        ? "success"
+        : attempt.outcome === "empty_output"
+          ? "empty_output"
+          : "provider_error";
       _emitAttemptEvent({
-        model: primaryModel,
-        provider: "openai",
-        cascadeIndex: 0,
-        outcome: "timeout",
-        rawOutputLength: 0,
+        model: attempt.model,
+        provider: attempt.provider,
+        cascadeIndex: i,
+        outcome,
+        rawOutputLength: attempt.outcome === "success" ? result.output.length : 0,
       });
-      resolve({
-        family: null,
-        primaryModel,
-        winningModel: null,
-        primaryOutcome: "timeout",
-        degradedFromPrimary: false,
-      });
-    }, timeoutMs);
-  });
+    }
 
-  const classifyCall = (async (): Promise<RouteClassifierCascadeResult> => {
-    let primaryOutcome: RouteClassifierAttemptOutcome = "provider_error";
+    const primaryAttempt = attempts.find(a => a.provider === "openai" && a.model === primaryModel);
+    const primaryOutcome: RouteClassifierAttemptOutcome = primaryAttempt?.outcome === "success"
+      ? "success"
+      : primaryAttempt?.outcome === "empty_output"
+        ? "empty_output"
+        : "provider_error";
 
-    for (let i = 0; i < CLASSIFIER_MODEL_CANDIDATES.length; i++) {
-      // If the timeout has already fired, stop the cascade and suppress all
-      // further emissions — the result will be discarded anyway.
-      if (timedOut) {
-        return {
-          family: null,
-          primaryModel,
-          winningModel: null,
-          primaryOutcome,
-          degradedFromPrimary: false,
-        };
-      }
-
-      const model = CLASSIFIER_MODEL_CANDIDATES[i];
-      const isPrimary = i === 0;
-
-      try {
-        const result = await callModel({
-          provider: "openai",
-          model,
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: truncated },
-          ],
-          maxTokens: 30,
-          skipInspection: true,
-        });
-
-        // Check again after the awaited call — timeout may have fired during it.
-        if (timedOut) {
-          return {
-            family: null,
-            primaryModel,
-            winningModel: null,
-            primaryOutcome,
-            degradedFromPrimary: false,
-          };
-        }
-
-        const raw = result.output.trim().toLowerCase().replace(/[^a-z_]/g, "");
-
-        if (VALID_FAMILIES.has(raw as RouteFamilyId)) {
-          _emitAttemptEvent({ model, provider: "openai", cascadeIndex: i, outcome: "success", rawOutputLength: result.output.length });
-
-          if (isPrimary) {
-            primaryOutcome = "success";
-            _primaryEmptyOutputCount = 0;
-          } else {
-            _emitCascadeResolvedEvent({ primaryModel, winningModel: model, primaryOutcome, degradedFromPrimary: true });
-          }
-
-          console.info(`[LLM-ROUTE-CLASSIFIER] cascade_winner model=${model} family="${raw}"`);
-          return {
-            family: raw as RouteFamilyId,
-            primaryModel,
-            winningModel: model,
-            primaryOutcome: isPrimary ? "success" : primaryOutcome,
-            degradedFromPrimary: !isPrimary,
-          };
-        }
-
-        // Partial match scan
-        for (const family of VALID_FAMILIES) {
-          if (raw.includes(family)) {
-            _emitAttemptEvent({ model, provider: "openai", cascadeIndex: i, outcome: "success", rawOutputLength: result.output.length });
-
-            if (isPrimary) {
-              primaryOutcome = "success";
-              _primaryEmptyOutputCount = 0;
-            } else {
-              _emitCascadeResolvedEvent({ primaryModel, winningModel: model, primaryOutcome, degradedFromPrimary: true });
-            }
-
-            console.info(`[LLM-ROUTE-CLASSIFIER] cascade_winner model=${model} family="${family}" (partial_match)`);
-            return {
-              family,
-              primaryModel,
-              winningModel: model,
-              primaryOutcome: isPrimary ? "success" : primaryOutcome,
-              degradedFromPrimary: !isPrimary,
-            };
-          }
-        }
-
-        // Unrecognized output (includes genuinely empty responses).
-        _emitAttemptEvent({ model, provider: "openai", cascadeIndex: i, outcome: "empty_output", rawOutputLength: result.output.length });
-
-        if (isPrimary) {
-          primaryOutcome = "empty_output";
-          _primaryEmptyOutputCount++;
-          if (_primaryEmptyOutputCount >= PRIMARY_EMPTY_OUTPUT_HIGH_SEVERITY_THRESHOLD) {
-            console.error(
-              `[LLM-ROUTE-CLASSIFIER][HIGH-SEVERITY] primaryEmptyOutputCount=${_primaryEmptyOutputCount} has reached threshold=${PRIMARY_EMPTY_OUTPUT_HIGH_SEVERITY_THRESHOLD}. ` +
-                `Primary model "${primaryModel}" has returned empty/unrecognized output ${_primaryEmptyOutputCount} consecutive times. ` +
-                `Cascade to fallback models is now systematic — investigate primary model availability.`,
-            );
-          }
-        }
-
-        console.warn(`[LLM-ROUTE-CLASSIFIER] model=${model} unexpected_output="${result.output.trim().slice(0, 80)}" trying_next=true`);
-      } catch (err) {
-        if (timedOut) {
-          return {
-            family: null,
-            primaryModel,
-            winningModel: null,
-            primaryOutcome,
-            degradedFromPrimary: false,
-          };
-        }
-
-        _emitAttemptEvent({ model, provider: "openai", cascadeIndex: i, outcome: "provider_error", rawOutputLength: 0 });
-
-        if (isPrimary) {
-          primaryOutcome = "provider_error";
-        }
-
-        console.warn(`[LLM-ROUTE-CLASSIFIER] model=${model} failed="${err instanceof Error ? err.message : String(err)}" trying_next=true`);
+    if (primaryOutcome === "success") {
+      _primaryEmptyOutputCount = 0;
+    } else if (primaryOutcome === "empty_output") {
+      _primaryEmptyOutputCount++;
+      if (_primaryEmptyOutputCount >= PRIMARY_EMPTY_OUTPUT_HIGH_SEVERITY_THRESHOLD) {
+        console.error(
+          `[LLM-ROUTE-CLASSIFIER] primaryEmptyOutputCount=${_primaryEmptyOutputCount} ` +
+          `threshold=${PRIMARY_EMPTY_OUTPUT_HIGH_SEVERITY_THRESHOLD} model=${primaryModel}`,
+        );
       }
     }
 
-    // All candidates failed.
-    console.warn("[LLM-ROUTE-CLASSIFIER] cascade_outcome=all_candidates_failed returning null");
+    const raw = result.output.trim().toLowerCase().replace(/[^a-z_]/g, "");
+    let family: RouteFamilyId | null = VALID_FAMILIES.has(raw as RouteFamilyId)
+      ? raw as RouteFamilyId
+      : null;
+    if (!family) {
+      for (const candidate of VALID_FAMILIES) {
+        if (raw.includes(candidate)) { family = candidate; break; }
+      }
+    }
+
+    const winningModel = result.model || null;
+    const degradedFromPrimary =
+      (result.provider ?? "openai") !== "openai" || winningModel !== primaryModel;
+    if (winningModel && degradedFromPrimary) {
+      _emitCascadeResolvedEvent({
+        primaryModel,
+        winningModel,
+        primaryOutcome,
+        degradedFromPrimary: true,
+      });
+    }
+
+    if (!family) {
+      console.warn(`[LLM-ROUTE-CLASSIFIER] unexpected_output="${result.output.trim().slice(0, 80)}"`);
+    } else {
+      console.info(`[LLM-ROUTE-CLASSIFIER] cascade_winner model=${winningModel} family="${family}"`);
+    }
+
+    return { family, primaryModel, winningModel, primaryOutcome, degradedFromPrimary };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    _emitAttemptEvent({
+      model: primaryModel,
+      provider: "openai",
+      cascadeIndex: 0,
+      outcome: timedOut ? "timeout" : "provider_error",
+      rawOutputLength: 0,
+    });
+    console.warn(`[LLM-ROUTE-CLASSIFIER] ${timedOut ? "timeout" : "failure"}: ${message}`);
     return {
       family: null,
       primaryModel,
       winningModel: null,
-      primaryOutcome,
+      primaryOutcome: timedOut ? "timeout" : "provider_error",
       degradedFromPrimary: false,
     };
-  })();
-
-  // Race: first settler wins. The loser is fenced by timedOut flag.
-  const winner = await Promise.race([
-    classifyCall.then((r) => {
-      if (!timedOut && timeoutHandle !== null) {
-        clearTimeout(timeoutHandle);
-      }
-      timedOut = true; // fence the timeout path from emitting events
-      return r;
-    }),
-    raceTimeout,
-  ]);
-
-  return winner;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-/**
- * Classify the route family for `input` using a cascade of LLM models.
- *
- * Returns the classified family or null when all candidates fail / timeout.
- * Backward-compatible wrapper around classifyRouteFamilyWithLLMDetailed().
- */
+/** Backward-compatible family-only wrapper. */
 export async function classifyRouteFamilyWithLLM(
   input: string,
-  timeoutMs = 12000,
+  timeoutMs = 60_000,
 ): Promise<RouteFamilyId | null> {
-  const result = await classifyRouteFamilyWithLLMDetailed(input, timeoutMs);
-  return result.family;
+  return (await classifyRouteFamilyWithLLMDetailed(input, timeoutMs)).family;
 }

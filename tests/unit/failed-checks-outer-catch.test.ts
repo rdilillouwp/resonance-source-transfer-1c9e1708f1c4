@@ -42,6 +42,9 @@ vi.mock("../../server/lib/runtime/feature-flags", () => ({
 // Transitive dependency required by providers/index.ts which is imported by claim-verification-service
 vi.mock("../../server/lib/runtime/providers", () => ({
   callModel: vi.fn(),
+  isRetryableProviderError: vi.fn(() => false),
+  isCreditsExhaustedError: vi.fn(() => false),
+  isRuntimeModelCascadeExhaustedError: vi.fn(() => false),
   callOpenAI: vi.fn(),
   callAnthropic: vi.fn(),
   callGemini: vi.fn(),

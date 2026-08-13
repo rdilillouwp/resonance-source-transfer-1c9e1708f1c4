@@ -7,11 +7,9 @@ import {
   getCurrentArtifactGraph,
 } from "./artifact-graph";
 import type { ArtifactGraph } from "./types";
-import { callOpenAI } from "./providers/openai";
-import type { ModelCallResult, SynthesisJsonResponseFormat, ModelMessage } from "./providers/openai";
-import { PROVIDER_DEFAULT_MODELS } from "./providers";
-import { OPENAI_MINI_MODEL, ANTHROPIC_DEFAULT_MODEL } from "./providers/model-defaults";
-import { callAnthropic } from "./providers/anthropic";
+import type { ModelCallResult, ModelMessage } from "./providers/openai";
+import { callModel } from "./providers";
+import { WorkloadClass } from "./concurrency-throttle";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
 import { resolveCanonicalRouteAuthority, resolveRouteProfilePrecedence } from "./phase-classification";
 import { truthIntegrityGate, authorizeAnswerDiscard } from "@shared/truth-integrity";
@@ -24,13 +22,27 @@ import { renderNaturalPublicAnswer, validatePublicRenderPreservation } from "./o
 // like synthesizeWithContradictionDetection / synthesizeRecoveryScenario) to
 // collect the full set of upstream provider receipts without threading state
 // through ~20 callsites.
-type SynthesisReceiptContext = { receipts: string[] };
+export interface SynthesisProviderAttribution {
+  provider: string | null;
+  model: string;
+  providerRequestId: string | null;
+}
+
+type SynthesisReceiptContext = {
+  receipts: string[];
+  attributions: SynthesisProviderAttribution[];
+};
 const synthesisReceiptStore = new AsyncLocalStorage<SynthesisReceiptContext>();
 
-function pushSynthesisReceipt(id: string | null | undefined): void {
-  if (!id) return;
+function recordSynthesisCall(result: ModelCallResult): void {
   const ctx = synthesisReceiptStore.getStore();
-  if (ctx) ctx.receipts.push(id);
+  if (!ctx) return;
+  if (result.providerRequestId) ctx.receipts.push(result.providerRequestId);
+  ctx.attributions.push({
+    provider: result.provider ?? null,
+    model: result.model,
+    providerRequestId: result.providerRequestId ?? null,
+  });
 }
 
 /**
@@ -41,16 +53,23 @@ function pushSynthesisReceipt(id: string | null | undefined): void {
  */
 export async function withSynthesisReceiptCollection<T>(
   fn: () => Promise<T>,
-): Promise<{ result: T; providerReceipts: string[] }> {
-  const ctx: SynthesisReceiptContext = { receipts: [] };
+): Promise<{
+  result: T;
+  providerReceipts: string[];
+  providerAttributions: SynthesisProviderAttribution[];
+}> {
+  const ctx: SynthesisReceiptContext = { receipts: [], attributions: [] };
   const result = await synthesisReceiptStore.run(ctx, fn);
   // Preserve multiplicity: each successful upstream call is one receipt push,
   // even if a content-bound hash provider (e.g., Gemini) returns an identical
   // id across distinct calls. request_count must reflect true call cardinality.
-  return { result, providerReceipts: [...ctx.receipts] };
+  return {
+    result,
+    providerReceipts: [...ctx.receipts],
+    providerAttributions: ctx.attributions.map(attribution => ({ ...attribution })),
+  };
 }
-import { resolveServerApiKey, isRetryableProviderError } from "./providers/index";
-import { withConcurrencyThrottle, WorkloadClass, acquireProviderSlot } from "./concurrency-throttle";
+
 import { featureFlags } from "./feature-flags";
 import { isPerfInstrumentation1267Enabled, recordSynthAttempt, recordSynthSummary } from "./perf-instrumentation-1267";
 
@@ -86,7 +105,7 @@ import { classifySafetyReferralSeverity, buildSafetyReferralBlock } from "./safe
 import type { SafetyReferralSeverity } from "./safety-referral";
 import { runSymbolicQualityGate } from "./symbolic-quality-gate";
 import { getCoreFieldLabels, buildRouteCanonicalShell, isKnownRouteShellFamily } from "../../../shared/route-shell-labels";
-import { parsePhaseOutputJson, PHASE_OUTPUT_JSON_SCHEMA, PHASE_OUTPUT_ANTHROPIC_TOOL } from "../../../shared/phase-output-schema";
+import { parsePhaseOutputJson, PHASE_OUTPUT_JSON_SCHEMA } from "../../../shared/phase-output-schema";
 import { COMPOUND_MARKERS_RE, isBottomLineRichSingle, isBottomLineNearMissRich, countWmmBullets } from "./synthesis-quality-utils";
 import {
   beginSynthesisStep as _beginStep,
@@ -3999,7 +4018,7 @@ export function detectPersonalAdvisoryDomainSubtype(userInput: string): Personal
  * LLM-based domain classifier for personal_advisory_reflection sessions.
  * Replaces brittle regex pattern matching with semantic intent classification
  * so variant phrasing, typos, and non-standard grammar all route correctly.
- * Uses gpt-5-mini (fast, cheap) with an 8s timeout and 20 max tokens.
+ * Uses the canonical strongest-first runtime model cascade with a short-response budget.
  * Falls back to detectPersonalAdvisoryDomainSubtype (regex) on any failure.
  */
 async function classifyPersonalAdvisoryDomainViaLLM(
@@ -4036,29 +4055,26 @@ async function classifyPersonalAdvisoryDomainViaLLM(
     // timeout. Either source cancels the in-flight fetch.
     const _domainCallSig = buildSynthesisCallSignal(8_000);
     try {
-      // Provider-first (Task #2690 ext): acquire OpenAI slot BEFORE the global
-      // execution slot so OpenAI saturation cannot consume global capacity
-      // needed by Anthropic, Gemini, or BYOK sessions.
-      const _relProvSlot = await acquireProviderSlot("openai");
-      try {
-        const result = await withConcurrencyThrottle(
-          () => callOpenAI(messages, OPENAI_MINI_MODEL, 20, _domainCallSig.signal),
-          { sessionId: undefined, workloadClass: WorkloadClass.PHASE, signal: _domainCallSig.signal },
-        );
-        const raw = result.output
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z_]/g, "") as PersonalAdvisoryDomainSubtype;
-        if (validDomains.includes(raw)) {
-          console.log(`[PAR-DOMAIN-LLM] "${userInput.slice(0, 60)}..." → ${raw}`);
-          return raw;
-        }
-        console.log(
-          `[PAR-DOMAIN-LLM] Unexpected label "${result.output.trim()}" — falling back to regex`,
-        );
-      } finally {
-        _relProvSlot();
+      const result = await callModel({
+        provider: "openai",
+        role: "personal_advisory_domain_classifier",
+        messages,
+        maxTokens: 20,
+        signal: _domainCallSig.signal,
+        skipInspection: true,
+        noCoalesce: true,
+      });
+      const raw = result.output
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z_]/g, "") as PersonalAdvisoryDomainSubtype;
+      if (validDomains.includes(raw)) {
+        console.log(`[PAR-DOMAIN-LLM] "${userInput.slice(0, 60)}..." → ${raw}`);
+        return raw;
       }
+      console.log(
+        `[PAR-DOMAIN-LLM] Unexpected label "${result.output.trim()}" — falling back to regex`,
+      );
     } finally {
       _domainCallSig.dispose();
     }
@@ -5325,16 +5341,16 @@ CRITICAL: If the answer contains multiple required components (decision, risk, c
 // Production run #93 hung on Step 7/7 synthesis because (a) `callSynthesis`
 // used a Promise.race timeout that resolved the JS promise but did NOT abort
 // the underlying provider fetch, and (b) `callAnthropic` had no signal at all.
-// The orphaned fetch held its keepalive socket and pinned a slot in
-// `withConcurrencyThrottle`, which in turn could starve subsequent attempts.
+// The orphaned fetch held its keepalive socket and pinned a concurrency slot,
+// which in turn could starve subsequent attempts.
 //
 // `synthesisAbortStorage` is the AsyncLocalStorage channel used by
 // `runLadderRung` (defined later in this file) to publish the rung's
 // AbortSignal to every nested call without having to thread a parameter
 // through `attemptPrimarySynthesis`, `attemptReducedSynthesis`, etc. When the
 // rung's wall-clock kill fires (or the watchdog reaps a stalled lease), the
-// signal's `abort()` propagates straight into `callOpenAI` /
-// `callAnthropic` via their new `externalSignal` parameter, cancelling the
+// signal's `abort()` propagates through the canonical model cascade into the
+// selected provider adapter, cancelling the
 // in-flight fetch and freeing the throttle slot.
 // AsyncLocalStorage is already imported at the top of this file.
 const synthesisAbortStorage = new AsyncLocalStorage<{ signal: AbortSignal }>();
@@ -5385,11 +5401,17 @@ Populate each field with the content described above, using these exact field na
 - "blockConfidence": Confidence and fragility statement, 2-4 plain-language sentences
 - "blockDeepView": Extended depth — supporting evidence, edge cases, additional context (may be brief if no further depth is warranted)`;
 
-async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000, sessionId?: number | null, useStructuredOutput?: boolean, temperature?: number): Promise<ModelCallResult> {
+async function callSynthesis(
+  prompt: string,
+  systemPrompt: string,
+  maxTokens: number = 4000,
+  timeoutMs: number = 120_000,
+  sessionId?: number | null,
+  useStructuredOutput?: boolean,
+  temperature?: number,
+): Promise<ModelCallResult> {
   // When useStructuredOutput is enabled, append the JSON field mapping override to the
   // user prompt so the model populates JSON fields rather than emitting HTML markers.
-  // The JSON schema at the API level enforces structure; this prompt override tells the
-  // model what content to put in each field.
   const effectivePrompt = useStructuredOutput
     ? prompt + SYNTHESIS_JSON_FORMAT_OVERRIDE
     : prompt;
@@ -5398,34 +5420,24 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     { role: "user" as const, content: effectivePrompt },
   ];
 
-  // Build structured output configs for each provider when useStructuredOutput is enabled.
-  const openAiResponseFormat: SynthesisJsonResponseFormat | undefined = useStructuredOutput
+  // The canonical provider layer owns model/provider waterfall selection.  Synthesis
+  // must not maintain its own OpenAI→Anthropic fork because that creates a second,
+  // drifting model-selection system.  Structured-output semantics are expressed once
+  // here and dispatchProviderCall adapts them to OpenAI, Gemini and Anthropic.
+  const structuredOutputSchema = useStructuredOutput
     ? {
-        type: "json_schema" as const,
-        json_schema: {
-          name: "synthesis_output",
-          schema: PHASE_OUTPUT_JSON_SCHEMA,
-          strict: true,
-        },
+        name: "synthesis_output",
+        description: "Canonical RESONANCE final synthesis output",
+        schema: PHASE_OUTPUT_JSON_SCHEMA,
+        inputSchema: PHASE_OUTPUT_JSON_SCHEMA,
       }
     : undefined;
 
-  const anthropicTool = useStructuredOutput
-    ? (PHASE_OUTPUT_ANTHROPIC_TOOL as { name: string; description: string; input_schema: Record<string, unknown> })
-    : undefined;
+  // Task #1103 — real AbortSignal, not Promise.race.  The canonical cascade receives
+  // the same signal; if the rung is cancelled, it aborts immediately instead of
+  // attempting lower models/providers after the rung's wall-clock budget has expired.
+  const cascadeCallSignal = buildSynthesisCallSignal(timeoutMs);
 
-  // Task #1103 — replace the Promise.race-only timeout with a real
-  // AbortSignal that the underlying provider fetch honors. The composite
-  // signal aborts on whichever fires first: the local `timeoutMs`, the
-  // outer rung wall-clock kill, or the watchdog stall reap.
-  const openaiCallSignal = buildSynthesisCallSignal(timeoutMs);
-
-  // Helper: when useStructuredOutput is true, parse the JSON response from
-  // the provider and reconstruct it as canonical HTML blocks. This is the
-  // primary validation path — Zod validates the JSON, then serializePhaseOutputToHtml
-  // reconstructs the format expected by all downstream consumers. Falls through
-  // to the raw output if parsing fails so the existing parseCanonicalShell gate
-  // catches it and the synthesis ladder retries on the next rung.
   function reconstructIfStructured(raw: string): string {
     if (!useStructuredOutput) return raw;
     const parsed = parsePhaseOutputJson(raw);
@@ -5438,67 +5450,23 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
   }
 
   try {
-    // Provider-first (Task #2690 ext): acquire OpenAI slot BEFORE the global
-    // execution slot so OpenAI saturation cannot strand global capacity.
-    const _relOpenAI = await acquireProviderSlot("openai");
-    try {
-      const result = await withConcurrencyThrottle(
-        () => callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature),
-        { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS, signal: openaiCallSignal.signal },
-      );
-      pushSynthesisReceipt(result.providerRequestId);
-      return { ...result, output: reconstructIfStructured(result.output) };
-    } finally {
-      _relOpenAI();
-    }
-  } catch (openaiErr: unknown) {
-    const openaiMsg = openaiErr instanceof Error ? openaiErr.message : String(openaiErr);
-    // If the rung itself was aborted (wall-clock kill / watchdog reap) we
-    // do NOT fall back to Anthropic — the rung is over and the ladder
-    // helper above will move us to the next rung (or fail synthesis).
-    const rungSignal = synthesisAbortStorage.getStore()?.signal;
-    if (rungSignal?.aborted) {
-      console.warn(`[SYNTHESIS-FALLBACK] Skipping Anthropic fallback — rung signal aborted: ${openaiMsg}`);
-      throw openaiErr;
-    }
-    // Anthropic synthesis fallback is emergency-only: only attempt when the OpenAI
-    // failure is permanent (auth failure, credits exhausted, hard 4xx) rather than
-    // transient (timeout, 5xx, network blip). Transient errors should be retried on
-    // OpenAI at the next rung; burning an Anthropic call for a timeout compounds
-    // queue pressure without meaningfully improving recovery odds.
-    const openaiIsTransient = isRetryableProviderError(openaiErr);
-    const anthropicKey = resolveServerApiKey("anthropic");
-    if (!anthropicKey || openaiIsTransient) {
-      if (openaiIsTransient) {
-        console.warn(`[SYNTHESIS-FALLBACK] Skipping Anthropic — OpenAI error is transient (${openaiMsg}); will retry on next rung`);
-      }
-      throw openaiErr;
-    }
-    console.warn(`[SYNTHESIS-FALLBACK] OpenAI permanently failed (${openaiMsg}), trying Anthropic as emergency fallback`);
-    const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
-    try {
-      // Provider-first (Task #2690 ext): acquire Anthropic slot BEFORE the
-      // global execution slot (mirrors the OpenAI path above).
-      const _relAnthropic = await acquireProviderSlot("anthropic");
-      try {
-        const result = await withConcurrencyThrottle(
-          () => callAnthropic(messages, anthropicKey, ANTHROPIC_DEFAULT_MODEL, anthropicCallSignal.signal, undefined, anthropicTool, temperature),
-          { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS, signal: anthropicCallSignal.signal },
-        );
-        pushSynthesisReceipt(result.providerRequestId);
-        return { ...result, output: reconstructIfStructured(result.output) };
-      } finally {
-        _relAnthropic();
-      }
-    } catch (anthropicErr: unknown) {
-      const anthropicMsg = anthropicErr instanceof Error ? anthropicErr.message : String(anthropicErr);
-      console.error(`[SYNTHESIS-FALLBACK] Anthropic also failed: ${anthropicMsg}`);
-      throw anthropicErr;
-    } finally {
-      anthropicCallSignal.dispose();
-    }
+    const result = await callModel({
+      provider: "openai",
+      role: "final_synthesis",
+      subcallType: "final_synthesis",
+      messages,
+      maxTokens,
+      signal: cascadeCallSignal.signal,
+      sessionId: sessionId ?? undefined,
+      noCoalesce: sessionId == null,
+      workloadClass: WorkloadClass.SYNTHESIS,
+      structuredOutputSchema,
+      temperature,
+    });
+    recordSynthesisCall(result);
+    return { ...result, output: reconstructIfStructured(result.output) };
   } finally {
-    openaiCallSignal.dispose();
+    cascadeCallSignal.dispose();
   }
 }
 

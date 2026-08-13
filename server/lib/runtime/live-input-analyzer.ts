@@ -1,7 +1,6 @@
 import { callModel } from "./providers";
 import type { ModelCallResult } from "./providers/openai";
 import { detectAmbiguity } from "./ambiguity-detector";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export type DifficultyEstimate = "trivial" | "express" | "analyze" | "deep";
 
@@ -172,7 +171,7 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
     const result = await runLiveAnalysisWithAbortTimeout<ModelCallResult>(
       signal => callModel({
         provider: "openai",
-        model: OPENAI_MINI_MODEL,
+        role: "live_input_analyzer",
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: trimmed.slice(0, 2000) },

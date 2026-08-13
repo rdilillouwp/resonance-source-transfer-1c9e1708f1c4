@@ -2,16 +2,6 @@ import { callModel } from "./providers";
 import type { ModelMessage, ProviderName } from "./providers";
 import { applyScopeGovernor, MAX_STANDARD_PERSPECTIVES, type ScopeGovernorResult } from "./scope-governor";
 import { logSessionEvent } from "./audit-logger";
-import { OPENAI_MINI_MODEL, ANTHROPIC_DEFAULT_MODEL } from "./providers/model-defaults";
-
-const LIGHTWEIGHT_MODELS: Record<ProviderName, string> = {
-  openai: OPENAI_MINI_MODEL,
-  // Task #2219 — centralized onto the canonical SSOT so this no longer diverges
-  // from the model the Anthropic health probe validates.
-  anthropic: ANTHROPIC_DEFAULT_MODEL,
-  gemini: "gemini-2.5-flash",
-};
-
 export interface PerspectiveType {
   id: string;
   name: string;
@@ -131,8 +121,8 @@ async function selectPerspectives(input: string, provider: ProviderName, userApi
     const result = await withTimeout(
       callModel({
         provider,
+        role: "perspective_selector",
         messages,
-        model: LIGHTWEIGHT_MODELS[provider],
         maxTokens: 500,
         userApiKey,
       }),
@@ -193,8 +183,8 @@ async function generatePerspective(
     const result = await withTimeout(
       callModel({
         provider,
+        role: `perspective:${perspective.id}`,
         messages,
-        model: LIGHTWEIGHT_MODELS[provider],
         maxTokens: 2000,
         userApiKey,
       }),

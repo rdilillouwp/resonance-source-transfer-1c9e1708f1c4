@@ -1,6 +1,5 @@
 import { callModel } from "./providers";
 import type { ModelCallResult } from "./providers/openai";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { featureFlags } from "./feature-flags";
 import {
   classifyCheckError,
@@ -296,7 +295,7 @@ export async function runQualityGate(
     const outcome = await runCheckWithTransientRetry(() =>
       callModel({
         provider: "openai",
-        model: OPENAI_MINI_MODEL,
+        role: "quality_gate_primary",
         messages: [
           { role: "system", content: gatePrompt },
           { role: "user", content: userMessage },
@@ -318,7 +317,7 @@ export async function runQualityGate(
     try {
       const result = await callModel({
         provider: "openai",
-        model: OPENAI_MINI_MODEL,
+        role: "quality_gate_retry",
         messages: [
           { role: "system", content: gatePrompt },
           { role: "user", content: userMessage },
@@ -344,12 +343,12 @@ export async function runQualityGate(
   const evalResult = await runStructuredEvaluator<Record<string, unknown>>({
     result: modelResult,
     evaluatorType: "quality_gate",
-    requestedModel: OPENAI_MINI_MODEL,
+    requestedModel: modelResult.model,
     compactRetryCall: consequencesOn
       ? () =>
           callModel({
             provider: "openai",
-            model: OPENAI_MINI_MODEL,
+            role: "quality_gate_compact_retry",
             messages: [
               { role: "system", content: compactGatePrompt },
               {
@@ -525,7 +524,7 @@ export async function runQualityGate(
 
     const refinementResult = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "quality_gate_refinement",
       messages: [
         {
           role: "system",

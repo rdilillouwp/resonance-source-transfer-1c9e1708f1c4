@@ -1,5 +1,4 @@
 import { callModel } from "./providers";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export interface ProblemModel {
   entities: string[];
@@ -138,7 +137,7 @@ export async function buildProblemModel(userInput: string): Promise<ProblemModel
 
   const result = await callModel({
     provider: "openai",
-    model: OPENAI_MINI_MODEL,
+    role: "cognitive_problem_model_builder",
     messages: [
       { role: "system", content: PROBLEM_MODEL_PROMPT },
       { role: "user", content: truncatedInput },

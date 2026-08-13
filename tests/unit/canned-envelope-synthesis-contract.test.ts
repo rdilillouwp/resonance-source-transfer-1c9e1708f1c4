@@ -20,25 +20,20 @@ import { describe, it, expect, vi } from "vitest";
 import {
   CANNED_NO_USABLE_ANSWER_LEAD,
   isCannedNoUsableAnswerEnvelope,
-} from "../../../shared/source-precedence";
+} from "../../shared/source-precedence";
 
 // Minimal stubs required to import the function under test without a full runtime.
-vi.mock("../../../server/lib/runtime/providers/openai", () => ({ callOpenAI: vi.fn() }));
-vi.mock("../../../server/lib/runtime/providers/anthropic", () => ({ callAnthropic: vi.fn() }));
-vi.mock("../../../server/lib/runtime/providers/gemini", () => ({ callGemini: vi.fn() }));
-vi.mock("../../../server/lib/runtime/mutation-tracer", () => ({
+vi.mock("../../server/lib/runtime/mutation-tracer", () => ({
   isMutationTraceEnabled: vi.fn(() => false),
   recordMutationTrace: vi.fn(),
   diffSectionHeaders: vi.fn(() => ""),
 }));
-vi.mock("../../../server/lib/runtime/providers", () => ({
-  PROVIDER_DEFAULT_MODELS: {},
-  resolveServerApiKey: vi.fn(() => "key"),
-  isRetryableProviderError: vi.fn(() => false),
+vi.mock("../../server/lib/runtime/providers", () => ({
+  callModel: vi.fn(),
 }));
-vi.mock("../../../server/lib/storage", () => ({ storage: { createAuditLog: vi.fn() } }));
+vi.mock("../../server/lib/storage", () => ({ storage: { createAuditLog: vi.fn() } }));
 
-import { applySynthesisCandidateContract } from "../../../server/lib/runtime/final-answer-synthesizer";
+import { applySynthesisCandidateContract } from "../../server/lib/runtime/final-answer-synthesizer";
 
 const BASE_INPUT = {
   originalUserInput: "Should I take this job offer?",

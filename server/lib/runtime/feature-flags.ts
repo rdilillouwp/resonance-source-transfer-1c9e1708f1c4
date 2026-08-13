@@ -996,10 +996,9 @@ export function getSynthesisRecoveryShadowSampleRate(): number {
 /**
  * Task #2701 — per-phase model tier routing pilot.
  *
- * When ON, phases in LIGHTWEIGHT_PHASE_IDS (phase_7, phase_8, phase_12) use
- * OPENAI_MINI_MODEL (OpenAI sessions) or ANTHROPIC_BUDGET_FAILOVER_MODEL
- * (Anthropic sessions) instead of the session-level model. Gemini sessions
- * and BYOK sessions with a non-OpenAI key are unaffected.
+ * Legacy compatibility flag. Model tier selection is now owned by the
+ * canonical production waterfall; runtime phases no longer pin local mini or
+ * budget models when this flag is enabled.
  *
  * HIGH-tier sessions with reasoning escalation active are also unaffected —
  * escalation takes precedence over tier routing.

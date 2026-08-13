@@ -60,6 +60,9 @@ export async function runSingleCase(input: CaseRunInput): Promise<CaseRunOutput>
   try {
     const result = await callModel({
       provider: "openai",
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_case_judge",
       model,
       messages: [
         { role: "system", content: systemPrompt },

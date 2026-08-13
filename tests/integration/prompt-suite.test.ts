@@ -34,42 +34,11 @@ vi.mock("../../server/lib/runtime/providers", () => ({
   PROVIDER_STATUS: { openai: "ACTIVE", anthropic: "UNAVAILABLE", gemini: "UNAVAILABLE" },
   PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o", anthropic: "claude-sonnet-4-6", gemini: "gemini-1.5-pro" },
   isRetryableProviderError: vi.fn(() => false),
+  isCreditsExhaustedError: vi.fn(() => false),
+  isRuntimeModelCascadeExhaustedError: vi.fn(() => false),
   getFailoverProviders: vi.fn(() => []),
 }));
 
-// The final-answer-synthesizer imports callOpenAI directly from providers/openai
-// (not through callModel), so we mock it separately. The factory must be self-
-// contained because vi.mock factories are hoisted before module-level constants.
-vi.mock("../../server/lib/runtime/providers/openai", () => {
-  const SHELL = `<!-- BLOCK_EXECUTIVE_BRIEF -->
-Based on the analysis of the situation with all relevant constraints evaluated, the recommended path forward is clear. The dominant constraint drives a specific, actionable conclusion that resolves the core tension in the decision.
-<!-- /BLOCK_EXECUTIVE_BRIEF -->
-<!-- BLOCK_CORE_READ -->
-BOTTOM LINE: Proceed with the primary option given the binding constraint and risk profile.
-WHAT MATTERS MOST: The dominant constraint — financial stability and family obligations — outweighs the potential upside of the alternative path. Delaying the decision compounds the cost without improving the outcome.
-WHERE THIS GETS UNSTABLE: This answer reverses if the underlying financial constraint changes materially or the risk profile of the alternative option shifts significantly.
-WHEN THE ANSWER CHANGES: This recommendation holds unless new information about the financial position, the alternative option's viability, or the relationship dynamics changes the dominant constraint.
-<!-- /BLOCK_CORE_READ -->
-<!-- BLOCK_FULL_ANALYSIS -->
-The full analysis examines three constraint layers: structural, relational, and temporal. The structural constraint is decisive here — it creates a real cost to delay and a clear benefit to the recommended path. The relational layer adds complexity but does not overturn the structural logic. The temporal dimension confirms that acting now costs less than waiting.
-<!-- /BLOCK_FULL_ANALYSIS -->
-<!-- BLOCK_CONFIDENCE -->
-High confidence. The available evidence provides sufficient specificity to make a clear directional recommendation.
-<!-- /BLOCK_CONFIDENCE -->
-<!-- BLOCK_DEEP_VIEW -->
-Deep structural analysis confirms that the recommended path aligns with the stated constraints, the available options within the decision space, and the asymmetric consequence analysis.
-<!-- /BLOCK_DEEP_VIEW -->`;
-
-  return {
-    callOpenAI: vi.fn(async () => ({
-      output: SHELL,
-      promptTokens: 200,
-      completionTokens: 400,
-      model: "gpt-4o",
-      finishReason: "stop",
-    })),
-  };
-});
 
 import { callModel, type ProviderCallOptions, type ModelCallResult } from "../../server/lib/runtime/providers";
 import { registerRoutes } from "../../server/routes";

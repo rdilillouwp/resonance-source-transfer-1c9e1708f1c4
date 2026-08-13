@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { resolveProviderCallTimeoutMs } from "./keepalive-transport";
 import { OPENAI_DEFAULT_MODEL } from "./model-defaults";
+import type { RuntimeModelAttemptTrace, RuntimeProviderName } from "./runtime-model-cascade";
 import { normalizeOpenAIParams, type OpenAICallParams } from "./param-normalizer";
 
 const replitApiKey  = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
@@ -100,6 +101,10 @@ export interface ModelCallResult {
   completionTokens: number;
   model: string;
   finishReason: string;
+  /** Actual provider that produced the successful response. */
+  provider?: RuntimeProviderName;
+  /** Ordered runtime model attempts for provenance/debugging. Exact-model calls omit this. */
+  modelCascade?: { role: string; attempts: RuntimeModelAttemptTrace[] };
   // Task #852: cryptographic provider receipt — the upstream request id
   // returned by the provider (OpenAI x-request-id, Anthropic request-id) or,
   // for providers that do not surface one (Gemini), a content-derived sha256
@@ -134,29 +139,55 @@ export interface SynthesisJsonResponseFormat {
   };
 }
 
-// Returns true when a 400 error from the API signals that the requested
-// feature (e.g. json_schema responseFormat) is unsupported for the model.
-// Reasoning-generation models (o-series, gpt-5*) reject structured output
-// via the json_schema path; the caller should retry without responseFormat.
-function isReasoningUnsupportedError(error: unknown, model: string): boolean {
+// Some managed OpenAI-compatible gateways lag the upstream API and may reject
+// a parameter the underlying model supports.  Retry the SAME strongest model
+// once with only the rejected optional feature removed; do not demote the model
+// merely because the gateway is behind.
+function errorMessage(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).toLowerCase();
+}
+
+function isStructuredOutputUnsupportedError(error: unknown): boolean {
   const status = getErrStatusCode(error);
-  if (status !== 400) return false;
-  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  if (!msg.includes("unsupported")) return false;
-  return /^(o[1-9]|gpt-5)/i.test(model);
+  if (status !== 400 && status !== 422) return false;
+  const msg = errorMessage(error);
+  return (
+    msg.includes("response_format") ||
+    msg.includes("json_schema") ||
+    msg.includes("structured output") ||
+    msg.includes("structured_outputs")
+  ) && (msg.includes("unsupported") || msg.includes("not support") || msg.includes("unknown"));
+}
+
+function isReasoningEffortUnsupportedError(error: unknown): boolean {
+  const status = getErrStatusCode(error);
+  if (status !== 400 && status !== 422) return false;
+  const msg = errorMessage(error);
+  return msg.includes("reasoning_effort") &&
+    (msg.includes("unsupported") || msg.includes("not support") || msg.includes("unknown") || msg.includes("unrecognized"));
+}
+
+function isTemperatureUnsupportedError(error: unknown): boolean {
+  const status = getErrStatusCode(error);
+  if (status !== 400 && status !== 422) return false;
+  const msg = errorMessage(error);
+  return msg.includes("temperature") &&
+    (msg.includes("unsupported") || msg.includes("not support") || msg.includes("only the default") || msg.includes("unrecognized"));
 }
 
 /**
- * Returns true for OpenAI models that do not accept a `temperature` parameter.
- * Reasoning-family models (o1, o3, o4-*) and gpt-5-mini reject the field with
- * a 400. gpt-4o and gpt-5 accept it.
+ * Reasoning-family Chat Completions models commonly reject non-default sampling
+ * controls.  Skip temperature up front; the request-level fallback below also
+ * removes it if an OpenAI-compatible gateway reports it unsupported.
  */
 function _modelRejectsTemperature(model: string): boolean {
   const lower = model.toLowerCase();
+  // Preserve deterministic temperature controls on the strongest GPT-5 model
+  // when the endpoint supports them. Known mini/reasoning families reject the
+  // field up front; any other model-specific incompatibility is handled by the
+  // same-model feature-removal retry below rather than by model demotion.
   if (lower.includes("gpt-5-mini")) return true;
-  // o1, o1-mini, o3, o3-mini, o4-mini, o4 (reasoning models)
-  if (/^o[1-9](-|$)/.test(lower)) return true;
-  return false;
+  return /^o[1-9](?:-|$)/.test(lower);
 }
 
 async function doCall(
@@ -172,43 +203,71 @@ async function doCall(
   // here. Pass real computed params; always use the returned (normalized) value.
   const normalizedParams: OpenAICallParams = normalizeOpenAIParams(model, { maxTokens, responseFormat });
 
-  // Helper: attempt one API call with or without responseFormat.
-  async function attempt(withFormat: boolean) {
+  type OptionalRequestFeatures = {
+    responseFormat: boolean;
+    reasoningEffort: boolean;
+    temperature: boolean;
+  };
+
+  async function attempt(features: OptionalRequestFeatures) {
     return client.chat.completions
       .create(
         {
           model,
           messages: messages as ChatCompletionMessageParam[],
           max_completion_tokens: normalizedParams.maxTokens,
+          ...(features.reasoningEffort && normalizedParams.reasoningEffort
+            ? { reasoning_effort: normalizedParams.reasoningEffort }
+            : {}),
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          ...(withFormat && normalizedParams.responseFormat ? { response_format: normalizedParams.responseFormat as any } : {}),
-          // Models in the o1/o3/o4 reasoning family and gpt-5-mini reject the
-          // temperature parameter and return a 400 if it is present.
-          ...((temperature !== undefined && !_modelRejectsTemperature(model)) ? { temperature } : {}),
+          ...(features.responseFormat && normalizedParams.responseFormat
+            ? { response_format: normalizedParams.responseFormat as any }
+            : {}),
+          ...(features.temperature && temperature !== undefined && !_modelRejectsTemperature(model)
+            ? { temperature }
+            : {}),
         },
-        { signal }
+        { signal },
       )
       .withResponse();
   }
 
-  // Task #852: capture upstream OpenAI request id from response headers so
-  // each phase carries a verifiable provider receipt. Use .withResponse() to
-  // expose the underlying Fetch Response alongside the parsed body.
-  //
-  // Guard: reasoning models (o-series, gpt-5*) reject json_schema structured
-  // output with HTTP 400 "unsupported". On that specific error, retry once
-  // without responseFormat so the call succeeds with plain text output.
-  let callResult: Awaited<ReturnType<typeof attempt>>;
-  try {
-    callResult = await attempt(true);
-  } catch (firstErr: unknown) {
-    if (responseFormat && isReasoningUnsupportedError(firstErr, model)) {
-      console.warn(`[AI] json_schema responseFormat unsupported for model "${model}" — retrying without responseFormat`);
-      callResult = await attempt(false);
-    } else {
-      throw firstErr;
+  // Keep the strongest model selected by the runtime waterfall.  If a gateway
+  // rejects one optional request feature, remove only that feature and retry
+  // the same model.  At most three feature-removal retries are possible.
+  const features: OptionalRequestFeatures = {
+    responseFormat: Boolean(normalizedParams.responseFormat),
+    reasoningEffort: Boolean(normalizedParams.reasoningEffort),
+    temperature: temperature !== undefined && !_modelRejectsTemperature(model),
+  };
+
+  let callResult: Awaited<ReturnType<typeof attempt>> | undefined;
+  let lastFeatureError: unknown;
+  for (let featureAttempt = 0; featureAttempt < 4; featureAttempt++) {
+    try {
+      callResult = await attempt(features);
+      break;
+    } catch (error: unknown) {
+      lastFeatureError = error;
+      if (features.responseFormat && isStructuredOutputUnsupportedError(error)) {
+        features.responseFormat = false;
+        console.warn(`[AI] structured output unsupported for model "${model}" — retrying same model without responseFormat`);
+        continue;
+      }
+      if (features.reasoningEffort && isReasoningEffortUnsupportedError(error)) {
+        features.reasoningEffort = false;
+        console.warn(`[AI] reasoning_effort unsupported for model "${model}" — retrying same model without it`);
+        continue;
+      }
+      if (features.temperature && isTemperatureUnsupportedError(error)) {
+        features.temperature = false;
+        console.warn(`[AI] temperature unsupported for model "${model}" — retrying same model without it`);
+        continue;
+      }
+      throw error;
     }
   }
+  if (!callResult) throw lastFeatureError;
 
   const { data: response, response: rawResponse } = callResult;
 
@@ -234,9 +293,25 @@ async function doCall(
   };
 }
 
+function isModelAccessError(error: unknown): boolean {
+  const status = getErrStatusCode(error);
+  const message = errorMessage(error);
+  if (status === 404) return true;
+  if (status !== 400 && status !== 403) return false;
+  return (
+    message.includes("model_not_found") ||
+    message.includes("model not found") ||
+    message.includes("unknown model") ||
+    message.includes("does not exist") ||
+    message.includes("no access to model") ||
+    message.includes("does not have access to") ||
+    message.includes("not authorized to use model")
+  );
+}
+
 function isQuotaOrAuthError(error: unknown): boolean {
   const status = getErrStatusCode(error);
-  return status === 429 || status === 401;
+  return status === 429 || status === 401 || status === 403;
 }
 
 async function doCallWithRetry(
@@ -362,7 +437,47 @@ export async function callOpenAI(
         let lastErr: unknown = null;
         for (let retry = 0; retry < REPLIT_RETRY_ATTEMPTS; retry++) {
           try {
-            return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat, temperature);
+            const managedResult = await doCall(
+              replitClient,
+              messages,
+              model,
+              maxTokens,
+              controller.signal,
+              responseFormat,
+              temperature,
+            );
+            if (managedResult.output.trim().length === 0 && fallbackClient) {
+              console.warn(
+                `[AI] Replit integration returned empty visible output for model "${model}" — ` +
+                "retrying the same model through the direct OpenAI credential before model demotion",
+              );
+              try {
+                return await doCallWithRetry(
+                  fallbackClient,
+                  messages,
+                  model,
+                  maxTokens,
+                  controller.signal,
+                  REPLIT_RETRY_ATTEMPTS,
+                  REPLIT_RETRY_BASE_DELAY_MS,
+                  responseFormat,
+                  temperature,
+                );
+              } catch (directErr: unknown) {
+                // The managed credential may still be perfectly capable of a
+                // lower approved OpenAI model. Preserve the managed empty result
+                // so the OUTER canonical waterfall classifies this candidate as
+                // empty_output and continues within OpenAI. A broken direct-key
+                // fallback must never misclassify the whole provider as dead.
+                console.warn(
+                  `[AI] Direct credential retry for empty managed response also failed ` +
+                  `(${getErrStatus(directErr)}) — preserving empty-output classification ` +
+                  `for ${model} so the canonical waterfall can try the next OpenAI model`,
+                );
+                return managedResult;
+              }
+            }
+            return managedResult;
           } catch (err: unknown) {
             if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
               throw new Error(`Phase execution timed out after ${CALL_TIMEOUT_MS / 1000}s`);
@@ -376,6 +491,42 @@ export async function callOpenAI(
             // Inner 429 retries on the Replit integration key are counterproductive:
             // they all fire inside the same rate-limit window and produce untyped
             // errors that the retry-manager cannot identify as rate-limit errors.
+
+            // A managed gateway can lag direct OpenAI model entitlements.
+            // Preserve the strongest selected model by retrying that exact model
+            // through the configured direct credential before the outer runtime
+            // waterfall demotes to a weaker model.
+            if (fallbackClient && isModelAccessError(err)) {
+              console.warn(
+                `[AI] Replit integration cannot access model "${model}" (${getErrStatus(err)}) — ` +
+                "retrying the same model through the direct OpenAI credential",
+              );
+              try {
+                return await doCallWithRetry(
+                  fallbackClient,
+                  messages,
+                  model,
+                  maxTokens,
+                  controller.signal,
+                  REPLIT_RETRY_ATTEMPTS,
+                  REPLIT_RETRY_BASE_DELAY_MS,
+                  responseFormat,
+                  temperature,
+                );
+              } catch (directErr: unknown) {
+                // Preserve the MANAGED model-access classification. If the
+                // optional direct credential is stale, unauthorised, or down,
+                // the managed gateway may still support the next OpenAI model.
+                // Re-throwing directErr here would incorrectly open the whole
+                // OpenAI provider circuit and skip that same-provider cascade.
+                console.warn(
+                  `[AI] Direct credential could not recover managed model access ` +
+                  `for "${model}" (${getErrStatus(directErr)}) — continuing with ` +
+                  "the next approved OpenAI model",
+                );
+                throw err;
+              }
+            }
 
             if (isInfrastructureError(err)) {
               if (isRateLimitError(err)) {

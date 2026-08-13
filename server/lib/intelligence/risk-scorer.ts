@@ -31,6 +31,7 @@ export async function generateRiskAnalysis(
   try {
     const result = await callModel({
       provider: "openai",
+      role: "security_risk_analysis",
       messages: [
         {
           role: "system",

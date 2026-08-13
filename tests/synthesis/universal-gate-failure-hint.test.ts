@@ -37,28 +37,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // ─── Mocks — must be declared before any dynamic import of the module ────────
 // (mirrors tests/telemetry/synthesis-concurrency.test.ts's mocking template)
 
-vi.mock("../../server/lib/runtime/providers/openai", () => {
-  const callOpenAI = vi.fn();
-  return {
-    callOpenAI,
-    PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o" },
-    isTransientError: () => false,
-    getErrStatusCode: () => null,
-  };
-});
-
-vi.mock("../../server/lib/runtime/providers/anthropic", () => ({
-  callAnthropic: vi.fn().mockResolvedValue({
-    output: "",
-    promptTokens: 0,
-    completionTokens: 0,
-    model: "claude-3-opus",
-    finishReason: "stop",
-  }),
-}));
+const callModelMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../../server/lib/runtime/providers", () => ({
-  PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o" },
+  callModel: callModelMock,
+  PROVIDER_DEFAULT_MODELS: { openai: "gpt-5" },
   resolveServerApiKey: vi.fn().mockReturnValue("test-key"),
   isRetryableProviderError: vi.fn().mockReturnValue(false),
 }));
@@ -134,7 +117,7 @@ import {
   _buildUniversalGateFailureHint,
   _buildQuantitativeReasoningDirective,
 } from "../../server/lib/runtime/final-answer-synthesizer";
-import { callOpenAI } from "../../server/lib/runtime/providers/openai";
+import { callModel } from "../../server/lib/runtime/providers";
 import type { SynthesisInput } from "../../server/lib/runtime/final-answer-synthesizer";
 
 function makeMinimalSynthesisInput(overrides: Partial<SynthesisInput> = {}): SynthesisInput {
@@ -454,16 +437,16 @@ describe("T003 wiring — Step2 retry receives the universal gate-failure hint a
     "rate policy typically responds to it.";
 
   beforeEach(() => {
-    vi.mocked(callOpenAI).mockImplementation(async (messages: unknown) => {
-      const userContent = Array.isArray(messages)
-        ? (messages.find((m: { role: string }) => m.role === "user") as { content: string } | undefined)?.content ?? ""
-        : "";
+    vi.mocked(callModel).mockImplementation(async (options: { messages?: Array<{ role: string; content: string }> }) => {
+      const messages = options.messages ?? [];
+      const userContent = messages.find((m) => m.role === "user")?.content ?? "";
       const receivedHint = userContent.includes(DIRECTNESS_HINT_MARKER);
       return {
         output: receivedHint ? SUCCESS_TEXT : FAILING_TEXT,
         promptTokens: 120,
         completionTokens: 320,
-        model: "gpt-4o",
+        model: "gpt-5",
+        provider: "openai",
         finishReason: "stop",
       };
     });
@@ -492,12 +475,12 @@ describe("T003 wiring — Step2 retry receives the universal gate-failure hint a
     expect(result.synthesizedOutput).not.toContain("There are several factors to consider");
     expect(result.synthesizedOutput.toLowerCase()).not.toContain("structural_incoherence");
 
-    // At least one real callOpenAI invocation actually received the
+    // At least one real callModel invocation actually received the
     // universal gate-failure hint text prepended to its prompt — proving
     // the Step2 wiring (not just the final output) is correct.
-    const calls = vi.mocked(callOpenAI).mock.calls;
-    const sawHintedCall = calls.some(([messages]) => {
-      const msgs = messages as Array<{ role: string; content: string }>;
+    const calls = vi.mocked(callModel).mock.calls;
+    const sawHintedCall = calls.some(([options]) => {
+      const msgs = (options as { messages?: Array<{ role: string; content: string }> }).messages ?? [];
       const userMsg = msgs.find((m) => m.role === "user");
       return !!userMsg && userMsg.content.includes(DIRECTNESS_HINT_MARKER);
     });
@@ -505,7 +488,7 @@ describe("T003 wiring — Step2 retry receives the universal gate-failure hint a
 
     // The very first call must NOT already contain the hint — it is only
     // injected after a real Step1 failure, never speculatively.
-    const firstUserMsg = (calls[0]?.[0] as Array<{ role: string; content: string }>).find(
+    const firstUserMsg = ((calls[0]?.[0] as { messages?: Array<{ role: string; content: string }> })?.messages ?? []).find(
       (m) => m.role === "user",
     );
     expect(firstUserMsg?.content.includes(DIRECTNESS_HINT_MARKER)).toBe(false);
@@ -513,8 +496,8 @@ describe("T003 wiring — Step2 retry receives the universal gate-failure hint a
     // At least two calls failed on the heuristic defect before the hinted
     // retry recovered — i.e. Step1's own initial attempt + internal retry
     // both surfaced the same directness defect.
-    const failingCalls = calls.filter(([messages]) => {
-      const msgs = messages as Array<{ role: string; content: string }>;
+    const failingCalls = calls.filter(([options]) => {
+      const msgs = (options as { messages?: Array<{ role: string; content: string }> }).messages ?? [];
       const userMsg = msgs.find((m) => m.role === "user");
       return !!userMsg && !userMsg.content.includes(DIRECTNESS_HINT_MARKER);
     });

@@ -229,6 +229,9 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
 
     const callOptions = {
       provider: activeProvider,
+      modelSelectionMode: "exact" as const,
+      providerFallback: false as const,
+      role: "baseline_sidecar",
       model: isFailoverProvider ? getDefaultModelForProvider(activeProvider as ProviderName) : opts.model,
       messages: buildMessages(opts),
       maxTokens: 8192,

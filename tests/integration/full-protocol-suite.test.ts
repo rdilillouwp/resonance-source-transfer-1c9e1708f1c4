@@ -34,6 +34,8 @@ vi.mock("../../server/lib/runtime/providers", () => ({
   PROVIDER_STATUS: { openai: "ACTIVE", anthropic: "UNAVAILABLE", gemini: "UNAVAILABLE" },
   PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o", anthropic: "claude-sonnet-4-6", gemini: "gemini-2.5-flash" },
   isRetryableProviderError: vi.fn(() => false),
+  isCreditsExhaustedError: vi.fn(() => false),
+  isRuntimeModelCascadeExhaustedError: vi.fn(() => false),
   getFailoverProviders: vi.fn(() => []),
   runWithLlmCallCounter: vi.fn(async (fn: () => Promise<unknown>) => fn()),
   getActiveLlmCallCount: vi.fn(() => 0),
@@ -41,98 +43,9 @@ vi.mock("../../server/lib/runtime/providers", () => ({
   resetGlobalLlmCallCount: vi.fn(),
   setAnthropicFailoverEnabled: vi.fn(),
   classifyProviderError: vi.fn(() => ({ retryable: false, creditsExhausted: false })),
-  isCreditsExhaustedError: vi.fn(() => false),
   isProviderCreditExhausted: vi.fn(() => false),
 }));
 
-// The final-answer-synthesizer imports callOpenAI directly from providers/openai
-// (not through callModel), so we mock it separately.
-vi.mock("../../server/lib/runtime/providers/openai", () => {
-  // The callOpenAI mock must be dynamic: checkRelevance requires >=20% of
-  // the user-input's non-stopword tokens to appear in the synthesis output.
-  // Since each FP test has a unique prompt (patents, burnout, PLG, etc.),
-  // a static shell fails for any prompt whose keywords don't appear in it.
-  //
-  // Strategy: extract keywords from the synthesis user-message (which always
-  // contains the original user input embedded in the prompt), prepend them
-  // into BLOCK_EXECUTIVE_BRIEF as a one-line topic sentence, then return
-  // the full canonical shell with all five blocks populated and all required
-  // synthesis-normalization field labels present.
-  //
-  // Field labels used below come directly from FIELD_LABEL_MAP in
-  // synthesis-normalization.ts and must appear on their own line:
-  //   decision      → "bottom line"  (alias in FIELD_LABEL_MAP)
-  //   primary_risk  → "primary risk"
-  //   reasoning     → "analysis"
-  //   reversal_condition → "when the answer changes"
-  //   next_action   → "next action"
-  //   confidence    → "confidence"
-  //
-  // "asymmetric consequence" satisfies the insight-floor hasInsightFloor check.
-
-  function buildShell(userContent: string): string {
-    // Extract the actual user question from the synthesis prompt.
-    // buildSynthesisPrompt embeds the original input after the literal marker
-    // "ORIGINAL USER QUESTION:\n". Extract from there so checkRelevance sees
-    // the test-specific words (patents, burnout, PLG, family business, etc.).
-    // Fall back to the first 200 chars if the marker is absent.
-    const markerIdx = userContent.indexOf("ORIGINAL USER QUESTION:");
-    const topicSource = markerIdx >= 0
-      ? userContent.slice(markerIdx + "ORIGINAL USER QUESTION:".length).trimStart()
-      : userContent;
-    const topic = topicSource.replace(/\n/g, " ").replace(/\s{2,}/g, " ").slice(0, 200).trim();
-
-    // All field labels MUST be on a line as "Label: value" (inline colon format)
-    // so extractLabeledValue() pass-1 in synthesis-normalization.ts matches them.
-    // Labels are taken from FIELD_LABEL_MAP aliases:
-    //   decision → "bottom line"
-    //   primary_risk → "primary risk"
-    //   reasoning → "analysis"
-    //   reversal_condition → "when the answer changes"
-    //   next_action → "next action"
-    //   confidence → "confidence"
-    return `<!-- BLOCK_EXECUTIVE_BRIEF -->
-The decision analysis is complete. The analysis covers: ${topic}. Given the identified constraints and the available options for each candidate path, a clear directional recommendation has been reached. The dominant constraint determines which option resolves the core tension, and the asymmetric consequence analysis confirms this conclusion is robust to reasonable variation.
-<!-- /BLOCK_EXECUTIVE_BRIEF -->
-<!-- BLOCK_CORE_READ -->
-BOTTOM LINE: Proceed with the primary option. The binding constraint — which governs financial stability, company obligations, and candidate viability — makes the alternative path non-viable within the required decision window.
-
-PRIMARY RISK: Financial and operational exposure increases materially if the chosen path fails to resolve the binding constraint within the required window. The principal risk is that the constraint proves more complex than described.
-
-ANALYSIS: The full analysis examined three constraint layers: structural, relational, and temporal. The structural layer — company obligations, financial position, and candidate viability — is decisive. The relational layer adds complexity but does not overturn the structural logic. The temporal dimension confirms that acting on the primary option now costs less than waiting. The asymmetric consequence model shows the recommended path is recoverable if wrong; the alternative path is not recoverable within the binding constraint window.
-
-WHEN THE ANSWER CHANGES: The answer changes if new information about the candidate's capabilities, the company's financial runway, or the binding constraint itself arrives before the decision deadline and alters the dominant-constraint calculus.
-
-NEXT ACTION: Initiate the primary option by taking the first concrete step within 72 hours: confirm terms in writing and communicate the decision to all relevant parties.
-
-CONFIDENCE: 0.75
-<!-- /BLOCK_CORE_READ -->
-<!-- BLOCK_FULL_ANALYSIS -->
-The full analysis examined all operative constraint layers. The structural layer — financial obligations, professional standing, and the binding timeline — is decisive and drives the recommendation. The relational layer adds genuine complexity but does not overturn the structural logic. The temporal layer confirms that acting now carries lower total cost than waiting. The asymmetric consequence analysis shows that the cost of the recommended path being wrong is recoverable; the cost of the alternative path being wrong is not recoverable within the binding constraint window. The decision and the risk profile have been stress-tested against all plausible reversal conditions.
-<!-- /BLOCK_FULL_ANALYSIS -->
-<!-- BLOCK_CONFIDENCE -->
-High confidence. The available information provides sufficient specificity to make a clear directional recommendation. The key uncertainties are acknowledged and do not change the conclusion given the operative constraint.
-<!-- /BLOCK_CONFIDENCE -->
-<!-- BLOCK_DEEP_VIEW -->
-Deep structural analysis confirms that the recommended path is consistent with the decision space, the stated company constraints, and the asymmetric consequence model. The counter-case was stress-tested against all available evidence and found to depend on premises that require a materially different financial or candidate situation than the one described.
-<!-- /BLOCK_DEEP_VIEW -->`;
-  }
-
-  return {
-    callOpenAI: vi.fn(async (messages: Array<{ role: string; content: string }>) => {
-      // Extract the user-role message content (synthesis prompt embeds the original input)
-      const userMsg = messages.find((m) => m.role === "user");
-      const content = userMsg?.content ?? "";
-      return {
-        output: buildShell(content),
-        promptTokens: 200,
-        completionTokens: 400,
-        model: "gpt-4o",
-        finishReason: "stop",
-      };
-    }),
-  };
-});
 
 // Prevent real Exa HTTP calls — they are slow, can be rate-limited, and
 // are not needed for protocol correctness tests. Return empty grounding.

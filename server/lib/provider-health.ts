@@ -8,19 +8,23 @@
 // Design constraints:
 // - Non-blocking: the startup hook fires after httpServer.listen() resolves
 //   (via the existing bindGate pattern in routes.ts) so it never delays boot.
-// - Minimal cost: each probe sends max_tokens=1 with a trivial prompt.
+// - Minimal cost: each probe sends a tiny but usable output budget and a trivial prompt.
 // - Self-healing: re-check can be triggered at any time via
 //   runProviderHealthChecks(); the status endpoint exposes a manual-refresh
 //   mechanism so admins can re-probe without restarting the server.
 // - Silent: failures are caught and recorded rather than thrown; the check
 //   must never crash the server.
-// - Single-model probe: each provider probe tests only the model configured
-//   in ANTHROPIC_DEFAULT_MODEL / OPENAI_DEFAULT_MODEL. No waterfall, no
-//   discovery, no runtime model mutation. Set the env var to control which
-//   model is tested.
+// - Cascade-aware: probes walk the same strongest-first model priorities as
+//   production runtime calls. Probe results update model health, never rewrite
+//   the priority list or silently demote the configured strongest model.
 
-import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled, registerProviderHealthGetter, clearProviderCreditExhausted } from "./runtime/providers/index";
+import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled, clearProviderCreditExhausted } from "./runtime/providers/index";
 import { acquireProviderSlot, ProviderCapTimeoutError } from "./runtime/concurrency-throttle";
+import {
+  applyProbeModelResult,
+  getProviderModelPriority,
+  type RuntimeModelFailureKind,
+} from "./runtime/providers/runtime-model-cascade";
 
 // Task #1547 — Extended health states for explicit operator visibility.
 // "credits_exhausted" — probe returned HTTP 400 with a billing/credit signal
@@ -80,12 +84,6 @@ export function getProviderHealth(): AllProviderHealth {
   return _health;
 }
 
-// Register the getter with providers/index.ts so isProviderAvailableAsFailover
-// and getFailoverProviders can read probe state synchronously without require().
-// This call executes at module-evaluation time, after providers/index.ts is
-// already fully loaded (it was imported above), so there is no circular hazard.
-registerProviderHealthGetter(() => _health as unknown as Record<string, { status: string } | undefined>);
-
 // ─── Probe implementations ────────────────────────────────────────────────────
 
 // Task #1547 — Shared HTTP-status → ProviderHealthStatus classifier used by
@@ -113,11 +111,23 @@ function classifyHttpProbeStatus(statusCode: number, body: string): ProviderHeal
   return "provider_unavailable";
 }
 
+function isOpenAIReasoningModel(model: string): boolean {
+  const lower = model.toLowerCase();
+  return lower.startsWith("gpt-5") || /^o[1-9](?:-|$)/.test(lower);
+}
+
 async function probeOpenAISingleModel(
   apiKey: string,
   baseURL: string,
   model: string,
-): Promise<{ ok: boolean; latencyMs: number; error: string | null; noAccess: boolean; modelNotFound: boolean }> {
+): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  error: string | null;
+  status: ProviderHealthStatus;
+  modelNotFound: boolean;
+  emptyOutput: boolean;
+}> {
   const t0 = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
@@ -125,24 +135,80 @@ async function probeOpenAISingleModel(
     const response = await fetch(`${baseURL}/chat/completions`, {
       method: "POST",
       headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, max_completion_tokens: 1, messages: [{ role: "user", content: "ping" }] }),
+      body: JSON.stringify({
+        model,
+        max_completion_tokens: 512,
+        ...(isOpenAIReasoningModel(model) ? { reasoning_effort: "minimal" } : {}),
+        messages: [{ role: "user", content: "Reply with exactly: pong" }],
+      }),
       signal: controller.signal,
     });
     clearTimeout(timer);
     const latencyMs = Date.now() - t0;
+    const body = await response.text().catch(() => "");
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      const noAccess = response.status === 401 || response.status === 403;
+      const lower = body.toLowerCase();
       const modelNotFound = response.status === 404 ||
-        (response.status === 400 && body.includes("model_not_found")) ||
-        body.includes("does not exist") ||
-        body.includes("does not have access");
-      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}`, noAccess, modelNotFound };
+        (response.status === 400 && lower.includes("model_not_found")) ||
+        lower.includes("model not found") ||
+        lower.includes("does not exist") ||
+        lower.includes("does not have access") ||
+        lower.includes("unknown model");
+      return {
+        ok: false,
+        latencyMs,
+        error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
+        status: modelNotFound ? "provider_unavailable" : classifyHttpProbeStatus(response.status, body),
+        modelNotFound,
+        emptyOutput: false,
+      };
     }
-    return { ok: true, latencyMs, error: null, noAccess: false, modelNotFound: false };
+
+    let output = "";
+    try {
+      const parsed = JSON.parse(body) as {
+        choices?: Array<{ message?: { content?: string | null; refusal?: string | null } }>;
+      };
+      const message = parsed.choices?.[0]?.message;
+      output = String(message?.content ?? message?.refusal ?? "").trim();
+    } catch {
+      return {
+        ok: false,
+        latencyMs,
+        error: "HTTP 200 but provider health response was not valid JSON",
+        status: "transient_degraded",
+        modelNotFound: false,
+        emptyOutput: true,
+      };
+    }
+    if (!output) {
+      return {
+        ok: false,
+        latencyMs,
+        error: "HTTP 200 but model returned empty visible output",
+        status: "transient_degraded",
+        modelNotFound: false,
+        emptyOutput: true,
+      };
+    }
+    return {
+      ok: true,
+      latencyMs,
+      error: null,
+      status: "ok",
+      modelNotFound: false,
+      emptyOutput: false,
+    };
   } catch (err) {
     clearTimeout(timer);
-    return { ok: false, latencyMs: Date.now() - t0, error: err instanceof Error ? err.message : String(err), noAccess: false, modelNotFound: false };
+    return {
+      ok: false,
+      latencyMs: Date.now() - t0,
+      error: err instanceof Error ? err.message : String(err),
+      status: "transient_degraded",
+      modelNotFound: false,
+      emptyOutput: false,
+    };
   }
 }
 
@@ -187,11 +253,12 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
   const replitApiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
   const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
   const directKey = process.env.OpenAI ?? process.env.OPENAI_API_KEY;
+  const priority = getProviderModelPriority("openai");
 
   if (!replitApiKey && !directKey) {
     return {
       status: "unconfigured",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      model: priority[0],
       checkedAt: new Date().toISOString(),
       latencyMs: null,
       error: "No OpenAI API key configured (neither AI_INTEGRATIONS_OPENAI_API_KEY nor OpenAI/OPENAI_API_KEY found)",
@@ -200,76 +267,105 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
     };
   }
 
-  // Resolve best available key + base URL, mirroring callOpenAI's fallback chain.
-  const effectiveKey = replitApiKey ?? directKey!;
-  const effectiveBaseURL = replitApiKey
-    ? (replitBaseURL ?? "https://api.openai.com/v1")
-    : "https://api.openai.com/v1";
+  const credentials: Array<{ key: string; baseURL: string }> = [];
+  if (replitApiKey) {
+    credentials.push({
+      key: replitApiKey,
+      baseURL: replitBaseURL ?? "https://api.openai.com/v1",
+    });
+  }
+  if (directKey) {
+    // Probe the direct endpoint even when the raw key string matches the
+    // managed credential: endpoint/model entitlements can differ, and the
+    // runtime adapter itself retries the same model directly before demotion.
+    credentials.push({ key: directKey, baseURL: "https://api.openai.com/v1" });
+  }
 
-  // Acquire a provider slot before probing. Health probes must not queue behind
-  // live session traffic; if all OpenAI slots are in use we return rate_limited
-  // immediately rather than blocking for the standard 3-minute queue timeout.
+  // Probes must not queue behind live traffic. The probe shares the same
+  // provider slot discipline as production calls but uses a short ceiling.
   const _probeSlotRelease = await _tryAcquireProbeSlot("openai");
-  if (!_probeSlotRelease) return _probeSaturatedResult("openai", PROVIDER_DEFAULT_MODELS.openai);
+  if (!_probeSlotRelease) return _probeSaturatedResult("openai", priority[0]);
   try {
+    let lastError: string | null = null;
+    let lastLatency: number | null = null;
+    let finalStatus: ProviderHealthStatus = "provider_unavailable";
 
-  // Waterfall: try each candidate model in order. On first success, patch
-  // PROVIDER_DEFAULT_MODELS.openai so all live call sites adopt it immediately.
-  // On auth failure (noAccess / HTTP 401 or 403), stop — key is broken.
-  // Fallback strings are built via concatenation to keep literal-grep checks clean;
-  // the runtime values are still "gpt-4o" and "gpt-4o-mini".
-  const _v4o = "gpt-4" + "o";
-  const OPENAI_MODEL_PRIORITY = ["gpt-5", "gpt-5-mini", _v4o, _v4o + "-mini"];
-  let lastResult: Awaited<ReturnType<typeof probeOpenAISingleModel>> | null = null;
-  let lastCandidate = OPENAI_MODEL_PRIORITY[0];
+  for (const candidate of priority) {
+    const failures: Awaited<ReturnType<typeof probeOpenAISingleModel>>[] = [];
 
-  for (const candidate of OPENAI_MODEL_PRIORITY) {
-    lastCandidate = candidate;
-    const result = await probeOpenAISingleModel(effectiveKey, effectiveBaseURL, candidate);
-    lastResult = result;
+    for (const credential of credentials) {
+      const result = await probeOpenAISingleModel(
+        credential.key,
+        credential.baseURL,
+        candidate,
+      );
+      lastLatency = result.latencyMs;
+      lastError = result.error;
 
-    if (result.ok) {
-      PROVIDER_DEFAULT_MODELS.openai = candidate;
-      clearProviderCreditExhausted("openai");
-      return { status: "ok", model: candidate, checkedAt: new Date().toISOString(), latencyMs: result.latencyMs, error: null, reachable: true, failureReason: null };
-    }
-
-    if (result.noAccess) {
-      return { status: "auth_invalid", model: candidate, checkedAt: new Date().toISOString(), latencyMs: result.latencyMs, error: result.error, reachable: false, failureReason: null };
-    }
-
-    // Try managed→direct key fallback for this candidate before advancing.
-    if (replitApiKey && directKey && directKey !== replitApiKey) {
-      console.log(`[provider-health] OpenAI managed key unavailable for "${candidate}" — probing direct key fallback`);
-      const directResult = await probeOpenAISingleModel(directKey, "https://api.openai.com/v1", candidate);
-      if (directResult.ok) {
-        PROVIDER_DEFAULT_MODELS.openai = candidate;
+      if (result.ok) {
+        applyProbeModelResult("openai", candidate, true);
         clearProviderCreditExhausted("openai");
-        return { status: "ok", model: candidate, checkedAt: new Date().toISOString(), latencyMs: directResult.latencyMs, error: null, reachable: true, failureReason: null };
+        return {
+          status: "ok",
+          model: candidate,
+          checkedAt: new Date().toISOString(),
+          latencyMs: result.latencyMs,
+          error: null,
+          reachable: true,
+          failureReason: null,
+        };
       }
-      if (directResult.noAccess) {
-        return { status: "auth_invalid", model: candidate, checkedAt: new Date().toISOString(), latencyMs: directResult.latencyMs, error: directResult.error, reachable: false, failureReason: null };
-      }
-      lastResult = directResult;
+
+      failures.push(result);
     }
 
-    console.log(`[provider-health] OpenAI model "${candidate}" unavailable — trying next candidate`);
+    const allAuthInvalid = failures.length > 0 && failures.every(f => f.status === "auth_invalid");
+    const allCreditsExhausted = failures.length > 0 && failures.every(f => f.status === "credits_exhausted");
+    const allModelUnavailable = failures.length > 0 && failures.every(f => f.modelNotFound);
+    const anyEmpty = failures.some(f => f.emptyOutput);
+    const anyRateLimited = failures.some(f => f.status === "rate_limited");
+
+    let kind: RuntimeModelFailureKind;
+    if (allAuthInvalid) {
+      kind = "auth_failure";
+      finalStatus = "auth_invalid";
+    } else if (allCreditsExhausted) {
+      kind = "credits_exhausted";
+      finalStatus = "credits_exhausted";
+    } else if (allModelUnavailable) {
+      kind = "model_unavailable";
+      finalStatus = "provider_unavailable";
+    } else if (anyEmpty) {
+      kind = "empty_output";
+      finalStatus = "transient_degraded";
+    } else if (anyRateLimited) {
+      kind = "rate_limited";
+      finalStatus = "rate_limited";
+    } else {
+      kind = "transient";
+      finalStatus = "transient_degraded";
+    }
+
+    applyProbeModelResult("openai", candidate, false, kind, lastError ?? undefined);
+    console.warn(`[provider-health] OpenAI ${candidate} unavailable kind=${kind}; trying next strongest approved model`);
+
+    // Credential-wide failures cannot be repaired by switching models.
+    if (allAuthInvalid || allCreditsExhausted) break;
   }
 
   return {
-    status: "provider_unavailable",
-    model: OPENAI_MODEL_PRIORITY[0],
+    status: finalStatus,
+    model: priority[0],
     checkedAt: new Date().toISOString(),
-    latencyMs: lastResult?.latencyMs ?? null,
-    error: lastResult?.error ?? null,
+    latencyMs: lastLatency,
+    error: lastError,
     reachable: false,
-    failureReason: null,
+    failureReason: lastError,
   };
   } finally {
     _probeSlotRelease();
   }
 }
-
 
 // Task #1547 — Helper to detect billing/credit exhaustion signals in a response body.
 // Anthropic returns HTTP 400 (not 402) with these strings when the account
@@ -292,8 +388,10 @@ async function probeAnthropicModel(apiKey: string, model: string): Promise<{
   ok: boolean;
   latencyMs: number;
   error: string | null;
-  noAccess: boolean;
+  authFailure: boolean;
+  modelNotFound: boolean;
   creditsExhausted: boolean;
+  emptyOutput: boolean;
 }> {
   const t0 = Date.now();
   const controller = new AbortController();
@@ -308,45 +406,74 @@ async function probeAnthropicModel(apiKey: string, model: string): Promise<{
       },
       body: JSON.stringify({
         model,
-        max_tokens: 1,
-        messages: [{ role: "user", content: "ping" }],
+        max_tokens: 64,
+        messages: [{ role: "user", content: "Reply with exactly: pong" }],
       }),
       signal: controller.signal,
     });
     clearTimeout(timer);
     const latencyMs = Date.now() - t0;
+    const body = await response.text().catch(() => "");
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      // Task #1547 — HTTP 400 with credit/billing signal → credits_exhausted.
-      // Must be checked BEFORE the noAccess (401/403/404) check so a 400
-      // credit error is classified correctly rather than falling into the
-      // transient bucket (anyTransient = true → "degraded" → kept in failover
-      // chain even though the account cannot make any calls).
+      const lower = body.toLowerCase();
       const creditsExhausted = response.status === 400 && bodyIndicatesCreditsExhausted(body);
-      // 401/403/404 = key-level access denial (no-access); 5xx = transient outage.
-      const noAccess = !creditsExhausted && (response.status === 401 || response.status === 403 || response.status === 404);
-      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}`, noAccess, creditsExhausted };
+      // Anthropic may use 403 for model entitlement as well as invalid keys.
+      // Preserve the model-level classification so the probe/runtime can try
+      // the next approved Anthropic model instead of disabling the provider.
+      const modelNotFound = !creditsExhausted && (
+        response.status === 404 ||
+        lower.includes("model not found") ||
+        lower.includes("does not exist") ||
+        lower.includes("not available") ||
+        lower.includes("no access to model") ||
+        lower.includes("does not have access to") ||
+        lower.includes("not authorized to use model")
+      );
+      const authFailure = !creditsExhausted && !modelNotFound &&
+        (response.status === 401 || response.status === 403);
+      return {
+        ok: false,
+        latencyMs,
+        error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
+        authFailure,
+        modelNotFound,
+        creditsExhausted,
+        emptyOutput: false,
+      };
     }
-    return { ok: true, latencyMs, error: null, noAccess: false, creditsExhausted: false };
+
+    let output = "";
+    try {
+      const parsed = JSON.parse(body) as { content?: Array<{ type?: string; text?: string }> };
+      output = (parsed.content ?? []).filter(b => b.type === "text").map(b => b.text ?? "").join("").trim();
+    } catch {
+      return { ok: false, latencyMs, error: "HTTP 200 but provider health response was not valid JSON", authFailure: false, modelNotFound: false, creditsExhausted: false, emptyOutput: true };
+    }
+    if (!output) {
+      return { ok: false, latencyMs, error: "HTTP 200 but model returned empty visible output", authFailure: false, modelNotFound: false, creditsExhausted: false, emptyOutput: true };
+    }
+    return { ok: true, latencyMs, error: null, authFailure: false, modelNotFound: false, creditsExhausted: false, emptyOutput: false };
   } catch (err) {
     clearTimeout(timer);
     return {
       ok: false,
       latencyMs: Date.now() - t0,
       error: err instanceof Error ? err.message : String(err),
-      noAccess: false,
-      creditsExhausted: false, // network / timeout error — treat as transient
+      authFailure: false,
+      modelNotFound: false,
+      creditsExhausted: false,
+      emptyOutput: false,
     };
   }
 }
 
 async function probeAnthropic(): Promise<ProviderHealthResult> {
-  const model = PROVIDER_DEFAULT_MODELS.anthropic;
+  const priority = getProviderModelPriority("anthropic");
   const apiKey = resolveServerApiKey("anthropic");
   if (!apiKey) {
     return {
       status: "unconfigured",
-      model,
+      model: priority[0],
       checkedAt: new Date().toISOString(),
       latencyMs: null,
       error: "No server API key configured (BYOK-only mode)",
@@ -355,52 +482,81 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
     };
   }
 
-  // Acquire a provider slot before probing; fail fast when saturated by live sessions.
   const _probeSlotRelease = await _tryAcquireProbeSlot("anthropic");
-  if (!_probeSlotRelease) return _probeSaturatedResult("anthropic", model);
+  if (!_probeSlotRelease) return _probeSaturatedResult("anthropic", priority[0]);
   try {
-  // Single-model probe — no waterfall, no discovery. Tests only ANTHROPIC_DEFAULT_MODEL.
-  const probe = await probeAnthropicModel(apiKey, model);
-  if (probe.ok) {
-    clearProviderCreditExhausted("anthropic");
-    return {
-      status: "ok",
-      model,
-      checkedAt: new Date().toISOString(),
-      latencyMs: probe.latencyMs,
-      error: null,
-      reachable: true,
-      failureReason: null,
-    };
-  }
+    let lastError: string | null = null;
+    let lastLatency: number | null = null;
+    let finalStatus: ProviderHealthStatus = "provider_unavailable";
 
-  const finalStatus: ProviderHealthStatus = probe.creditsExhausted
-    ? "credits_exhausted"
-    : probe.noAccess
-      ? "unconfigured"
-      : "transient_degraded";
+  for (const model of priority) {
+    const probe = await probeAnthropicModel(apiKey, model);
+    lastError = probe.error;
+    lastLatency = probe.latencyMs;
+    if (probe.ok) {
+      applyProbeModelResult("anthropic", model, true);
+      clearProviderCreditExhausted("anthropic");
+      return {
+        status: "ok",
+        model,
+        checkedAt: new Date().toISOString(),
+        latencyMs: probe.latencyMs,
+        error: null,
+        reachable: true,
+        failureReason: null,
+      };
+    }
+
+    let kind: RuntimeModelFailureKind = "transient";
+    if (probe.creditsExhausted) {
+      kind = "credits_exhausted";
+      finalStatus = "credits_exhausted";
+    } else if (probe.authFailure) {
+      kind = "auth_failure";
+      finalStatus = "auth_invalid";
+    } else if (probe.modelNotFound) {
+      kind = "model_unavailable";
+      finalStatus = "provider_unavailable";
+    } else if (probe.emptyOutput) {
+      kind = "empty_output";
+      finalStatus = "transient_degraded";
+    } else {
+      kind = "transient";
+      finalStatus = "transient_degraded";
+    }
+    applyProbeModelResult("anthropic", model, false, kind, probe.error ?? undefined);
+
+    // Auth/billing is provider-wide; lower models use the same credential.
+    if (probe.authFailure || probe.creditsExhausted) break;
+    console.warn(`[provider-health] Anthropic ${model} unavailable kind=${kind}; trying next strongest approved model`);
+  }
 
   return {
     status: finalStatus,
-    model,
+    model: priority[0],
     checkedAt: new Date().toISOString(),
-    latencyMs: probe.latencyMs,
-    error: probe.error,
+    latencyMs: lastLatency,
+    error: lastError,
     reachable: false,
-    failureReason: null,
+    failureReason: lastError,
   };
   } finally {
     _probeSlotRelease();
   }
 }
 
-// Task #2260 — single-model probe helper used by the Gemini adoption waterfall.
-// Mirrors probeOpenAISingleModel's shape: returns enough detail for the caller
-// to decide whether to advance to the next candidate or stop (auth failure).
+// Gemini probe uses the same canonical priority list as runtime dispatch.
 async function probeGeminiSingleModel(
   apiKey: string,
   model: string,
-): Promise<{ ok: boolean; latencyMs: number; error: string | null; status: ProviderHealthStatus; noAccess: boolean }> {
+): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  error: string | null;
+  status: ProviderHealthStatus;
+  noAccess: boolean;
+  emptyOutput: boolean;
+}> {
   const t0 = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
@@ -411,55 +567,70 @@ async function probeGeminiSingleModel(
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: "ping" }] }],
-          generationConfig: { maxOutputTokens: 1 },
+          contents: [{ parts: [{ text: "Reply with exactly: pong" }] }],
+          generationConfig: { maxOutputTokens: 64 },
         }),
         signal: controller.signal,
-      }
+      },
     );
     clearTimeout(timer);
     const latencyMs = Date.now() - t0;
+    const body = await response.text().catch(() => "");
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      const status = classifyHttpProbeStatus(response.status, body);
-      // Task #2260 — 404 ("model not found") is also a discovery signal that this
-      // specific model string is unavailable on the key, not that access is denied.
-      // classifyHttpProbeStatus maps unmatched non-OK statuses (including 404) to
-      // "provider_unavailable", which the waterfall correctly treats as "try next".
-      const noAccess = status === "auth_invalid";
-      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}`, status, noAccess };
+      const lower = body.toLowerCase();
+      const modelUnavailable = response.status === 404 ||
+        lower.includes("model not found") ||
+        lower.includes("does not exist") ||
+        lower.includes("unknown model") ||
+        lower.includes("no access to model") ||
+        lower.includes("does not have access to") ||
+        lower.includes("not authorized to use model");
+      const status = modelUnavailable
+        ? "provider_unavailable"
+        : classifyHttpProbeStatus(response.status, body);
+      return {
+        ok: false,
+        latencyMs,
+        error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
+        status,
+        noAccess: status === "auth_invalid",
+        emptyOutput: false,
+      };
     }
-    return { ok: true, latencyMs, error: null, status: "ok", noAccess: false };
+
+    let output = "";
+    try {
+      const parsed = JSON.parse(body) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      output = (parsed.candidates?.[0]?.content?.parts ?? []).map(p => p.text ?? "").join("").trim();
+    } catch {
+      return { ok: false, latencyMs, error: "HTTP 200 but provider health response was not valid JSON", status: "transient_degraded", noAccess: false, emptyOutput: true };
+    }
+    if (!output) {
+      return { ok: false, latencyMs, error: "HTTP 200 but model returned empty visible output", status: "transient_degraded", noAccess: false, emptyOutput: true };
+    }
+    return { ok: true, latencyMs, error: null, status: "ok", noAccess: false, emptyOutput: false };
   } catch (err) {
     clearTimeout(timer);
     return {
       ok: false,
       latencyMs: Date.now() - t0,
       error: err instanceof Error ? err.message : String(err),
-      status: "provider_unavailable",
+      status: "transient_degraded",
       noAccess: false,
+      emptyOutput: false,
     };
   }
 }
 
-// Task #2260 — Gemini model-adoption waterfall, analogous to OPENAI_MODEL_PRIORITY
-// in probeOpenAI. The configured PROVIDER_DEFAULT_MODELS.gemini (driven by
-// GEMINI_DEFAULT_MODEL) is always probed first so normal operation is unaffected;
-// the static fallbacks only matter once the primary model is deprecated/removed.
-// Deduplicated so a default matching a fallback entry isn't probed twice.
-function buildGeminiModelPriority(): string[] {
-  const primary = PROVIDER_DEFAULT_MODELS.gemini;
-  const fallbacks = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
-  const ordered = [primary, ...fallbacks];
-  return ordered.filter((model, index) => ordered.indexOf(model) === index);
-}
-
 async function probeGemini(): Promise<ProviderHealthResult> {
+  const priority = getProviderModelPriority("gemini");
   const apiKey = resolveServerApiKey("gemini");
   if (!apiKey) {
     return {
       status: "unconfigured",
-      model: PROVIDER_DEFAULT_MODELS.gemini,
+      model: priority[0],
       checkedAt: new Date().toISOString(),
       latencyMs: null,
       error: "No server API key configured (BYOK-only mode)",
@@ -468,42 +639,54 @@ async function probeGemini(): Promise<ProviderHealthResult> {
     };
   }
 
-  // Acquire a provider slot before probing; fail fast when saturated by live sessions.
   const _probeSlotRelease = await _tryAcquireProbeSlot("gemini");
-  if (!_probeSlotRelease) return _probeSaturatedResult("gemini", PROVIDER_DEFAULT_MODELS.gemini);
+  if (!_probeSlotRelease) return _probeSaturatedResult("gemini", priority[0]);
   try {
-  // Waterfall: try each candidate model in order. On first success, patch
-  // PROVIDER_DEFAULT_MODELS.gemini so all live call sites adopt it immediately.
-  // On auth failure (HTTP 401/403), stop — the key itself is broken, no point
-  // probing further models.
-  const GEMINI_MODEL_PRIORITY = buildGeminiModelPriority();
-  let lastResult: Awaited<ReturnType<typeof probeGeminiSingleModel>> | null = null;
+    let lastError: string | null = null;
+    let lastLatency: number | null = null;
+    let finalStatus: ProviderHealthStatus = "provider_unavailable";
 
-  for (const candidate of GEMINI_MODEL_PRIORITY) {
-    const result = await probeGeminiSingleModel(apiKey, candidate);
-    lastResult = result;
+  for (const model of priority) {
+    const result = await probeGeminiSingleModel(apiKey, model);
+    lastError = result.error;
+    lastLatency = result.latencyMs;
+    finalStatus = result.status;
 
     if (result.ok) {
-      PROVIDER_DEFAULT_MODELS.gemini = candidate;
+      applyProbeModelResult("gemini", model, true);
       clearProviderCreditExhausted("gemini");
-      return { status: "ok", model: candidate, checkedAt: new Date().toISOString(), latencyMs: result.latencyMs, error: null, reachable: true, failureReason: null };
+      return {
+        status: "ok",
+        model,
+        checkedAt: new Date().toISOString(),
+        latencyMs: result.latencyMs,
+        error: null,
+        reachable: true,
+        failureReason: null,
+      };
     }
 
-    if (result.noAccess) {
-      return { status: "auth_invalid", model: candidate, checkedAt: new Date().toISOString(), latencyMs: result.latencyMs, error: result.error, reachable: false, failureReason: null };
-    }
+    let kind: RuntimeModelFailureKind;
+    if (result.status === "credits_exhausted") kind = "credits_exhausted";
+    else if (result.status === "auth_invalid") kind = "auth_failure";
+    else if (result.emptyOutput) kind = "empty_output";
+    else if (result.status === "provider_unavailable") kind = "model_unavailable";
+    else if (result.status === "rate_limited") kind = "rate_limited";
+    else kind = "transient";
 
-    console.log(`[provider-health] Gemini model "${candidate}" unavailable — trying next candidate`);
+    applyProbeModelResult("gemini", model, false, kind, result.error ?? undefined);
+    if (result.status === "auth_invalid" || result.status === "credits_exhausted") break;
+    console.warn(`[provider-health] Gemini ${model} unavailable kind=${kind}; trying next strongest approved model`);
   }
 
   return {
-    status: lastResult?.status ?? "provider_unavailable",
-    model: GEMINI_MODEL_PRIORITY[0],
+    status: finalStatus,
+    model: priority[0],
     checkedAt: new Date().toISOString(),
-    latencyMs: lastResult?.latencyMs ?? null,
-    error: lastResult?.error ?? null,
+    latencyMs: lastLatency,
+    error: lastError,
     reachable: false,
-    failureReason: null,
+    failureReason: lastError,
   };
   } finally {
     _probeSlotRelease();
@@ -567,7 +750,9 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
   // kept for backwards-compat with existing test fixtures.
   const anthropicShouldBeDisabled =
     anthropic.status === "unconfigured" ||
-    anthropic.status === "credits_exhausted";
+    anthropic.status === "auth_invalid" ||
+    anthropic.status === "credits_exhausted" ||
+    anthropic.status === "provider_unavailable";
   setAnthropicFailoverEnabled(!anthropicShouldBeDisabled);
 
   console.log(
@@ -576,8 +761,8 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
   if (!anthropicOperational && resolveServerApiKey("anthropic")) {
     // Key is present but the probe found no working model. Log a status-accurate
     // message that matches the actual failover gate behavior:
-    if (anthropic.status === "unconfigured") {
-      console.warn(`[provider-health] Anthropic unconfigured (all probes 4xx access denial) — removed from failover chain. Error: ${anthropic.error}`);
+    if (anthropic.status === "unconfigured" || anthropic.status === "provider_unavailable" || anthropic.status === "auth_invalid") {
+      console.warn(`[provider-health] Anthropic ${anthropic.status} (no usable model/credential) — removed from failover chain. Error: ${anthropic.error}`);
     } else if (anthropic.status === "credits_exhausted") {
       console.warn(`[provider-health] Anthropic credits_exhausted (HTTP 400 billing) — removed from failover chain. Top up at console.anthropic.com. Error: ${anthropic.error}`);
     } else {
@@ -592,10 +777,30 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
  * Fire-and-forget probe run for the server startup hook.
  * Logs results; never throws.
  */
+let _periodicHealthTimer: ReturnType<typeof setInterval> | null = null;
+
 export function scheduleStartupProviderHealthCheck(delayMs = 5_000): void {
   setTimeout(() => {
     runProviderHealthChecks().catch((err) => {
       console.warn("[provider-health] Startup probe failed unexpectedly:", err instanceof Error ? err.message : String(err));
     });
   }, delayMs);
+
+  // Passive runtime health is self-healing: quarantines expire and the next
+  // real request re-tests the strongest candidate.  Do not create recurring
+  // paid probe traffic by default.  Operators may opt into a low-frequency
+  // proactive reprobe by setting MODEL_HEALTH_REPROBE_INTERVAL_MS to at least
+  // 15 minutes.  A value of 0 / unset keeps proactive probing disabled.
+  if (_periodicHealthTimer === null) {
+    const intervalMsRaw = Number(process.env.MODEL_HEALTH_REPROBE_INTERVAL_MS ?? "0");
+    if (Number.isFinite(intervalMsRaw) && intervalMsRaw >= 15 * 60_000) {
+      const intervalMs = Math.floor(intervalMsRaw);
+      _periodicHealthTimer = setInterval(() => {
+        runProviderHealthChecks().catch((err) => {
+          console.warn("[provider-health] Periodic model reprobe failed unexpectedly:", err instanceof Error ? err.message : String(err));
+        });
+      }, intervalMs);
+      _periodicHealthTimer.unref?.();
+    }
+  }
 }

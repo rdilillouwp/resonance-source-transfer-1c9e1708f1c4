@@ -39,7 +39,8 @@
  * Attribution: task-2134.md Step 5.
  */
 
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { callModel } from "../runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { runQualityJudge } from "./judge-prompts";
 import type { QualityJudgeResult } from "./judge-prompts";
@@ -90,7 +91,10 @@ async function scoreHallucinationRisk(
   try {
     const result = await callModel({
       provider: "openai",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_full_counterfactual_generation",
+      model: OPENAI_DEFAULT_MODEL,
       messages: [
         { role: "system", content: HALLUCINATION_RISK_PROMPT },
         {
@@ -254,7 +258,7 @@ export interface FullCounterfactualResult {
 export async function runFullCounterfactual(
   input: FullCounterfactualInput,
 ): Promise<FullCounterfactualResult> {
-  const baseModel = input.baseModel ?? PROVIDER_DEFAULT_MODELS.openai;
+  const baseModel = input.baseModel ?? OPENAI_DEFAULT_MODEL;
 
   let preGovernanceCapture: PreGovernanceSynthesisCapture | null = null;
   let publishedOutput = "";
@@ -263,6 +267,9 @@ export async function runFullCounterfactual(
   const [stage1RawOutput, pipelineResult] = await Promise.all([
     callModel({
       provider: "openai",
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_full_counterfactual_judge",
       model: baseModel,
       messages: [{ role: "user", content: input.prompt }],
       maxTokens: 8192,

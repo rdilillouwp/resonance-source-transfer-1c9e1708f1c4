@@ -1,5 +1,4 @@
 import { callModel } from "./providers";
-import type { ModelCallResult } from "./providers/openai";
 
 export interface PreScanQuestion {
   id: string;
@@ -83,29 +82,26 @@ export async function runPreScan(userInput: string): Promise<PreScanResult> {
     };
   }
 
-  try {
-    const result = await Promise.race<ModelCallResult | "timeout">([
-      callModel({
-        provider: "openai",
-        messages: [
-          { role: "system", content: PRE_SCAN_SYSTEM_PROMPT },
-          { role: "user", content: `Scan this input for contradictions, ambiguity, or missing context:\n\n${userInput.slice(0, 3000)}` },
-        ],
-        maxTokens: 500,
-        skipInspection: true,
-      }),
-      new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), PRE_SCAN_TIMEOUT_MS)),
-    ]);
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new Error(`Pre-scan timed out after ${PRE_SCAN_TIMEOUT_MS}ms`));
+  }, PRE_SCAN_TIMEOUT_MS);
+  timer.unref?.();
 
-    if (result === "timeout") {
-      console.log("[PRE-SCAN] Timed out after 5s — skipping");
-      return {
-        questions: [],
-        durationMs: Date.now() - startMs,
-        skipped: true,
-        skipReason: "Pre-scan timed out",
-      };
-    }
+  try {
+    const result = await callModel({
+      provider: "openai",
+      role: "pre_scan",
+      messages: [
+        { role: "system", content: PRE_SCAN_SYSTEM_PROMPT },
+        { role: "user", content: `Scan this input for contradictions, ambiguity, or missing context:
+
+${userInput.slice(0, 3000)}` },
+      ],
+      maxTokens: 500,
+      skipInspection: true,
+      signal: controller.signal,
+    });
 
     const parsed = parseJsonResponse<PreScanQuestion[]>(result.output, []);
     const questions = Array.isArray(parsed)
@@ -126,6 +122,15 @@ export async function runPreScan(userInput: string): Promise<PreScanResult> {
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    if (controller.signal.aborted) {
+      console.log(`[PRE-SCAN] Timed out after ${PRE_SCAN_TIMEOUT_MS}ms — skipping`);
+      return {
+        questions: [],
+        durationMs: Date.now() - startMs,
+        skipped: true,
+        skipReason: "Pre-scan timed out",
+      };
+    }
     console.error("[PRE-SCAN] Error:", msg);
     return {
       questions: [],
@@ -133,6 +138,8 @@ export async function runPreScan(userInput: string): Promise<PreScanResult> {
       skipped: true,
       skipReason: `Pre-scan error: ${msg}`,
     };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -149,6 +156,7 @@ export async function detectContradictions(
   try {
     const result = await callModel({
       provider: "openai",
+      role: "contradiction_detection",
       messages: [
         { role: "system", content: CONTRADICTION_DETECTION_PROMPT },
         {

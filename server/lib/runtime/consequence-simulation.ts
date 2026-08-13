@@ -1,7 +1,6 @@
 import { callModel } from "./providers";
 import type { ProblemModel } from "./cognitive-model-builder";
 import type { HypothesisGenerationResult, Hypothesis } from "./hypothesis-generator";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export type Reversibility = "fully_reversible" | "partially_reversible" | "irreversible";
 export type TimeHorizon = "immediate" | "short_term" | "medium_term" | "long_term";
@@ -218,7 +217,7 @@ async function simulateForHypothesis(
 
   const result = await callModel({
     provider: "openai",
-    model: OPENAI_MINI_MODEL,
+    role: "consequence_simulation_hypothesis",
     messages: [
       { role: "system", content: CONSEQUENCE_SIMULATION_PROMPT },
       { role: "user", content: userContent },
@@ -300,7 +299,7 @@ async function simulateForMetaConclusion(
 
   const result = await callModel({
     provider: "openai",
-    model: OPENAI_MINI_MODEL,
+    role: "consequence_simulation_meta",
     messages: [
       { role: "system", content: CONSEQUENCE_SIMULATION_PROMPT },
       { role: "user", content: userContent },

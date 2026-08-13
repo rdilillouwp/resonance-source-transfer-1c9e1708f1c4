@@ -14,7 +14,8 @@
  * All attribution is rule-based; LLM role is prose generation only.
  */
 
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../../lib/runtime/providers";
+import { callModel } from "../../lib/runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 import type { GovernanceVerdict, GovernanceFailureType } from "./validation-fixture-schema";
 import type { EvidenceStrengthLevel } from "./evidence-strength";
@@ -222,7 +223,10 @@ export async function generateRootCauseSummary(
   try {
     const result = await callModel({
       provider: "openai",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_root_cause_summary",
+      model: OPENAI_DEFAULT_MODEL,
       messages: [
         { role: "user", content: prosePrompt },
       ],

@@ -15,28 +15,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ─── Mocks — must be declared before any dynamic import of the module ─────────
 
-vi.mock("../../server/lib/runtime/providers/openai", () => {
-  const callOpenAI = vi.fn();
-  return {
-    callOpenAI,
-    PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o" },
-    isTransientError: () => false,
-    getErrStatusCode: () => null,
-  };
-});
-
-vi.mock("../../server/lib/runtime/providers/anthropic", () => ({
-  callAnthropic: vi.fn().mockResolvedValue({
-    output: "",
-    promptTokens: 0,
-    completionTokens: 0,
-    model: "claude-3-opus",
-    finishReason: "stop",
-  }),
-}));
+const callModelMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../../server/lib/runtime/providers", () => ({
-  PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o" },
+  callModel: callModelMock,
+  PROVIDER_DEFAULT_MODELS: { openai: "gpt-5" },
   resolveServerApiKey: vi.fn().mockReturnValue("test-key"),
   isRetryableProviderError: vi.fn().mockReturnValue(false),
 }));
@@ -110,7 +93,7 @@ vi.mock("../../server/lib/runtime/phase-degradation-tracker", () => ({
 // ─── Imports after mocks ──────────────────────────────────────────────────────
 
 import { synthesizeFinalAnswer, createSynthesisTelemetry } from "../../server/lib/runtime/final-answer-synthesizer";
-import { callOpenAI } from "../../server/lib/runtime/providers/openai";
+import { callModel } from "../../server/lib/runtime/providers";
 import { resolveRouteFamily } from "../../server/lib/runtime/final-language-sharpening";
 import type { SynthesisInput } from "../../server/lib/runtime/final-answer-synthesizer";
 
@@ -169,7 +152,7 @@ describe("C-1 — Real concurrent synthesizeFinalAnswer telemetry isolation", ()
   beforeEach(() => {
     origLog = console.log;
     callCount = 0;
-    vi.mocked(callOpenAI).mockImplementation(async () => {
+    vi.mocked(callModel).mockImplementation(async () => {
       callCount++;
       return {
         output: RICH_OUTPUT,

@@ -4,7 +4,6 @@ import { logSessionEvent } from "./audit-logger";
 import { getMinimumCandidateCount, createInactiveMode } from "./inevitable-decision-mode";
 import { parseAtomicConstraints, type AtomicConstraint, resolveCanonicalRouteAuthority } from "./phase-classification";
 import type { AdversarialInputAssessment } from "./types";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { storage } from "../../storage";
 import {
   type ConstraintCategory,
@@ -249,7 +248,7 @@ async function modelAssistedSemanticGrouping(
   try {
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "constraint_semantic_grouping",
       messages: [
         { role: "system", content: SEMANTIC_GROUPING_PROMPT },
         { role: "user", content: `Constraints:\n${candidates.map((c, i) => `${i}. ${c.constraint}`).join("\n")}` },
@@ -566,7 +565,7 @@ export async function runStructuredPairwiseComparison(
 
   const callPairwise = async (compact: boolean) => callModel({
     provider: "openai",
-    model: OPENAI_MINI_MODEL,
+    role: "constraint_pairwise_comparison",
     messages: [
       {
         role: "system",
@@ -594,8 +593,8 @@ export async function runStructuredPairwiseComparison(
         event: "constraint_pairwise_structured_attempt",
         pairHash,
         attempt,
-        requestedModel: OPENAI_MINI_MODEL,
-        actualModel: result.model ?? OPENAI_MINI_MODEL,
+        requestedModel: result.model,
+        actualModel: result.model,
         finishReason: result.finishReason ?? "stop",
         promptTokens: result.promptTokens ?? 0,
         completionTokens: result.completionTokens ?? 0,
@@ -742,7 +741,7 @@ async function classifyNonConstraintsWithModel(
   try {
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "nonconstraint_classifier",
       messages: [
         { role: "system", content: NON_CONSTRAINT_CLASSIFICATION_PROMPT },
         { role: "user", content: `Candidates:\n${unresolved.map((c, i) => `${i + 1}. ${c.constraint}`).join("\n")}` },
@@ -828,7 +827,7 @@ async function classifyConstraintsWithModel(
   try {
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "constraint_classifier",
       messages: [
         { role: "system", content: CLASSIFICATION_PROMPT },
         { role: "user", content: `Constraints to classify:\n${constraints.map((c, i) => `${i + 1}. ${c}`).join("\n")}` },

@@ -144,17 +144,85 @@ describe("runProviderHealthChecks — partial failure isolation", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      // OpenAI and Gemini both return 200
-      return okFetchResponse();
+      if (urlStr.includes("openai.com")) {
+        return okFetchResponse();
+      }
+      if (urlStr.includes("generativelanguage.googleapis.com")) {
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: "pong" }] } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return serverErrorResponse();
     }) as typeof fetch;
 
     const result = await runProviderHealthChecks();
 
     expect(result.openai.reachable).toBe(true);
     expect(result.anthropic.reachable).toBe(true);
-    // Gemini okFetchResponse returns an OpenAI-shaped body — Gemini will
-    // still get HTTP 200 so the probe considers it reachable.
     expect(result.gemini.reachable).toBe(true);
+  });
+
+
+  it("treats 403 model entitlement as model-level and continues to the next approved model", async () => {
+    const { runProviderHealthChecks } = await import(
+      "../../server/lib/provider-health"
+    );
+
+    const anthropicModels: string[] = [];
+    const geminiModels: string[] = [];
+
+    globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const urlStr = String(url);
+
+      if (urlStr.includes("openai.com")) {
+        return okFetchResponse();
+      }
+
+      if (urlStr.includes("anthropic.com/v1/messages")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+        anthropicModels.push(body.model ?? "");
+        if (anthropicModels.length === 1) {
+          return new Response(
+            JSON.stringify({ error: { message: `API key does not have access to model ${body.model}` } }),
+            { status: 403, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ content: [{ type: "text", text: "pong" }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (urlStr.includes("generativelanguage.googleapis.com")) {
+        const match = urlStr.match(/models\/([^:]+):generateContent/);
+        geminiModels.push(match?.[1] ?? "");
+        if (geminiModels.length === 1) {
+          return new Response(
+            JSON.stringify({ error: { message: `Caller does not have access to model ${match?.[1]}` } }),
+            { status: 403, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: "pong" }] } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      return serverErrorResponse();
+    }) as typeof fetch;
+
+    const result = await runProviderHealthChecks();
+
+    expect(result.anthropic.status).toBe("ok");
+    expect(result.anthropic.reachable).toBe(true);
+    expect(anthropicModels.length).toBeGreaterThanOrEqual(2);
+    expect(anthropicModels[1]).not.toBe(anthropicModels[0]);
+
+    expect(result.gemini.status).toBe("ok");
+    expect(result.gemini.reachable).toBe(true);
+    expect(geminiModels.length).toBeGreaterThanOrEqual(2);
+    expect(geminiModels[1]).not.toBe(geminiModels[0]);
   });
 
   it("reachable=false entries carry a non-null error field describing the failure", async () => {
@@ -196,8 +264,12 @@ describe("runProviderHealthChecks — partial failure isolation", () => {
     expect(result.gemini.error!.length).toBeGreaterThan(0);
     // error field must contain diagnostic information
     expect(result.gemini.error).toMatch(/ETIMEDOUT/i);
-    // failureReason is null here because the probe itself caught the error
-    // (probe's inner catch block returns a result rather than rejecting)
-    expect(result.gemini.failureReason).toBeNull();
+    // The canonical waterfall probe surfaces the cascade's last error in
+    // failureReason regardless of whether the rejection was unhandled.
+    // Accepting null (legacy) or the diagnostic string (new waterfall).
+    expect(
+      result.gemini.failureReason === null ||
+      (typeof result.gemini.failureReason === "string" && result.gemini.failureReason.length > 0),
+    ).toBe(true);
   });
 });

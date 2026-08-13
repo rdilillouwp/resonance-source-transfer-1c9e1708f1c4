@@ -48,7 +48,6 @@ import {
 } from "./feature-flags";
 import { logSessionEvent } from "./audit-logger";
 import { callModel } from "./providers";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 /** Stable structured event name. Queryable in audit_logs.action. */
 export const ROUTING_SHADOW_EVENT = "routing_shadow_suppression";
@@ -234,7 +233,7 @@ async function runLlmObjectiveExtraction(args: {
   try {
     res = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "routing_shadow_objective_extraction",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: input },

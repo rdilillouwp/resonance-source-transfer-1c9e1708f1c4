@@ -1,6 +1,5 @@
 import type { InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { shouldFailHardOnLowConfidence, shouldSkipConfidenceCap, createInactiveMode } from "./inevitable-decision-mode";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export enum DecisionTerminalState {
   VALID_DECISION = "VALID_DECISION",
@@ -1511,7 +1510,7 @@ CRITICAL RULES:
   try {
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "decision_state_public_output_fields",
       messages: [
         { role: "system", content: "You produce the 6 public output fields for a decision analysis. Respond only in valid JSON. Every field must be specific, concrete, and grounded in the analysis provided. The primary_risk MUST be causally linked to the dominant constraint." },
         { role: "user", content: prompt },

@@ -22,7 +22,8 @@
  * architecture (multi-phase execution, adversarial detection, publication engine).
  */
 
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { callModel } from "../runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 import type { CiFeedbackEntry, FailureCategory } from "./ci-feedback";
 
@@ -190,7 +191,10 @@ async function generateLlmDescriptions(
   try {
     const result = await callModel({
       provider: "openai",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_engineering_prioritization_judge",
+      model: OPENAI_DEFAULT_MODEL,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: groupSummaries },

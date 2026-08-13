@@ -112,10 +112,13 @@ vi.mock("../../server/lib/runtime/executors/phase-executor", () => ({
 
 // ── 4. Providers ───────────────────────────────────────────────────────────────
 // runWithLlmCallCounter is a transparent call-through wrapper used by
-// runSessionToCompletion. callOpenAI must never be reached.
+// runSessionToCompletion. The canonical callModel waterfall must never be reached.
 
 vi.mock("../../server/lib/runtime/providers", () => ({
-  callOpenAI: vi.fn().mockRejectedValue(new Error("callOpenAI must not be called — guard failed")),
+  callModel: vi.fn().mockRejectedValue(new Error("callModel must not be called — guard failed")),
+  isRetryableProviderError: vi.fn(() => false),
+  isCreditsExhaustedError: vi.fn(() => false),
+  isRuntimeModelCascadeExhaustedError: vi.fn(() => false),
   runWithLlmCallCounter: vi
     .fn()
     .mockImplementation((fn: () => unknown) => fn()),

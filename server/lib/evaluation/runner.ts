@@ -1,4 +1,5 @@
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers/index";
+import { callModel } from "../runtime/providers/index";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { normalizeLoopBound } from "../util/normalize-loop-bound";
 import { PERSONAS, EVALUATION_DIMENSIONS, PRICING_TIER_DESCRIPTION, type Persona } from "./persona-config";
 
@@ -343,7 +344,10 @@ Important rules:
 
   const result = await callModel({
     provider: "openai",
-    model: PROVIDER_DEFAULT_MODELS.openai,
+    model: OPENAI_DEFAULT_MODEL,
+    modelSelectionMode: "exact",
+    providerFallback: false,
+    role: "evaluation_persona_judge",
     messages: [
       {
         role: "system",
@@ -412,7 +416,10 @@ Return your response in this EXACT JSON format:
 
   const result = await callModel({
     provider: "openai",
-    model: PROVIDER_DEFAULT_MODELS.openai,
+    model: OPENAI_DEFAULT_MODEL,
+    modelSelectionMode: "exact",
+    providerFallback: false,
+    role: "evaluation_final_synthesis",
     messages: [
       {
         role: "system",

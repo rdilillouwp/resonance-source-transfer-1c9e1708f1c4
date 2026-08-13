@@ -39,7 +39,6 @@
 import type { ClaimRegistry, ClaimRegistryEntry } from "../evidence-grounding";
 import { promoteClaimToVerified } from "../evidence-grounding";
 import { callModel } from "../providers/index";
-import { OPENAI_MINI_MODEL } from "../providers/model-defaults";
 import { featureFlags } from "../feature-flags";
 
 const VERIFIABLE_PATTERNS: RegExp[] = [
@@ -330,7 +329,7 @@ async function assessClaimAgainstSources(
     try {
       const result = await callModel({
         provider: "openai",
-        model: OPENAI_MINI_MODEL,
+        role: "claim_verification",
         maxTokens: 120,
         noCoalesce: true,
         subcallType: "claim_verification",

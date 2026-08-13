@@ -1,14 +1,11 @@
-// Task #2260 — Regression test for the Gemini model-adoption waterfall.
+// Regression tests for Gemini strongest-first health probing.
 //
-// Mirrors the OpenAI adoption pattern: when the primary configured Gemini
-// model is unavailable (e.g. deprecated/removed), the health probe must fall
-// through to the next candidate in the priority list and adopt it into
-// PROVIDER_DEFAULT_MODELS.gemini so live call sites pick it up immediately.
-//
-// Strategy: stub globalThis.fetch so the primary model returns a 404
-// ("model not found"-style failure) while a fallback candidate later in the
-// priority list returns HTTP 200, then assert the probe result reflects the
-// fallback model and that PROVIDER_DEFAULT_MODELS.gemini was mutated.
+// Historical behavior mutated PROVIDER_DEFAULT_MODELS.gemini when a probe
+// found a working fallback. That permanently demoted the configured strongest
+// model and caused the runtime to drift away from its intended waterfall.
+// The canonical contract now keeps priority immutable and records temporary
+// per-model health instead. A recovered model automatically re-enters after a
+// successful probe without a deploy or config rewrite.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,56 +33,48 @@ function authInvalidGeminiResponse(): Response {
   );
 }
 
-describe("Gemini model-adoption waterfall", () => {
+describe("Gemini strongest-first model health waterfall", () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
     vi.resetModules();
     process.env.Gemini_API = "AIzaSy_test-2260";
-    // Ensure the primary model is deterministic across environments.
     process.env.GEMINI_DEFAULT_MODEL = "gemini-9.9-deprecated";
+    process.env.GEMINI_STANDARD_FALLBACK_MODEL = "gemini-2.5-flash";
   });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
-    for (const k of ["Gemini_API", "GEMINI_DEFAULT_MODEL"]) {
+    for (const k of ["Gemini_API", "GEMINI_DEFAULT_MODEL", "GEMINI_STANDARD_FALLBACK_MODEL"]) {
       if (originalEnv[k] === undefined) delete process.env[k];
       else process.env[k] = originalEnv[k];
     }
     vi.restoreAllMocks();
+    vi.resetModules();
   });
 
-  it("falls through to the next candidate when the primary Gemini model is unavailable, and adopts it", async () => {
+  it("falls through when the configured strongest model is unavailable without mutating the canonical default", async () => {
     const { runProviderHealthChecks } = await import("../../server/lib/provider-health");
     const { PROVIDER_DEFAULT_MODELS } = await import("../../server/lib/runtime/providers/index");
+    const {
+      getRuntimeModelSkipReason,
+      getProviderModelPriority,
+    } = await import("../../server/lib/runtime/providers/runtime-model-cascade");
 
-    // Sanity: PROVIDER_DEFAULT_MODELS.gemini reflects the env override.
     expect(PROVIDER_DEFAULT_MODELS.gemini).toBe("gemini-9.9-deprecated");
+    expect(getProviderModelPriority("gemini")[0]).toBe("gemini-9.9-deprecated");
 
     globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
       const urlStr = String(url);
-
-      // OpenAI and Anthropic probes just need to not blow up the test run;
-      // return generic non-ok so they don't affect Gemini's isolated result.
       if (urlStr.includes("openai.com") || urlStr.includes("anthropic.com")) {
         return new Response("Service Unavailable", { status: 503 });
       }
-
       if (urlStr.includes("generativelanguage.googleapis.com")) {
-        if (urlStr.includes("gemini-9.9-deprecated")) {
-          return notFoundGeminiResponse("gemini-9.9-deprecated");
-        }
-        if (urlStr.includes("gemini-2.5-flash-lite") || urlStr.includes("gemini-2.0-flash") || urlStr.includes("gemini-1.5-flash")) {
-          // These should never be reached because gemini-2.5-flash (the first
-          // static fallback after the deprecated primary) succeeds first.
-          return notFoundGeminiResponse("unexpected-candidate-reached");
-        }
-        if (urlStr.includes("models/gemini-2.5-flash:generateContent")) {
-          return okGeminiResponse();
-        }
+        if (urlStr.includes("gemini-9.9-deprecated")) return notFoundGeminiResponse("gemini-9.9-deprecated");
+        if (urlStr.includes("models/gemini-2.5-flash:generateContent")) return okGeminiResponse();
+        return notFoundGeminiResponse("unexpected-candidate-reached");
       }
-
       return new Response("Not Found", { status: 404 });
     }) as typeof fetch;
 
@@ -95,12 +84,15 @@ describe("Gemini model-adoption waterfall", () => {
     expect(result.gemini.status).toBe("ok");
     expect(result.gemini.model).toBe("gemini-2.5-flash");
 
-    // The adoption must patch the live default so all other call sites pick
-    // up the working model immediately, matching the OpenAI/Anthropic pattern.
-    expect(PROVIDER_DEFAULT_MODELS.gemini).toBe("gemini-2.5-flash");
+    // Priority remains stable; health state makes runtime skip only the broken
+    // candidate until a later probe proves it recovered.
+    expect(PROVIDER_DEFAULT_MODELS.gemini).toBe("gemini-9.9-deprecated");
+    expect(getProviderModelPriority("gemini")[0]).toBe("gemini-9.9-deprecated");
+    expect(getRuntimeModelSkipReason("gemini", "gemini-9.9-deprecated", "any_runtime_role")?.kind)
+      .toBe("model_unavailable");
   });
 
-  it("stops the waterfall immediately on an auth failure without trying further candidates", async () => {
+  it("stops the waterfall immediately on auth failure without trying lower models", async () => {
     const { runProviderHealthChecks } = await import("../../server/lib/provider-health");
 
     let geminiCallCount = 0;
@@ -120,11 +112,10 @@ describe("Gemini model-adoption waterfall", () => {
 
     expect(result.gemini.reachable).toBe(false);
     expect(result.gemini.status).toBe("auth_invalid");
-    // Only the first (primary) candidate should have been probed.
     expect(geminiCallCount).toBe(1);
   });
 
-  it("returns a non-ok status without throwing when every candidate in the priority list fails", async () => {
+  it("returns a non-ok status without throwing when every approved candidate fails", async () => {
     const { runProviderHealthChecks } = await import("../../server/lib/provider-health");
 
     globalThis.fetch = vi.fn(async (url: string | URL | Request) => {

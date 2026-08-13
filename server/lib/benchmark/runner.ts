@@ -7,7 +7,7 @@
 // file under `HELPER_CALL_EXEMPT_PREFIXES`.
 import { callModel } from "../runtime/providers";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
-import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
+import { OPENAI_DEFAULT_MODEL, OPENAI_MINI_MODEL } from "../runtime/providers/model-defaults";
 import { storage } from "../../storage";
 import { legacyWriteSessionStatusColumns } from "../runtime/terminal-outcome/legacy-fallback";
 import type { ProtocolDefinition } from "../runtime/types";
@@ -25,7 +25,7 @@ export const DEFAULT_MODEL_CONFIG: BenchmarkModelConfig = {
 
 export const AVAILABLE_MODELS = [
   { id: OPENAI_DEFAULT_MODEL, label: "GPT-5", tier: "flagship" },
-  { id: "gpt-5-mini", label: "GPT-4o Mini", tier: "mid" },
+  { id: OPENAI_MINI_MODEL, label: "GPT-5 Mini", tier: "mid" },
   { id: "gpt-4.1-nano", label: "GPT-4.1 Nano", tier: "budget" },
 ] as const;
 
@@ -52,6 +52,9 @@ export interface BenchmarkRunResult {
 export async function runSinglePass(input: string, model: string = OPENAI_DEFAULT_MODEL): Promise<string> {
   const result = await callModel({
     provider: "openai",
+    modelSelectionMode: "exact",
+    providerFallback: false,
+    role: "benchmark_runner_judge",
     model,
     messages: [
       { role: "user", content: input },
@@ -63,7 +66,7 @@ export async function runSinglePass(input: string, model: string = OPENAI_DEFAUL
   return result.output;
 }
 
-export async function runPipelineForBenchmark(input: string, model: string = OPENAI_DEFAULT_MODEL): Promise<{ output: string; failed: boolean; error?: string; adaptiveIntelligence?: Record<string, unknown> | null; sessionId?: number | null }> {
+export async function runPipelineForBenchmark(input: string, _model: string = OPENAI_DEFAULT_MODEL): Promise<{ output: string; failed: boolean; error?: string; adaptiveIntelligence?: Record<string, unknown> | null; sessionId?: number | null }> {
   const { readFileSync } = await import("fs");
   const { join } = await import("path");
 
@@ -120,7 +123,12 @@ export async function runPipelineForBenchmark(input: string, model: string = OPE
     }
 
     try {
-      const result = await advanceSession(session.id, protocolDef, input, "openai", undefined, "factual", undefined, undefined, undefined, model);
+      // The benchmark candidate is the normal RESONANCE runtime. It must not
+      // inject an exact or preferred model override; the canonical production
+      // waterfall chooses the strongest healthy model/provider exactly as it
+      // does for website/API/canary sessions. `_model` is retained only for
+      // backwards-compatible callers that still pass a pipelineModel field.
+      const result = await advanceSession(session.id, protocolDef, input, "openai", undefined, "factual");
       if (result.success && result.result?.output) {
         lastSuccessfulOutput = result.result.output;
         completedCount++;

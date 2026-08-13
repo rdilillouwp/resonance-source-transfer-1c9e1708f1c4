@@ -17,7 +17,8 @@
  * Attribution: see task-2133.md (Step 3).
  */
 
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { callModel } from "../runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { MANDATORY_QUALIFIER } from "./counterfactual-runner";
 
@@ -149,7 +150,10 @@ export async function runPreferenceJudge(
   try {
     const result = await callModel({
       provider: "openai",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_comparative_preference_judge",
+      model: OPENAI_DEFAULT_MODEL,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },

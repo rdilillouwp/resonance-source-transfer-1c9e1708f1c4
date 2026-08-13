@@ -142,6 +142,9 @@ Rules:
   const result = await callModel({
     provider: "openai",
     model: PROVIDER_DEFAULT_MODELS.openai,
+    modelSelectionMode: "exact",
+    providerFallback: false,
+    role: "objective_scoring_judge",
     messages: [
       { role: "system", content: prompt },
       {

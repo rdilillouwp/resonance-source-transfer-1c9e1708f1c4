@@ -24,9 +24,7 @@
  * FLOOR: 200 words minimum. No output is compressed below 200 words.
  */
 
-import { callOpenAI } from "./providers/openai";
-import { PROVIDER_DEFAULT_MODELS } from "./providers";
-import { withConcurrencyThrottle, WorkloadClass, acquireProviderSlot } from "./concurrency-throttle";
+import { callModel } from "./providers";
 import { LOCKED_SECTION_TITLES, validateLockedFormat } from "./decision-serializers";
 import { detectCognitiveMode as _detectCognitiveMode1701 } from "./cognitive-mode";
 
@@ -354,19 +352,17 @@ export async function compressDecisionOutput(
       }
     }
 
-    // Provider-first (Task #2690 ext): acquire OpenAI slot BEFORE the global
-    // execution slot so compression calls don't strand global capacity when
-    // OpenAI is saturated.
-    let _relProvSlot: (() => void) | null = null;
     try {
-      _relProvSlot = await acquireProviderSlot("openai");
-      const result = await withConcurrencyThrottle(
-        () => callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, abortController.signal),
-        { sessionId: options?.sessionId ?? undefined, workloadClass: WorkloadClass.PHASE, signal: abortController.signal },
-      );
+      const result = await callModel({
+        provider: "openai",
+        role: "decision_compression",
+        messages,
+        maxTokens,
+        signal: abortController.signal,
+        sessionId: options?.sessionId ?? undefined,
+      });
       compressed = result.output?.trim() ?? "";
     } finally {
-      _relProvSlot?.();
       clearTimeout(timeoutId);
     }
   } catch (llmErr: unknown) {

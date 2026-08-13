@@ -13,39 +13,11 @@ vi.mock("../../server/lib/runtime/providers", () => ({
   getProviderStatus: vi.fn(() => ({ openai: "ACTIVE", anthropic: "UNAVAILABLE", gemini: "UNAVAILABLE" })),
   PROVIDER_STATUS: { openai: "ACTIVE", anthropic: "UNAVAILABLE", gemini: "UNAVAILABLE" },
   isRetryableProviderError: vi.fn(() => false),
+  isCreditsExhaustedError: vi.fn(() => false),
+  isRuntimeModelCascadeExhaustedError: vi.fn(() => false),
   getFailoverProviders: vi.fn(() => []),
 }));
 
-vi.mock("../../server/lib/runtime/providers/openai", () => {
-  const SHELL = `<!-- BLOCK_EXECUTIVE_BRIEF -->
-Based on the analysis, the recommended path forward is clear.
-<!-- /BLOCK_EXECUTIVE_BRIEF -->
-<!-- BLOCK_CORE_READ -->
-BOTTOM LINE: Proceed with the primary option.
-WHAT MATTERS MOST: The dominant constraint outweighs alternatives.
-WHERE THIS GETS UNSTABLE: If financial position changes by 30%.
-WHEN THE ANSWER CHANGES: If new information alters the constraint.
-<!-- /BLOCK_CORE_READ -->
-<!-- BLOCK_FULL_ANALYSIS -->
-The analysis examined three constraint layers. The structural layer is decisive.
-<!-- /BLOCK_FULL_ANALYSIS -->
-<!-- BLOCK_CONFIDENCE -->
-High confidence.
-<!-- /BLOCK_CONFIDENCE -->
-<!-- BLOCK_DEEP_VIEW -->
-Deep analysis confirms alignment with stated constraints and decision space.
-<!-- /BLOCK_DEEP_VIEW -->`;
-
-  return {
-    callOpenAI: vi.fn(async () => ({
-      output: SHELL,
-      promptTokens: 200,
-      completionTokens: 400,
-      model: "gpt-4o",
-      finishReason: "stop",
-    })),
-  };
-});
 
 import { callModel, type ProviderCallOptions, type ModelCallResult } from "../../server/lib/runtime/providers";
 import { registerRoutes } from "../../server/routes";

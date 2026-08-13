@@ -9,10 +9,15 @@
  *   5. compressDecisionOutput() — integration: artifact removal + format validation
  *   6. COMPRESSION_ARTIFACT_PHRASES — coverage of defined artifact patterns
  *   7. Flag wiring — decisionCompressionV1 is on featureFlags (not benchKillSwitches);
- *      skipLlm=false triggers callOpenAI; skipLlm=true does not
+ *      skipLlm=false triggers the canonical callModel waterfall; skipLlm=true does not
  */
 
-import { describe, test, expect, vi, afterEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+
+const callModelMock = vi.hoisted(() => vi.fn());
+vi.mock("../../server/lib/runtime/providers", () => ({
+  callModel: callModelMock,
+}));
 import {
   classifyCompressionMode,
   getCompressionTarget,
@@ -22,6 +27,14 @@ import {
   COMPRESSION_ARTIFACT_PHRASES,
   type CompressionMode,
 } from "../../server/lib/runtime/decision-compression";
+
+beforeEach(() => {
+  callModelMock.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // ── Fixture: minimal valid locked decision output ─────────────────────────────────────────────────
 
@@ -534,40 +547,37 @@ describe("Flag wiring — DECISION_COMPRESSION_V1", () => {
     expect((benchKillSwitches as Record<string, unknown>)["decisionCompressionV1"]).toBeUndefined();
   });
 
-  test("skipLlm=true suppresses callOpenAI call regardless of output length", async () => {
-    const openaiMod = await import("../../server/lib/runtime/providers/openai");
-    const spy = vi.spyOn(openaiMod, "callOpenAI");
-
-    // Build a verbose output that exceeds any mode's maxWords so LLM would normally be called
+  test("skipLlm=true suppresses callModel regardless of output length", async () => {
     const verboseWhy = Array(50).fill("The compensation gap is real and the offer is structurally better.").join(" ");
     const output = makeLockedOutput({ why: verboseWhy });
 
     await compressDecisionOutput(output, "Should I take the job?", { skipLlm: true });
-    expect(spy).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expect(callModelMock).not.toHaveBeenCalled();
   });
 
-  test("skipLlm=false attempts callOpenAI when output exceeds target word count", async () => {
-    const openaiMod = await import("../../server/lib/runtime/providers/openai");
-
-    // Return a valid compressed output so the function accepts it
-    const compressedOutput = makeLockedOutput({ why: "The gap is real. The offer is better." });
-    const mockResult = {
+  test("skipLlm=false invokes the canonical waterfall when output exceeds the target", async () => {
+    const compressedOutput = makeLockedOutput({
+      why: Array(24).fill("The gap is material, the offer has broader scope, and the downside remains bounded by a strong re-entry profile.").join(" "),
+    });
+    callModelMock.mockResolvedValueOnce({
       output: compressedOutput,
       promptTokens: 100,
-      completionTokens: 50,
-      model: "gpt-4o",
+      completionTokens: 250,
+      model: "gpt-5",
+      provider: "openai",
       finishReason: "stop",
-    };
-    const spy = vi.spyOn(openaiMod, "callOpenAI").mockResolvedValueOnce(mockResult);
+    });
 
-    // Build a verbose output that exceeds the decisive mode's maxWords (350)
     const verboseWhy = Array(60).fill("The compensation gap is material and the offer is structurally better than the current role.").join(" ");
     const output = makeLockedOutput({ why: verboseWhy });
 
     await compressDecisionOutput(output, "Should I take the job offer?", { skipLlm: false });
-    expect(spy).toHaveBeenCalledOnce();
-    spy.mockRestore();
+    expect(callModelMock).toHaveBeenCalledOnce();
+    expect(callModelMock.mock.calls[0][0]).toMatchObject({
+      provider: "openai",
+      role: "decision_compression",
+    });
+    expect(callModelMock.mock.calls[0][0]).not.toHaveProperty("model");
   });
 
   test("compassionate mode maxWords is ≤ 450 (aligned with task spec)", () => {

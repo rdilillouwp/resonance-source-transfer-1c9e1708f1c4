@@ -25,7 +25,7 @@
  *   3) When the route returns a `publicResponse` field, it is a
  *      structurally valid `PublicResponse`.
  *
- * `callModel` and `callOpenAI` are mocked deterministically so the
+ * `callModel` is mocked deterministically so the
  * runtime exercises real assessment + assembler code paths without
  * relying on a live LLM. The session itself is real: real Express
  * router, real Postgres via the storage layer, real phase controller,
@@ -60,35 +60,6 @@ vi.mock("../../server/lib/runtime/providers", async (importOriginal) => {
   };
 });
 
-vi.mock("../../server/lib/runtime/providers/openai", () => {
-  const SHELL = `<!-- BLOCK_EXECUTIVE_BRIEF -->
-Based on the analysis of the situation with all relevant constraints evaluated, the recommended path forward is clear. The dominant constraint drives a specific, actionable conclusion that resolves the core tension in the decision.
-<!-- /BLOCK_EXECUTIVE_BRIEF -->
-<!-- BLOCK_CORE_READ -->
-BOTTOM LINE: Proceed with the primary option given the binding constraint and risk profile.
-WHAT MATTERS MOST: The dominant constraint outweighs the alternative path. Delay compounds the cost without improving the outcome.
-WHERE THIS GETS UNSTABLE: Reverses if the underlying constraint changes materially.
-WHEN THE ANSWER CHANGES: Holds unless new information about the constraint or alternative shifts the binding pressure.
-<!-- /BLOCK_CORE_READ -->
-<!-- BLOCK_FULL_ANALYSIS -->
-The full analysis examines structural, relational, and temporal constraint layers. The structural layer is decisive and creates a real cost to delay. The relational layer adds complexity but does not overturn the structural logic. The temporal dimension confirms acting now costs less than waiting.
-<!-- /BLOCK_FULL_ANALYSIS -->
-<!-- BLOCK_CONFIDENCE -->
-Reasonable confidence given the available signals; key uncertainties acknowledged.
-<!-- /BLOCK_CONFIDENCE -->
-<!-- BLOCK_DEEP_VIEW -->
-Deep structural analysis confirms the recommended path aligns with the stated constraints and asymmetric consequences.
-<!-- /BLOCK_DEEP_VIEW -->`;
-  return {
-    callOpenAI: vi.fn(async () => ({
-      output: SHELL,
-      promptTokens: 200,
-      completionTokens: 400,
-      model: "gpt-4o",
-      finishReason: "stop",
-    })),
-  };
-});
 
 import {
   callModel,

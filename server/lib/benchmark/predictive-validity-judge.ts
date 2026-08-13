@@ -16,14 +16,15 @@
  *   classifies the cases in judge-calibration-suite.ts before any benchmark run.
  *
  * Architecture note:
- *   - PV judge uses gpt-4o (OPENAI_DEFAULT_MODEL) as the judge model.
+ *   - PV judge uses the configured strongest OpenAI model (OPENAI_DEFAULT_MODEL) as the judge model.
  *   - All five dimensions are evaluated in a single LLM call to minimize latency.
  *   - Parse errors fall back to the PARSE_FAILURE_FALLBACK rather than crashing.
  *   - This module is referenced by Phase E benchmark collection scripts, not by
  *     the production runtime.
  */
 
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { callModel } from "../runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 
 // ── Dimension definitions ─────────────────────────────────────────────────────
@@ -196,7 +197,10 @@ export async function runPredictiveValidityJudge(
   try {
     const result = await callModel({
       provider: "openai",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_predictive_validity_judge",
+      model: OPENAI_DEFAULT_MODEL,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },

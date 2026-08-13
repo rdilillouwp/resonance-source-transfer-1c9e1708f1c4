@@ -2,9 +2,8 @@ import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } fro
 import { validatePhaseOutput } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
 import { logRetry, logSecurityViolation, logTelemetryEvent, logSessionEvent } from "./audit-logger";
-import { callModel, getFailoverProviders, isProviderCreditExhausted, isRetryableProviderError, isCreditsExhaustedError, setProviderCreditExhausted, incrementSessionAnthropicFailover, isSessionAnthropicBudgetExhausted, incrementDailyAnthropicFailover } from "./providers";
+import { callModel, isRetryableProviderError, isCreditsExhaustedError, isRuntimeModelCascadeExhaustedError } from "./providers";
 import { WorkloadClass } from "./concurrency-throttle";
-import { ANTHROPIC_BUDGET_FAILOVER_MODEL } from "./providers/model-defaults";
 import { resolveProviderCallTimeoutMs } from "./providers/keepalive-transport";
 import type { ProviderName } from "./providers";
 import { hashPrompt } from "./validators";
@@ -58,15 +57,9 @@ const TRANSIENT_BACKOFF_MAX_MS = 30_000;
 export const RATE_LIMIT_BACKOFF_FLOOR_MS = 60_000;
 export const RATE_LIMIT_BACKOFF_MAX_MS = 90_000;
 
-// Task #2172 — In-process circuit breaker for (provider, model) pairs.
-// After CIRCUIT_FAIL_THRESHOLD consecutive non-rate-limit/non-credit errors
-// the circuit opens. All calls fail fast for CIRCUIT_RECOVERY_MS, then one
-// probe is allowed through (half-open). On success the circuit closes and
-// the failure counter resets.
-const CIRCUIT_FAIL_THRESHOLD = 5;
-const CIRCUIT_RECOVERY_MS = 60_000;
-interface _CircuitState { consecutiveFails: number; openedAt: number; isOpen: boolean; }
-const _circuitBreaker = new Map<string, _CircuitState>();
+// Model/provider health and temporary quarantine are owned centrally by
+// providers/runtime-model-cascade.ts. Retry-manager retries the whole canonical
+// waterfall; it must never maintain a second provider/model circuit.
 
 /**
  * Full-jitter exponential backoff for transient (non-429) provider errors.
@@ -83,6 +76,10 @@ export function retryBackoffDelayMs(attempt: number, cap = TRANSIENT_BACKOFF_MAX
 // rate-limit classification instead of re-deriving it, keeping the 429 vs
 // generic-transient distinction (and its backoff floor) in one place.
 export function isRateLimitError(error: unknown): boolean {
+  if (isRuntimeModelCascadeExhaustedError(error)) {
+    if (error.attempts.some(attempt => attempt.failureKind === "rate_limited")) return true;
+    error = error.lastError ?? error;
+  }
   if (!(error instanceof Error)) return false;
   if (error.constructor.name === "RateLimitError") return true;
   const status = (error as unknown as Record<string, unknown>).status;
@@ -90,6 +87,7 @@ export function isRateLimitError(error: unknown): boolean {
 }
 
 export function rateLimitBackoffMs(error: unknown): number {
+  if (isRuntimeModelCascadeExhaustedError(error)) error = error.lastError ?? error;
   let baseMs = RATE_LIMIT_BACKOFF_FLOOR_MS;
   if (error != null && typeof error === "object") {
     const rawHeaders = (error as Record<string, unknown>).headers;
@@ -124,6 +122,7 @@ export function rateLimitBackoffMs(error: unknown): number {
  * This function specifically detects 429s whose body contains quota-exhaustion strings.
  */
 export function isQuotaExhaustedError(error: unknown): boolean {
+  if (isRuntimeModelCascadeExhaustedError(error)) error = error.lastError ?? error;
   if (!(error instanceof Error)) return false;
   const e = error as unknown as Record<string, unknown>;
   const status = e.status;
@@ -190,46 +189,6 @@ function sleepMs(ms: number, signal?: AbortSignal): Promise<void> {
     };
     signal.addEventListener("abort", onAbort, { once: true });
   });
-}
-
-function _circuitKey(provider: string, model: string): string {
-  return `${provider}:${model}`;
-}
-function _isCircuitOpen(key: string): boolean {
-  const s = _circuitBreaker.get(key);
-  if (!s?.isOpen) return false;
-  if (Date.now() - s.openedAt >= CIRCUIT_RECOVERY_MS) {
-    // Half-open: allow one probe through and reset counters.
-    s.isOpen = false;
-    s.consecutiveFails = 0;
-    return false;
-  }
-  return true;
-}
-function _recordCircuitSuccess(key: string): void {
-  const s = _circuitBreaker.get(key);
-  if (s) { s.consecutiveFails = 0; s.isOpen = false; }
-}
-function _recordCircuitFailure(key: string, sessionId: number, phaseId: string): void {
-  const s = _circuitBreaker.get(key) ?? { consecutiveFails: 0, openedAt: 0, isOpen: false };
-  s.consecutiveFails += 1;
-  if (!s.isOpen && s.consecutiveFails >= CIRCUIT_FAIL_THRESHOLD) {
-    s.isOpen = true;
-    s.openedAt = Date.now();
-    console.error(
-      `[circuit-breaker] Circuit opened for ${key}: ${s.consecutiveFails} consecutive` +
-      ` non-transient failures. Fast-failing for ${CIRCUIT_RECOVERY_MS / 1000}s.` +
-      ` session=${sessionId} phase=${phaseId}`,
-    );
-  }
-  _circuitBreaker.set(key, s);
-}
-
-export function resetProviderCircuitBreakersForTest(): void {
-  if (process.env.NODE_ENV !== "test") {
-    throw new Error("resetProviderCircuitBreakersForTest is only available when NODE_ENV=test");
-  }
-  _circuitBreaker.clear();
 }
 
 function redactId(id: string | number): string {
@@ -844,24 +803,14 @@ export async function executeWithRetry(
       }
     }
   };
-  let model = "";
+  // Initialize model from ctx.model as a pre-attempt attribution fallback.
+  // callModel() owns the actual cascade selection and overwrites this on
+  // every successful call.  The fallback ensures callError.model is populated
+  // when callModel throws before returning any cascade result.
+  let model = ctx.model ?? "";
+  // The configured provider is only the starting preference. callModel() owns
+  // the full strongest-first model/provider cascade and returns the actual winner.
   let activeProvider: ProviderName = ctx.provider as ProviderName;
-  const failoverProviders = getFailoverProviders(ctx.provider as ProviderName, ctx.userApiKey);
-
-  // Task #1547 — If the primary provider is already runtime-marked credit-exhausted
-  // before this session even makes a call, skip it proactively and start from the
-  // first viable alternative. This avoids consuming a phase attempt on a known-dead
-  // provider, which would waste retry budget and delay the session.
-  if (isProviderCreditExhausted(activeProvider) && failoverProviders.length > 0) {
-    const preSkipTarget = failoverProviders[0];
-    console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: primary "${activeProvider}" pre-marked credit-exhausted — starting with "${preSkipTarget}"`);
-    logSessionEvent(ctx.sessionId, "provider_primary_skipped_exhausted", {
-      fromProvider: activeProvider,
-      toProvider: preSkipTarget,
-      timestamp: Date.now(),
-    }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: provider_primary_skipped_exhausted audit failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-    activeProvider = preSkipTarget;
-  }
 
   // Task #1052 step 2 — carried across retry-loop iterations so the
   // deterministic phrase-strip path and the post-call length guard can
@@ -1052,10 +1001,6 @@ export async function executeWithRetry(
 
     let output = "";
     let callError: string | undefined;
-    // Task #2464 — flag set to true when _isCircuitOpen fires inside the try block;
-    // read by the catch-block failover gate to route to the next provider rather than
-    // retrying on the open-circuited provider.  Reset each loop iteration.
-    let circuitOpenForcedFailover = false;
     // Task #909 — captured once the model call (and any continuation loop)
     // settles, then read by the validator fast-path battery below to
     // classify provider-side truncation (`length` / `max_tokens`).
@@ -1119,72 +1064,92 @@ export async function executeWithRetry(
       // re-confirm acceptance and the next iteration of the retry loop
       // exits via the `validation.passed` branch.
     } else try {
-      // Task #2172 — Circuit breaker: fail fast when this (provider, model) pair
-      // has accumulated consecutive non-transient failures.
-      // Task #2464 — When the circuit is open, signal via circuitOpenForcedFailover
-      // so the catch-block failover gate can select the next provider in the chain
-      // rather than simply failing. The flag is declared in the enclosing while-loop
-      // body (before this try block) so it is in scope in the catch block.
-      if (_isCircuitOpen(_circuitKey(activeProvider, ctx.model ?? ""))) {
-        circuitOpenForcedFailover = true;
-        throw new Error(
-          `[circuit-breaker] Provider circuit open for ${activeProvider}/${ctx.model ?? "unknown"}: ` +
-          `failing fast after ${CIRCUIT_FAIL_THRESHOLD}+ consecutive errors`,
-        );
-      }
       // Task #902 — dynamic, per-phase max-token budget. Falls back to the
       // legacy flat 25 000 reservation when BENCH_DISABLE_DYNAMIC_TOKENS=1.
       // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
       const phaseMainTokenBudget = getPhaseMaxTokenBudget(phase.id);
-      // Task #2699 — capture generation start; delta is accumulated below.
+      // Task #2699 — capture total call wall-clock; queue wait is reported
+      // separately by callModel so pure generation time remains measurable.
       const _llmCallStart = Date.now();
       const callResult = await withCallTimeout(
-        // Task #2345 — lazy factory: signal exists before callModel() starts.
         signal => callModel({
-          provider: activeProvider,
+          provider: ctx.provider as ProviderName,
+          role: `phase:${phase.id}:main`,
           messages: currentMessages,
-          model: ctx.model,
           maxTokens: phaseMainTokenBudget,
           userApiKey: ctx.userApiKey,
           skipInspection: false,
+          signal,
           // Task #907 — coalescing scope: phase + attempt so retries
           // remain independent samples and cross-phase prompt overlap
           // never collides on the same fingerprint.
           phaseId: phase.id,
           subcallType: "phase_main",
           attempt,
+          sessionId: ctx.sessionId,
+          workloadClass: attempt > 0 ? WorkloadClass.REPAIR : WorkloadClass.PHASE,
           // Task #1924 — thread complexity tier so the dispatch layer can
           // activate extended thinking (Anthropic HIGH) or o3 (OpenAI HIGH).
           governorTier: ctx.governorTier,
           // Task #2268 — per-run paid opt-in override for o3 escalation.
           reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
-          // Task #2346 — repair retries (attempt > 0) are lower priority than
-          // the initial phase call because they are corrective re-runs on
-          // already-started sessions; they yield to fresh PHASE work from new
-          // sessions in the concurrency queue.
-          workloadClass: attempt > 0 ? WorkloadClass.REPAIR : WorkloadClass.PHASE,
-          signal,
         }),
         PHASE_CALL_TIMEOUT_MS,
         phase.id,
         ctx.signal,
       );
-      // Task #2699 — accumulate LLM generation time (provider generation only)
-      // and queue-wait time (provider-slot acquisition) separately.
-      // callModel returns queueWaitMs captured immediately around acquireProviderSlot;
-      // we subtract it from the total callModel wall-clock to get pure generation time.
       if (_timingAcc) {
         const _totalCallMs = Date.now() - _llmCallStart;
-        const _callQueueWaitMs = callResult.queueWaitMs ?? 0;
-        _timingAcc.llmMs += Math.max(0, _totalCallMs - _callQueueWaitMs);
-        _timingAcc.queueWaitMs += _callQueueWaitMs;
+        const _queueWaitMs = callResult.queueWaitMs ?? 0;
+        _timingAcc.llmMs += Math.max(0, _totalCallMs - _queueWaitMs);
+        _timingAcc.queueWaitMs += _queueWaitMs;
       }
       output = callResult.output;
       promptTokens += callResult.promptTokens;
       completionTokens += callResult.completionTokens;
       model = callResult.model;
+      activeProvider = (callResult.provider ?? ctx.provider) as ProviderName;
       pushReceipt(callResult.providerRequestId, callResult.providerResponseBody);
-      _recordCircuitSuccess(_circuitKey(activeProvider, ctx.model ?? ""));
+
+      const successfulAttempts = callResult.modelCascade?.attempts.filter(
+        cascadeAttempt => cascadeAttempt.outcome === "success",
+      ) ?? [];
+      const providerFallbackAttempted = callResult.modelCascade?.attempts.some(
+        cascadeAttempt => cascadeAttempt.provider !== ctx.provider,
+      ) ?? false;
+      if (providerFallbackAttempted || activeProvider !== ctx.provider) {
+        const attempts = callResult.modelCascade?.attempts ?? [];
+        storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
+          fallbackEligible: true,
+          fallbackTriggered: true,
+          fallbackProvider: activeProvider,
+          fallbackAttemptCount: attempts.filter(a => a.outcome !== "skipped_unhealthy").length,
+          fallbackOutcome: "success",
+          primaryProvider: ctx.provider,
+          validatedProvider: activeProvider,
+        }).catch((err: unknown) => console.warn(
+          `[RETRY-MANAGER] Session ${ctx.sessionId}: fallback telemetry update failed (non-fatal):`,
+          err instanceof Error ? err.message : String(err),
+        ));
+        logSessionEvent(ctx.sessionId, "provider_failover_success", {
+          phaseId: phase.id,
+          attempt,
+          originalProvider: ctx.provider,
+          provider: activeProvider,
+          selectedModel: model,
+          successfulAttemptCount: successfulAttempts.length,
+          modelCascade: attempts.map(a => ({
+            provider: a.provider,
+            model: a.model,
+            outcome: a.outcome,
+            failureKind: a.failureKind ?? null,
+          })),
+          timestamp: Date.now(),
+        }).catch((err: unknown) => console.warn(
+          `[RETRY-MANAGER] Session ${ctx.sessionId}: provider_failover_success audit failed (non-fatal):`,
+          err instanceof Error ? err.message : String(err),
+        ));
+      }
 
       if (ctx.signal?.aborted) {
         throw new Error(`Phase ${phase.id} aborted by signal after model call`);
@@ -1226,46 +1191,47 @@ export async function executeWithRetry(
           continuationTokenBudget: continuationBudget,
           completionTokensSoFar: completionTokens,
         }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-        // Task #2699 — capture continuation call wall-clock for timing accumulation.
         const _contStart = Date.now();
         const cont = await withCallTimeout(
-          // Task #2345 — lazy factory: signal exists before callModel() starts.
           signal => callModel({
             provider: activeProvider,
+            role: `phase:${phase.id}:continuation`,
             messages: continuationMessages,
-            model: ctx.model,
             maxTokens: continuationBudget,
-            userApiKey: ctx.userApiKey,
+            userApiKey: activeProvider === ctx.provider ? ctx.userApiKey : undefined,
             // Task #1052 step 1 (#199): continuation calls now go through
             // the prompt inspector — same gate user-mode primary calls use.
             // Previously bypassed; that bypass let admin/long-running phases
             // skip structural validation parity.
             skipInspection: false,
+            signal,
             // Task #907 — phase + attempt + continuation index keep
             // each continuation call distinct from the parent.
             phaseId: phase.id,
             subcallType: `phase_continuation_${continuations}`,
             attempt,
+            sessionId: ctx.sessionId,
+            workloadClass: WorkloadClass.PHASE,
             // Task #1924 — continuations use the same tier as the primary call.
             governorTier: ctx.governorTier,
             // Task #2268 — continuations carry the same per-run escalation opt-in.
             reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
-            signal,
           }),
           PHASE_CALL_TIMEOUT_MS,
           phase.id,
           ctx.signal,
         );
-        // Task #2699 — accumulate continuation generation + queue-wait time.
         if (_timingAcc) {
-          const _contTotalMs = Date.now() - _contStart;
-          const _contQueueMs = cont.queueWaitMs ?? 0;
-          _timingAcc.llmMs += Math.max(0, _contTotalMs - _contQueueMs);
-          _timingAcc.queueWaitMs += _contQueueMs;
+          const _totalContMs = Date.now() - _contStart;
+          const _queueWaitMs = cont.queueWaitMs ?? 0;
+          _timingAcc.llmMs += Math.max(0, _totalContMs - _queueWaitMs);
+          _timingAcc.queueWaitMs += _queueWaitMs;
         }
         output += cont.output;
         promptTokens += cont.promptTokens;
         completionTokens += cont.completionTokens;
+        model = cont.model || model;
+        activeProvider = (cont.provider ?? activeProvider) as ProviderName;
         pushReceipt(cont.providerRequestId, cont.providerResponseBody);
         lastFinishReason = cont.finishReason;
         continuations++;
@@ -1294,9 +1260,6 @@ export async function executeWithRetry(
       }
       finishReasonForValidation = lastFinishReason;
     } catch (error: unknown) {
-      // Canonical terminal lock abort or phase cancellation: stop immediately.
-      // Do NOT apply circuit-breaker recording, failover, or backoff — the session
-      // is being terminated and the phase result is irrelevant.
       if (
         error instanceof PhaseCancelledError ||
         (ctx.signal?.aborted && isCanonicalTerminalLockAbort(ctx.signal.reason))
@@ -1305,14 +1268,6 @@ export async function executeWithRetry(
         throw new PhaseCancelledError(phase.id, "provider_catch_abort", { cause: error });
       }
       const errorMessage = error instanceof Error ? error.message : String(error);
-      // Task #2172 — Record circuit failure for persistent non-transient provider errors.
-      // Ordinary rate-limit errors and credit exhaustion are handled by their own
-      // backoff/failover mechanisms and must NOT count toward the circuit-breaker threshold.
-      // Exception: quota-exhaustion 429s (isQuotaExhaustedError) ARE non-transient and
-      // must trip the circuit breaker immediately.
-      if ((!isRateLimitError(error) || isQuotaExhaustedError(error)) && !isCreditsExhaustedError(error)) {
-        _recordCircuitFailure(_circuitKey(activeProvider, ctx.model ?? ""), ctx.sessionId, phase.id);
-      }
       if (error instanceof ProtocolLeakageError) {
         const prompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
         const reason = `PROTOCOL_ISOLATION_BREACH: ${error.violation} (matched in ${error.messageRole} message)`;
@@ -1356,555 +1311,173 @@ export async function executeWithRetry(
         };
       }
 
-      const isCreditExhaustion = isCreditsExhaustedError(error);
-      const isQuotaExhausted = isQuotaExhaustedError(error);
-      if (isCreditExhaustion || isQuotaExhausted) {
-        setProviderCreditExhausted(activeProvider as ProviderName);
-        if (isQuotaExhausted) {
-          console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId} phase=${phase.id}: provider "${activeProvider}" quota exhausted (429) — non-transient, marking exhausted, no retry on same provider`);
-          logSessionEvent(ctx.sessionId, "provider_quota_exhausted", {
-            provider: activeProvider,
-            sessionId: ctx.sessionId,
-            phaseId: phase.id,
-            attempt,
-            errorMessage,
-          }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: provider_quota_exhausted audit failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-        } else {
-          console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId} phase=${phase.id}: provider "${activeProvider}" credit exhaustion — marking exhausted and triggering failover`);
-        }
-      }
-      // Task #2504 — When a transient 429 hits the managed (server-side) key, mark
-      // the context so the failover gate below can enter for 429 errors too.  The
-      // 60 s retry-after floor is designed to avoid hammering the SAME credential's
-      // rate-limit window; it does not apply across credentials.  BYOK sessions
-      // (ctx.userApiKey set) use their own key and have no managed alternative to skip.
-      if (isRateLimitError(error) && !isQuotaExhausted && !ctx.userApiKey) {
-        ctx.managedKeyRateLimitedThisSession = true;
-      }
-      // Observability: emit a structured event for every transient 429 so operators
-      // can track rate-limit frequency, provider, and applied back-off duration.
-      // Quota-exhaustion 429s are already emitted above as provider_quota_exhausted.
-      if (isRateLimitError(error) && !isQuotaExhausted) {
-        const _rlBackoffMs = rateLimitBackoffMs(error);
-        logSessionEvent(ctx.sessionId, "provider_rate_limited", {
-          provider: activeProvider,
+      const cascadeAttempts = isRuntimeModelCascadeExhaustedError(error)
+        ? error.attempts
+        : [];
+      const lastCascadeAttempt = [...cascadeAttempts]
+        .reverse()
+        .find(cascadeAttempt => cascadeAttempt.outcome !== "skipped_unhealthy");
+      const attemptedProviders = Array.from(new Set(
+        cascadeAttempts
+          .filter(cascadeAttempt => cascadeAttempt.outcome !== "skipped_unhealthy")
+          .map(cascadeAttempt => cascadeAttempt.provider),
+      ));
+      const providerFallbackAttempted = attemptedProviders.some(
+        provider => provider !== ctx.provider,
+      );
+      const isInfrastructureFailure =
+        error instanceof PhaseTimeoutError ||
+        isRuntimeModelCascadeExhaustedError(error) ||
+        isRetryableProviderError(error) ||
+        isCreditsExhaustedError(error);
+      const quotaExhausted = isQuotaExhaustedError(error);
+
+      if (providerFallbackAttempted) {
+        storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
+          fallbackEligible: true,
+          fallbackTriggered: true,
+          fallbackProvider: attemptedProviders.length > 0
+            ? attemptedProviders[attemptedProviders.length - 1]
+            : null,
+          fallbackAttemptCount: cascadeAttempts.filter(
+            cascadeAttempt => cascadeAttempt.outcome !== "skipped_unhealthy",
+          ).length,
+          fallbackOutcome: "failed",
+          primaryProvider: ctx.provider,
+        }).catch((err: unknown) => console.warn(
+          `[RETRY-MANAGER] Session ${ctx.sessionId}: fallback failure telemetry update failed (non-fatal):`,
+          err instanceof Error ? err.message : String(err),
+        ));
+        logSessionEvent(ctx.sessionId, "provider_failover_failed", {
           phaseId: phase.id,
           attempt,
-          backoffMs: _rlBackoffMs,
-          isManaged: !ctx.userApiKey,
+          originalProvider: ctx.provider,
+          attemptedProviders,
+          modelCascade: cascadeAttempts.map(cascadeAttempt => ({
+            provider: cascadeAttempt.provider,
+            model: cascadeAttempt.model,
+            outcome: cascadeAttempt.outcome,
+            failureKind: cascadeAttempt.failureKind ?? null,
+          })),
+          errorMessage,
+          timestamp: Date.now(),
         }).catch((err: unknown) => console.warn(
-          `[RETRY-MANAGER] Session ${ctx.sessionId}: provider_rate_limited audit failed (non-fatal):`,
+          `[RETRY-MANAGER] Session ${ctx.sessionId}: provider_failover_failed audit failed (non-fatal):`,
+          err instanceof Error ? err.message : String(err),
+        ));
+      } else if (isInfrastructureFailure) {
+        storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
+          fallbackEligible: false,
+          fallbackTriggered: false,
+          fallbackOutcome: "FALLBACK_NOT_TRIGGERED",
+          primaryProvider: ctx.provider,
+        }).catch((err: unknown) => console.warn(
+          `[RETRY-MANAGER] Session ${ctx.sessionId}: no-fallback telemetry update failed (non-fatal):`,
           err instanceof Error ? err.message : String(err),
         ));
       }
-      // Task #1547 — Compute currentIdx BEFORE the failover gate so we can correctly
-      // handle the case where the exhausted primary was pre-excluded from the chain
-      // (activeProvider not found → currentIdx = -1, fi starts at 0).  The old
-      // `length > 1` guard was wrong: a single-entry chain ["openai"] is valid when
-      // the primary "anthropic" is not in the list at all.
-      const currentIdx = failoverProviders.indexOf(activeProvider);
-      const hasFailoverCandidates = currentIdx + 1 < failoverProviders.length;
-      // Task #2464 — ordinary transient 429 (rate-limit) retries on the same
-      // provider with Retry-After-aware backoff; it does NOT trigger immediate
-      // failover.  Only permanent failures (credit exhaustion, quota exhaustion,
-      // circuit-open after 5+ non-transient failures) and other non-rate-limit
-      // retryable errors (e.g. timeouts, 5xx) enter the failover gate.
-      // Task #2504 — exception: a managed-key 429 (ctx.managedKeyRateLimitedThisSession)
-      // also enters the failover gate to skip to the direct-key credential immediately;
-      // the 60 s window applies per-credential, not globally.
-      // Task #2464 — ordinary transient 429 (rate-limit) retries on the SAME
-      // provider with Retry-After-aware backoff; it must NOT trigger immediate
-      // failover to an alternate provider while the primary circuit is still
-      // closed.  Only permanent failures (credit exhaustion, quota exhaustion,
-      // circuit-open after 5+ non-transient failures) and non-rate-limit
-      // retryable errors (e.g. timeouts, 5xx) enter the failover gate.
-      // NOTE: the managedKeyRateLimitedThisSession clause that previously
-      // entered the failover gate for ordinary 429s on managed keys has been
-      // removed: the no_failover else-branch below already handles backoff
-      // correctly, and entering the gate caused spurious failover to any
-      // secondary provider in the chain (not just anthropic emergency path).
-      if ((isCreditExhaustion || isQuotaExhausted || circuitOpenForcedFailover ||
-           (!isRateLimitError(error) && isRetryableProviderError(error))) && hasFailoverCandidates) {
-        let failedOver = false;
-        // Task #1358 Step 8 — mark this session as fallback-eligible now
-        // that we know the primary provider has a retryable error and
-        // alternates are configured.
-        storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
-          fallbackEligible: true,
-          fallbackTriggered: false,
-          fallbackAttemptCount: 0,
-          fallbackOutcome: "pending",
-          primaryProvider: ctx.provider,
-        }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-        console.log(`[PROVIDER-FALLBACK] Session ${ctx.sessionId} phase=${phase.id} eligible=true primary=${activeProvider} error="${errorMessage}"`);
 
-        for (let fi = currentIdx + 1; fi < failoverProviders.length; fi++) {
-          const fallbackProvider = failoverProviders[fi];
-          if (fallbackProvider === "anthropic" && isSessionAnthropicBudgetExhausted(ctx.sessionId)) {
-            logSessionEvent(ctx.sessionId, "provider_failover_session_budget_exceeded", {
-              phaseId: phase.id, attempt, provider: "anthropic", limit: 3,
-            }).catch(() => {});
-            continue;
-          }
-          // Anthropic is emergency/BYOK-only. Transient errors (timeouts, 5xx) on
-          // OpenAI mean it is temporarily overloaded — retrying there is correct;
-          // burning an Anthropic slot compounds the congestion and rarely helps.
-          // Only allow Anthropic failover when:
-          //   (a) OpenAI has a permanent failure (credits exhausted or quota exhausted), or
-          //   (b) the primary provider's circuit is open (5+ consecutive non-transient
-          //       failures — treated as a permanent failure for failover purposes), or
-          //   (c) the session is explicitly BYOK-Anthropic (user provided their own key).
-          if (fallbackProvider === "anthropic" && !isCreditExhaustion && !isQuotaExhausted && !circuitOpenForcedFailover) {
-            const hasByokAnthropicSession = !!ctx.userApiKey && ctx.provider === "anthropic";
-            if (!hasByokAnthropicSession) {
-              console.log(`[FAILOVER] Session ${ctx.sessionId} phase=${phase.id}: Skipping Anthropic — transient error, not emergency/BYOK. Will retry on OpenAI.`);
-              continue;
-            }
-          }
-          console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Provider ${activeProvider} failed (${errorMessage}). Attempting failover to ${fallbackProvider}...`);
-
-          logSessionEvent(ctx.sessionId, "provider_failover", {
-            phaseId: phase.id,
-            attempt,
-            fromProvider: activeProvider,
-            toProvider: fallbackProvider,
-            errorMessage,
-            timestamp: Date.now(),
-          }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
-
-          try {
-            // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
-            const fallbackMainBudget = getPhaseMaxTokenBudget(phase.id);
-            // Task #2699 — capture failover call wall-clock for timing accumulation.
-            const _failoverStart = Date.now();
-            const fallbackResult = await withCallTimeout(
-              // Task #2345 — lazy factory: signal exists before callModel() starts.
-              signal => callModel({
-                provider: fallbackProvider,
-                model: fallbackProvider === "anthropic" ? ANTHROPIC_BUDGET_FAILOVER_MODEL : undefined,
-                messages: currentMessages,
-                maxTokens: fallbackMainBudget,
-                userApiKey: ctx.userApiKey,
-                skipInspection: false,
-                // Task #907 — failover branch is its own subcall scope.
-                phaseId: phase.id,
-                subcallType: "phase_main_failover",
-                attempt,
-                // Task #1924 — propagate tier to failover provider so
-                // extended thinking / o3 apply on the failover path too.
-                governorTier: ctx.governorTier,
-                // Task #2268 — failover path preserves the same opt-in.
-                reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
-                // Task #2346 — failover inherits the same workload class as the
-                // main attempt: repair retries remain REPAIR priority even when
-                // they fall over to an alternate provider.
-                workloadClass: attempt > 0 ? WorkloadClass.REPAIR : WorkloadClass.PHASE,
-                signal,
-              }),
-              PHASE_CALL_TIMEOUT_MS,
-              phase.id,
-              ctx.signal,
-            );
-            // Task #2699 — accumulate failover generation + queue-wait time.
-            if (_timingAcc) {
-              const _failoverTotalMs = Date.now() - _failoverStart;
-              const _failoverQueueMs = fallbackResult.queueWaitMs ?? 0;
-              _timingAcc.llmMs += Math.max(0, _failoverTotalMs - _failoverQueueMs);
-              _timingAcc.queueWaitMs += _failoverQueueMs;
-            }
-
-            output = fallbackResult.output;
-            promptTokens += fallbackResult.promptTokens;
-            completionTokens += fallbackResult.completionTokens;
-            model = fallbackResult.model;
-            activeProvider = fallbackProvider;
-            failedOver = true;
-            if (fallbackProvider === "anthropic") {
-              incrementSessionAnthropicFailover(ctx.sessionId);
-              incrementDailyAnthropicFailover();
-            }
-            pushReceipt(fallbackResult.providerRequestId, fallbackResult.providerResponseBody);
-
-            console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Successfully failed over to ${fallbackProvider}`);
-            // Task #1358 Step 8 — stamp fallback success into adaptiveIntelligence
-            // so QA capture can surface it in the comparison report.
-            console.log(`[PROVIDER-FALLBACK] Session ${ctx.sessionId} phase=${phase.id} triggered=true from=${ctx.provider} to=${fallbackProvider} outcome=success`);
-            storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
-              fallbackTriggered: true,
-              fallbackProvider,
-              fallbackAttemptCount: fi - currentIdx,
-              fallbackOutcome: "success",
-              validatedProvider: fallbackProvider,
-            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-
-            logSessionEvent(ctx.sessionId, "provider_failover_success", {
-              phaseId: phase.id,
-              attempt,
-              provider: fallbackProvider,
-              originalProvider: ctx.provider,
-              timestamp: Date.now(),
-            }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
-
-            const MAX_CONTINUATIONS = 3;
-            const CONTINUATION_TAIL_CHARS = 6000;
-            const isTruncated = (reason: string) =>
-              reason === "length" || reason === "max_tokens" || reason === "MAX_TOKENS";
-
-            let continuationMessages = currentMessages;
-            let continuations = 0;
-            let lastFinishReason = fallbackResult.finishReason;
-
-            while (isTruncated(lastFinishReason) && continuations < MAX_CONTINUATIONS) {
-              continuationMessages = [
-                ...continuationMessages,
-                { role: "assistant" as const, content: output.slice(-CONTINUATION_TAIL_CHARS) },
-                {
-                  role: "user" as const,
-                  content: "Continue exactly where you left off. Output only the continuation with no preamble, repeated content, or commentary.",
-                },
-              ];
-              // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
-              const continuationBudget = getContinuationTokenBudget(phase.id, completionTokens);
-              const reasonClass = classifyContinuationReason(lastFinishReason, output);
-              logSessionEvent(ctx.sessionId, "phase_continuation", {
-                phaseId: phase.id,
-                attempt,
-                continuationIndex: continuations,
-                finishReason: lastFinishReason,
-                reasonClass,
-                continuationTokenBudget: continuationBudget,
-                completionTokensSoFar: completionTokens,
-                viaFailover: true,
-              }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-              // Task #2699 — capture failover continuation wall-clock for timing accumulation.
-              const _foContStart = Date.now();
-              const cont = await withCallTimeout(
-                // Task #2345 — lazy factory: signal exists before callModel() starts.
-                signal => callModel({
-                  provider: activeProvider,
-                  // Task #1987 — enforce budget model on Anthropic continuation
-                  // calls exactly as on the initial failover call. Continuation
-                  // calls are part of the same logical failover response and do
-                  // not increment session/day counters (already counted on the
-                  // first successful failover call above).
-                  model: activeProvider === "anthropic" ? ANTHROPIC_BUDGET_FAILOVER_MODEL : undefined,
-                  messages: continuationMessages,
-                  maxTokens: continuationBudget,
-                  userApiKey: ctx.userApiKey,
-                  // Task #1052 step 1 (#199): failover continuation also
-                  // routes through the inspector — parity with primary path.
-                  skipInspection: false,
-                  // Task #907 — failover continuation gets its own subcall key.
-                  phaseId: phase.id,
-                  subcallType: `phase_continuation_failover_${continuations}`,
-                  attempt,
-                  // Task #1924 — failover continuations carry same tier.
-                  governorTier: ctx.governorTier,
-                  // Task #2268 — failover continuations carry the same opt-in.
-                  reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
-                  signal,
-                }),
-                PHASE_CALL_TIMEOUT_MS,
-                phase.id,
-                ctx.signal,
-              );
-              // Task #2699 — accumulate failover-continuation generation + queue-wait time.
-              if (_timingAcc) {
-                const _foContTotalMs = Date.now() - _foContStart;
-                const _foContQueueMs = cont.queueWaitMs ?? 0;
-                _timingAcc.llmMs += Math.max(0, _foContTotalMs - _foContQueueMs);
-                _timingAcc.queueWaitMs += _foContQueueMs;
-              }
-              output += cont.output;
-              promptTokens += cont.promptTokens;
-              completionTokens += cont.completionTokens;
-              pushReceipt(cont.providerRequestId, cont.providerResponseBody);
-              lastFinishReason = cont.finishReason;
-              continuations++;
-            }
-            // Mirror the main-path cap-hit enforcement on the failover
-            // continuation loop — must fail loudly, never silently truncate.
-            if (isTruncated(lastFinishReason) && continuations >= MAX_CONTINUATIONS) {
-              await logSessionEvent(ctx.sessionId, "phase_continuation_cap_hit", {
-                phaseId: phase.id,
-                attempt,
-                continuations,
-                finishReason: lastFinishReason,
-                completionTokensTotal: completionTokens,
-                viaFailover: true,
-              }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-              throw new Error(
-                `Phase ${phase.id} exceeded continuation cap (${MAX_CONTINUATIONS}) ` +
-                `via failover with finish_reason=${lastFinishReason}; refusing to emit truncated output.`
-              );
-            }
-
-            finishReasonForValidation = lastFinishReason;
-            break;
-          } catch (fallbackError: unknown) {
-            const fallbackErrMsg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
-            if (fallbackError instanceof ProtocolLeakageError) {
-              const fbPrompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
-              const fbReason = `PROTOCOL_ISOLATION_BREACH: ${fallbackError.violation} (matched in ${fallbackError.messageRole} message)`;
-              await logSecurityViolation(
-                ctx.sessionId,
-                fallbackError.violation,
-                fallbackError.matchedContent,
-                fallbackError.messageRole,
-                phase.id
-              );
-              return {
-                result: {
-                  phaseId: phase.id,
-                  phaseName: phase.name,
-                  status: "hardlocked",
-                  output: "[EXECUTION BLOCKED: Protocol isolation violation detected]",
-                  prompt: fbPrompt,
-                  promptHash: hashPrompt(fbPrompt),
-                  validatorResults: {
-                    phaseId: phase.id,
-                    passed: false,
-                    hardlocked: true,
-                    rules: [],
-                    summary: fbReason,
-                    corrections: [fbReason],
-                  },
-                  retries,
-                  externalConstraintRetries,
-                  infrastructureRetries,
-                  hardlockReason: fbReason,
-                  model: "",
-                  provider: fallbackProvider,
-                  promptTokens: 0,
-                  completionTokens: 0,
-                  providerReceipts: [...providerReceipts],
-                  providerReceiptBodies: { ...providerReceiptBodies },
-                },
-                hardlocked: true,
-                hardlockReason: fbReason,
-                breachType: "PROTOCOL_ISOLATION_BREACH",
-              };
-            }
-            console.warn(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Failover to ${fallbackProvider} also failed: ${fallbackErrMsg}`);
-            logSessionEvent(ctx.sessionId, "provider_failover_failed", {
-              phaseId: phase.id,
-              attempt,
-              provider: fallbackProvider,
-              errorMessage: fallbackErrMsg,
-              timestamp: Date.now(),
-            }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
-          }
-        }
-
-        if (!failedOver) {
-          // Quota-exhaustion 429s are non-transient: all failover providers also
-          // failed or were unavailable; do not apply the transient floor or backoff,
-          // and do not retry on the exhausted primary. Return immediately.
-          if (isQuotaExhausted) {
-            lastCallError = {
-              provider: activeProvider,
-              model: model || ctx.model,
-              errorClass: "QuotaExhausted",
-              errorMessage,
-              attempt,
-            };
-            return {
-              result: {
-                phaseId: phase.id,
-                phaseName: phase.name,
-                status: "failed",
-                output: applyShieldedMapping(`[QUOTA EXHAUSTED]: ${activeProvider} — ${errorMessage}`, ctx),
-                prompt,
-                promptHash,
-                validatorResults: {
-                  phaseId: phase.id,
-                  passed: false,
-                  hardlocked: false,
-                  rules: [],
-                  summary: `Provider ${activeProvider} quota exhausted; all failover providers also failed or unavailable.`,
-                  corrections: [errorMessage],
-                },
-                retries,
-                externalConstraintRetries,
-                infrastructureRetries,
-                model: model || "",
-                provider: activeProvider,
-                promptTokens,
-                completionTokens,
-                providerReceipts: [...providerReceipts],
-                providerReceiptBodies: { ...providerReceiptBodies },
-                callError: lastCallError,
-              },
-              hardlocked: false,
-            };
-          }
-          lastAttemptWasInfrastructureFailure = true;
-          // Task #1488 — transient-error floor (failover-tried-but-all-failed path).
-          // All configured failover providers also failed; treat as infrastructure
-          // failure for the floor logic below.
-          if (rawRetryLimitWasMissing && effectiveRetryLimit < TRANSIENT_RETRY_FLOOR) {
-            effectiveRetryLimit = TRANSIENT_RETRY_FLOOR;
-            logSessionEvent(ctx.sessionId, "phase_retry_limit_transient_floor_applied", {
-              phaseId: phase.id,
-              attempt,
-              transientFloor: TRANSIENT_RETRY_FLOOR,
-              path: "failover_exhausted",
-              errorMessage,
-            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-          }
-          if (error instanceof PhaseTimeoutError) {
-            logTelemetryEvent(ctx.sessionId, {
-              event: "phase_timeout",
-              timestamp_ms: Date.now(),
-              run_id: String(ctx.sessionId),
-              module_id: moduleId,
-              module_type: moduleType,
-              attempt,
-              timeout_ms: PHASE_CALL_TIMEOUT_MS,
-            }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
-          }
-          callError = errorMessage;
-          // Task #1072 — capture full provider/model/error metadata at
-          // function scope so it lands on the persisted audit row even if
-          // a later attempt also fails or the phase ends in best-available.
-          lastCallError = {
-            provider: activeProvider,
-            model: model || ctx.model,
-            errorClass: error instanceof Error ? error.constructor.name : "UnknownError",
-            errorMessage,
-            attempt,
-          };
-          output = `[MODEL ERROR]: ${errorMessage}`;
-          // Task #1491 — exponential back-off: delay before next attempt so
-          // the provider rate-limit window can reset between infrastructure retries.
-          // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
-          if (!benchKillSwitches.retryBackoffDisabled && attempt < effectiveRetryLimit) {
-            // Task #2504 — when cross-credential failover was attempted because the
-            // managed key was 429'd, do not apply the 60 s rate-limit floor on the
-            // next attempt: the new credential's rate-limit window is independent.
-            const backoffMs = (isRateLimitError(error) && !ctx.managedKeyRateLimitedThisSession)
-              ? rateLimitBackoffMs(error)
-              : retryBackoffDelayMs(attempt);
-            logSessionEvent(ctx.sessionId, "phase_retry_backoff_delay", {
-              phaseId: phase.id,
-              attempt,
-              delayMs: backoffMs,
-              path: "failover_exhausted",
-              isRateLimit: isRateLimitError(error),
-              managedKeyRateLimited: ctx.managedKeyRateLimitedThisSession ?? false,
-            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-            if (_timingAcc) _timingAcc.backoffMs += backoffMs; // Task #2699
-            await sleepMs(backoffMs, ctx.signal);
-          }
-        }
-      } else {
-        // Quota-exhaustion 429s are non-transient: no failover was attempted (or none
-        // available); do not apply the transient floor or backoff, do not retry.
-        // Return immediately with a failure result.
-        if (isQuotaExhausted) {
-          lastCallError = {
-            provider: activeProvider,
-            model: model || ctx.model,
-            errorClass: "QuotaExhausted",
-            errorMessage,
-            attempt,
-          };
-          return {
-            result: {
-              phaseId: phase.id,
-              phaseName: phase.name,
-              status: "failed",
-              output: applyShieldedMapping(`[QUOTA EXHAUSTED]: ${activeProvider} — ${errorMessage}`, ctx),
-              prompt,
-              promptHash,
-              validatorResults: {
-                phaseId: phase.id,
-                passed: false,
-                hardlocked: false,
-                rules: [],
-                summary: `Provider ${activeProvider} quota exhausted; no failover providers available.`,
-                corrections: [errorMessage],
-              },
-              retries,
-              externalConstraintRetries,
-              infrastructureRetries,
-              model: model || "",
-              provider: activeProvider,
-              promptTokens,
-              completionTokens,
-              providerReceipts: [...providerReceipts],
-              providerReceiptBodies: { ...providerReceiptBodies },
-              callError: lastCallError,
-            },
-            hardlocked: false,
-          };
-        }
-        if (isRetryableProviderError(error)) {
-          lastAttemptWasInfrastructureFailure = true;
-          // Task #1358 Step 8 — retryable error but no failover providers
-          // available (single-provider config). This is a diagnostic marker
-          // so QA capture can flag it as FALLBACK_NOT_TRIGGERED.
-          console.log(`[PROVIDER-FALLBACK] Session ${ctx.sessionId} phase=${phase.id} FALLBACK_NOT_TRIGGERED: retryable error but no alternate providers configured (primary=${activeProvider})`);
-          storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
-            fallbackEligible: false,
-            fallbackTriggered: false,
-            fallbackOutcome: "FALLBACK_NOT_TRIGGERED",
-          }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-          // Task #1488 — transient-error floor (no-failover / single-provider path).
-          // When the raw retryLimit was missing/invalid (not an explicit non-negative
-          // integer), elevate effectiveRetryLimit to TRANSIENT_RETRY_FLOOR so the
-          // loop continues instead of exiting after a single transient failure.
-          // Hard validation failures never reach this branch so only genuine
-          // infrastructure errors benefit from the floor.
-          if (rawRetryLimitWasMissing && effectiveRetryLimit < TRANSIENT_RETRY_FLOOR) {
-            effectiveRetryLimit = TRANSIENT_RETRY_FLOOR;
-            logSessionEvent(ctx.sessionId, "phase_retry_limit_transient_floor_applied", {
-              phaseId: phase.id,
-              attempt,
-              transientFloor: TRANSIENT_RETRY_FLOOR,
-              path: "no_failover",
-              errorMessage,
-            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-          }
-          // Task #1491 — exponential back-off: delay before next attempt so
-          // the provider rate-limit window can reset between infrastructure retries.
-          // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
-          if (!benchKillSwitches.retryBackoffDisabled && attempt < effectiveRetryLimit) {
-            const backoffMs = isRateLimitError(error) ? rateLimitBackoffMs(error) : retryBackoffDelayMs(attempt);
-            logSessionEvent(ctx.sessionId, "phase_retry_backoff_delay", {
-              phaseId: phase.id,
-              attempt,
-              delayMs: backoffMs,
-              path: "no_failover",
-              isRateLimit: isRateLimitError(error),
-            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-            if (_timingAcc) _timingAcc.backoffMs += backoffMs; // Task #2699
-            await sleepMs(backoffMs, ctx.signal);
-          }
-        }
-        if (error instanceof PhaseTimeoutError) {
-          logTelemetryEvent(ctx.sessionId, {
-            event: "phase_timeout",
-            timestamp_ms: Date.now(),
-            run_id: String(ctx.sessionId),
-            module_id: moduleId,
-            module_type: moduleType,
-            attempt,
-            timeout_ms: PHASE_CALL_TIMEOUT_MS,
-          }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
-        }
-        callError = errorMessage;
-        // Task #1072 — see comment above; same capture for the
-        // non-failover branch (single-provider config or non-retryable).
+      if (quotaExhausted) {
         lastCallError = {
-          provider: activeProvider,
-          model: model || ctx.model,
-          errorClass: error instanceof Error ? error.constructor.name : "UnknownError",
+          provider: lastCascadeAttempt?.provider ?? activeProvider,
+          model: lastCascadeAttempt?.model ?? (model || ""),
+          errorClass: "QuotaExhausted",
           errorMessage,
           attempt,
         };
-        output = `[MODEL ERROR]: ${errorMessage}`;
+        return {
+          result: {
+            phaseId: phase.id,
+            phaseName: phase.name,
+            status: "failed",
+            output: applyShieldedMapping(`[QUOTA EXHAUSTED]: ${errorMessage}`, ctx),
+            prompt,
+            promptHash,
+            validatorResults: {
+              phaseId: phase.id,
+              passed: false,
+              hardlocked: false,
+              rules: [],
+              summary: "All approved runtime model/provider candidates were exhausted by a non-transient quota condition.",
+              corrections: [errorMessage],
+            },
+            retries,
+            externalConstraintRetries,
+            infrastructureRetries,
+            model: lastCascadeAttempt?.model ?? (model || ""),
+            provider: (lastCascadeAttempt?.provider ?? activeProvider) as ProviderName,
+            promptTokens,
+            completionTokens,
+            providerReceipts: [...providerReceipts],
+            providerReceiptBodies: { ...providerReceiptBodies },
+            callError: lastCallError,
+          },
+          hardlocked: false,
+        };
       }
+
+      if (isInfrastructureFailure) {
+        lastAttemptWasInfrastructureFailure = true;
+        // A missing/invalid phase retry limit must not collapse a genuine
+        // infrastructure outage into one attempt. Explicit configured limits
+        // remain authoritative.
+        if (rawRetryLimitWasMissing && effectiveRetryLimit < TRANSIENT_RETRY_FLOOR) {
+          effectiveRetryLimit = TRANSIENT_RETRY_FLOOR;
+          logSessionEvent(ctx.sessionId, "phase_retry_limit_transient_floor_applied", {
+            phaseId: phase.id,
+            attempt,
+            transientFloor: TRANSIENT_RETRY_FLOOR,
+            path: providerFallbackAttempted ? "canonical_cascade_exhausted" : "canonical_cascade_single_provider",
+            errorMessage,
+          }).catch((err: unknown) => console.warn(
+            `[RETRY-MANAGER] Session ${ctx.sessionId}: transient retry-floor audit failed (non-fatal):`,
+            err instanceof Error ? err.message : String(err),
+          ));
+        }
+
+        if (!benchKillSwitches.retryBackoffDisabled && attempt < effectiveRetryLimit) {
+          const backoffMs = isRateLimitError(error)
+            ? rateLimitBackoffMs(error)
+            : retryBackoffDelayMs(attempt);
+          logSessionEvent(ctx.sessionId, "phase_retry_backoff_delay", {
+            phaseId: phase.id,
+            attempt,
+            delayMs: backoffMs,
+            path: providerFallbackAttempted ? "canonical_cascade_exhausted" : "canonical_cascade_single_provider",
+            isRateLimit: isRateLimitError(error),
+          }).catch((err: unknown) => console.warn(
+            `[RETRY-MANAGER] Session ${ctx.sessionId}: retry-backoff audit failed (non-fatal):`,
+            err instanceof Error ? err.message : String(err),
+          ));
+          if (_timingAcc) _timingAcc.backoffMs += backoffMs;
+          await sleepMs(backoffMs, ctx.signal);
+        }
+      }
+
+      if (error instanceof PhaseTimeoutError) {
+        logTelemetryEvent(ctx.sessionId, {
+          event: "phase_timeout",
+          timestamp_ms: Date.now(),
+          run_id: String(ctx.sessionId),
+          module_id: moduleId,
+          module_type: moduleType,
+          attempt,
+          timeout_ms: PHASE_CALL_TIMEOUT_MS,
+        }).catch((err: unknown) => console.warn(
+          `[TELEMETRY] phase_timeout event failed:`,
+          err instanceof Error ? err.message : String(err),
+        ));
+      }
+
+      callError = errorMessage;
+      lastCallError = {
+        provider: lastCascadeAttempt?.provider ?? activeProvider,
+        model: lastCascadeAttempt?.model ?? (model || ""),
+        errorClass: error instanceof Error ? error.constructor.name : "UnknownError",
+        errorMessage,
+        attempt,
+      };
+      output = `[MODEL ERROR]: ${errorMessage}`;
     }
 
     // Task #1052 step 2: phrase-only fix length guard. If a fresh model

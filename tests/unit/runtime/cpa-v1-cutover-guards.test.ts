@@ -90,7 +90,7 @@ describe("CPA-V1 cutover guards", () => {
     // physically deleted. This test verifies the CPA-only invariant.
     const source = readSource("server/lib/runtime/finalization-rescue.ts");
     const cpaRunIndex = source.indexOf("runCanonicalPublicationForSession");
-    const rescueIndex = source.indexOf("if (featureFlags.canonicalPublicationAuthorityV1)");
+    const rescueIndex = source.indexOf("if (featureFlags.canonicalPublicationAuthorityV1");
     const v2Index = source.indexOf("if (isTerminalOutcomeV2Enabled())");
     const atomicIndex = source.indexOf("storage.atomicFinalizeSession");
 
@@ -149,7 +149,7 @@ describe("CPA-V1 cutover guards", () => {
   it("OCG CPA branch preserves candidate evidence before legacy discard/nulling", () => {
     const source = readSource("server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts");
     const ocgSection = source.indexOf("Task #2399 CPA-V1");
-    const branchIndex = source.indexOf("if (featureFlags.canonicalPublicationAuthorityV1)", ocgSection);
+    const branchIndex = source.indexOf("if (featureFlags.canonicalPublicationAuthorityV1", ocgSection);
     const candidateIndex = source.indexOf("ocgRejectedCandidate", branchIndex);
     const discardIndex = source.indexOf("authorizeAnswerDiscard", branchIndex);
     const mirrorIndex = source.indexOf("const withholdMirror", branchIndex);

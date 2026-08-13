@@ -1,7 +1,6 @@
 import { createHash } from "crypto";
 import type { DecisionState, DominantConstraintLock, ValidationFailure, ValidationFailureCode, ConstraintValidationResult } from "./decision-state";
 import { callModel } from "./providers";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { featureFlags } from "./feature-flags";
 import { recordPhaseDegradation } from "./phase-degradation-tracker";
 import { classifyCheckError, runCheckWithTransientRetry } from "./transient-error-classifier";
@@ -138,7 +137,7 @@ Respond with ONLY a JSON object: {"ANSWER_GROUNDED":true/false,"WHY_GROUNDED":tr
       callModel({
         provider: "openai",
         messages: [{ role: "user", content: prompt }],
-        model: OPENAI_MINI_MODEL,
+        role: "constraint_synthesis_stage4_primary",
         maxTokens: 80,
         skipInspection: true,
       }),
@@ -162,7 +161,7 @@ Respond with ONLY a JSON object: {"ANSWER_GROUNDED":true/false,"WHY_GROUNDED":tr
       const response = await callModel({
         provider: "openai",
         messages: [{ role: "user", content: prompt }],
-        model: OPENAI_MINI_MODEL,
+        role: "constraint_synthesis_stage4_retry",
         maxTokens: 80,
         skipInspection: true,
       });

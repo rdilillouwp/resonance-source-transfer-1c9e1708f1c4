@@ -621,9 +621,10 @@ export async function executePhase(
     // so no composed signal is threaded here — signal cancellation is handled
     // at the individual callModel() sites inside executeWithRetry.
     const retryResult = await withCallTimeout(
-      () => executeWithRetry(ctx, phaseExec.id, _timingAcc),
+      signal => executeWithRetry({ ...ctx, signal }, phaseExec.id, _timingAcc),
       timingBudget,
-      phase.id
+      phase.id,
+      ctx.signal,
     );
     result = retryResult.result;
     

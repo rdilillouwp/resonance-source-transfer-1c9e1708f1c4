@@ -26,7 +26,8 @@
  * Attribution: see task-2133.md (Step 1 and Step 2).
  */
 
-import { callModel, PROVIDER_DEFAULT_MODELS, type ProviderName } from "../runtime/providers";
+import { callModel, type ProviderName } from "../runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { runQualityJudge, QualityJudgeResult } from "./judge-prompts";
 
@@ -95,7 +96,10 @@ async function runHallucinationRiskJudge(
   try {
     const result = await callModel({
       provider: "openai",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_counterfactual_generation",
+      model: OPENAI_DEFAULT_MODEL,
       messages: [
         { role: "system", content: buildHallucinationRiskPrompt() },
         {
@@ -156,7 +160,7 @@ export interface CounterfactualInput {
   difficulty?: "easy" | "medium" | "hard" | "adversarial";
   /** Optional: failure mechanism label forwarded to the quality judge */
   failureMechanism?: string;
-  /** Override the base model (defaults to PROVIDER_DEFAULT_MODELS.openai) */
+  /** Override the base model (defaults to OPENAI_DEFAULT_MODEL) */
   baseModel?: string;
 }
 
@@ -208,6 +212,9 @@ export interface CounterfactualResult {
 async function runBaseModel(prompt: string, model: string): Promise<string> {
   const result = await callModel({
     provider: "openai",
+    modelSelectionMode: "exact",
+    providerFallback: false,
+    role: "benchmark_counterfactual_judge",
     model,
     messages: [{ role: "user", content: prompt }],
     maxTokens: 8192,
@@ -275,7 +282,7 @@ function buildDimensionDeltas(
 export async function runCounterfactual(
   input: CounterfactualInput,
 ): Promise<CounterfactualResult> {
-  const model = input.baseModel ?? PROVIDER_DEFAULT_MODELS.openai;
+  const model = input.baseModel ?? OPENAI_DEFAULT_MODEL;
   const judgeOpts = {
     difficulty: input.difficulty,
     failureMechanism: input.failureMechanism,
@@ -458,6 +465,9 @@ export async function callRawBenchmarkModel(
   try {
     const result = await callModel({
       provider: requestedProvider as ProviderName,
+      role: "benchmark_raw_provider_control",
+      modelSelectionMode: "exact",
+      providerFallback: false,
       model: requestedModel,
       messages: [{ role: "user", content: prompt }],
       maxTokens,

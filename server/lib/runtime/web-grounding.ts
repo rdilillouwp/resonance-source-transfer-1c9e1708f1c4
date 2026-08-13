@@ -1,5 +1,12 @@
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
-import { acquireProviderSlot, withConcurrencyThrottle, WorkloadClass } from "./concurrency-throttle";
+import {
+  DEFAULT_RUNTIME_HEALTH_SCOPE,
+  executeRuntimeModelWaterfall,
+  getRuntimeProviderPriority,
+  isRuntimeModelCascadeExhaustedError,
+  type RuntimeModelFailureKind,
+  type RuntimeProviderName,
+} from "./providers/runtime-model-cascade";
+import { deriveCredentialScope } from "./providers/request-fingerprint";
 // ═══════════════════════════════════════════════════════════════════════════
 // WEB GROUNDING SERVICE — Task #1926 (Grounded Certified State)
 //
@@ -47,7 +54,8 @@ async function searchWebOpenAI(
   query: string,
   apiKey: string,
   baseURL: string,
-): Promise<{ items: WebEvidenceItem[]; errored: boolean; rateLimitRetryAfterMs?: number }> {
+  model: string,
+): Promise<{ items: WebEvidenceItem[]; errored: boolean; statusCode?: number; rateLimitRetryAfterMs?: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -59,7 +67,7 @@ async function searchWebOpenAI(
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: OPENAI_MINI_MODEL,
+        model,
         tools: [{ type: "web_search_preview" }],
         input: query,
       }),
@@ -77,7 +85,7 @@ async function searchWebOpenAI(
       }
       console.warn(`[WEB-GROUNDING] OpenAI responses API returned ${res.status}`);
       // Task #2230 (WS4): a non-2xx is a retrieval FAILURE, not "no results".
-      return { items: [], errored: true };
+      return { items: [], errored: true, statusCode: res.status };
     }
     const data = (await res.json()) as {
       output?: Array<{
@@ -135,7 +143,8 @@ async function searchWebOpenAI(
 async function searchWebAnthropic(
   query: string,
   apiKey: string,
-): Promise<{ items: WebEvidenceItem[]; errored: boolean; rateLimitRetryAfterMs?: number }> {
+  model: string,
+): Promise<{ items: WebEvidenceItem[]; errored: boolean; statusCode?: number; rateLimitRetryAfterMs?: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -148,7 +157,7 @@ async function searchWebAnthropic(
         "anthropic-beta": "web-search-2025-03-05",
       },
       body: JSON.stringify({
-        model: "claude-haiku-4-5",
+        model,
         max_tokens: 1024,
         tools: [{ type: "web_search_20250305", name: "web_search" }],
         messages: [
@@ -175,7 +184,7 @@ async function searchWebAnthropic(
       }
       console.warn(`[WEB-GROUNDING] Anthropic API returned ${res.status}`);
       // Task #2230 (WS4): a non-2xx is a retrieval FAILURE, not "no results".
-      return { items: [], errored: true };
+      return { items: [], errored: true, statusCode: res.status };
     }
     const data = (await res.json()) as {
       content?: Array<{
@@ -240,10 +249,24 @@ interface ByokKeys {
   anthropic?: string | null;
 }
 
-function resolveOpenAIKey(byok?: ByokKeys): { key: string; baseURL: string } | null {
+interface WebGroundingCredential {
+  key: string;
+  /** Non-secret credential-isolated runtime health scope. */
+  healthScope: string;
+}
+
+interface OpenAIWebGroundingCredential extends WebGroundingCredential {
+  baseURL: string;
+}
+
+function resolveOpenAIKey(byok?: ByokKeys): OpenAIWebGroundingCredential | null {
   const byokKey = byok?.openai;
   if (byokKey) {
-    return { key: byokKey, baseURL: "https://api.openai.com/v1/responses" };
+    return {
+      key: byokKey,
+      baseURL: "https://api.openai.com/v1/responses",
+      healthScope: deriveCredentialScope("openai", byokKey),
+    };
   }
   const replitKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
   if (replitKey) {
@@ -254,17 +277,119 @@ function resolveOpenAIKey(byok?: ByokKeys): { key: string; baseURL: string } | n
     const responsesURL = replitBase
       ? `${replitBase.replace(/\/+$/, "")}/responses`
       : "https://api.openai.com/v1/responses";
-    return { key: replitKey, baseURL: responsesURL };
+    return { key: replitKey, baseURL: responsesURL, healthScope: DEFAULT_RUNTIME_HEALTH_SCOPE };
   }
   const directKey = process.env.OpenAI || process.env.OPENAI_API_KEY;
   if (directKey) {
-    return { key: directKey, baseURL: "https://api.openai.com/v1/responses" };
+    return {
+      key: directKey,
+      baseURL: "https://api.openai.com/v1/responses",
+      healthScope: DEFAULT_RUNTIME_HEALTH_SCOPE,
+    };
   }
   return null;
 }
 
-function resolveAnthropicKey(byok?: ByokKeys): string | null {
-  return byok?.anthropic ?? process.env.ANTHROPIC_API_KEY ?? null;
+function resolveAnthropicKey(byok?: ByokKeys): WebGroundingCredential | null {
+  if (byok?.anthropic) {
+    return { key: byok.anthropic, healthScope: deriveCredentialScope("anthropic", byok.anthropic) };
+  }
+  const key = process.env.ANTHROPIC_API_KEY ??
+    process.env.Anthropic_API ??
+    process.env.ANTHROPIC_API;
+  return key ? { key, healthScope: DEFAULT_RUNTIME_HEALTH_SCOPE } : null;
+}
+
+class WebGroundingAttemptError extends Error {
+  readonly statusCode: number | undefined;
+
+  constructor(provider: RuntimeProviderName, model: string, statusCode?: number) {
+    super(
+      `${provider}/${model} web grounding failed` +
+      (statusCode ? ` with HTTP ${statusCode}` : " due to a transport/provider error"),
+    );
+    this.name = "WebGroundingAttemptError";
+    this.statusCode = statusCode;
+  }
+}
+
+function classifyWebGroundingFailure(error: unknown): RuntimeModelFailureKind {
+  const statusCode = error instanceof WebGroundingAttemptError
+    ? error.statusCode
+    : undefined;
+  if (statusCode === 401 || statusCode === 403) return "auth_failure";
+  if (statusCode === 429) return "rate_limited";
+  if (statusCode === 404 || statusCode === 400 || statusCode === 422) {
+    return "capability_unsupported";
+  }
+  if (typeof statusCode === "number" && statusCode >= 500) {
+    return "provider_transient";
+  }
+  return "provider_transient";
+}
+
+async function executeWebGroundingWaterfall(
+  query: string,
+  openaiCreds: OpenAIWebGroundingCredential | null,
+  anthropicCreds: WebGroundingCredential | null,
+): Promise<{ items: WebEvidenceItem[]; attempted: boolean; errored: boolean }> {
+  const available = new Set<RuntimeProviderName>();
+  if (openaiCreds) available.add("openai");
+  if (anthropicCreds) available.add("anthropic");
+  // Gemini is intentionally absent because this service has no Gemini web-tool
+  // adapter. That is a capability constraint, not an independent priority
+  // list: the remaining capable providers retain the canonical runtime order.
+  const providers = getRuntimeProviderPriority("openai")
+    .filter(provider => available.has(provider));
+  if (providers.length === 0) {
+    return { items: [], attempted: false, errored: false };
+  }
+
+  try {
+    const execution = await executeRuntimeModelWaterfall<WebEvidenceItem[]>({
+      primaryProvider: providers[0],
+      providers,
+      role: "web_grounding",
+      healthScope: ({ provider }) => provider === "openai"
+        ? (openaiCreds?.healthScope ?? DEFAULT_RUNTIME_HEALTH_SCOPE)
+        : (anthropicCreds?.healthScope ?? DEFAULT_RUNTIME_HEALTH_SCOPE),
+      execute: async ({ provider, model }) => {
+        const result = provider === "openai"
+          ? await searchWebOpenAI(query, openaiCreds!.key, openaiCreds!.baseURL, model)
+          : await searchWebAnthropic(query, anthropicCreds!.key, model);
+        if (result.errored) {
+          throw new WebGroundingAttemptError(provider, model, result.statusCode);
+        }
+        // A clean zero-result response is a valid search outcome. A weaker
+        // model cannot make the same provider query more authoritative.
+        return result.items;
+      },
+      classifyError: classifyWebGroundingFailure,
+      onFailure: ({ provider, model }, kind) => {
+        console.warn(
+          `[WEB-GROUNDING] ${provider}/${model} unavailable (${kind}); ` +
+          "continuing through the canonical runtime waterfall",
+        );
+      },
+    });
+
+    console.info(
+      `[WEB-GROUNDING] ${execution.provider}/${execution.model} returned ` +
+      `${execution.value.length} evidence item(s)`,
+    );
+    return {
+      items: execution.value,
+      attempted: execution.attempts.some(attempt => attempt.outcome !== "skipped_unhealthy"),
+      errored: execution.attempts.some(attempt => attempt.outcome === "error"),
+    };
+  } catch (error: unknown) {
+    if (!isRuntimeModelCascadeExhaustedError(error)) throw error;
+    return {
+      items: [],
+      attempted: error.attempts.some(attempt => attempt.outcome !== "skipped_unhealthy"),
+      errored: error.attempts.some(attempt => attempt.outcome === "error"),
+    };
+  }
 }
 
 // ─── Public entry point ───────────────────────────────────────────────────
@@ -303,77 +428,20 @@ export async function fetchWebEvidence(
   // the same way as regular LLM calls. Rate-limit (429) information is preserved
   // in the result and logged rather than silently swallowed.
   const openaiCreds = resolveOpenAIKey(byokKeys);
-  if (openaiCreds) {
-    providerAttempted = true;
-    // Task #2690 ext — provider-first: acquire the per-provider slot BEFORE calling
-    // withConcurrencyThrottle.  If the slot cannot be acquired (ProviderCapTimeoutError
-    // after 20 min) we skip the call entirely — never fall through to the network
-    // without a lease (fail-closed, not fail-open).
-    const _releaseOpenAI = await acquireProviderSlot("openai").catch(() => null);
-    if (!_releaseOpenAI) {
-      console.warn("[WEB-GROUNDING] OpenAI provider slot unavailable — grounding skipped");
-      providerErrored = true;
-    } else {
-      try {
-        // Schedule through the global throttle (BACKGROUND class so it never
-        // competes with synthesis/phase workloads).
-        const result = await withConcurrencyThrottle(
-          () => searchWebOpenAI(searchQuery, openaiCreds.key, openaiCreds.baseURL),
-          { workloadClass: WorkloadClass.BACKGROUND },
-        );
-        if (result.items.length > 0) {
-          console.info(`[WEB-GROUNDING] OpenAI returned ${result.items.length} evidence items`);
-          return result.items;
-        }
-        if (result.errored) {
-          providerErrored = true;
-          if (result.rateLimitRetryAfterMs !== undefined) {
-            console.warn(`[WEB-GROUNDING] OpenAI rate-limited — grounding skipped (retry-after=${result.rateLimitRetryAfterMs}ms)`);
-          }
-        }
-      } catch (err) {
-        providerErrored = true;
-        console.warn("[WEB-GROUNDING] OpenAI provider failed:", (err as Error).message);
-      } finally {
-        _releaseOpenAI();
-      }
-    }
-  }
-
-  const anthropicKey = resolveAnthropicKey(byokKeys);
-  if (anthropicKey) {
-    providerAttempted = true;
-    // Task #2690 ext — same fail-closed pattern as the OpenAI path above.
-    // If the Anthropic provider slot cannot be acquired, skip the call.
-    const _releaseAnthropic = await acquireProviderSlot("anthropic").catch(() => null);
-    if (!_releaseAnthropic) {
-      console.warn("[WEB-GROUNDING] Anthropic provider slot unavailable — grounding skipped");
-      providerErrored = true;
-    } else {
-      try {
-        // Global throttle (BACKGROUND class) so web-grounding counts against
-        // concurrency controls without competing with synthesis/phases.
-        const result = await withConcurrencyThrottle(
-          () => searchWebAnthropic(searchQuery, anthropicKey),
-          { workloadClass: WorkloadClass.BACKGROUND },
-        );
-        if (result.items.length > 0) {
-          console.info(`[WEB-GROUNDING] Anthropic returned ${result.items.length} evidence items`);
-          return result.items;
-        }
-        if (result.errored) {
-          providerErrored = true;
-          if (result.rateLimitRetryAfterMs !== undefined) {
-            console.warn(`[WEB-GROUNDING] Anthropic rate-limited — grounding skipped (retry-after=${result.rateLimitRetryAfterMs}ms)`);
-          }
-        }
-      } catch (err) {
-        providerErrored = true;
-        console.warn("[WEB-GROUNDING] Anthropic provider failed:", (err as Error).message);
-      } finally {
-        _releaseAnthropic();
-      }
-    }
+  const anthropicCreds = resolveAnthropicKey(byokKeys);
+  try {
+    const result = await executeWebGroundingWaterfall(
+      searchQuery,
+      openaiCreds,
+      anthropicCreds,
+    );
+    providerAttempted ||= result.attempted;
+    providerErrored ||= result.errored;
+    if (result.items.length > 0) return result.items;
+  } catch (err) {
+    providerAttempted = Boolean(openaiCreds || anthropicCreds);
+    providerErrored = providerAttempted;
+    console.warn("[WEB-GROUNDING] Canonical provider waterfall failed:", (err as Error).message);
   }
 
   if (!providerAttempted) {

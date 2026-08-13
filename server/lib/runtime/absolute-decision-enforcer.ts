@@ -12,7 +12,6 @@ import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import { createHash } from "crypto";
 import { DECISION_SPACE_VERSION, NORMALIZATION_VERSION, C3_VALIDATION_VERSION } from "./ades-constants";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { featureFlags } from "./feature-flags";
 
 export const ADES_HARD_FAIL_CAP = 3;
@@ -1292,7 +1291,7 @@ export async function extractDecisionSpace(
   try {
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "ade_decision_space",
       messages: [
         { role: "system", content: DECISION_SPACE_EXTRACTION_PROMPT },
         { role: "user", content: `USER SCENARIO:\n${truncatedInput}` },
@@ -1390,7 +1389,7 @@ export async function extractConstraints(
   try {
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "ade_constraint_extraction",
       messages: [
         { role: "system", content: ADES_CONSTRAINT_PROMPT },
         { role: "user", content: `USER INPUT:\n${userInput.slice(0, 1500)}\n\nPROTOCOL OUTPUT:\n${output.slice(0, 6000)}` },
@@ -1482,7 +1481,7 @@ export async function testCausalDominance(
 
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "ade_causal_dominance",
       messages: [
         { role: "user", content: prompt },
       ],
@@ -1534,7 +1533,7 @@ async function runValidityChecks(
   try {
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "ade_validity_checks",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: `USER INPUT:\n${input}\n\nPROTOCOL OUTPUT:\n${truncated}` },
@@ -1652,7 +1651,7 @@ async function repairOutput(
   try {
     const result = await callModel({
       provider: "openai",
-      model: OPENAI_MINI_MODEL,
+      role: "ade_output_repair",
       messages: [
         {
           role: "system",

@@ -1,41 +1,26 @@
 /**
- * Task #2562 — Abort-signal regression tests for compressDecisionOutput.
- *
- * Verifies that passing a pre-aborted externalSignal causes compressDecisionOutput
- * to return the deterministic artifact-removed text rather than a successful LLM
- * result.  This prevents a future refactor from silently disconnecting the signal
- * from the callOpenAI call.
- *
- * Mechanism being tested (decision-compression.ts):
- *   1. externalSignal.aborted → abortController.abort() is called immediately.
- *   2. withConcurrencyThrottle detects the aborted signal and throws QueueAbortError
- *      before callOpenAI is reached (provider-first ordering: signal gates throttle entry).
- *   3. The catch block returns `artifactRemoved` (deterministic pre-pass output).
- *
- * NOTE (Task #2690 ext provider-first fix):
- *   With provider-first scheduling, a pre-aborted signal causes early exit at
- *   withConcurrencyThrottle before callOpenAI is ever called.  The observable
- *   contract — return the deterministic fallback — is preserved.  Tests that
- *   previously verified callOpenAI WAS called have been updated to verify only
- *   the externally observable result (the fallback), not the internal call path.
+ * Task #2913 / #2562 — abort propagation through the canonical callModel
+ * waterfall used by decision compression.
  */
 
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+
+const callModelMock = vi.hoisted(() => vi.fn());
+vi.mock("../../server/lib/runtime/providers", () => ({
+  callModel: callModelMock,
+}));
+
 import { _resetForTests } from "../../server/lib/runtime/concurrency-throttle";
 import {
   compressDecisionOutput,
   applyArtifactRemoval,
 } from "../../server/lib/runtime/decision-compression";
 
-// ── Fixture helpers ────────────────────────────────────────────────────────────
-
-function makeLockedOutput(overrides: {
-  why?: string;
-} = {}): string {
+function makeLockedOutput(overrides: { why?: string } = {}): string {
   const why =
     overrides.why ??
     "The compensation gap is material and the offer is structurally better. " +
-    "The current employer counter doesn't close the gap, which signals the ceiling is real.";
+      "The current employer counter does not close the gap, which signals the ceiling is real.";
 
   return [
     "Status strip",
@@ -51,7 +36,7 @@ function makeLockedOutput(overrides: {
     "If the new company culture is misrepresented, integration risk is high.",
     "",
     "What would change the answer",
-    "If counter-offer matches salary and scope; If new role has undisclosed structural problems",
+    "If the counter-offer matches salary and scope; If the new role has undisclosed structural problems",
     "",
     "What to do next",
     "Request final offer documentation before end of week.",
@@ -61,61 +46,87 @@ function makeLockedOutput(overrides: {
   ].join("\n");
 }
 
-/** Build a locked output whose word count exceeds every mode's maxWords (>500w). */
 function makeVerboseLockedOutput(): string {
   const verboseWhy = Array(70)
     .fill(
-      "It's important to note that the compensation gap is material and that is why the offer is better.",
+      "It is important to note that the compensation gap is material and that is why the offer is better.",
     )
     .join(" ");
   return makeLockedOutput({ why: verboseWhy });
 }
 
-// ── Tests ──────────────────────────────────────────────────────────────────────
+function makeAcceptableCompressedOutput(): string {
+  const why = Array(24)
+    .fill(
+      "The offer has materially better compensation, broader scope, clearer authority, and bounded downside while the current counter confirms the existing ceiling.",
+    )
+    .join(" ");
+  return makeLockedOutput({ why });
+}
+
+function abortError(): Error {
+  return Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
+}
+
+function modelResult(output: string) {
+  return {
+    output,
+    promptTokens: 100,
+    completionTokens: 250,
+    model: "gpt-5",
+    provider: "openai",
+    finishReason: "stop",
+  };
+}
 
 beforeEach(() => {
-  _resetForTests(); // ensure clean concurrency state between tests
+  vi.clearAllMocks();
+  _resetForTests();
+  callModelMock.mockImplementation(async (options: { signal?: AbortSignal }) => {
+    if (options.signal?.aborted) throw abortError();
+    return modelResult(makeAcceptableCompressedOutput());
+  });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  _resetForTests(); // release any slots left by a failed or aborted test
+  _resetForTests();
 });
 
-describe("compressDecisionOutput — pre-aborted externalSignal", () => {
+describe("compressDecisionOutput — canonical model waterfall signal", () => {
   test("returns artifact-removed text when externalSignal is pre-aborted", async () => {
-    // Arrange
     const verboseOutput = makeVerboseLockedOutput();
-    const abortController = new AbortController();
-    abortController.abort(); // pre-abort before the call
+    const controller = new AbortController();
+    controller.abort();
 
-    // Act
     const result = await compressDecisionOutput(
       verboseOutput,
       "Should I take the new job offer?",
-      { externalSignal: abortController.signal },
+      { externalSignal: controller.signal },
     );
 
-    // Assert: result must equal the deterministic artifact-removed text.
-    // NOTE: With provider-first scheduling (Task #2690 ext), a pre-aborted signal
-    // causes QueueAbortError at withConcurrencyThrottle before callOpenAI is called.
-    // The observable contract is preserved: artifact-removed text is returned.
-    const expected = applyArtifactRemoval(verboseOutput);
-    expect(result).toBe(expected);
+    expect(result).toBe(applyArtifactRemoval(verboseOutput));
+    expect(callModelMock).toHaveBeenCalledOnce();
+    expect(callModelMock.mock.calls[0][0]).toMatchObject({
+      provider: "openai",
+      role: "decision_compression",
+      signal: expect.any(AbortSignal),
+    });
+    expect(callModelMock.mock.calls[0][0]).not.toHaveProperty("model");
   });
 
-  test("result structure is preserved (all 7 section titles present) after abort fallback", async () => {
+  test("preserves all seven section titles after abort fallback", async () => {
     const verboseOutput = makeVerboseLockedOutput();
-    const abortController = new AbortController();
-    abortController.abort();
+    const controller = new AbortController();
+    controller.abort();
 
     const result = await compressDecisionOutput(
       verboseOutput,
       "Should I take the new job offer?",
-      { externalSignal: abortController.signal },
+      { externalSignal: controller.signal },
     );
 
-    const SECTION_TITLES = [
+    for (const title of [
       "Status strip",
       "Decision",
       "Why this is the right call",
@@ -123,149 +134,77 @@ describe("compressDecisionOutput — pre-aborted externalSignal", () => {
       "What would change the answer",
       "What to do next",
       "Trust line",
-    ];
-    for (const title of SECTION_TITLES) {
-      expect(result, `Section title "${title}" must be present after abort fallback`).toContain(title);
+    ]) {
+      expect(result).toContain(title);
     }
   });
 
-  test("abort fallback result does not contain the LLM mock's output", async () => {
-    // With provider-first scheduling, a pre-aborted signal causes QueueAbortError
-    // at withConcurrencyThrottle before callOpenAI is ever called — so the result
-    // must be the deterministic artifact-removed text, never an LLM-injected sentinel.
-    const openaiMod = await import(
-      "../../server/lib/runtime/providers/openai"
-    );
-
-    // If LLM were somehow reached and succeeded, it would return this sentinel.
-    // Setting up the mock to resolve with it proves the deterministic path is taken.
-    const LLM_SENTINEL = "SENTINEL_LLM_OUTPUT_SHOULD_NOT_APPEAR";
-    const successResult = {
-      output: makeLockedOutput({ why: LLM_SENTINEL }),
-      promptTokens: 100,
-      completionTokens: 50,
-      model: "gpt-4o",
-      finishReason: "stop",
-    };
-    vi.spyOn(openaiMod, "callOpenAI").mockResolvedValue(successResult as never);
+  test("does not publish an LLM payload after a pre-abort", async () => {
+    const sentinel = "SENTINEL_LLM_OUTPUT_SHOULD_NOT_APPEAR";
+    callModelMock.mockImplementationOnce(async (options: { signal?: AbortSignal }) => {
+      if (options.signal?.aborted) throw abortError();
+      return modelResult(makeLockedOutput({ why: sentinel }));
+    });
 
     const verboseOutput = makeVerboseLockedOutput();
-    const abortController = new AbortController();
-    abortController.abort();
+    const controller = new AbortController();
+    controller.abort();
 
     const result = await compressDecisionOutput(
       verboseOutput,
       "Should I take the new job offer?",
-      { externalSignal: abortController.signal },
+      { externalSignal: controller.signal },
     );
 
-    expect(result).not.toContain(LLM_SENTINEL);
+    expect(result).not.toContain(sentinel);
   });
 
-  test("mid-flight abort: returns artifact-removed when signal fires while callOpenAI is pending", async () => {
-    // This test exercises the event-listener path in decision-compression.ts:
-    //   externalSignal.addEventListener("abort", () => abortController.abort(), { once: true })
-    // The listener fires when we abort mid-flight, propagating to the internal controller.
-    const openaiMod = await import(
-      "../../server/lib/runtime/providers/openai"
-    );
-
-    // A never-resolving promise that we control — simulates an in-flight LLM call.
+  test("mid-flight abort reaches callModel and returns the deterministic fallback", async () => {
     let rejectCall!: (reason: unknown) => void;
-    const neverResolvingCall = new Promise<never>((_, reject) => {
-      rejectCall = reject;
+    callModelMock.mockImplementationOnce((options: { signal?: AbortSignal }) => {
+      return new Promise((_, reject) => {
+        rejectCall = reject;
+        options.signal?.addEventListener("abort", () => reject(abortError()), { once: true });
+      });
     });
 
-    const spy = vi
-      .spyOn(openaiMod, "callOpenAI")
-      .mockReturnValueOnce(neverResolvingCall as never);
-
     const verboseOutput = makeVerboseLockedOutput();
-    const abortController = new AbortController();
-
-    // Start the function with a live (non-aborted) signal — event listener is registered
-    // synchronously before the first `await callOpenAI`.
+    const controller = new AbortController();
     const resultPromise = compressDecisionOutput(
       verboseOutput,
       "Should I take the new job offer?",
-      { externalSignal: abortController.signal },
+      { externalSignal: controller.signal },
     );
 
-    // Confirm callOpenAI was reached before we abort.
-    // withConcurrencyThrottle + acquireProviderSlot are async, so we waitFor
-    // rather than asserting synchronously on the next line.
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledOnce());
-
-    // Verify the signal passed to callOpenAI is the composed internal one (not yet aborted)
-    const passedSignal = spy.mock.calls[0][3] as AbortSignal;
-    expect(passedSignal).toBeInstanceOf(AbortSignal);
+    await vi.waitFor(() => expect(callModelMock).toHaveBeenCalledOnce());
+    const passedSignal = callModelMock.mock.calls[0][0].signal as AbortSignal;
     expect(passedSignal.aborted).toBe(false);
 
-    // Fire the external signal mid-flight.
-    // AbortSignal event listeners fire synchronously on abort(), so the internal
-    // abortController is aborted immediately by the registered listener.
-    abortController.abort();
-
-    // The internal signal must now be aborted (proving the listener fired)
+    controller.abort();
     expect(passedSignal.aborted).toBe(true);
+    // Defensive fallback for mock implementations that do not observe the signal.
+    rejectCall(abortError());
 
-    // Simulate the provider honouring the abort (real callOpenAI would do this automatically)
-    const abortError = Object.assign(
-      new Error("The operation was aborted"),
-      { name: "AbortError" },
-    );
-    rejectCall(abortError);
-
-    // Function must resolve to artifact-removed text, not hang or throw
-    const result = await resultPromise;
-    const expected = applyArtifactRemoval(verboseOutput);
-    expect(result).toBe(expected);
+    await expect(resultPromise).resolves.toBe(applyArtifactRemoval(verboseOutput));
   });
 
-  test("non-aborted signal does not short-circuit — callOpenAI is reached", async () => {
-    const openaiMod = await import(
-      "../../server/lib/runtime/providers/openai"
-    );
-
-    const verboseOutput = makeVerboseLockedOutput();
-
-    // Build a compressed output with 200+ words so it passes the floor check.
-    const richWhy = [
-      "The compensation gap is material and the offer is structurally better than the current role.",
-      "The current employer counter does not close the gap, which signals the salary ceiling is real.",
-      "An asymmetric offer where the upside is clear and the downside is bounded by a solid re-entry",
-      "profile is a rare configuration. The new company has a demonstrably larger scope and the team",
-      "composition is more senior. Role clarity is higher and the reporting line is direct. Combined,",
-      "these structural signals point in the same direction as the financial analysis.",
-    ].join(" ");
-    const compressedBody = makeLockedOutput({ why: richWhy });
-
-    const mockResult = {
-      output: compressedBody,
-      promptTokens: 100,
-      completionTokens: 50,
-      model: "gpt-4o",
-      finishReason: "stop",
-    };
-    const spy = vi
-      .spyOn(openaiMod, "callOpenAI")
-      .mockResolvedValueOnce(mockResult as never);
-
-    // Live (non-aborted) controller
-    const abortController = new AbortController();
-
+  test("a live signal reaches callModel without a role-local model pin", async () => {
+    const controller = new AbortController();
     await compressDecisionOutput(
-      verboseOutput,
+      makeVerboseLockedOutput(),
       "Should I take the new job offer?",
-      { externalSignal: abortController.signal },
+      { externalSignal: controller.signal, sessionId: 4242 },
     );
 
-    // LLM was called (signal was live, not aborted)
-    expect(spy).toHaveBeenCalledOnce();
-
-    // Signal passed to callOpenAI must NOT be aborted
-    const passedSignal = spy.mock.calls[0][3] as AbortSignal;
-    expect(passedSignal).toBeInstanceOf(AbortSignal);
-    expect(passedSignal.aborted).toBe(false);
+    expect(callModelMock).toHaveBeenCalledOnce();
+    const options = callModelMock.mock.calls[0][0];
+    expect(options).toMatchObject({
+      provider: "openai",
+      role: "decision_compression",
+      sessionId: 4242,
+      signal: expect.any(AbortSignal),
+    });
+    expect(options.signal.aborted).toBe(false);
+    expect(options).not.toHaveProperty("model");
   });
 });

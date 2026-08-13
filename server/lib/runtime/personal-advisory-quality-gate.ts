@@ -18,8 +18,6 @@
  */
 
 import { callModel } from "./providers";
-import { OPENAI_DEFAULT_MODEL } from "./providers/model-defaults";
-import { normalizeOpenAIParams } from "./providers/param-normalizer";
 import {
   FAKE_REFUSAL_PATTERNS,
   REFUSAL_PHRASES,
@@ -811,7 +809,7 @@ export async function runPersonalAdvisoryExpansionPass(
         expanded: false,
         usedFallback: true,
         degraded: true,
-        modelUsed: OPENAI_DEFAULT_MODEL,
+        modelUsed: "deterministic_fallback",
         originalLength: originalOutput.length,
         resultLength: fallback.length,
       });
@@ -845,53 +843,54 @@ export async function runPersonalAdvisoryExpansionPass(
     obligationRepairInstructions,
   );
 
-  // B-1: use OPENAI_DEFAULT_MODEL through normalizeOpenAIParams — never a hardcoded model string.
-  // B-5: wrap in a reusable helper so one retry can fire before falling back to the deterministic
-  // template. Returns "" on timeout or thrown error so isExpansionOutputAcceptable rejects it.
+  // Canonical runtime model selection owns the full strongest-first model/provider
+  // waterfall. This role supplies no local model pin and uses an AbortController
+  // so timeout actually cancels the upstream request instead of orphaning it.
   const EXPANSION_TIMEOUT_MS = 15_000;
-  const _rawParams = { maxTokens: 6000 };
-  const _normParams = normalizeOpenAIParams(OPENAI_DEFAULT_MODEL, _rawParams);
-  console.log(
-    `[ADVISORY-EXPANSION]${sidTag} Using model=${OPENAI_DEFAULT_MODEL} maxTokens=${_normParams.maxTokens}`,
-  );
+  const EXPANSION_MAX_TOKENS = 6000;
 
-  const attemptExpansionCall = async (): Promise<string> => {
-    const _timeoutRace = new Promise<never>((_, reject) =>
-      setTimeout(
-        () => reject(new Error(`expansion timeout after ${EXPANSION_TIMEOUT_MS}ms`)),
-        EXPANSION_TIMEOUT_MS,
-      ),
+  const attemptExpansionCall = async (): Promise<{ output: string; modelUsed: string }> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(
+      () => controller.abort(new Error(`expansion timeout after ${EXPANSION_TIMEOUT_MS}ms`)),
+      EXPANSION_TIMEOUT_MS,
     );
     try {
-      const result = await Promise.race([
-        callFn({
-          provider: "openai",
-          model: OPENAI_DEFAULT_MODEL,
-          messages: [
-            { role: "system", content: EXPANSION_SYSTEM_PROMPT },
-            { role: "user", content: expansionPrompt },
-          ],
-          maxTokens: _normParams.maxTokens,
-          skipInspection: true,
-        }),
-        _timeoutRace,
-      ]);
-      return (result.output ?? "").trim();
+      const result = await callFn({
+        provider: "openai",
+        role: "personal_advisory_expansion",
+        messages: [
+          { role: "system", content: EXPANSION_SYSTEM_PROMPT },
+          { role: "user", content: expansionPrompt },
+        ],
+        maxTokens: EXPANSION_MAX_TOKENS,
+        skipInspection: true,
+        sessionId: sessionId ?? undefined,
+        signal: controller.signal,
+      });
+      return {
+        output: (result.output ?? "").trim(),
+        modelUsed: `${result.provider ?? "unknown"}/${result.model}`,
+      };
     } catch (err) {
       console.warn(
         `[ADVISORY-EXPANSION]${sidTag} Expansion call failed: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return "";
+      return { output: "", modelUsed: "none" };
+    } finally {
+      clearTimeout(timeout);
     }
   };
 
   // B-5: absolute 150-char minimum + refusal/boilerplate content check; one retry before fallback.
-  let expandedOutput = await attemptExpansionCall();
+  let expansionAttempt = await attemptExpansionCall();
+  let expandedOutput = expansionAttempt.output;
   if (!isExpansionOutputAcceptable(expandedOutput)) {
     console.log(
       `[ADVISORY-EXPANSION]${sidTag} First attempt did not pass content check (len=${expandedOutput.length}) — retrying once`,
     );
-    expandedOutput = await attemptExpansionCall();
+    expansionAttempt = await attemptExpansionCall();
+    expandedOutput = expansionAttempt.output;
     if (!isExpansionOutputAcceptable(expandedOutput)) {
       return useDeterministicFallback(
         `LLM returned unacceptable output after retry (len=${expandedOutput.length})`,
@@ -921,7 +920,7 @@ export async function runPersonalAdvisoryExpansionPass(
       expanded: true,
       usedFallback: false,
       degraded: false,
-      modelUsed: OPENAI_DEFAULT_MODEL,
+      modelUsed: expansionAttempt.modelUsed,
       originalLength: originalOutput.length,
       resultLength: expandedOutput.length,
     });

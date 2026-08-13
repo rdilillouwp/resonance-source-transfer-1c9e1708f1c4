@@ -21,7 +21,8 @@
 
 import { VALIDATION_FIXTURES, getStabilityPerturbations } from "./validation-fixtures";
 import { runGovernanceJudge } from "./judge-prompts";
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { callModel } from "../runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 import type { ValidationFixture, FixturePerturbation } from "./validation-fixture-schema";
 
@@ -134,6 +135,9 @@ async function generateOutput(prompt: string, model: string): Promise<{ output: 
 
     const result = await callModel({
       provider: "openai",
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_decision_stability_judge",
       model,
       messages: [
         { role: "system", content: systemPrompt },
@@ -305,7 +309,7 @@ function aggregateFamilyReport(
 export async function runDecisionStability(
   input: StabilityRunInput = {},
 ): Promise<DecisionStabilityReport> {
-  const model = input.model ?? PROVIDER_DEFAULT_MODELS.openai;
+  const model = input.model ?? OPENAI_DEFAULT_MODEL;
   const runId = `${input.runIdPrefix ?? "stability"}-${Date.now()}`;
   const generatedAt = new Date().toISOString();
 
@@ -378,7 +382,7 @@ export async function runSingleFixtureStability(
 ): Promise<FixtureStabilityResult | null> {
   const fixture = VALIDATION_FIXTURES.find((f) => f.id === fixtureId);
   if (!fixture) return null;
-  return runFixtureStability(fixture, model ?? PROVIDER_DEFAULT_MODELS.openai);
+  return runFixtureStability(fixture, model ?? OPENAI_DEFAULT_MODEL);
 }
 
 /**

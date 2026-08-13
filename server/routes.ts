@@ -90,7 +90,7 @@ import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, seedCreditP
 import { bindGate } from "./lib/background/lifecycle";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
-import { callModel, PROVIDER_DEFAULT_MODELS, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount, isProviderCreditExhausted, getFailoverProviders } from "./lib/runtime/providers";
+import { callModel, PROVIDER_DEFAULT_MODELS, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount, getFailoverProviders } from "./lib/runtime/providers";
 import { getProviderHealth } from "./lib/provider-health";
 import { buildBaselineConfig, getRecordedBaselineModel } from "./lib/runtime/baseline-config";
 import { hasPersistedV2TerminalOutcome } from "./lib/runtime/baseline-quarantine-bypass";
@@ -204,7 +204,6 @@ import { buildTrustworthinessSummary } from "./lib/runtime/trustworthiness-summa
 import { computeBaselineComparison } from "./lib/runtime/baseline-comparison";
 
 import type { Request, Response } from "express";
-import { OPENAI_MINI_MODEL } from "./lib/runtime/providers/model-defaults";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 import { seedOfficialBenchmarkCode } from "./lib/seed-benchmark-codes";
 
@@ -4206,6 +4205,9 @@ export async function registerRoutes(
               const callResult = await callModel({
                 provider: resumeProvider,
                 model: getDefaultModelForProvider(resumeProvider),
+                modelSelectionMode: "exact",
+                providerFallback: false,
+                role: "baseline_control_resume",
                 messages: [
                   { role: "user", content: input },
                 ],
@@ -8498,7 +8500,7 @@ export async function registerRoutes(
       const { sanitizeShieldedText } = await import("./lib/runtime/shielded-prompts");
       const { mapShieldedResponse } = await import("./lib/runtime/shielded-mapper");
       const { buildDeepShieldPrompt, assembleDeepShieldOutput, hasDeepShieldPrompt } = await import("./lib/runtime/deep-shield");
-      const { callModel } = await import("./lib/runtime/providers");
+      const { callModel, getDefaultModelForProvider } = await import("./lib/runtime/providers");
       type PhaseDefinition = import("./lib/runtime/types").PhaseDefinition;
 
       const protocolData = await storage.getProtocol(1);
@@ -8536,6 +8538,10 @@ export async function registerRoutes(
         const stdMessages = buildPhasePrompt(phase, userInput, standardPriorOutputs, undefined, parsedAnalysisType);
         const stdResult = await callModel({
           provider: resolvedProvider,
+          model: getDefaultModelForProvider(resolvedProvider),
+          modelSelectionMode: "exact",
+          providerFallback: false,
+          role: "admin_ab_standard",
           messages: stdMessages,
           maxTokens: 16000,
           skipInspection: false,
@@ -8544,6 +8550,10 @@ export async function registerRoutes(
         const shldMessages = buildDeepShieldPrompt(phase, userInput, shieldedPriorOutputs, undefined, parsedAnalysisType);
         const shldResult = await callModel({
           provider: resolvedProvider,
+          model: getDefaultModelForProvider(resolvedProvider),
+          modelSelectionMode: "exact",
+          providerFallback: false,
+          role: "admin_ab_shielded",
           messages: shldMessages,
           maxTokens: 16000,
           skipInspection: false,
@@ -8552,6 +8562,10 @@ export async function registerRoutes(
         const deepMessages = buildDeepShieldPrompt(phase, userInput, deepPriorOutputs, undefined, parsedAnalysisType);
         const deepResult = await callModel({
           provider: resolvedProvider,
+          model: getDefaultModelForProvider(resolvedProvider),
+          modelSelectionMode: "exact",
+          providerFallback: false,
+          role: "admin_ab_deep",
           messages: deepMessages,
           maxTokens: 16000,
           skipInspection: true,
@@ -9197,6 +9211,9 @@ export async function registerRoutes(
             const callResult = await callModel({
               provider: adminBaselineProvider,
               model: getDefaultModelForProvider(adminBaselineProvider),
+              modelSelectionMode: "exact",
+              providerFallback: false,
+              role: "baseline_control_admin",
               messages: [
                 { role: "user", content: input },
               ],
@@ -10165,10 +10182,11 @@ CRITICAL STAGE OUTPUTS:
 ${criticalPhaseOutputs.join("\n\n")}`);
 
       let parsed: any;
+      let summaryModelUsed = "deterministic_fallback";
       try {
         const summaryResult = await callModel({
           provider: "openai",
-          model: OPENAI_MINI_MODEL,
+          role: "admin_executive_summary",
           maxTokens: 2000,
           messages: [
             {
@@ -10185,6 +10203,7 @@ Respond with valid JSON only. Be concise and specific.`,
           ],
         });
 
+        summaryModelUsed = summaryResult.model;
         try {
           parsed = JSON.parse(summaryResult.output.replace(/```json\n?|```/g, "").trim());
         } catch (e) {
@@ -10226,7 +10245,7 @@ Respond with valid JSON only. Be concise and specific.`,
         emergentFlags: safeEmergent,
         recommendations: safeRecs,
         executionTimeMs,
-        modelUsed: OPENAI_MINI_MODEL,
+        modelUsed: summaryModelUsed,
         summaryText: safeAssessment || `Session ${session.status} analysis complete.`,
       });
 
@@ -10392,7 +10411,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: OPENAI_MINI_MODEL,
+        role: "session_comparative_summary",
         maxTokens: 2000,
         messages: [
           { role: "system", content: `You are a balanced content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a fair, structured comparison. Return ONLY valid JSON with this exact structure:
@@ -11034,6 +11053,9 @@ Rules:
       const analysisResult = await callModel({
         provider: "openai",
         model: PROVIDER_DEFAULT_MODELS.openai,
+        modelSelectionMode: "exact",
+        providerFallback: false,
+        role: "session_comparative_analysis_judge",
         messages: [
           {
             role: "system",
@@ -12104,6 +12126,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const adminKey = await resolveAdminApiKey("openai");
         const aiResponse = await callModel({
           provider: "openai",
+          role: "personalized_landing",
           userApiKey: adminKey || undefined,
           messages: [{ role: "system", content: "You generate personalized onboarding content. Respond only with valid JSON." }, { role: "user", content: prompt }],
           maxTokens: 1200,
@@ -14647,36 +14670,21 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(400).json({ message: `Provider "${provider}" requires a user-supplied API key.` });
       }
 
-      // Preflight: check both runtime exhaustion state AND probe-detected health.
-      // If the primary is exhausted/unhealthy but a viable fallback exists, silently
-      // substitute the fallback before the session row is created (no 503).
-      // Only return 503 when NO viable candidate exists at all.
+      // Canonical model/provider waterfall preflight. Never rewrite the user's
+      // selected provider before session creation: the runtime resolver owns
+      // health-based skipping and records the actual winning provider/model.
+      // This check only rejects when there is literally no executable provider
+      // candidate for the selected credential context.
       {
-        const _probedHealth = getProviderHealth() as unknown as Record<string, { status: string }>;
-        const _isUnhealthy = (p: string) => {
-          if (isProviderCreditExhausted(p as ProviderName)) return true;
-          const st = _probedHealth[p]?.status;
-          return st === "credits_exhausted" || st === "auth_invalid";
-        };
-        if (_isUnhealthy(provider)) {
-          const viableChain = getFailoverProviders(provider as ProviderName).filter(
-            p => !_isUnhealthy(p),
-          );
-          if (viableChain.length === 0) {
-            return res.status(503).json({
-              error: "PROVIDER_UNAVAILABLE",
-              message: "The selected AI provider is temporarily unavailable (credit limit reached). Please try again later or select a different provider.",
-            });
-          }
-          // Substitute the first viable fallback transparently.
-          const substituted = viableChain[0];
-          console.warn(`[PREFLIGHT] Session request: substituting exhausted/unhealthy provider "${provider}" with "${substituted}" before session creation`);
-          storage.createAuditLog({
-            sessionId: -1,
-            action: "preflight_provider_substitution",
-            details: { requestedProvider: provider, substitutedProvider: substituted, reason: "exhausted_or_unhealthy" },
-          }).catch((e: unknown) => console.warn(`[PREFLIGHT] Audit log write failed for preflight_provider_substitution (${provider}→${substituted}):`, e instanceof Error ? e.message : String(e)));
-          provider = substituted;
+        const viableChain = getFailoverProviders(
+          provider as ProviderName,
+          resolvedUserApiKey,
+        );
+        if (viableChain.length === 0) {
+          return res.status(503).json({
+            error: "PROVIDER_UNAVAILABLE",
+            message: "No configured AI provider is currently available. Please try again later.",
+          });
         }
       }
 
@@ -17268,30 +17276,23 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const reasoningEscalationOptIn: boolean = rawCompReasoningEscalationRequested && requestedProviders.includes("openai");
       const escalationExtraCost: number = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
 
-      // Preflight: check both runtime exhaustion state AND probe-detected health so
-      // that a provider flagged by health probes (but not yet runtime-marked) is
-      // also caught before a session row is created.
+      // Preserve each selected provider as the primary identity for its own
+      // comparison arm. The canonical resolver may skip an unhealthy primary
+      // and record the actual winner, but route preflight must never substitute
+      // or invent a second provider-ordering policy.
       {
-        const _cmpProbedHealth = getProviderHealth() as unknown as Record<string, { status: string }>;
-        const _cmpIsExhausted = (p: string) =>
-          isProviderCreditExhausted(p as ProviderName) ||
-          _cmpProbedHealth[p]?.status === "credits_exhausted";
-        const exhaustedWithNoFallback: string[] = [];
-        for (const p of requestedProviders) {
-          if (_cmpIsExhausted(p)) {
-            const viableChain = getFailoverProviders(p as ProviderName).filter(
-              fp => !_cmpIsExhausted(fp),
-            );
-            if (viableChain.length === 0) {
-              exhaustedWithNoFallback.push(p);
-            }
+        const providersWithNoExecutableCascade: string[] = [];
+        for (const selectedProvider of requestedProviders) {
+          const selectedByokKey = resolvedByokKeys[selectedProvider];
+          if (getFailoverProviders(selectedProvider as ProviderName, selectedByokKey).length === 0) {
+            providersWithNoExecutableCascade.push(selectedProvider);
           }
         }
-        if (exhaustedWithNoFallback.length > 0) {
+        if (providersWithNoExecutableCascade.length > 0) {
           return res.status(503).json({
             error: "PROVIDER_UNAVAILABLE",
-            message: `The following AI providers are temporarily unavailable (credit limit reached): ${exhaustedWithNoFallback.join(", ")}. Please try again later or select different providers.`,
-            exhaustedProviders: exhaustedWithNoFallback,
+            message: `No executable model cascade is available for: ${providersWithNoExecutableCascade.join(", ")}.`,
+            exhaustedProviders: providersWithNoExecutableCascade,
           });
         }
       }
@@ -17947,7 +17948,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: OPENAI_MINI_MODEL,
+        role: "cross_model_comparison_summary",
         maxTokens: 2000,
         messages: [
           {
@@ -21551,7 +21552,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: OPENAI_MINI_MODEL,
+        role: "public_session_summary",
         maxTokens: 2000,
         messages: [
           { role: "system", content: `You are a balanced content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a fair, structured comparison. Return ONLY valid JSON with this exact structure:

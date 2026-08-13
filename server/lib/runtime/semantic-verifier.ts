@@ -3,7 +3,6 @@ import { callModel } from "./providers";
 import { recordPhaseDegradation } from "./phase-degradation-tracker";
 import { featureFlags } from "./feature-flags";
 import type { PhaseDegradation } from "@shared/canonical-types";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { parseStructuredEvaluatorResponse } from "./structured-evaluator-response";
 
 export type SemanticVerdict = "pass" | "repairable" | "major_failure" | "skip";
@@ -28,7 +27,6 @@ const SEMANTIC_VERIFICATION_TIMEOUT_MS = 15_000;
 // + reason + failure_context) with capped reason fields. 500 was too low for
 // the full schema and caused systematic truncation (Unexpected end of JSON).
 const SEMANTIC_VERIFICATION_MAX_TOKENS = 1500;
-const SEMANTIC_VERIFICATION_MODEL = OPENAI_MINI_MODEL;
 const MIN_PHASES_FOR_VERIFICATION = 4;
 
 class SemanticVerificationTimeoutError extends Error {
@@ -349,7 +347,7 @@ async function callWithTimeout(
   const result = await runWithAbortTimeout(
     signal => callModel({
       provider: "openai",
-      model: SEMANTIC_VERIFICATION_MODEL,
+      role: "semantic_verifier",
       messages: [
         { role: "system", content: VERIFICATION_PROMPT },
         { role: "user", content: userContent },
@@ -362,14 +360,9 @@ async function callWithTimeout(
     SEMANTIC_VERIFICATION_TIMEOUT_MS,
   );
 
-  // Task #2446: use shared structured evaluator for finish-reason detection
-  // and classified JSON extraction. finish_reason === "length" is detected
-  // before JSON.parse so truncation is distinguished from parse errors.
-  // Preserves the existing fail-open contract: non-valid statuses throw,
-  // caught by _runVerification's outer try/catch → repairable + degradation.
   const evalResult = parseStructuredEvaluatorResponse<Record<string, unknown>>(result, {
     evaluatorType: "semantic_verifier",
-    requestedModel: SEMANTIC_VERIFICATION_MODEL,
+    requestedModel: result.model,
     attempt: 1,
     retryLineage: [],
     requestHash: "sv",

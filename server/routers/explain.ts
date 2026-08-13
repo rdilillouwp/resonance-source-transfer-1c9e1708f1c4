@@ -2,7 +2,7 @@ import { Router } from "express";
 import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError } from "../lib/http/helpers";
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../lib/runtime/providers";
+import { callModel } from "../lib/runtime/providers";
 import { getAuthenticatedAccount } from "../auth-routes";
 import { serializeExplanationForAdmin, computeIntegrityScore } from "../lib/http/route-helpers";
 import { compressOutput, DisplayMode } from "../lib/runtime/output-compression-engine";
@@ -387,7 +387,7 @@ Write like you're a friend explaining it over coffee. Keep it casual, clear, and
     const { resolveExplanation, hashExplanationSource } = await import("../lib/runtime/explanation-service");
     const sourceHash = hashExplanationSource(dataForAI);
     const generatedBy = accountForAudit?.email ? `admin:${accountForAudit.email}` : "admin";
-    const modelFingerprint = "openai:" + PROVIDER_DEFAULT_MODELS.openai;
+    const modelFingerprint = "runtime-cascade:openai";
 
     const resolution = await resolveExplanation({
       targetType: "session",
@@ -399,7 +399,7 @@ Write like you're a friend explaining it over coffee. Keep it casual, clear, and
       generate: async () => {
         const result = await callModel({
           provider: "openai",
-          model: PROVIDER_DEFAULT_MODELS.openai,
+          role: "admin_session_explanation",
           messages: [
             { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
             { role: "user", content: prompt },
@@ -491,11 +491,11 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       sourceHash,
       forceRegenerate,
       generatedBy,
-      modelFingerprint: "openai:" + PROVIDER_DEFAULT_MODELS.openai,
+      modelFingerprint: "runtime-cascade:openai",
       generate: async () => {
         const result = await callModel({
           provider: "openai",
-          model: PROVIDER_DEFAULT_MODELS.openai,
+          role: "admin_system_explanation",
           messages: [
             { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
             { role: "user", content: prompt },

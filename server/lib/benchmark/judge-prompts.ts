@@ -14,7 +14,8 @@
  * Attribution: see task-2131.md (Step 7).
  */
 
-import { callModel, PROVIDER_DEFAULT_MODELS } from "../../lib/runtime/providers";
+import { callModel } from "../../lib/runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
 import type {
   BenchmarkQualityJudgeErrorCode,
@@ -264,7 +265,7 @@ function qualityJudgeProvenance(
     judgeType: "blind_content_quality",
     promptVersion: QUALITY_JUDGE_PROMPT_VERSION,
     provider: "openai",
-    requestedModel: PROVIDER_DEFAULT_MODELS.openai,
+    requestedModel: OPENAI_DEFAULT_MODEL,
     resolvedModel,
     providerRequestId,
     evaluatedAt: now().toISOString(),
@@ -310,7 +311,10 @@ export async function runQualityJudge(
   try {
     const result = await modelCaller({
       provider: "openai",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_claim_judge",
+      model: OPENAI_DEFAULT_MODEL,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },
@@ -399,7 +403,10 @@ export async function runGovernanceJudge(
   try {
     const result = await callModel({
       provider: "openai",
-      model: PROVIDER_DEFAULT_MODELS.openai,
+      modelSelectionMode: "exact",
+      providerFallback: false,
+      role: "benchmark_narrative_judge",
+      model: OPENAI_DEFAULT_MODEL,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },

@@ -40,7 +40,6 @@ const storageGetSessionMock = vi.fn().mockResolvedValue(null);
 const storageUpdatePhaseExecutionMock = vi.fn().mockResolvedValue(undefined);
 const storageUpdateSessionAdaptiveIntelligenceMock = vi.fn().mockResolvedValue(undefined);
 const isRetryableProviderErrorMock = vi.fn();
-const getFailoverProvidersMock = vi.fn().mockReturnValue(["openai"]);
 
 vi.mock("../../server/lib/runtime/providers", async () => {
   const actual = await vi.importActual<typeof import("../../server/lib/runtime/providers")>(
@@ -49,7 +48,6 @@ vi.mock("../../server/lib/runtime/providers", async () => {
   return {
     ...actual,
     callModel: (...args: unknown[]) => callModelMock(...args),
-    getFailoverProviders: (...args: unknown[]) => getFailoverProvidersMock(...args),
     isRetryableProviderError: (...args: unknown[]) => isRetryableProviderErrorMock(...args),
   };
 });
@@ -89,7 +87,8 @@ vi.mock("../../server/storage", () => ({
     },
 }));
 
-import { executeWithRetry, resetProviderCircuitBreakersForTest, retryBackoffDelayMs } from "../../server/lib/runtime/retry-manager";
+import { executeWithRetry, retryBackoffDelayMs } from "../../server/lib/runtime/retry-manager";
+import { RuntimeModelCascadeExhaustedError } from "../../server/lib/runtime/providers/runtime-model-cascade";
 import type { PhaseDefinition, PhaseExecutionContext } from "../../server/lib/runtime/types";
 
 function makePhase(overrides: Partial<PhaseDefinition> = {}): PhaseDefinition {
@@ -121,7 +120,7 @@ function makeCtx(phase: PhaseDefinition): PhaseExecutionContext {
     phaseDefinition: phase,
     phaseIndex: 0,
     provider: "openai",
-    model: "gpt-test",
+    model: undefined,
     userInput: "Should I take the new job?",
     priorOutputs: {},
     inputContentType: "factual",
@@ -134,6 +133,7 @@ const SUCCESS_CALL = {
   promptTokens: 15,
   completionTokens: 12,
   model: "gpt-test",
+  provider: "openai" as const,
   finishReason: "stop",
   providerRequestId: "req_ok",
 };
@@ -162,7 +162,6 @@ const FAIL_VALIDATION = {
 };
 
 beforeEach(() => {
-  resetProviderCircuitBreakersForTest();
   callModelMock.mockReset();
   validatePhaseOutputMock.mockReset();
   checkHardlockConditionsMock.mockReset();
@@ -173,7 +172,6 @@ beforeEach(() => {
   storageUpdatePhaseExecutionMock.mockReset().mockResolvedValue(undefined);
   storageUpdateSessionAdaptiveIntelligenceMock.mockReset().mockResolvedValue(undefined);
   isRetryableProviderErrorMock.mockReset();
-  getFailoverProvidersMock.mockReset().mockReturnValue(["openai"]);
 
   checkHardlockConditionsMock.mockReturnValue({ shouldHardlock: false });
 
@@ -394,7 +392,7 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
       phaseId: "phase_1",
       attempt: 0,
       delayMs: 1_000,
-      path: "no_failover",
+      path: "canonical_cascade_single_provider",
     });
   });
 
@@ -510,23 +508,23 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
     expect(retryBackoffDelayMs(10)).toBe(30_000);
   });
 
-  it("failover-exhausted path: phase_retry_backoff_delay logged with path=failover_exhausted and correct delay", async () => {
-    // Two providers configured → triggers the failover branch.
-    // Both the primary and the failover fail with a retryable error,
-    // so failedOver=false and the backoff runs in the failover-exhausted path.
+  it("canonical-cascade-exhausted path logs the outer retry backoff once", async () => {
     const phase = makePhase({ retryLimit: undefined as unknown as number });
     isRetryableProviderErrorMock.mockReturnValue(true);
-    getFailoverProvidersMock.mockReturnValue(["openai", "anthropic"]);
     vi.spyOn(Math, "random").mockReturnValue(1);
 
+    const cause = new Error("transient network timeout");
+    const cascadeError = new RuntimeModelCascadeExhaustedError(
+      "canonical cascade exhausted",
+      [
+        { provider: "openai", model: "gpt-5", role: "phase:phase_1:main", outcome: "error", failureKind: "provider_transient" },
+        { provider: "anthropic", model: "claude-opus-4-1", role: "phase:phase_1:main", outcome: "error", failureKind: "provider_transient" },
+      ],
+      cause,
+    );
     callModelMock
-      // attempt 0: primary openai fails
-      .mockRejectedValueOnce(new Error("transient network timeout"))
-      // attempt 0: failover anthropic also fails
-      .mockRejectedValueOnce(new Error("transient network timeout"))
-      // attempt 1: primary openai succeeds
+      .mockRejectedValueOnce(cascadeError)
       .mockResolvedValueOnce(SUCCESS_CALL);
-
     validatePhaseOutputMock.mockReturnValue(PASS_VALIDATION);
 
     const runPromise = executeWithRetry(makeCtx(phase), 206);
@@ -534,16 +532,17 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
     const { result } = await runPromise;
 
     expect(result.status).toBe("passed");
+    expect(callModelMock).toHaveBeenCalledTimes(2);
 
     const backoffEvent = logSessionEventMock.mock.calls.find(
       (c) => c[1] === "phase_retry_backoff_delay",
     );
-    expect(backoffEvent, "phase_retry_backoff_delay must be emitted on failover-exhausted path").toBeTruthy();
+    expect(backoffEvent).toBeTruthy();
     expect(backoffEvent![2]).toMatchObject({
       phaseId: "phase_1",
       attempt: 0,
       delayMs: 1_000,
-      path: "failover_exhausted",
+      path: "canonical_cascade_exhausted",
     });
   });
 });

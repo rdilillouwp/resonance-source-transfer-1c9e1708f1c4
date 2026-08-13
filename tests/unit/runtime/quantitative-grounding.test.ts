@@ -25,13 +25,10 @@ import {
 import type { QuantitativeGroundingArtifact } from "../../../server/lib/runtime/types";
 
 // Stub the LLM provider so unit tests don't make real API calls.
-// The structured_model path falls back to deterministic when callOpenAI throws.
-vi.mock("../../../server/lib/runtime/providers/openai", () => ({
-  callOpenAI: vi.fn().mockRejectedValue(new Error("unit-test-no-llm")),
-}));
-vi.mock("../../../server/lib/runtime/providers/model-defaults", () => ({
-  OPENAI_MINI_MODEL: "gpt-mini-test",
-  OPENAI_DEFAULT_MODEL: "gpt-test",
+// The structured_model path falls back to deterministic when the canonical
+// runtime model waterfall fails.
+vi.mock("../../../server/lib/runtime/providers", () => ({
+  callModel: vi.fn().mockRejectedValue(new Error("unit-test-no-llm")),
 }));
 
 // ── T1: plain qualitative prompt → level:none ────────────────────────────────

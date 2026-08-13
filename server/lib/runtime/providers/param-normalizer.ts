@@ -10,8 +10,11 @@
 // but before building the request body. Always capture and use the returned
 // value — callers must build the request from normalized output, not originals.
 
+export type OpenAIReasoningEffort = "minimal" | "low" | "medium" | "high";
+
 export interface OpenAICallParams {
   maxTokens: number;
+  reasoningEffort?: OpenAIReasoningEffort;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   responseFormat?: any;
 }
@@ -35,11 +38,44 @@ export interface GeminiCallParams {
 // tokens. min(caller, safeMax) — never a blanket replacement.
 export const GEMINI_SAFE_MAX_OUTPUT_TOKENS = 8192;
 
+function isOpenAIReasoningFamily(model: string): boolean {
+  const lower = model.toLowerCase();
+  return lower.startsWith("gpt-5") || /^o[1-9](?:-|$)/.test(lower);
+}
+
+export const OPENAI_REASONING_MIN_COMPLETION_TOKENS = (() => {
+  const parsed = Number(process.env.OPENAI_REASONING_MIN_COMPLETION_TOKENS ?? "512");
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 512;
+})();
+
 export function normalizeOpenAIParams(
-  _model: string,
+  model: string,
   params: OpenAICallParams,
 ): OpenAICallParams {
-  return params;
+  // gpt-5 / o-series models consume max_completion_tokens across hidden
+  // reasoning plus visible output. Tiny helper budgets (20/30 tokens) can
+  // therefore yield HTTP 200 with an empty visible response even though the
+  // model is perfectly reachable. Runtime strongest-first routing only works
+  // if the strongest model is given enough budget to emit the requested short
+  // answer. Apply one central floor instead of teaching every classifier and
+  // validator about model-generation quirks.
+  if (!isOpenAIReasoningFamily(model)) return params;
+
+  const maxTokens = Math.max(
+    params.maxTokens,
+    OPENAI_REASONING_MIN_COMPLETION_TOKENS,
+  );
+
+  // For tiny classification/validation prompts, using the strongest model with
+  // its default medium reasoning can consume the entire completion allowance
+  // before emitting visible text. Keep the strongest model first, but ask it to
+  // use minimal reasoning for short-budget helper calls. Larger synthesis and
+  // phase calls retain the provider default unless the caller explicitly sets
+  // a reasoning effort.
+  const reasoningEffort = params.reasoningEffort ??
+    (params.maxTokens <= OPENAI_REASONING_MIN_COMPLETION_TOKENS ? "minimal" : undefined);
+
+  return { ...params, maxTokens, reasoningEffort };
 }
 
 export function normalizeAnthropicParams(

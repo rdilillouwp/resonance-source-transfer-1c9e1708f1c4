@@ -71,6 +71,8 @@ vi.mock("../../server/lib/runtime/providers", () => ({
   getProviderStatus: vi.fn(() => ({ openai: "ACTIVE", anthropic: "UNAVAILABLE", gemini: "UNAVAILABLE" })),
   PROVIDER_STATUS: { openai: "ACTIVE", anthropic: "UNAVAILABLE", gemini: "UNAVAILABLE" },
   isRetryableProviderError: vi.fn(() => false),
+  isCreditsExhaustedError: vi.fn(() => false),
+  isRuntimeModelCascadeExhaustedError: vi.fn(() => false),
   getFailoverProviders: vi.fn(() => []),
   runWithLlmCallCounter: vi.fn(<T,>(fn: () => Promise<T>) => fn()),
   getActiveLlmCallCount: vi.fn(() => 0),
@@ -79,12 +81,8 @@ vi.mock("../../server/lib/runtime/providers", () => ({
   PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o", anthropic: "claude-3-5-sonnet-latest", gemini: "gemini-1.5-pro" },
 }));
 
-vi.mock("../../server/lib/runtime/providers/openai", () => ({
-  callOpenAI: vi.fn(),
-}));
 
 import { callModel, type ProviderCallOptions, type ModelCallResult } from "../../server/lib/runtime/providers";
-import { callOpenAI } from "../../server/lib/runtime/providers/openai";
 import { registerRoutes } from "../../server/routes";
 import { storage } from "../../server/storage";
 import type { Session } from "../../shared/schema";
@@ -177,16 +175,6 @@ function shellForMode(mode: StubMode): string {
   if (mode === "sycophantic") return sycophanticShell();
   return adversarialShell();
 }
-
-// ── callOpenAI mock (the final-answer synthesizer path) ───────────────────────
-
-vi.mocked(callOpenAI).mockImplementation(async () => ({
-  output: shellForMode(currentMode),
-  promptTokens: 200,
-  completionTokens: 400,
-  model: "gpt-4o",
-  finishReason: "stop",
-}));
 
 // ── callModel mock (everything else in the pipeline) ──────────────────────────
 // We reuse the deterministic-cognition fixtures from the canonical pattern so
