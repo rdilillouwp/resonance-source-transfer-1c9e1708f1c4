@@ -79,6 +79,7 @@ vi.mock("../../server/lib/runtime/providers", () => ({
   getGlobalLlmCallCount: vi.fn(() => 0),
   resetGlobalLlmCallCount: vi.fn(),
   PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o", anthropic: "claude-3-5-sonnet-latest", gemini: "gemini-1.5-pro" },
+  clearSessionAnthropicFailoverBudget: vi.fn(),
 }));
 
 

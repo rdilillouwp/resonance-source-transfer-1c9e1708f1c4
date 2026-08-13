@@ -142,8 +142,8 @@ describe("C: manifest write/read round-trip", () => {
 // ── Group D: Stage list completeness ──────────────────────────────────────
 
 describe("D: stage list completeness", () => {
-  it("CONTROL_STAGE_NAMES has exactly 18 stages", () => {
-    expect(CONTROL_STAGE_NAMES).toHaveLength(18);
+  it("CONTROL_STAGE_NAMES has exactly 19 stages", () => {
+    expect(CONTROL_STAGE_NAMES).toHaveLength(19);
   });
 
   it("CONTROL_STAGE_NAMES includes all required stages", () => {

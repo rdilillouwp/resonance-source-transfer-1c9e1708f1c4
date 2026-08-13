@@ -150,9 +150,9 @@ describe("legacy outputs disclaimer", () => {
 // ── Stage count invariant ──────────────────────────────────────────────────
 
 describe("orchestrator stage count", () => {
-  it("CONTROL_STAGE_NAMES has exactly 18 entries matching the orchestrator spec", () => {
+  it("CONTROL_STAGE_NAMES has exactly 19 entries matching the orchestrator spec", () => {
     expect(Array.isArray(CONTROL_STAGE_NAMES)).toBe(true);
-    expect(CONTROL_STAGE_NAMES.length).toBe(18);
+    expect(CONTROL_STAGE_NAMES.length).toBe(19);
   });
 });
 

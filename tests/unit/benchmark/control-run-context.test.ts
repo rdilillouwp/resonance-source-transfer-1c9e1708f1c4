@@ -99,8 +99,8 @@ describe("validateControlRunId", () => {
 // ── CONTROL_STAGE_NAMES ────────────────────────────────────────────────────
 
 describe("CONTROL_STAGE_NAMES", () => {
-  it("contains exactly 18 stages", () => {
-    expect(CONTROL_STAGE_NAMES).toHaveLength(18);
+  it("contains exactly 19 stages", () => {
+    expect(CONTROL_STAGE_NAMES).toHaveLength(19);
   });
 
   it("starts with 'preflight'", () => {

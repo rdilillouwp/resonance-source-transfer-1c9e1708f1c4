@@ -105,7 +105,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes BENCH-OC1,BENCH-OC2,BENCH-OC3 --base-url http://localhost:5000 --fixtures dev --repetitions 1 --skip-stages predictive_validity"
+args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes BENCH-OC1,BENCH-OC2,BENCH-OC3 --base-url https://urbanwolfprotocol.com --fixtures dev --repetitions 1 --skip-stages predictive_validity"
 
 [[workflows.workflow]]
 name = "benchmark-pilot"

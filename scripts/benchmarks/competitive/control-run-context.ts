@@ -182,7 +182,7 @@ function getGitInfo(): GitInfo {
   }
 }
 
-// ── Stage names (canonical 18-stage order) ─────────────────────────────────
+// ── Stage names (canonical 19-stage order) ─────────────────────────────────
 
 export const CONTROL_STAGE_NAMES = [
   "preflight",

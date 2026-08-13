@@ -597,7 +597,7 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     sites: [
       {
         startLine: 3218,
-        endLine: 3224,
+        endLine: 3231,
         note:
           ".set({ publicationState: targetPublicationState, updatedAt }).where(isNull(publicationState)) " +
           "— same site as original [2763-2767] entry, shifted by package upgrade.",
