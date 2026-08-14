@@ -1,0 +1,29 @@
+# Directories that exist on disk but are not needed at runtime.
+# Excluded from the repl layer to keep the deployment bundle within
+# the deployer's upload size limits.
+
+# Readiness / benchmark evidence — accumulates GBs of JSON over time
+artifacts/
+
+# Test suite — not executed in production
+tests/
+
+# Dev/benchmark scripts — not executed in production
+scripts/
+
+# Agent memory and governance docs — dev-time only
+.agents/
+
+# Benchmark run outputs
+benchmarks/
+
+# Build cache / local tooling state
+.cache/
+.vite/
+.local/
+
+# Source maps (already in dist/, source copy not needed)
+*.map
+
+# Coverage output
+coverage/
