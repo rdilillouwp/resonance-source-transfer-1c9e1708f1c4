@@ -7,14 +7,14 @@ import type { OutputBundle } from "@shared/canonical-types";
 
 export function SystemBundleField({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
   const display = value === null || value === undefined || value === "" ? (
-    <span style={{ color: "rgba(229,233,240,0.60)" }}>Pending</span>
+    <span style={{ color: "rgba(169,176,184,0.78)" }}>Pending</span>
   ) : (
     <span style={{ color: "rgba(229,233,240,0.72)" }}>{String(value)}</span>
   );
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>{label}</span>
-      <p className="text-[12px] font-mono leading-relaxed">{display}</p>
+      <span className="text-sm uppercase tracking-widest" style={{ color: "rgba(45,212,216,0.88)" }}>{label}</span>
+      <p className="text-sm leading-relaxed">{display}</p>
     </div>
   );
 }
@@ -22,14 +22,14 @@ export function SystemBundleField({ label, value }: { label: string; value: stri
 export function SystemBundleList({ label, items }: { label: string; items: string[] | undefined }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>{label}</span>
+      <span className="text-sm uppercase tracking-widest" style={{ color: "rgba(45,212,216,0.88)" }}>{label}</span>
       {!items?.length ? (
-        <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }}>None</span>
+        <span className="text-[12px]" style={{ color: "rgba(169,176,184,0.78)" }}>None</span>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item, i) => (
-            <span key={i} className="text-[12px] font-mono px-1.5 py-0.5 rounded"
-              style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.12)", color: "rgba(229,233,240,0.90)" }}>
+            <span key={i} className="text-sm px-1.5 py-0.5 rounded"
+              style={{ background: "rgba(45,212,216,0.06)", border: "1px solid rgba(45,212,216,0.12)", color: "rgba(229,233,240,0.90)" }}>
               {item}
             </span>
           ))}
@@ -41,10 +41,10 @@ export function SystemBundleList({ label, items }: { label: string; items: strin
 
 export function SystemBundleCard({ title, icon: Icon, children }: { title: string; icon: React.ElementType; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl overflow-hidden" style={{ background: "rgba(11,15,20,0.6)", border: "1px solid rgba(0,229,255,0.08)" }}>
-      <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
-        <Icon className="w-3 h-3" style={{ color: "rgba(0,229,255,0.95)" }} />
-        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.90)" }}>{title}</span>
+    <div className="rounded-xl overflow-hidden" style={{ background: "rgba(11,15,20,0.6)", border: "1px solid rgba(45,212,216,0.08)" }}>
+      <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(45,212,216,0.06)" }}>
+        <Icon className="w-3 h-3" style={{ color: "rgba(45,212,216,0.95)" }} />
+        <span className="text-sm uppercase tracking-widest" style={{ color: "rgba(45,212,216,0.90)" }}>{title}</span>
       </div>
       <div className="p-4 space-y-2">
         {children}
@@ -70,8 +70,8 @@ export function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number;
   if (isLoading) {
     return (
       <div className="glass-panel rounded-xl p-4 flex items-center gap-3 animate-fade-up" data-testid="panel-raw-phases-loading">
-        <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.92)" }} />
-        <span className="text-xs font-mono" style={{ color: "rgba(0,229,255,0.95)" }}>Loading raw phase outputs…</span>
+        <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(45,212,216,0.92)" }} />
+        <span className="text-xs" style={{ color: "rgba(45,212,216,0.95)" }}>Loading raw phase outputs…</span>
       </div>
     );
   }
@@ -82,8 +82,8 @@ export function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number;
   return (
     <div className="space-y-3 animate-fade-up" data-testid="panel-raw-phase-outputs">
       <div className="flex items-center gap-2 px-1">
-        <ScrollText className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
-        <span className="text-[12px] font-mono uppercase tracking-[0.2em] font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>
+        <ScrollText className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.90)" }} />
+        <span className="text-sm uppercase tracking-[0.2em] font-semibold" style={{ color: "rgba(45,212,216,0.92)" }}>
           RAW STEP OUTPUTS
         </span>
       </div>
@@ -91,16 +91,16 @@ export function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number;
         {outputs.map((phase, i) => (
           <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
             <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02] flex items-center justify-between">
-              <span className="text-[12px] font-mono text-white/55 tracking-widest uppercase">
+              <span className="text-sm text-white/55 tracking-widest uppercase">
                 {`Step ${i + 1}`}
               </span>
               {phase.createdAt && (
-                <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.38)" }}>
+                <span className="text-[12px]" style={{ color: "rgba(45,212,216,0.38)" }}>
                   {new Date(phase.createdAt).toLocaleTimeString()}
                 </span>
               )}
             </div>
-            <pre className="p-4 text-[12px] font-mono text-white/70 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
+            <pre className="p-4 text-sm text-white/70 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
               {phase.output ?? "Pending"}
             </pre>
           </div>
@@ -127,8 +127,8 @@ export function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: num
   if (isLoading) {
     return (
       <div className="glass-panel rounded-xl p-6 flex items-center justify-center gap-3 animate-fade-up" data-testid="panel-system-artifacts-loading">
-        <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.92)" }} />
-        <span className="text-xs font-mono" style={{ color: "rgba(0,229,255,0.95)" }}>Assembling system artifacts…</span>
+        <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(45,212,216,0.92)" }} />
+        <span className="text-xs" style={{ color: "rgba(45,212,216,0.95)" }}>Assembling system artifacts…</span>
       </div>
     );
   }
@@ -137,7 +137,7 @@ export function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: num
     return (
       <div className="glass-panel rounded-xl p-4 flex items-center gap-3 animate-fade-up" style={{ borderColor: "rgba(255,92,92,0.15)" }} data-testid="panel-system-artifacts-error">
         <AlertCircle className="w-4 h-4 shrink-0" style={{ color: "rgba(255,92,92,0.50)" }} />
-        <span className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>System artifacts not available for this session.</span>
+        <span className="text-xs" style={{ color: "rgba(169,176,184,0.80)" }}>System artifacts not available for this session.</span>
       </div>
     );
   }
@@ -150,11 +150,11 @@ export function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: num
   return (
     <div className="space-y-3 animate-fade-up" data-testid="panel-system-artifacts">
       <div className="flex items-center gap-2 px-1">
-        <Database className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
-        <span className="text-[12px] font-mono uppercase tracking-[0.2em] font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>
+        <Database className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.90)" }} />
+        <span className="text-sm uppercase tracking-[0.2em] font-semibold" style={{ color: "rgba(45,212,216,0.92)" }}>
           SYSTEM ARTIFACTS - SESSION {sessionId}
         </span>
-        <span className="text-[12px] font-mono ml-auto" style={{ color: "rgba(0,229,255,0.92)" }}>
+        <span className="text-sm ml-auto" style={{ color: "rgba(45,212,216,0.92)" }}>
           {bundle.generatedAt ? new Date(bundle.generatedAt).toLocaleString() : ""}
         </span>
       </div>

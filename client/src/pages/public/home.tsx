@@ -1,12 +1,10 @@
-import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { QueuePositionNotice } from "@/components/QueuePositionNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import {
-  SidebarInset, SidebarProvider, SidebarTrigger,
-} from "@/components/ui/sidebar";
+import { PublicNav } from "@/components/layout/public-nav";
 import {
   Loader2, CheckCircle2, AlertCircle, RefreshCw,
   FileText, ChevronDown, CheckCheck, Square, MessageSquare, Key, Trash2, Flag,
@@ -21,7 +19,7 @@ import {
   TOTAL_PHASES, PROVIDER_LIST,
 } from "@/components/home/types";
 import { getDeviceInfo } from "@/components/home/types";
-import { AnimatedBackground, useEta, computePollingDeadlineMs } from "@/components/home/shared-ui";
+import { useEta, computePollingDeadlineMs } from "@/components/home/shared-ui";
 import { EngineTelemetryStrip } from "@/components/home/telemetry";
 import { AnalysisInProgressPanel } from "@/components/home/analysis-in-progress-panel";
 import { HardlockPanel } from "@/components/home/hardlock-panel";
@@ -35,7 +33,6 @@ import { LiveInputPanel } from "@/components/home/live-input-panel";
 import { SubmittedFlagsBanner } from "@/components/home/submitted-flags-banner";
 import { useLiveInputAnalyzer, reportLiveInputTelemetry } from "@/hooks/use-live-input-analyzer";
 import { RuntimeOverviewSection } from "@/components/home/runtime-overview";
-import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
 import { NdaGate } from "@/components/home/nda-gate";
@@ -48,8 +45,6 @@ import { LegalFooterLinks } from "@/components/legal-footer";
 import { WheelLegend } from "@/components/home/wheel-legend";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
 import { useAuth } from "@/lib/auth";
-import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
-import { SystemStatusBar } from "@/components/home/status-bar";
 import { KeyboardShortcutsSheet } from "@/components/home/keyboard-shortcuts-sheet";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 
@@ -98,12 +93,12 @@ function ByokComparisonPanel({
   };
 
   return (
-    <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.08)" }} data-testid="panel-byok-comparison">
-      <div className="px-3 sm:px-4 py-1.5 sm:py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.01)" }}>
-        <Key className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.55)" }} />
+    <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.08)" }} data-testid="panel-byok-comparison">
+      <div className="px-3 sm:px-4 py-1.5 sm:py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(45,212,216,0.06)", background: "rgba(45,212,216,0.01)" }}>
+        <Key className="w-3 h-3 shrink-0" style={{ color: "rgba(45,212,216,0.55)" }} />
         <span className="text-xs uppercase tracking-widest text-white/45 truncate">3-Way Compare</span>
-        <span className="text-[10px] text-white/30 ml-1">Add a 2nd AI for raw comparison</span>
-        <span className="ml-auto text-[10px] font-mono shrink-0" style={{ color: "rgba(0,229,255,0.40)" }}>uses 2 credits</span>
+        <span className="text-xs text-white/30 ml-1">Add a 2nd AI for raw comparison</span>
+        <span className="ml-auto text-xs shrink-0" style={{ color: "rgba(45,212,216,0.40)" }}>uses 2 credits</span>
       </div>
       <div className="p-2.5 flex gap-2">
         {providers.map(p => {
@@ -116,10 +111,10 @@ function ByokComparisonPanel({
               onClick={() => handleSelect(p.id)}
               className={`flex-1 text-left rounded-lg border p-2.5 transition-all duration-200 ${
                 isSelected
-                  ? "border-cyan-400/30 shadow-[0_0_8px_rgba(0,229,255,0.08)]"
+                  ? "border-cyan-400/30 shadow-[0_0_8px_rgba(45,212,216,0.08)]"
                   : "border-white/8 bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.04]"
               }`}
-              style={isSelected ? { background: "rgba(0,229,255,0.04)" } : {}}
+              style={isSelected ? { background: "rgba(45,212,216,0.04)" } : {}}
             >
               <div className="flex items-center justify-between gap-1 mb-0.5">
                 <span className="text-xs font-medium text-white/70">{p.label}</span>
@@ -134,12 +129,12 @@ function ByokComparisonPanel({
                 )}
               </div>
               {hasKey ? (
-                <div className="flex items-center gap-1 text-[10px]" style={{ color: isSelected ? "rgba(0,229,255,0.70)" : "rgba(0,229,255,0.45)" }}>
+                <div className="flex items-center gap-1 text-[10px]" style={{ color: isSelected ? "rgba(45,212,216,0.70)" : "rgba(45,212,216,0.45)" }}>
                   <Key className="w-2 h-2" />
                   {isSelected ? "Active" : "Key saved"}
                 </div>
               ) : (
-                <div className="text-[10px] text-white/35">Add key</div>
+                <div className="text-xs text-white/35">Add key</div>
               )}
             </button>
           );
@@ -148,7 +143,7 @@ function ByokComparisonPanel({
           <button
             data-testid="button-byok-compare-clear"
             onClick={() => onSelectProvider(null)}
-            className="flex items-center text-[10px] text-white/35 hover:text-white/50 px-2 transition-colors"
+            className="flex items-center text-xs text-white/35 hover:text-white/50 px-2 transition-colors"
           >
             Off
           </button>
@@ -157,10 +152,10 @@ function ByokComparisonPanel({
       {editTarget && (
         <div className="px-3 pb-3 border-t border-white/5 pt-3">
           <div className="text-xs mb-1.5 flex items-center gap-1.5" style={{ color: "rgba(229,233,240,0.60)" }}>
-            <Key className="w-2.5 h-2.5" style={{ color: "rgba(0,229,255,0.55)" }} />
+            <Key className="w-2.5 h-2.5" style={{ color: "rgba(45,212,216,0.55)" }} />
             {editTarget === "anthropic" ? "Anthropic API Key" : "Google Gemini API Key"}
           </div>
-          <div className="text-[10px] text-white/40 mb-2">Used only for this comparison call. Never stored on our servers.</div>
+          <div className="text-xs text-white/40 mb-2">Used only for this comparison call. Never stored on our servers.</div>
           <div className="flex gap-2">
             <input
               data-testid={`input-byok-key-${editTarget}`}
@@ -169,22 +164,22 @@ function ByokComparisonPanel({
               value={keyInput}
               onChange={e => setKeyInput(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") handleSave(); }}
-              className="flex-1 rounded-md px-2.5 py-1 text-xs font-mono text-white/70 placeholder:text-white/40 focus:outline-none"
-              style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(0,229,255,0.12)", fontSize: "16px" }}
+              className="flex-1 rounded-md px-2.5 py-1 text-xs text-white/70 placeholder:text-white/40 focus:outline-none"
+              style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(45,212,216,0.12)", fontSize: "16px" }}
             />
             <button
               data-testid={`button-save-byok-key-${editTarget}`}
               onClick={handleSave}
               disabled={!keyInput.trim()}
-              className="shrink-0 text-xs font-mono px-3 py-1 rounded transition-all disabled:opacity-40"
-              style={{ background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.85)", border: "1px solid rgba(0,229,255,0.15)" }}
+              className="shrink-0 text-xs px-3 py-1 rounded transition-all disabled:opacity-40"
+              style={{ background: "rgba(45,212,216,0.12)", color: "rgba(45,212,216,0.85)", border: "1px solid rgba(45,212,216,0.15)" }}
             >
               Save
             </button>
             <button
               data-testid="button-cancel-byok-key"
               onClick={() => setEditTarget(null)}
-              className="shrink-0 text-xs font-mono px-3 py-1 rounded border border-white/10 text-white/45 hover:text-white/60 transition-colors"
+              className="shrink-0 text-xs px-3 py-1 rounded border border-white/10 text-white/45 hover:text-white/60 transition-colors"
             >
               Cancel
             </button>
@@ -1822,58 +1817,10 @@ export default function PublicHome() {
   }, []);
 
   return (
-    <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
-      <div className="flex h-screen min-h-screen h-screen-safe w-full relative">
-        <AnimatedBackground />
-        <PublicSidebar activeSection={activeSection} onSelect={(s) => {
-          if (s === "execution" && !accessToken) {
-            setShowInviteGateModal(true);
-          } else {
-            setActiveSection(s);
-          }
-        }} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} onOpenShortcuts={() => setShortcutsOpen(true)} accessToken={accessToken} maxUses={maxUses} />
-
-        <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
-          <SystemStatusBar />
-          <header className="grid grid-cols-[1fr_auto_1fr] items-center px-3 sm:px-4 py-2.5 shrink-0 backdrop-blur-sm min-w-0 overflow-hidden"
-            style={{ background: "rgba(8,11,16,0.92)", borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="shrink-0 hover:text-[#00e5ff]/50 transition-colors duration-200" data-testid="button-sidebar-toggle" />
-              <div className="h-4 w-px shrink-0" style={{ background: "rgba(0,229,255,0.10)" }} />
-              <span className="font-orbitron text-[11px] uppercase tracking-[0.2em] hidden sm:block truncate" style={{ color: "rgba(0,229,255,0.7)" }}>
-                {NAV_ITEMS.find(n => n.key === activeSection)?.label ?? "Overview"}
-              </span>
-            </div>
-            <div className="hidden md:flex items-center justify-center px-4">
-              <span className="font-orbitron text-[12px] tracking-[0.22em] uppercase whitespace-nowrap" style={{ color: "rgba(0,229,255,0.55)" }}>
-                RESONANCE
-              </span>
-            </div>
-            <div className="flex items-center justify-end col-start-3">
-              {!isAdmin && (userLabel || userCode) && remainingUses !== null && maxUses !== null && (
-                <a href="/profile" data-testid="badge-header-user"
-                  className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] tracking-wider px-2.5 py-1 rounded-md cursor-pointer transition-all duration-200 truncate hover:brightness-125"
-                  style={{ background: "rgba(0,229,255,0.10)", color: "rgba(0,229,255,0.75)", border: "1px solid rgba(0,229,255,0.22)", boxShadow: "0 0 10px rgba(0,229,255,0.06)", backdropFilter: "blur(6px)" }}
-                  onClick={(e) => { e.preventDefault(); window.history.pushState({}, "", "/profile"); window.dispatchEvent(new PopStateEvent("popstate")); }}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
-                  </svg>
-                  {userLabel || userCode} · {remainingUses}/{maxUses}{codeExpiresAt && (() => {
-                    const remaining = new Date(codeExpiresAt).getTime() - Date.now();
-                    if (remaining <= 0) return " · Expired";
-                    const days = Math.floor(remaining / (1000 * 60 * 60 * 24));
-                    const hours = Math.floor((remaining % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                    if (days > 0) return ` · ${days}d left`;
-                    return ` · ${hours}h left`;
-                  })()}
-                </a>
-              )}
-            </div>
-          </header>
-
-          {/* Content + right panel */}
-          <div className="flex flex-1 min-h-0 overflow-hidden">
-            <main className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 pb-20 md:pb-5 space-y-3 sm:space-y-5">
+    <div className="min-h-[100dvh] flex flex-col bg-[#0B0D10] text-[#F5F6F7]">
+      <PublicNav />
+      <main className="flex-1 overflow-y-auto">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-20 space-y-5">
 
               {/* EXECUTION */}
               {activeSection === "execution" && (
@@ -1881,17 +1828,17 @@ export default function PublicHome() {
                   {returningChecking && (
                     <div className="flex items-center gap-3 py-12 justify-center text-white/55">
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span className="text-sm font-mono">Checking for previous results…</span>
+                      <span className="text-sm">Checking for previous results…</span>
                     </div>
                   )}
 
                   {!returningChecking && returningPhases !== null && (
                     <div data-testid="view-results-readonly" className="space-y-4">
                       <div data-testid="banner-returning-user" className="flex items-center gap-3 px-4 py-3 rounded-xl glass-panel"
-                        style={{ border: "1px solid rgba(0,229,255,0.20)", background: "rgba(0,229,255,0.04)" }}>
-                        <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#00e5ff" }} />
+                        style={{ border: "1px solid rgba(45,212,216,0.20)", background: "rgba(45,212,216,0.04)" }}>
+                        <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#2DD4D8" }} />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs font-mono text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
+                          <span className="text-xs text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
                         </div>
                         <Button
                           onClick={handleNewRun}
@@ -1899,14 +1846,14 @@ export default function PublicHome() {
                           size="sm"
                           data-testid="button-new-run-returning"
                           disabled={newRunLoading}
-                          className="shrink-0 border-[#00e5ff]/20 text-[#00e5ff]/80 hover:text-[#00e5ff] hover:border-[#00e5ff]/40 font-mono text-xs"
+                          className="shrink-0 border-[#2DD4D8]/20 text-[#2DD4D8]/80 hover:text-[#2DD4D8] hover:border-[#2DD4D8]/40 text-xs"
                         >
                           {newRunLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-1.5" />}
                           {newRunLoading ? "Preparing…" : "New Run"}
                         </Button>
                       </div>
                       {useCount !== null && maxUses !== null && !isAdmin && (
-                        <div className="text-[11px] font-mono text-white/40 text-center" data-testid="text-returning-session-fraction">
+                        <div className="text-xs text-white/40 text-center" data-testid="text-returning-session-fraction">
                           Session {useCount}/{maxUses} on your invite code
                         </div>
                       )}
@@ -1915,23 +1862,23 @@ export default function PublicHome() {
 
                   {!returningChecking && returningPhases === null && (runState === "idle" || runState === "error") && (
                     <>
-                      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="panel-getting-started">
-                        <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
-                          <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
-                          <span className="font-orbitron text-[11px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.92)" }}>Getting Started</span>
+                      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="panel-getting-started">
+                        <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(45,212,216,0.08)", background: "rgba(45,212,216,0.03)" }}>
+                          <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.90)" }} />
+                          <span className="font-orbitron text-xs tracking-[0.12em] uppercase" style={{ color: "rgba(45,212,216,0.92)" }}>Getting Started</span>
                         </div>
                         <div className="px-4 py-3 space-y-1.5">
                           <div className="flex items-start gap-2">
-                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
-                            <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Describe the decision you're working through — or paste any document, question, or situation</span>
+                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(45,212,216,0.80)" }} />
+                            <span className="text-[12px]" style={{ color: "rgba(169,176,184,0.90)" }}>Describe the decision you're working through — or paste any document, question, or situation</span>
                           </div>
                           <div className="flex items-start gap-2">
-                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
-                            <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Choose a <span style={{ color: "rgba(0,229,255,0.92)" }}>Focus Area</span> for targeted depth, or leave it on Auto</span>
+                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(45,212,216,0.80)" }} />
+                            <span className="text-[12px]" style={{ color: "rgba(169,176,184,0.90)" }}>Choose a <span style={{ color: "rgba(45,212,216,0.92)" }}>Focus Area</span> for targeted depth, or leave it on Auto</span>
                           </div>
                           <div className="flex items-start gap-2">
-                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
-                            <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> and you'll see where the answer holds up — and where it doesn't</span>
+                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(45,212,216,0.80)" }} />
+                            <span className="text-[12px]" style={{ color: "rgba(169,176,184,0.90)" }}>Hit <span style={{ color: "rgba(45,212,216,0.92)" }}>Analyze</span> and you'll see where the answer holds up — and where it doesn't</span>
                           </div>
                         </div>
                       </div>
@@ -1939,20 +1886,20 @@ export default function PublicHome() {
                       <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(251,191,36,0.12)" }} data-testid="panel-what-makes-different">
                         <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(251,191,36,0.08)", background: "rgba(251,191,36,0.03)" }}>
                           <Zap className="w-3.5 h-3.5" style={{ color: "rgba(251,191,36,0.92)" }} />
-                          <span className="font-orbitron text-[11px] tracking-[0.12em] uppercase" style={{ color: "rgba(251,191,36,0.90)" }}>What Makes This Different</span>
+                          <span className="font-orbitron text-xs tracking-[0.12em] uppercase" style={{ color: "rgba(251,191,36,0.90)" }}>What Makes This Different</span>
                         </div>
                         <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <div className="flex items-start gap-2">
                             <Zap className="w-3 h-3 shrink-0 mt-0.5" style={{ color: "rgba(251,191,36,0.72)" }} />
-                            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Surfaces hidden risks and unstated assumptions</span>
+                            <span className="text-[11px]" style={{ color: "rgba(169,176,184,0.80)" }}>Surfaces hidden risks and unstated assumptions</span>
                           </div>
                           <div className="flex items-start gap-2">
                             <ShieldCheck className="w-3 h-3 shrink-0 mt-0.5" style={{ color: "rgba(251,191,36,0.72)" }} />
-                            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Every conclusion is verified before you see it</span>
+                            <span className="text-[11px]" style={{ color: "rgba(169,176,184,0.80)" }}>Every conclusion is verified before you see it</span>
                           </div>
                           <div className="flex items-start gap-2">
                             <ShieldCheck className="w-3 h-3 shrink-0 mt-0.5" style={{ color: "rgba(251,191,36,0.72)" }} />
-                            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Flags uncertainty instead of inventing answers</span>
+                            <span className="text-[11px]" style={{ color: "rgba(169,176,184,0.80)" }}>Flags uncertainty instead of inventing answers</span>
                           </div>
                         </div>
                       </div>
@@ -1994,7 +1941,7 @@ export default function PublicHome() {
                               }}
                             >
                               <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,255,255,0.50)" }} />
-                              <span className="text-[12px] font-mono flex-1" style={{ color: "rgba(255,255,255,0.55)" }}>
+                              <span className="text-sm flex-1" style={{ color: "rgba(255,255,255,0.55)" }}>
                                 Recall a previous prompt
                               </span>
                               <ChevronDown className="w-3 h-3 transition-transform" style={{ color: "rgba(255,255,255,0.55)", transform: showPromptRecall ? "rotate(180deg)" : "none" }} />
@@ -2004,7 +1951,7 @@ export default function PublicHome() {
                                 style={{ background: "rgba(10,12,20,0.97)", border: "1px solid rgba(168,130,255,0.15)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
                                 <div className="px-3 py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(255,255,255,0.06)", background: "rgba(168,130,255,0.03)" }}>
                                   <FileText className="w-3 h-3" style={{ color: "rgba(168,130,255,0.6)" }} />
-                                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(168,130,255,0.6)" }}>Previous Prompts</span>
+                                  <span className="text-xs uppercase tracking-wider" style={{ color: "rgba(168,130,255,0.6)" }}>Previous Prompts</span>
                                 </div>
                                 <div className="max-h-[280px] overflow-y-auto">
                                   {priorSessions.filter(s => s.prompt).map((s) => (
@@ -2017,10 +1964,10 @@ export default function PublicHome() {
                                     >
                                       <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ background: "#a882ff" }} />
                                       <div className="flex-1 min-w-0">
-                                        <div className="text-[12px] font-mono text-white/75 line-clamp-2">{s.prompt}</div>
+                                        <div className="text-sm text-white/75 line-clamp-2">{s.prompt}</div>
                                         <div className="flex items-center gap-2 mt-0.5">
-                                          <span className="text-[10px] font-mono text-white/50">{new Date(s.date).toLocaleDateString()}</span>
-                                          <span className="text-[10px] font-mono" style={{ color: "rgba(168,130,255,0.45)" }}>#{s.id}</span>
+                                          <span className="text-xs text-white/50">{new Date(s.date).toLocaleDateString()}</span>
+                                          <span className="text-[10px]" style={{ color: "rgba(168,130,255,0.45)" }}>#{s.id}</span>
                                         </div>
                                       </div>
                                     </button>
@@ -2048,7 +1995,7 @@ export default function PublicHome() {
                         >
                           <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,193,7,0.10)", background: "rgba(255,193,7,0.04)" }}>
                             <AlertCircle className="w-3.5 h-3.5" style={{ color: "rgba(255,193,7,0.6)" }} />
-                            <span className="text-[11px] font-mono uppercase tracking-wider" style={{ color: "rgba(255,193,7,0.6)" }}>
+                            <span className="text-xs uppercase tracking-wider" style={{ color: "rgba(255,193,7,0.6)" }}>
                               Pre-Scan: Clarification Needed
                             </span>
                           </div>
@@ -2059,7 +2006,7 @@ export default function PublicHome() {
                             {preScanQuestions.map((q) => (
                               <div key={q.id} className="space-y-1.5" data-testid={`pre-scan-question-${q.id}`}>
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded" style={{
+                                  <span className="text-xs uppercase px-1.5 py-0.5 rounded" style={{
                                     background: q.category === "contradiction" ? "rgba(239,68,68,0.1)" : q.category === "missing_context" ? "rgba(59,130,246,0.1)" : "rgba(255,193,7,0.1)",
                                     color: q.category === "contradiction" ? "rgba(239,68,68,0.6)" : q.category === "missing_context" ? "rgba(59,130,246,0.6)" : "rgba(255,193,7,0.6)",
                                     border: `1px solid ${q.category === "contradiction" ? "rgba(239,68,68,0.15)" : q.category === "missing_context" ? "rgba(59,130,246,0.15)" : "rgba(255,193,7,0.15)"}`,
@@ -2074,7 +2021,7 @@ export default function PublicHome() {
                                   placeholder="Optional answer..."
                                   value={preScanAnswers[q.id] || ""}
                                   onChange={(e) => setPreScanAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
-                                  className="w-full px-3 py-2 rounded-lg text-xs font-mono"
+                                  className="w-full px-3 py-2 rounded-lg text-xs"
                                   style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.8)", outline: "none" }}
                                 />
                               </div>
@@ -2083,7 +2030,7 @@ export default function PublicHome() {
                               <button
                                 data-testid="button-pre-scan-submit"
                                 onClick={handlePreScanSubmit}
-                                className="px-4 py-2 rounded-lg text-xs font-mono font-medium transition-colors"
+                                className="px-4 py-2 rounded-lg text-xs font-medium transition-colors"
                                 style={{ background: "rgba(74,222,128,0.9)", color: "#0b0f14" }}
                               >
                                 Continue with Answers
@@ -2091,7 +2038,7 @@ export default function PublicHome() {
                               <button
                                 data-testid="button-pre-scan-skip"
                                 onClick={handlePreScanSkip}
-                                className="px-4 py-2 rounded-lg text-xs font-mono transition-colors"
+                                className="px-4 py-2 rounded-lg text-xs transition-colors"
                                 style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.5)", border: "1px solid rgba(255,255,255,0.08)" }}
                               >
                                 Skip
@@ -2101,18 +2048,18 @@ export default function PublicHome() {
                         </div>
                       )}
                       {bypassResult && (
-                        <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(0,229,255,0.18)", background: "rgba(0,229,255,0.03)" }}>
+                        <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(45,212,216,0.18)", background: "rgba(45,212,216,0.03)" }}>
                           <div className="flex items-center gap-2 mb-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />
-                            <span data-testid="text-bypass-label" className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.55)" }}>{bypassResult.label}</span>
+                            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.7)" }} />
+                            <span data-testid="text-bypass-label" className="text-xs uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.55)" }}>{bypassResult.label}</span>
                           </div>
-                          <div data-testid="text-bypass-result" className="text-2xl font-mono font-bold" style={{ color: "rgba(255,255,255,0.92)" }}>{bypassResult.result}</div>
+                          <div data-testid="text-bypass-result" className="text-2xl font-semibold" style={{ color: "rgba(255,255,255,0.92)" }}>{bypassResult.result}</div>
                           <Button
                             onClick={() => { setBypassResult(null); setInput(""); }}
                             variant="outline"
                             size="sm"
                             data-testid="button-bypass-new-run"
-                            className="border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
+                            className="border-white/10 text-white/55 hover:text-white/75 text-xs"
                           >
                             <RefreshCw className="w-3 h-3 mr-1.5" />
                             New Run
@@ -2120,10 +2067,10 @@ export default function PublicHome() {
                         </div>
                       )}
                       {viewOnly && !isAdmin && runState === "idle" && (
-                        <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(0,229,255,0.15)" }}>
+                        <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(45,212,216,0.15)" }}>
                           <div className="flex items-center gap-2">
-                            <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.88)" }} />
-                            <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.5)" }}>
+                            <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.88)" }} />
+                            <span className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>
                               Your previous run is complete. {originalCode && useCount !== null && maxUses !== null
                                 ? `Session ${useCount}/${maxUses}.`
                                 : ""}
@@ -2134,7 +2081,7 @@ export default function PublicHome() {
                             variant="outline"
                             data-testid="button-new-run-viewonly"
                             disabled={newRunLoading}
-                            className="w-full border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
+                            className="w-full border-white/10 text-white/55 hover:text-white/75 text-xs"
                           >
                             {newRunLoading ? "Preparing new run…" : "Start New Run"}
                           </Button>
@@ -2148,7 +2095,7 @@ export default function PublicHome() {
                       <AlertCircle className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
                       <div>
                         <div className="text-sm font-bold text-yellow-400/80 mb-1">Connection Error</div>
-                        <div className="text-xs text-white/55 font-mono">{error}</div>
+                        <div className="text-xs text-white/55">{error}</div>
                       </div>
                       <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-reset-error">Reset</Button>
                     </div>
@@ -2159,7 +2106,7 @@ export default function PublicHome() {
                       <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold text-red-400/80 mb-1">Execution Interrupted</div>
-                        <div className="text-xs text-white/55 font-mono">{error}</div>
+                        <div className="text-xs text-white/55">{error}</div>
                         <button
                           className="mt-2 text-xs text-white/30 hover:text-white/60 underline underline-offset-2 transition-colors flex items-center gap-1"
                           onClick={handleOpenReport}
@@ -2192,8 +2139,8 @@ export default function PublicHome() {
                               <div className="text-xs text-white/70 leading-relaxed">{clarificationQuestion}</div>
                             </div>
                             <div className="shrink-0 text-right" data-testid="text-clarification-countdown">
-                              <div className="text-xs font-mono text-amber-400/80">{Math.floor(clarificationCountdown / 60)}:{String(clarificationCountdown % 60).padStart(2, "0")}</div>
-                              <div className="text-[10px] text-white/35 mt-0.5">auto-continues</div>
+                              <div className="text-xs text-amber-400/80">{Math.floor(clarificationCountdown / 60)}:{String(clarificationCountdown % 60).padStart(2, "0")}</div>
+                              <div className="text-xs text-white/35 mt-0.5">auto-continues</div>
                             </div>
                           </div>
                           <div className="w-full h-px bg-amber-500/15" />
@@ -2239,7 +2186,7 @@ export default function PublicHome() {
                       {/* ── Engine Chamber — visible only during/after execution ── */}
                       {(runState === "running" || runState === "awaiting_clarification" || runState === "failed" || isFinished) && (
                         <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine" id="resonance-wheel"
-                          style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
+                          style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(45,212,216,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           <div className="flex justify-end w-full px-2 mb-1">
                             <WheelLegend />
                           </div>
@@ -2259,7 +2206,7 @@ export default function PublicHome() {
 
                       {/* ── Engine Telemetry Strip — visible during/after execution ── */}
                       {(runState === "running" || isFinished) && (
-                        <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.12)" }}>
+                        <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.12)" }}>
                           <EngineTelemetryStrip
                             runState={runState}
                             completedCount={completedCount}
@@ -2276,12 +2223,12 @@ export default function PublicHome() {
                             comparisonGroupStatus={comparisonGroupStatus}
                           />
                           {runState === "running" && (
-                            <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+                            <div className="h-0.5 overflow-hidden" style={{ background: "rgba(45,212,216,0.06)" }}>
                               <div className="h-full transition-all duration-700"
                                 data-testid="progress-bar"
                                 style={{
                                   width: `${smoothProgress * 100}%`,
-                                  background: "linear-gradient(90deg, rgba(0,229,255,0.88) 0%, #00e5ff 100%)",
+                                  background: "linear-gradient(90deg, rgba(45,212,216,0.88) 0%, #2DD4D8 100%)",
                                 }} />
                             </div>
                           )}
@@ -2360,7 +2307,7 @@ export default function PublicHome() {
                         return (
                           <div
                             className="flex items-stretch overflow-x-auto scrollbar-hide rounded-xl"
-                            style={{ background: "rgba(0,0,0,0.35)", border: `1px solid ${isDone ? "rgba(0,229,255,0.20)" : "rgba(0,229,255,0.10)"}` }}
+                            style={{ background: "rgba(0,0,0,0.35)", border: `1px solid ${isDone ? "rgba(45,212,216,0.20)" : "rgba(45,212,216,0.10)"}` }}
                             data-testid="result-tabs" id="output-area"
                           >
                             {tabs.map((tab, idx) => {
@@ -2374,7 +2321,7 @@ export default function PublicHome() {
                                   data-testid={`tab-${tab.key}`}
                                   onClick={() => !isDisabled && setResultTab(tab.key)}
                                   disabled={isDisabled}
-                                  className={`flex-1 min-w-0 px-3 sm:px-6 py-2.5 sm:py-3 text-[13px] sm:text-sm font-mono font-semibold tracking-wider uppercase ${isDisabled ? "cursor-not-allowed opacity-30" : "cursor-pointer"}`}
+                                  className={`flex-1 min-w-0 px-3 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-sm font-semibold tracking-wider uppercase ${isDisabled ? "cursor-not-allowed opacity-30" : "cursor-pointer"}`}
                                   style={{
                                     background: isActiveTab ? colors.bg : "transparent",
                                     color: isActiveTab ? colors.color : "rgba(255,255,255,0.45)",
@@ -2498,22 +2445,22 @@ export default function PublicHome() {
                             onClick={isAdmin ? handleReset : handleNewRun}
                             data-testid="button-run-again"
                             disabled={newRunLoading}
-                            className="w-full font-orbitron text-[12px] tracking-widest"
-                            style={{ background: "#00e5ff", color: "#0b0f14", boxShadow: "0 0 16px rgba(0,229,255,0.20)" }}
+                            className="w-full text-sm tracking-widest"
+                            style={{ background: "#2DD4D8", color: "#0b0f14", boxShadow: "0 0 16px rgba(45,212,216,0.20)" }}
                           >
                             {newRunLoading ? "Preparing new run…" : "RUN ANOTHER ANALYSIS"}
                           </Button>
 
                           {!isAdmin && !reviewSubmitted && !showFeedbackForm && !feedbackDismissed && (
-                            <div className="glass-panel rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" style={{ borderColor: "rgba(0,229,255,0.10)" }} data-testid="widget-feedback-prompt">
-                              <span className="text-xs font-mono text-white/55">Was this useful? Help improve the system.</span>
+                            <div className="glass-panel rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" style={{ borderColor: "rgba(45,212,216,0.10)" }} data-testid="widget-feedback-prompt">
+                              <span className="text-xs text-white/55">Was this useful? Help improve the system.</span>
                               <div className="flex items-center gap-2 shrink-0">
                                 <Button
                                   variant="outline"
                                   size="sm"
                                   data-testid="button-leave-feedback"
                                   onClick={() => setShowFeedbackForm(true)}
-                                  className="border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
+                                  className="border-white/10 text-white/55 hover:text-white/75 text-xs"
                                 >
                                   <MessageSquare className="w-3 h-3 mr-1.5" />
                                   Leave Feedback
@@ -2521,7 +2468,7 @@ export default function PublicHome() {
                                 <button
                                   data-testid="button-dismiss-feedback"
                                   onClick={() => setFeedbackDismissed(true)}
-                                  className="text-white/30 hover:text-white/55 transition-colors text-xs font-mono"
+                                  className="text-white/30 hover:text-white/55 transition-colors text-xs"
                                 >
                                   Not now
                                 </button>
@@ -2538,9 +2485,9 @@ export default function PublicHome() {
                           )}
 
                           {!isAdmin && reviewSubmitted && (
-                            <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(0,229,255,0.20)" }}>
-                              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.70)" }} />
-                              <span className="text-xs font-mono text-white/55">Review submitted. Thank you for your response.</span>
+                            <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(45,212,216,0.20)" }}>
+                              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(45,212,216,0.70)" }} />
+                              <span className="text-xs text-white/55">Review submitted. Thank you for your response.</span>
                             </div>
                           )}
                         </div>
@@ -2564,17 +2511,8 @@ export default function PublicHome() {
               <LegalFooterLinks />
               <PatentNoticeFooter />
 
-            </main>
-          </div>
-        </SidebarInset>
-        <PublicMobileBottomNav activeSection={activeSection} isAuthenticated={!!isAccountAuthenticated} onSelect={(s) => {
-          if (s === "execution" && !accessToken) {
-            setShowInviteGateModal(true);
-          } else {
-            setActiveSection(s);
-          }
-        }} />
-      </div>
+        </div>
+      </main>
 
 
       {showInviteGateModal && !accessToken && (
@@ -2604,7 +2542,7 @@ export default function PublicHome() {
             <Button
               variant="outline"
               size="sm"
-              className="border-white/10 text-white/55 hover:text-white/70 font-mono text-xs"
+              className="border-white/10 text-white/55 hover:text-white/70 text-xs"
               onClick={() => setShowStopConfirm(false)}
               data-testid="button-cancel-stop"
             >
@@ -2727,6 +2665,6 @@ export default function PublicHome() {
       />
 
 
-    </SidebarProvider>
+    </div>
   );
 }

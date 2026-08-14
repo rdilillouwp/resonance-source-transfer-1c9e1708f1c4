@@ -68,8 +68,8 @@ function getPhaseGroupSummary(signals: ExecutionTraceSignal[]): string | null {
 
 export function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[] }) {
   const stateColor: Record<string, string> = {
-    complete: "rgba(0,229,255,0.95)",
-    processing: "rgba(0,229,255,0.90)",
+    complete: "rgba(45,212,216,0.95)",
+    processing: "rgba(45,212,216,0.90)",
     pending: "rgba(255,255,255,0.12)",
     skipped: "rgba(255,255,255,0.06)",
     hardlock: "rgba(255,92,92,0.7)",
@@ -85,15 +85,15 @@ export function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[
       <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">
         {phases.map(p => (
           <div key={p.phaseNumber} className="flex flex-col items-center gap-0.5">
-            <div className="w-6 h-6 rounded flex items-center justify-center text-[12px] font-mono font-bold"
+            <div className="w-6 h-6 rounded flex items-center justify-center text-sm font-semibold"
               style={{ background: stateColor[p.state] || "rgba(255,255,255,0.08)", color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.55)" : "#0a0e14" }}>
               {p.phaseNumber}
             </div>
-            <span className="text-[12px] font-mono" style={{ color: stateColor[p.state] || "rgba(255,255,255,0.2)" }}>
+            <span className="text-[12px]" style={{ color: stateColor[p.state] || "rgba(255,255,255,0.2)" }}>
               {stateLabel[p.state] || p.state}
             </span>
             {p.retries > 0 && (
-              <span className="text-[12px] font-mono" style={{ color: "rgba(225,29,72,0.6)" }}>×{p.retries}</span>
+              <span className="text-[12px]" style={{ color: "rgba(225,29,72,0.6)" }}>×{p.retries}</span>
             )}
           </div>
         ))}
@@ -104,7 +104,7 @@ export function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[
 
 export function ExecutionTracePanel({ signals, isAdmin = false }: { signals: ExecutionTraceSignal[]; isAdmin?: boolean }) {
   const statusColors: Record<string, string> = {
-    PASS: "rgba(0,229,255,0.95)",
+    PASS: "rgba(45,212,216,0.95)",
     FAILED: "rgba(255,92,92,0.8)",
     BLOCKED: "rgba(225,29,72,0.7)",
     SKIPPED: "rgba(255,255,255,0.2)",
@@ -142,32 +142,32 @@ export function ExecutionTracePanel({ signals, isAdmin = false }: { signals: Exe
     const displayReason = s.blockReason ? humanizeReason(s.blockReason) : s.failureReason ? humanizeReason(s.failureReason) : s.skipReason ? humanizeReason(s.skipReason) : null;
 
     return (
-      <div key={`${s.phaseId}-${s.started}-${idx}`} className="flex flex-col gap-0.5 py-1" style={{ borderBottom: "1px solid rgba(0,229,255,0.04)" }} data-testid={`trace-signal-${s.phaseId || s.phase}`}>
+      <div key={`${s.phaseId}-${s.started}-${idx}`} className="flex flex-col gap-0.5 py-1" style={{ borderBottom: "1px solid rgba(45,212,216,0.04)" }} data-testid={`trace-signal-${s.phaseId || s.phase}`}>
         <div className="flex items-center gap-2">
-          <div className="w-5 h-5 rounded flex items-center justify-center text-[12px] font-mono font-bold shrink-0"
+          <div className="w-5 h-5 rounded flex items-center justify-center text-sm font-semibold shrink-0"
             style={{ background: statusColors[s.status] || "rgba(255,255,255,0.08)", color: s.status === "SKIPPED" ? "rgba(255,255,255,0.3)" : "#0a0e14" }}>
             {s.phase}
           </div>
-          <span className="text-[12px] font-mono font-bold shrink-0 w-16" style={{ color: statusColors[s.status] || "rgba(255,255,255,0.3)" }}>
+          <span className="text-sm font-semibold shrink-0 w-16" style={{ color: statusColors[s.status] || "rgba(255,255,255,0.3)" }}>
             {isAdmin ? s.status : (standardStatusLabels[s.status] || s.status)}
           </span>
-          <span className="text-[12px] font-mono text-white/55 flex-1 truncate">{phaseName}</span>
+          <span className="text-sm text-white/55 flex-1 truncate">{phaseName}</span>
           {isAdmin && (
-            <span className="text-[12px] font-mono text-white/55 shrink-0">
+            <span className="text-sm text-white/55 shrink-0">
               {s.dependenciesVerified ? "ok" : "check"}
             </span>
           )}
-          <span className="text-[12px] font-mono text-white/55 shrink-0">
+          <span className="text-sm text-white/55 shrink-0">
             {s.finished - s.started}ms
           </span>
         </div>
         {isAdmin && s.stepHash && (
-          <span className="text-[10px] font-mono pl-7 truncate" style={{ color: "rgba(0,229,255,0.4)" }} title={s.stepHash} data-testid={`text-step-hash-${s.phaseId || s.phase}`}>
+          <span className="text-xs pl-7 truncate" style={{ color: "rgba(45,212,216,0.4)" }} title={s.stepHash} data-testid={`text-step-hash-${s.phaseId || s.phase}`}>
             hash: {s.stepHash}
           </span>
         )}
         {isAdmin && displayReason && (
-          <span className="text-[12px] font-mono pl-7 truncate" style={{ color: s.blockReason ? "rgba(225,29,72,0.5)" : s.failureReason ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.15)" }}>
+          <span className="text-sm pl-7 truncate" style={{ color: s.blockReason ? "rgba(225,29,72,0.5)" : s.failureReason ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.15)" }}>
             {displayReason}
           </span>
         )}
@@ -179,10 +179,10 @@ export function ExecutionTracePanel({ signals, isAdmin = false }: { signals: Exe
     <SystemBundleCard title={isAdmin ? "Step Execution Trace" : "Execution Steps"} icon={Activity}>
       {coreSignals.length > 0 && (
         <div>
-          <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.88)" }}>{isAdmin ? "Core Analysis (1-16)" : "Analysis Steps"}</div>
+          <div className="text-sm uppercase tracking-widest mb-1" style={{ color: "rgba(45,212,216,0.88)" }}>{isAdmin ? "Core Analysis (1-16)" : "Analysis Steps"}</div>
           {coreSignals.map(renderSignalRow)}
           {coreGroupSummary && (
-            <div className="text-[12px] font-mono px-2 py-1.5 mt-1 rounded" style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.7)" }}>
+            <div className="text-sm px-2 py-1.5 mt-1 rounded" style={{ background: "rgba(45,212,216,0.06)", border: "1px solid rgba(45,212,216,0.12)", color: "rgba(45,212,216,0.7)" }}>
               {coreGroupSummary}
             </div>
           )}
@@ -190,9 +190,9 @@ export function ExecutionTracePanel({ signals, isAdmin = false }: { signals: Exe
       )}
       {packagingSignals.length > 0 && (
         <div className="mt-2">
-          <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.88)" }}>{isAdmin ? "Quality Assurance (17-21)" : "Quality Checks"}</div>
+          <div className="text-sm uppercase tracking-widest mb-1" style={{ color: "rgba(45,212,216,0.88)" }}>{isAdmin ? "Quality Assurance (17-21)" : "Quality Checks"}</div>
           {isAdmin && hasIncompleteCore && (
-            <div className="text-[12px] font-mono px-2 py-1 rounded mb-1" style={{ background: "rgba(225,29,72,0.08)", border: "1px solid rgba(225,29,72,0.15)", color: "rgba(225,29,72,0.6)" }}>
+            <div className="text-sm px-2 py-1 rounded mb-1" style={{ background: "rgba(225,29,72,0.08)", border: "1px solid rgba(225,29,72,0.15)", color: "rgba(225,29,72,0.6)" }}>
               Quality checks running on partial analysis results
             </div>
           )}
@@ -200,7 +200,7 @@ export function ExecutionTracePanel({ signals, isAdmin = false }: { signals: Exe
         </div>
       )}
       {signals.length === 0 && (
-        <div className="text-[12px] font-mono text-white/55">No execution signals recorded yet.</div>
+        <div className="text-sm text-white/55">No execution signals recorded yet.</div>
       )}
     </SystemBundleCard>
   );
@@ -259,17 +259,17 @@ export function ExecutionProofPanel({ proof, integrityScore }: { proof: Executio
         <SystemBundleField label="Chain Root" value={proof.hashChain.rootHash.slice(0, 16) + "..."} />
       )}
       {proof.hashChain && (
-        <div className="mt-2 pt-2" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
+        <div className="mt-2 pt-2" style={{ borderTop: "1px solid rgba(45,212,216,0.08)" }}>
           <div className="flex items-center gap-2">
             <button
               data-testid="button-verify-proof"
               onClick={handleVerify}
               disabled={verifyState === "loading"}
-              className="flex items-center gap-2 px-3 py-1.5 rounded text-[12px] font-mono font-bold transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 rounded text-sm font-semibold transition-colors"
               style={{
-                background: verifyState === "valid" ? "rgba(0,229,255,0.15)" : verifyState === "invalid" ? "rgba(255,92,92,0.15)" : "rgba(0,229,255,0.08)",
-                border: `1px solid ${verifyState === "valid" ? "rgba(0,229,255,0.3)" : verifyState === "invalid" ? "rgba(255,92,92,0.3)" : "rgba(0,229,255,0.15)"}`,
-                color: verifyState === "valid" ? "rgba(0,229,255,0.95)" : verifyState === "invalid" ? "rgba(255,92,92,0.9)" : "rgba(0,229,255,0.7)",
+                background: verifyState === "valid" ? "rgba(45,212,216,0.15)" : verifyState === "invalid" ? "rgba(255,92,92,0.15)" : "rgba(45,212,216,0.08)",
+                border: `1px solid ${verifyState === "valid" ? "rgba(45,212,216,0.3)" : verifyState === "invalid" ? "rgba(255,92,92,0.3)" : "rgba(45,212,216,0.15)"}`,
+                color: verifyState === "valid" ? "rgba(45,212,216,0.95)" : verifyState === "invalid" ? "rgba(255,92,92,0.9)" : "rgba(45,212,216,0.7)",
                 cursor: verifyState === "loading" ? "wait" : "pointer",
               }}
             >
@@ -282,16 +282,16 @@ export function ExecutionProofPanel({ proof, integrityScore }: { proof: Executio
             <Popover>
               <PopoverTrigger asChild>
                 <button type="button" className="inline-flex items-center justify-center" aria-label="Verification info" data-testid="tooltip-verify-info">
-                  <Info className="w-3 h-3 cursor-help" style={{ color: "rgba(0,229,255,0.4)" }} />
+                  <Info className="w-3 h-3 cursor-help" style={{ color: "rgba(45,212,216,0.4)" }} />
                 </button>
               </PopoverTrigger>
-              <PopoverContent side="top" className="max-w-[220px] text-[11px] px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
+              <PopoverContent side="top" className="max-w-[220px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
                 Confirms internal data integrity by re-checking stored hashes. This is not a third-party validation.
               </PopoverContent>
             </Popover>
           </div>
           {verifyDetails && (
-            <div className="mt-1.5 text-[11px] font-mono" style={{ color: verifyState === "valid" ? "rgba(0,229,255,0.6)" : "rgba(255,92,92,0.6)" }}>
+            <div className="mt-1.5 text-[11px]" style={{ color: verifyState === "valid" ? "rgba(45,212,216,0.6)" : "rgba(255,92,92,0.6)" }}>
               {verifyState === "valid" && (
                 <span data-testid="text-verify-success">{verifyDetails.stepCount} steps verified at {verifyDetails.verifiedAt ? new Date(verifyDetails.verifiedAt).toLocaleTimeString() : "now"}</span>
               )}

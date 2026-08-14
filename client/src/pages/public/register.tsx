@@ -56,40 +56,40 @@ export default function RegisterPage() {
 
       <div className="relative z-10 w-full max-w-sm space-y-6 px-4 animate-in fade-in duration-300">
         <div className="text-center space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-primary/20 border border-primary/40 flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(0,229,255,0.2)]">
+          <div className="w-12 h-12 rounded-xl bg-primary/20 border border-primary/40 flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(45,212,216,0.2)]">
             <UserPlus className="w-6 h-6 text-primary" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight" style={{ color: "rgba(229,233,240,0.92)" }} data-testid="text-register-title">
+            <h1 className="text-xl font-bold tracking-tight" style={{ color: "rgba(169,176,184,0.92)" }} data-testid="text-register-title">
               Create Account
             </h1>
-            <p className="text-sm mt-1 font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>
+            <p className="text-sm mt-1" style={{ color: "rgba(169,176,184,0.55)" }}>
               Join RESONANCE
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 rounded-xl p-6" style={{ background: "rgba(6,9,16,0.85)", border: "1px solid rgba(0,229,255,0.12)" }}>
+        <form onSubmit={handleSubmit} className="space-y-4 rounded-xl p-6" style={{ background: "rgba(6,9,16,0.85)", border: "1px solid rgba(45,212,216,0.12)" }}>
           <div className="space-y-2">
-            <label className="text-xs font-mono uppercase text-muted-foreground">Display Name</label>
+            <label className="text-xs uppercase text-muted-foreground">Display Name</label>
             <div className="relative">
-              <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(45,212,216,0.5)" }} />
               <Input
                 data-testid="input-register-name"
                 type="text"
                 placeholder="Your name"
                 value={displayName}
                 onChange={e => setDisplayName(e.target.value)}
-                className="pl-10 bg-black/50 font-mono"
+                className="pl-10 bg-black/50"
                 autoFocus
                 required
               />
             </div>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-mono uppercase text-muted-foreground">Email</label>
+            <label className="text-xs uppercase text-muted-foreground">Email</label>
             <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(45,212,216,0.5)" }} />
               <Input
                 data-testid="input-register-email"
                 type="text"
@@ -101,15 +101,15 @@ export default function RegisterPage() {
                 placeholder="you@example.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                className="pl-10 bg-black/50 font-mono"
+                className="pl-10 bg-black/50"
                 required
               />
             </div>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-mono uppercase text-muted-foreground">Password</label>
+            <label className="text-xs uppercase text-muted-foreground">Password</label>
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(45,212,216,0.5)" }} />
               <Input
                 data-testid="input-register-password"
                 type={showPassword ? "text" : "password"}
@@ -117,7 +117,7 @@ export default function RegisterPage() {
                 placeholder="Min. 8 characters"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="pl-10 pr-10 bg-black/50 font-mono"
+                className="pl-10 pr-10 bg-black/50"
                 required
                 minLength={8}
               />
@@ -133,7 +133,7 @@ export default function RegisterPage() {
           </div>
 
           {error && (
-            <p className="text-xs text-destructive font-mono" data-testid="text-register-error">{error}</p>
+            <p className="text-xs text-destructive" data-testid="text-register-error">{error}</p>
           )}
 
           <Button
@@ -145,13 +145,13 @@ export default function RegisterPage() {
             {loading ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Creating account...</> : "Create Account"}
           </Button>
 
-          <div className="text-center text-xs font-mono">
-            <span style={{ color: "rgba(229,233,240,0.45)" }}>Already have an account? </span>
+          <div className="text-center text-xs">
+            <span style={{ color: "rgba(169,176,184,0.45)" }}>Already have an account? </span>
             <button
               type="button"
               onClick={() => setLocation("/login")}
               className="transition-colors"
-              style={{ color: "rgba(0,229,255,0.7)" }}
+              style={{ color: "rgba(45,212,216,0.7)" }}
               data-testid="link-login"
             >
               Sign in
@@ -162,16 +162,16 @@ export default function RegisterPage() {
         {(oauthProviders?.google || oauthProviders?.github) && (
           <div className="space-y-3">
             <div className="relative flex items-center">
-              <div className="flex-1 h-px" style={{ background: "rgba(0,229,255,0.12)" }} />
-              <span className="px-3 text-xs font-mono" style={{ color: "rgba(229,233,240,0.4)" }}>or</span>
-              <div className="flex-1 h-px" style={{ background: "rgba(0,229,255,0.12)" }} />
+              <div className="flex-1 h-px" style={{ background: "rgba(45,212,216,0.12)" }} />
+              <span className="px-3 text-xs" style={{ color: "rgba(169,176,184,0.4)" }}>or</span>
+              <div className="flex-1 h-px" style={{ background: "rgba(45,212,216,0.12)" }} />
             </div>
             <div className="space-y-2">
               {oauthProviders?.google && (
                 <Button
                   type="button"
                   variant="outline"
-                  className="w-full font-mono text-xs"
+                  className="w-full text-xs"
                   onClick={() => { window.location.href = "/api/auth/oauth/google"; }}
                   data-testid="button-oauth-google"
                 >
@@ -182,7 +182,7 @@ export default function RegisterPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="w-full font-mono text-xs"
+                  className="w-full text-xs"
                   onClick={() => { window.location.href = "/api/auth/oauth/github"; }}
                   data-testid="button-oauth-github"
                 >
@@ -197,8 +197,8 @@ export default function RegisterPage() {
           <button
             type="button"
             onClick={() => setLocation("/")}
-            className="text-xs font-mono transition-colors"
-            style={{ color: "rgba(229,233,240,0.4)" }}
+            className="text-xs transition-colors"
+            style={{ color: "rgba(169,176,184,0.4)" }}
             data-testid="link-back-home"
           >
             Back to home

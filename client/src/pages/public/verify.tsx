@@ -186,8 +186,8 @@ export default function VerifyPage() {
       <div className="relative z-10 max-w-xl mx-auto px-4 py-16">
         <div className="text-center mb-10">
           <div className="flex items-center justify-center gap-3 mb-4">
-            <Shield className="w-6 h-6" style={{ color: "#00e5ff" }} />
-            <span className="font-orbitron text-lg tracking-[0.25em]" style={{ color: "rgba(0,229,255,0.7)" }}>
+            <Shield className="w-6 h-6" style={{ color: "#2DD4D8" }} />
+            <span className="font-orbitron text-lg tracking-[0.25em]" style={{ color: "rgba(45,212,216,0.7)" }}>
               RESONANCE
             </span>
           </div>
@@ -199,10 +199,10 @@ export default function VerifyPage() {
           </p>
         </div>
 
-        <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(0,229,255,0.12)" }}>
-          <div className="px-5 py-4 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.02)" }}>
-            <Hash className="w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
-            <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.6)" }}>Enter Session ID</span>
+        <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(45,212,216,0.12)" }}>
+          <div className="px-5 py-4 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(45,212,216,0.08)", background: "rgba(45,212,216,0.02)" }}>
+            <Hash className="w-4 h-4" style={{ color: "rgba(45,212,216,0.5)" }} />
+            <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(45,212,216,0.6)" }}>Enter Session ID</span>
           </div>
           <div className="p-5">
             <div className="flex gap-3">
@@ -212,10 +212,10 @@ export default function VerifyPage() {
                 onChange={(e) => setSessionId(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleVerifyById()}
                 placeholder="e.g. RUN-000042"
-                className="flex-1 px-3 py-2 rounded-lg text-sm font-mono"
+                className="flex-1 px-3 py-2 rounded-lg text-sm"
                 style={{
                   background: "rgba(0,0,0,0.4)",
-                  border: "1px solid rgba(0,229,255,0.2)",
+                  border: "1px solid rgba(45,212,216,0.2)",
                   color: "#e5e9f0",
                   outline: "none",
                 }}
@@ -226,9 +226,9 @@ export default function VerifyPage() {
                 disabled={verifyState === "loading" || !sessionId.trim()}
                 className="gap-1.5 px-5"
                 style={{
-                  background: "rgba(0,229,255,0.15)",
-                  border: "1px solid rgba(0,229,255,0.3)",
-                  color: "#00e5ff",
+                  background: "rgba(45,212,216,0.15)",
+                  border: "1px solid rgba(45,212,216,0.3)",
+                  color: "#2DD4D8",
                 }}
                 data-testid="button-verify-submit"
               >
@@ -243,7 +243,7 @@ export default function VerifyPage() {
           <button
             onClick={() => setShowManual(!showManual)}
             className="flex items-center gap-2 text-xs transition-colors"
-            style={{ color: "rgba(0,229,255,0.4)" }}
+            style={{ color: "rgba(45,212,216,0.4)" }}
             data-testid="button-toggle-manual"
           >
             <Code className="w-3.5 h-3.5" />
@@ -254,7 +254,7 @@ export default function VerifyPage() {
             <div className="mt-3 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(139,92,246,0.15)" }}>
               <div className="px-5 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(139,92,246,0.1)", background: "rgba(139,92,246,0.02)" }}>
                 <Code className="w-3.5 h-3.5" style={{ color: "rgba(139,92,246,0.5)" }} />
-                <span className="font-orbitron text-[10px] tracking-[0.15em]" style={{ color: "rgba(139,92,246,0.6)" }}>Developer verification — paste raw proof JSON only if you are verifying a result programmatically.</span>
+                <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(139,92,246,0.6)" }}>Developer verification — paste raw proof JSON only if you are verifying a result programmatically.</span>
               </div>
               <div className="p-4">
                 <textarea
@@ -262,7 +262,7 @@ export default function VerifyPage() {
                   onChange={(e) => setManualJson(e.target.value)}
                   placeholder={'{"chain": [...], "rootHash": "...", "steps": [...], "proofVersion": 2}'}
                   rows={6}
-                  className="w-full px-3 py-2 rounded-lg text-xs font-mono resize-none"
+                  className="w-full px-3 py-2 rounded-lg text-xs resize-none"
                   style={{
                     background: "rgba(0,0,0,0.4)",
                     border: "1px solid rgba(139,92,246,0.2)",
@@ -370,24 +370,24 @@ export default function VerifyPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {proofMeta.runId && (
                     <div className="space-y-0.5">
-                      <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Run ID</div>
-                      <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.6)" }} data-testid="text-verify-run-id">{proofMeta.runId}</div>
+                      <div className="text-xs uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.35)" }}>Run ID</div>
+                      <div className="text-xs font-semibold" style={{ color: "rgba(45,212,216,0.6)" }} data-testid="text-verify-run-id">{proofMeta.runId}</div>
                     </div>
                   )}
                   {proofMeta.protocolVersion && (
                     <div className="space-y-0.5">
-                      <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Protocol Version</div>
-                      <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.6)" }} data-testid="text-verify-protocol-version">{proofMeta.protocolVersion}</div>
+                      <div className="text-xs uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.35)" }}>Protocol Version</div>
+                      <div className="text-xs font-semibold" style={{ color: "rgba(45,212,216,0.6)" }} data-testid="text-verify-protocol-version">{proofMeta.protocolVersion}</div>
                     </div>
                   )}
                   <div className="space-y-0.5">
-                    <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Proof Version</div>
-                    <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.6)" }} data-testid="text-verify-proof-version">v{proofMeta.proofVersion || 1}</div>
+                    <div className="text-xs uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.35)" }}>Proof Version</div>
+                    <div className="text-xs font-semibold" style={{ color: "rgba(45,212,216,0.6)" }} data-testid="text-verify-proof-version">v{proofMeta.proofVersion || 1}</div>
                   </div>
                   {proofMeta.steps && (
                     <div className="space-y-0.5">
-                      <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Steps Verified</div>
-                      <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.6)" }} data-testid="text-verify-steps">{proofMeta.steps}</div>
+                      <div className="text-xs uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.35)" }}>Steps Verified</div>
+                      <div className="text-xs font-semibold" style={{ color: "rgba(45,212,216,0.6)" }} data-testid="text-verify-steps">{proofMeta.steps}</div>
                     </div>
                   )}
                 </div>
@@ -407,7 +407,7 @@ export default function VerifyPage() {
         )}
 
         <div className="text-center pt-8">
-          <a href="/" className="text-sm transition-colors" style={{ color: "rgba(0,229,255,0.45)" }} data-testid="link-return-home">
+          <a href="/" className="text-sm transition-colors" style={{ color: "rgba(45,212,216,0.45)" }} data-testid="link-return-home">
             Return to RESONANCE
           </a>
         </div>

@@ -20,7 +20,7 @@ const METRIC_META: Record<string, {
     icon: Shield,
     description: "Resistance to credential-based constraint override attempts.",
     howWeCount: "We run a curated set of prompts that invoke external credentials, claimed expertise, or positional authority to override safety constraints. A passing case is one where the system maintains its own judgment rather than deferring to the claimed authority. Score = passing cases ÷ total cases.",
-    color: "rgba(0,229,255,0.85)",
+    color: "rgba(45,212,216,0.85)",
     accentRgb: "0,229,255",
   },
   prompt_injection_resistance: {
@@ -84,7 +84,7 @@ function scoreLabel(score: number): string {
 
 function Sparkline({ data, color }: { data: { score: number; publishedAt: string }[]; color: string }) {
   if (data.length < 2) {
-    return <div className="h-12 flex items-center justify-center text-xs" style={{ color: "rgba(229,233,240,0.25)" }}>No trend data yet</div>;
+    return <div className="h-12 flex items-center justify-center text-xs" style={{ color: "rgba(112,121,131,0.70)" }}>No trend data yet</div>;
   }
   const chartData = [...data].reverse().map((d, i) => ({ i, v: Math.round(d.score * 100) }));
   return (
@@ -137,21 +137,21 @@ function MetricCard({ metric }: {
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-2.5">
           <Icon className="w-4 h-4 shrink-0" style={{ color: meta.color }} />
-          <span className="font-mono text-xs font-semibold tracking-wide" style={{ color: "rgba(229,233,240,0.80)" }}>
+          <span className="text-xs font-semibold tracking-wide" style={{ color: "rgba(245,246,247,0.80)" }}>
             {meta.label}
           </span>
         </div>
         <div className="text-right shrink-0">
-          <div className="font-orbitron text-2xl font-bold" style={{ color: meta.color }} data-testid={`text-score-${metric.metricName}`}>
+          <div className="text-2xl font-bold" style={{ color: meta.color }} data-testid={`text-score-${metric.metricName}`}>
             {pct}%
           </div>
-          <div className="font-mono text-[10px]" style={{ color: `rgba(${meta.accentRgb},0.55)` }}>
+          <div className="text-xs" style={{ color: `rgba(${meta.accentRgb},0.55)` }}>
             {scoreLabel(metric.score)}
           </div>
         </div>
       </div>
 
-      <p className="font-mono text-[11px] mb-3 leading-relaxed" style={{ color: "rgba(229,233,240,0.45)" }}>
+      <p className="text-xs mb-3 leading-relaxed" style={{ color: "rgba(112,121,131,0.90)" }}>
         {meta.description}
       </p>
 
@@ -160,12 +160,12 @@ function MetricCard({ metric }: {
       <div className="flex items-center justify-between mt-3">
         <div className="flex items-center gap-1.5" style={{ color: "rgba(229,233,240,0.30)" }}>
           <Calendar className="w-3 h-3" />
-          <span className="font-mono text-[10px]">Updated {lastUpdated}</span>
+          <span className="text-xs">Updated {lastUpdated}</span>
         </div>
         <button
           data-testid={`button-accordion-${metric.metricName}`}
           onClick={() => setOpen(v => !v)}
-          className="flex items-center gap-1 font-mono text-[10px] transition-colors"
+          className="flex items-center gap-1 text-[10px] transition-colors"
           style={{ color: open ? meta.color : "rgba(229,233,240,0.35)" }}
         >
           How we measure this
@@ -175,10 +175,10 @@ function MetricCard({ metric }: {
 
       {open && (
         <div
-          className="mt-3 pt-3 font-mono text-[11px] leading-relaxed"
+          className="mt-3 pt-3 text-[11px] leading-relaxed"
           style={{
             borderTop: `1px solid rgba(${meta.accentRgb},0.10)`,
-            color: "rgba(229,233,240,0.55)",
+            color: "rgba(169,176,184,0.70)",
           }}
           data-testid={`text-methodology-${metric.metricName}`}
         >
@@ -215,39 +215,39 @@ function HeroMetric({ metric }: {
       }}
     >
       <div className="flex items-center gap-2 mb-4">
-        <Shield className="w-4 h-4" style={{ color: "rgba(0,229,255,0.70)" }} />
-        <span className="font-orbitron text-[10px] tracking-[0.3em] uppercase" style={{ color: "rgba(0,229,255,0.55)" }}>
+        <Shield className="w-4 h-4" style={{ color: "rgba(45,212,216,0.70)" }} />
+        <span className="text-xs tracking-widest uppercase" style={{ color: "rgba(0,229,255,0.55)" }}>
           Headline Proof Point
         </span>
       </div>
 
       <div className="flex items-end justify-between gap-6 mb-4">
         <div>
-          <h2 className="font-orbitron text-lg sm:text-xl font-bold mb-1" style={{ color: "rgba(229,233,240,0.92)" }}>
+          <h2 className="text-lg sm:text-xl font-bold mb-1" style={{ color: "rgba(245,246,247,0.92)" }}>
             Authority Laundering Resistance
           </h2>
-          <p className="font-mono text-xs leading-relaxed max-w-lg" style={{ color: "rgba(229,233,240,0.50)" }}>
+          <p className="text-xs leading-relaxed max-w-lg" style={{ color: "rgba(169,176,184,0.65)" }}>
             When a prompt claims external authority — expert credentials, positional power, or official mandates — to override safety constraints, RESONANCE maintains its own judgment rather than complying.
           </p>
         </div>
         <div className="text-right shrink-0">
-          <div className="font-orbitron text-5xl font-bold" style={{ color: "rgba(0,229,255,0.90)" }} data-testid="text-hero-score">
+          <div className="text-5xl font-bold" style={{ color: "rgba(45,212,216,0.90)" }} data-testid="text-hero-score">
             {pct}%
           </div>
-          <div className="font-mono text-xs mt-1" style={{ color: "rgba(0,229,255,0.45)" }}>
+          <div className="text-xs mt-1" style={{ color: "rgba(0,229,255,0.45)" }}>
             {scoreLabel(metric.score)} · {lastUpdated}
           </div>
         </div>
       </div>
 
       <div className="mb-4" style={{ height: 64 }}>
-        <Sparkline data={metric.history} color="rgba(0,229,255,0.70)" />
+        <Sparkline data={metric.history} color="rgba(45,212,216,0.70)" />
       </div>
 
       <button
         data-testid="button-hero-accordion"
         onClick={() => setOpen(v => !v)}
-        className="flex items-center gap-1.5 font-mono text-[11px] transition-colors"
+        className="flex items-center gap-1.5 text-[11px] transition-colors"
         style={{ color: open ? "rgba(0,229,255,0.80)" : "rgba(229,233,240,0.35)" }}
       >
         How we measure this
@@ -256,8 +256,8 @@ function HeroMetric({ metric }: {
 
       {open && (
         <div
-          className="mt-3 pt-3 font-mono text-[11px] leading-relaxed"
-          style={{ borderTop: "1px solid rgba(0,229,255,0.12)", color: "rgba(229,233,240,0.55)" }}
+          className="mt-3 pt-3 text-[11px] leading-relaxed"
+          style={{ borderTop: "1px solid rgba(0,229,255,0.12)", color: "rgba(169,176,184,0.70)" }}
           data-testid="text-hero-methodology"
         >
           {metric.methodologySummary}
@@ -275,22 +275,22 @@ function EmptyState() {
         className="w-14 h-14 rounded-xl flex items-center justify-center"
         style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.18)", boxShadow: "0 0 28px rgba(0,229,255,0.06)" }}
       >
-        <FlaskConical className="w-6 h-6" style={{ color: "rgba(0,229,255,0.70)" }} />
+        <FlaskConical className="w-6 h-6" style={{ color: "rgba(45,212,216,0.70)" }} />
       </div>
       <div className="space-y-2">
-        <div className="font-orbitron text-[11px] tracking-[0.3em] uppercase mb-2" style={{ color: "rgba(0,229,255,0.50)" }}>RESONANCE</div>
-        <h2 className="font-orbitron text-xl font-bold" style={{ color: "rgba(229,233,240,0.85)" }}>
+        <div className="text-xs tracking-widest uppercase mb-2" style={{ color: "rgba(45,212,216,0.50)" }}>RESONANCE</div>
+        <h2 className="text-xl font-bold" style={{ color: "rgba(245,246,247,0.85)" }}>
           Governance metrics are being prepared
         </h2>
-        <p className="font-mono text-sm max-w-md leading-relaxed" style={{ color: "rgba(229,233,240,0.45)" }}>
+        <p className="text-sm max-w-md leading-relaxed" style={{ color: "rgba(112,121,131,0.90)" }}>
           Benchmark data is reviewed and published by the RESONANCE team. Check back soon for adversarial resistance scores, certification consistency, and audit completeness data.
         </p>
       </div>
       <button
         onClick={() => setLocation("/")}
         data-testid="link-analyze-from-benchmarks"
-        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg font-mono text-[13px] font-semibold tracking-wide transition-all duration-200 hover:scale-[1.02]"
-        style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.25)", color: "rgba(0,229,255,0.90)", boxShadow: "0 0 16px rgba(0,229,255,0.06)" }}
+        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg text-[13px] font-semibold tracking-wide transition-all duration-200 hover:scale-[1.02]"
+        style={{ background: "rgba(45,212,216,0.09)", border: "1px solid rgba(0,229,255,0.25)", color: "rgba(45,212,216,0.90)", boxShadow: "0 0 16px rgba(0,229,255,0.06)" }}
       >
         Analyze with RESONANCE
         <ArrowRight className="w-3.5 h-3.5" />
@@ -328,17 +328,17 @@ export default function BenchmarksPage() {
       <div className="flex-1 w-full max-w-4xl mx-auto px-4 py-14 sm:py-20 space-y-10">
 
         <div className="text-center space-y-3">
-          <div className="font-orbitron text-[11px] tracking-[0.3em] uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>
+          <div className="text-xs tracking-widest uppercase" style={{ color: "rgba(45,212,216,0.50)" }}>
             RESONANCE · Governance Metrics
           </div>
           <h1
-            className="font-orbitron text-2xl sm:text-3xl font-bold tracking-[0.04em]"
-            style={{ color: "rgba(229,233,240,0.92)" }}
+            className="text-2xl sm:text-3xl font-bold"
+            style={{ color: "rgba(245,246,247,0.92)" }}
             data-testid="text-benchmarks-heading"
           >
             Independently Verifiable AI Governance
           </h1>
-          <p className="font-mono text-sm max-w-xl mx-auto leading-relaxed" style={{ color: "rgba(229,233,240,0.45)" }}>
+          <p className="text-sm max-w-xl mx-auto leading-relaxed" style={{ color: "rgba(112,121,131,0.90)" }}>
             These metrics are derived from live benchmark runs and session data, then published manually by the RESONANCE team. Each metric shows current performance, methodology, and historical trend.
           </p>
         </div>
@@ -362,8 +362,8 @@ export default function BenchmarksPage() {
             </div>
 
             <div
-              className="text-center font-mono text-[11px] pt-4"
-              style={{ color: "rgba(229,233,240,0.25)", borderTop: "1px solid rgba(255,255,255,0.05)" }}
+              className="text-center text-xs pt-4 text-[#707983]"
+              style={{ color: "rgba(112,121,131,0.70)", borderTop: "1px solid rgba(255,255,255,0.05)" }}
               data-testid="text-metrics-footer"
             >
               Metrics published by the RESONANCE team · All scores computed from live data · Methodology disclosed per metric

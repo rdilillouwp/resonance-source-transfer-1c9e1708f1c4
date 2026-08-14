@@ -184,20 +184,20 @@ function FAQItemBlock({ item, idx }: { item: FAQItem; idx: number }) {
         aria-expanded={open}
       >
         <span
-          className="text-sm font-mono font-semibold leading-snug group-hover:opacity-100 transition-opacity"
-          style={{ color: open ? "rgba(0,229,255,0.88)" : "rgba(229,233,240,0.82)" }}
+          className="text-sm font-semibold leading-snug group-hover:opacity-100 transition-opacity"
+          style={{ color: open ? "rgba(45,212,216,0.88)" : "rgba(229,233,240,0.82)" }}
         >
           {item.q}
         </span>
         <ChevronDown
           className={`w-4 h-4 shrink-0 mt-0.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-          style={{ color: "rgba(0,229,255,0.50)" }}
+          style={{ color: "rgba(45,212,216,0.50)" }}
         />
       </button>
       {open && (
         <div className="pb-4 space-y-2.5">
           {answers.map((para, i) => (
-            <p key={i} className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>
+            <p key={i} className="text-sm leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>
               {para}
             </p>
           ))}
@@ -218,7 +218,7 @@ export default function FAQPage() {
       <div className="max-w-3xl mx-auto px-4 py-12">
         <button
           onClick={() => setLocation("/")}
-          className="flex items-center gap-1.5 text-[11px] font-mono text-white/40 hover:text-white/65 transition-colors mb-8"
+          className="flex items-center gap-1.5 text-xs text-white/40 hover:text-white/65 transition-colors mb-8"
           data-testid="button-back-home-faq"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -226,13 +226,13 @@ export default function FAQPage() {
         </button>
 
         <h1
-          className="text-3xl font-mono font-bold mb-2"
-          style={{ color: "rgba(0,229,255,0.9)" }}
+          className="text-3xl font-semibold mb-2"
+          style={{ color: "rgba(45,212,216,0.9)" }}
           data-testid="text-faq-title"
         >
           Frequently Asked Questions
         </h1>
-        <p className="text-sm font-mono leading-relaxed mb-10" style={{ color: "rgba(229,233,240,0.50)" }}>
+        <p className="text-sm leading-relaxed mb-10" style={{ color: "rgba(229,233,240,0.50)" }}>
           Resonance checks an answer before releasing it and tells you what survives the analysis.
         </p>
 
@@ -240,8 +240,8 @@ export default function FAQPage() {
           {FAQ_SECTIONS.map((section) => (
             <section key={section.id} data-testid={`faq-section-${section.id}`}>
               <h2
-                className="text-[13px] font-mono font-bold uppercase tracking-widest mb-4 pb-2"
-                style={{ color: "rgba(0,229,255,0.65)", borderBottom: "1px solid rgba(0,229,255,0.10)" }}
+                className="text-[13px] font-semibold uppercase tracking-widest mb-4 pb-2"
+                style={{ color: "rgba(45,212,216,0.65)", borderBottom: "1px solid rgba(45,212,216,0.10)" }}
                 data-testid={`faq-section-title-${section.id}`}
               >
                 {section.title}
@@ -257,13 +257,13 @@ export default function FAQPage() {
 
         <div
           className="mt-12 rounded-xl p-5"
-          style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.10)" }}
+          style={{ background: "rgba(45,212,216,0.03)", border: "1px solid rgba(45,212,216,0.10)" }}
           data-testid="faq-cta"
         >
-          <p className="text-sm font-mono font-semibold mb-1" style={{ color: "rgba(0,229,255,0.80)" }}>
+          <p className="text-sm font-semibold mb-1" style={{ color: "rgba(45,212,216,0.80)" }}>
             Have a question not answered here?
           </p>
-          <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.50)" }}>
+          <p className="text-sm leading-relaxed" style={{ color: "rgba(229,233,240,0.50)" }}>
             Contact us through the platform or request API access for enterprise inquiries. For legal or compliance questions, consult qualified professional counsel.
           </p>
         </div>

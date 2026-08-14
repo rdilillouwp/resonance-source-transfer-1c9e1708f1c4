@@ -1,5 +1,5 @@
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Switch, Route, useLocation, useParams } from "wouter";
-import { useState, useEffect, lazy, Suspense } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -15,6 +15,7 @@ import { AdminGuard } from "@/components/admin-guard";
 import { PublicLayoutWrapper } from "@/components/home/public-layout-wrapper";
 
 const PublicHome = lazy(() => import("@/pages/public/home"));
+
 const SessionView = lazy(() => import("@/pages/public/session-view"));
 const ProfilePage = lazy(() => import("@/pages/public/profile"));
 const PricingPage = lazy(() => import("@/pages/public/pricing"));
@@ -210,6 +211,7 @@ function AppRouter() {
           <Route path="/patent-validation">{() => <PublicLayoutWrapper><PatentValidationPage /></PublicLayoutWrapper>}</Route>
           <Route path="/faq" component={FAQPage} />
           <Route path="/analyze">{() => <Redirect to="/" />}</Route>
+          <Route path="/compare">{() => <PublicLayoutWrapper><PublicHome /></PublicLayoutWrapper>}</Route>
           <Route path="/dashboard">{() => <Redirect to="/" />}</Route>
           <Route path="/execution">{() => <Redirect to="/" />}</Route>
           <Route path="/admin" nest component={AdminPanel} />

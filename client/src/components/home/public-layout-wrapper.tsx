@@ -1,32 +1,18 @@
-import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
-import { SystemStatusBar } from "@/components/home/status-bar";
-import type { Section } from "./types";
-import { useLocation } from "wouter";
-import { useAuth } from "@/lib/auth";
-
-const ROUTE_TO_SECTION: Record<string, Section> = {
-  "/": "runtime",
-};
+import { PublicNav } from "@/components/layout/public-nav";
+import { LegalFooterLinks } from "@/components/legal-footer"; // Let's keep a simplified footer
 
 export function PublicLayoutWrapper({ children }: { children: React.ReactNode }) {
-  const [location, setLocation] = useLocation();
-  const { user } = useAuth();
-
-  const activeSection = ROUTE_TO_SECTION[location] ?? "runtime";
-
-  const handleSelect = (s: Section) => {
-    if (s === "execution") {
-      setLocation("/?mode=analyze");
-    } else {
-      setLocation("/");
-    }
-  };
-
   return (
-    <>
-      <SystemStatusBar />
-      {children}
-      <PublicMobileBottomNav activeSection={activeSection} onSelect={handleSelect} isAuthenticated={!!user} />
-    </>
+    <div className="min-h-[100dvh] flex flex-col bg-[#0B0D10] text-[#F5F6F7]">
+      <PublicNav />
+      <main className="flex-1 flex flex-col">
+        {children}
+      </main>
+      <footer className="border-t border-white/5 py-8 mt-12 bg-[#0B0D10]">
+        <div className="max-w-7xl mx-auto px-4 md:px-8">
+          <LegalFooterLinks />
+        </div>
+      </footer>
+    </div>
   );
 }

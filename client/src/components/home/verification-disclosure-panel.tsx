@@ -74,7 +74,7 @@ export function VerificationDisclosurePanel({
   return (
     <div className="px-1" data-testid="verification-disclosure-panel">
       <p
-        className="text-[10px] font-mono leading-relaxed px-3 mb-1"
+        className="text-xs leading-relaxed px-3 mb-1"
         style={{ color: "rgba(255,255,255,0.32)" }}
         data-testid="text-verification-summary-line"
       >
@@ -85,8 +85,8 @@ export function VerificationDisclosurePanel({
         className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded transition-colors hover:bg-white/[0.02]"
         style={{
           background: "transparent",
-          border: "1px solid rgba(0,229,255,0.12)",
-          color: "rgba(0,229,255,0.72)",
+          border: "1px solid rgba(45,212,216,0.12)",
+          color: "rgba(45,212,216,0.72)",
           fontFamily: "ui-monospace, monospace",
           fontSize: "11px",
           fontWeight: 500,
@@ -96,7 +96,7 @@ export function VerificationDisclosurePanel({
         data-testid="toggle-verification-disclosure"
       >
         <span className="flex items-center gap-1.5">
-          <Lock className="w-3 h-3 opacity-70" style={{ color: "rgba(0,229,255,0.80)" }} />
+          <Lock className="w-3 h-3 opacity-70" style={{ color: "rgba(45,212,216,0.80)" }} />
           Verify this analysis
         </span>
         {open ? <ChevronDown className="w-3 h-3 opacity-50" /> : <ChevronRight className="w-3 h-3 opacity-50" />}
@@ -106,18 +106,18 @@ export function VerificationDisclosurePanel({
         <div
           className="mt-1.5 mx-0.5 mb-2 rounded-lg p-3 space-y-3"
           style={{
-            background: "rgba(0,229,255,0.018)",
-            border: "1px solid rgba(0,229,255,0.12)",
-            boxShadow: "inset 0 0 0 1px rgba(0,229,255,0.04)",
+            background: "rgba(45,212,216,0.018)",
+            border: "1px solid rgba(45,212,216,0.12)",
+            boxShadow: "inset 0 0 0 1px rgba(45,212,216,0.04)",
           }}
           data-testid="verification-disclosure-content"
         >
           {runId && (
             <div data-testid="block-run-id">
-              <div className="text-[10px] font-mono uppercase tracking-wider mb-0.5" style={{ color: "rgba(255,255,255,0.32)" }}>
+              <div className="text-xs uppercase tracking-wider mb-0.5" style={{ color: "rgba(255,255,255,0.32)" }}>
                 Run ID
               </div>
-              <div className="text-[11px] font-mono break-all" style={{ color: "rgba(255,255,255,0.72)" }} data-testid="text-run-id">
+              <div className="text-xs break-all" style={{ color: "rgba(255,255,255,0.72)" }} data-testid="text-run-id">
                 {runId}
               </div>
             </div>
@@ -125,10 +125,10 @@ export function VerificationDisclosurePanel({
 
           {verificationHash && (
             <div data-testid="block-verification-hash">
-              <div className="text-[10px] font-mono uppercase tracking-wider mb-0.5" style={{ color: "rgba(255,255,255,0.32)" }}>
+              <div className="text-xs uppercase tracking-wider mb-0.5" style={{ color: "rgba(255,255,255,0.32)" }}>
                 Verification Hash
               </div>
-              <div className="text-[11px] font-mono break-all" style={{ color: "rgba(255,255,255,0.72)" }} data-testid="text-verification-hash">
+              <div className="text-xs break-all" style={{ color: "rgba(255,255,255,0.72)" }} data-testid="text-verification-hash">
                 {displayHash}
               </div>
             </div>
@@ -137,18 +137,18 @@ export function VerificationDisclosurePanel({
           {steps.length > 0 && (
             isAdmin ? (
               <div data-testid="block-steps-completed">
-                <div className="text-[10px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(255,255,255,0.32)" }}>
+                <div className="text-xs uppercase tracking-wider mb-1" style={{ color: "rgba(255,255,255,0.32)" }}>
                   Steps Completed
                 </div>
                 <div className="flex flex-wrap gap-1" data-testid="list-completed-steps">
                   {steps.map(step => (
                     <span
                       key={step}
-                      className="text-[10px] font-mono px-1.5 py-0.5 rounded"
+                      className="text-xs px-1.5 py-0.5 rounded"
                       style={{
-                        background: "rgba(0,229,255,0.05)",
-                        border: "1px solid rgba(0,229,255,0.10)",
-                        color: "rgba(0,229,255,0.65)",
+                        background: "rgba(45,212,216,0.05)",
+                        border: "1px solid rgba(45,212,216,0.10)",
+                        color: "rgba(45,212,216,0.65)",
                       }}
                       data-testid={`step-label-${step.replace(" ", "-").toLowerCase()}`}
                     >
@@ -159,7 +159,7 @@ export function VerificationDisclosurePanel({
               </div>
             ) : (
               <div data-testid="block-steps-completed">
-                <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.32)" }} data-testid="text-steps-count">
+                <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.32)" }} data-testid="text-steps-count">
                   {stepCount} verification steps completed
                 </span>
               </div>
@@ -167,7 +167,7 @@ export function VerificationDisclosurePanel({
           )}
 
           <p
-            className="text-[10px] font-mono leading-relaxed"
+            className="text-xs leading-relaxed"
             style={{ color: "rgba(255,255,255,0.38)" }}
             data-testid="text-reproducibility-note"
           >
@@ -179,11 +179,11 @@ export function VerificationDisclosurePanel({
               <button
                 onClick={handleDownloadCertificate}
                 disabled={downloadingCert}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[10px] font-mono transition-all duration-200 hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs transition-all duration-200 hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{
-                  background: "rgba(0,229,255,0.07)",
-                  border: "1px solid rgba(0,229,255,0.18)",
-                  color: "rgba(0,229,255,0.82)",
+                  background: "rgba(45,212,216,0.07)",
+                  border: "1px solid rgba(45,212,216,0.18)",
+                  color: "rgba(45,212,216,0.82)",
                 }}
                 data-testid="button-download-verification-certificate"
               >
@@ -194,7 +194,7 @@ export function VerificationDisclosurePanel({
             {onReproduce && (
               <button
                 onClick={onReproduce}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[10px] font-mono transition-all duration-200 hover:opacity-80"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs transition-all duration-200 hover:opacity-80"
                 style={{
                   background: "rgba(255,255,255,0.04)",
                   border: "1px solid rgba(255,255,255,0.09)",

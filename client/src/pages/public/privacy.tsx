@@ -15,7 +15,7 @@ export default function PrivacyPolicyPage() {
       <div className="max-w-3xl mx-auto px-4 py-12">
         <button
           onClick={() => setLocation("/")}
-          className="flex items-center gap-1.5 text-[11px] font-mono text-white/40 hover:text-white/65 transition-colors mb-8"
+          className="flex items-center gap-1.5 text-xs text-white/40 hover:text-white/65 transition-colors mb-8"
           data-testid="button-back-home"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -23,17 +23,17 @@ export default function PrivacyPolicyPage() {
         </button>
 
         <h1
-          className="text-3xl font-mono font-bold mb-2"
-          style={{ color: "rgba(0,229,255,0.9)" }}
+          className="text-3xl font-semibold mb-2"
+          style={{ color: "rgba(45,212,216,0.9)" }}
           data-testid="text-privacy-title"
         >
           Privacy Policy
         </h1>
-        <p className="text-sm font-mono text-white/40 mb-10">
+        <p className="text-sm text-white/40 mb-10">
           Last updated: March 2026
         </p>
 
-        <div className="space-y-8 text-sm font-mono text-white/65 leading-relaxed">
+        <div className="space-y-8 text-sm text-white/65 leading-relaxed">
           <section>
             <p>
               This Privacy Policy describes how RESONANCE ("we," "us," or "the service") collects, uses, stores, and protects your information. We are committed to transparency about our data practices and to protecting your privacy.
@@ -155,8 +155,8 @@ export default function PrivacyPolicyPage() {
         </div>
 
         <div className="mt-12 pt-6 border-t border-white/10">
-          <p className="text-[11px] font-mono text-white/40 text-center">
-            See also: <Link href="/terms" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="link-terms-from-privacy">Terms of Use</Link> · <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="link-ai-disclosure-from-privacy">AI & Data Disclosure</Link>
+          <p className="text-xs text-white/40 text-center">
+            See also: <Link href="/terms" className="underline" style={{ color: "rgba(45,212,216,0.65)" }} data-testid="link-terms-from-privacy">Terms of Use</Link> · <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(45,212,216,0.65)" }} data-testid="link-ai-disclosure-from-privacy">AI & Data Disclosure</Link>
           </p>
         </div>
 

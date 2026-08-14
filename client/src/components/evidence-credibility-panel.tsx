@@ -188,19 +188,19 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
         <CardContent>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             <div className="text-center p-2 rounded bg-muted/30" data-testid="stat-total-items">
-              <div className="text-lg font-bold font-mono">{summary.totalItems}</div>
+              <div className="text-lg font-bold">{summary.totalItems}</div>
               <div className="text-xs text-muted-foreground uppercase">Evidence Items</div>
             </div>
             <div className="text-center p-2 rounded bg-muted/30" data-testid="stat-total-claims">
-              <div className="text-lg font-bold font-mono">{summary.totalClaims}</div>
+              <div className="text-lg font-bold">{summary.totalClaims}</div>
               <div className="text-xs text-muted-foreground uppercase">Claims</div>
             </div>
             <div className="text-center p-2 rounded bg-muted/30" data-testid="stat-total-conflicts">
-              <div className="text-lg font-bold font-mono">{summary.totalConflicts}</div>
+              <div className="text-lg font-bold">{summary.totalConflicts}</div>
               <div className="text-xs text-muted-foreground uppercase">Conflicts</div>
             </div>
             <div className="text-center p-2 rounded bg-muted/30" data-testid="stat-elimination-eligible">
-              <div className="text-lg font-bold font-mono">{summary.eliminationEligibleCount}</div>
+              <div className="text-lg font-bold">{summary.eliminationEligibleCount}</div>
               <div className="text-xs text-muted-foreground uppercase">Elimination Ready</div>
             </div>
           </div>

@@ -82,7 +82,7 @@ export default function TermsPage() {
       <div className="max-w-3xl mx-auto px-4 py-12">
         <button
           onClick={() => setLocation("/pricing")}
-          className="flex items-center gap-1.5 text-[11px] font-mono text-white/40 hover:text-white/65 transition-colors mb-8"
+          className="flex items-center gap-1.5 text-xs text-white/40 hover:text-white/65 transition-colors mb-8"
           data-testid="button-back-to-pricing"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -90,17 +90,17 @@ export default function TermsPage() {
         </button>
 
         <h1
-          className="text-3xl font-mono font-bold mb-2"
-          style={{ color: "rgba(0,229,255,0.9)" }}
+          className="text-3xl font-semibold mb-2"
+          style={{ color: "rgba(45,212,216,0.9)" }}
           data-testid="text-terms-title"
         >
           Terms of Use
         </h1>
-        <p className="text-sm font-mono text-white/40 mb-10">
+        <p className="text-sm text-white/40 mb-10">
           Last updated: June 2026
         </p>
 
-        <div className="space-y-8 text-sm font-mono text-white/65 leading-relaxed">
+        <div className="space-y-8 text-sm text-white/65 leading-relaxed">
           <section>
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-overview">1. Service Overview</h2>
             <p className="mb-3">
@@ -204,7 +204,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-data">8. Data & Privacy</h2>
             <p className="mb-3">
-              Your privacy matters to us. The following summarizes how we handle your data. For full details, please review our <Link href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.85)" }} data-testid="link-privacy-inline">Privacy Policy</Link>.
+              Your privacy matters to us. The following summarizes how we handle your data. For full details, please review our <Link href="/privacy" className="underline" style={{ color: "rgba(45,212,216,0.85)" }} data-testid="link-privacy-inline">Privacy Policy</Link>.
             </p>
             <ul className="list-disc list-inside space-y-1.5 text-white/55 ml-2">
               <li>Input data submitted through the service is processed according to your selected protocol tier and stored securely for the purpose of delivering your results.</li>
@@ -228,7 +228,7 @@ export default function TermsPage() {
               <li>AI-generated outputs carry no guarantee of uniqueness. Similar inputs may produce similar outputs for different users.</li>
             </ul>
             <p className="mt-3">
-              For more details, see our <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(0,229,255,0.85)" }} data-testid="link-ai-disclosure-inline">AI & Data Disclosure</Link>.
+              For more details, see our <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(45,212,216,0.85)" }} data-testid="link-ai-disclosure-inline">AI & Data Disclosure</Link>.
             </p>
           </section>
 
@@ -295,8 +295,8 @@ export default function TermsPage() {
               immediate termination of access, legal action, and claims for damages
               under applicable patent, copyright, and trade secret laws.
             </p>
-            <div className="rounded-md px-4 py-3" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}>
-              <p className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(0,229,255,0.55)" }} data-testid="text-patent-canonical">
+            <div className="rounded-md px-4 py-3" style={{ background: "rgba(45,212,216,0.04)", border: "1px solid rgba(45,212,216,0.15)" }}>
+              <p className="text-xs leading-relaxed" style={{ color: "rgba(45,212,216,0.55)" }} data-testid="text-patent-canonical">
                 {PATENT_NOTICE_FULL}
               </p>
             </div>
@@ -349,17 +349,17 @@ export default function TermsPage() {
               <div className="text-center space-y-3">
                 <div className="flex items-center justify-center gap-2">
                   <CheckCircle2 className="w-5 h-5 text-green-400" />
-                  <span className="text-sm font-mono text-green-400/80">Terms already accepted</span>
+                  <span className="text-sm text-green-400/80">Terms already accepted</span>
                 </div>
-                <p className="text-[10px] font-mono text-white/30">
+                <p className="text-xs text-white/30">
                   Accepted on {termsStatus?.acceptedAt ? new Date(termsStatus.acceptedAt).toLocaleDateString() : "a previous date"}
                 </p>
                 <Button
                   className="font-mono text-xs tracking-wide"
                   style={{
-                    background: "rgba(0,229,255,0.15)",
-                    border: "1px solid rgba(0,229,255,0.25)",
-                    color: "rgba(0,229,255,0.85)",
+                    background: "rgba(45,212,216,0.15)",
+                    border: "1px solid rgba(45,212,216,0.25)",
+                    color: "rgba(45,212,216,0.85)",
                   }}
                   onClick={() => setLocation(selectedPlan ? `/pricing?plan=${selectedPlan}&termsAccepted=true` : "/pricing")}
                   data-testid="button-back-to-pricing-accepted"
@@ -377,18 +377,18 @@ export default function TermsPage() {
                     className="mt-1 accent-cyan-500 w-4 h-4 cursor-pointer"
                     data-testid="checkbox-accept-terms"
                   />
-                  <span className="text-[11px] font-mono text-white/50 group-hover:text-white/65 transition-colors">
+                  <span className="text-xs text-white/50 group-hover:text-white/65 transition-colors">
                     I have read, understood, and agree to be bound by these Terms of Use, including
-                    the automatic overage billing provisions described in Section 4, the <Link href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.65)" }}>Privacy Policy</Link>, and the <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(0,229,255,0.65)" }}>AI & Data Disclosure</Link>.
+                    the automatic overage billing provisions described in Section 4, the <Link href="/privacy" className="underline" style={{ color: "rgba(45,212,216,0.65)" }}>Privacy Policy</Link>, and the <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(45,212,216,0.65)" }}>AI & Data Disclosure</Link>.
                   </span>
                 </label>
 
                 <Button
-                  className="w-full font-mono text-xs tracking-wide"
+                  className="w-full text-xs tracking-wide"
                   style={{
-                    background: checkboxChecked ? "rgba(0,229,255,0.15)" : "rgba(255,255,255,0.03)",
-                    border: `1px solid ${checkboxChecked ? "rgba(0,229,255,0.25)" : "rgba(255,255,255,0.08)"}`,
-                    color: checkboxChecked ? "rgba(0,229,255,0.85)" : "rgba(255,255,255,0.25)",
+                    background: checkboxChecked ? "rgba(45,212,216,0.15)" : "rgba(255,255,255,0.03)",
+                    border: `1px solid ${checkboxChecked ? "rgba(45,212,216,0.25)" : "rgba(255,255,255,0.08)"}`,
+                    color: checkboxChecked ? "rgba(45,212,216,0.85)" : "rgba(255,255,255,0.25)",
                   }}
                   disabled={!checkboxChecked || acceptTermsMutation.isPending}
                   onClick={handleAcceptTerms}
@@ -405,7 +405,7 @@ export default function TermsPage() {
                 </Button>
 
                 {!hasSession && (
-                  <p className="text-[9px] font-mono text-white/25 text-center">
+                  <p className="text-xs text-white/25 text-center">
                     Sign in with an invite code to accept terms and subscribe.
                   </p>
                 )}

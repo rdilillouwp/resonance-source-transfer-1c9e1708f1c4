@@ -252,7 +252,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           <span className="hidden sm:inline text-sm truncate" style={{ color: "rgba(74,222,128,0.38)" }} data-testid="text-runtime-tagline">- Paste text or upload a file to analyze</span>
           <HelpIcon testId="help-submit-input" text="Paste or type the content you want analyzed, or upload a file. The engine will examine it across multiple analytical dimensions." />
         </div>
-        <div className="hidden sm:flex items-center gap-2 text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(74,222,128,0.12)", color: "rgba(229,233,240,0.65)" }}>
+        <div className="hidden sm:flex items-center gap-2 text-sm border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(74,222,128,0.12)", color: "rgba(169,176,184,0.80)" }}>
           <div className="w-1.5 h-1.5 rounded-full" style={{ background: "rgba(74,222,128,0.90)", boxShadow: "0 0 4px rgba(74,222,128,0.80)" }} />
           {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
@@ -261,11 +261,11 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         <div className="px-3 sm:px-5 py-3 border-b border-white/5" data-testid="section-calibration-prompts">
           <div className="flex items-center gap-2 mb-2">
             <Sparkles className="w-3.5 h-3.5" style={{ color: "rgba(250,204,21,0.85)" }} />
-            <span className="text-[12px] font-mono uppercase tracking-wider" style={{ color: "rgba(250,204,21,0.75)" }}>
+            <span className="text-xs font-medium uppercase tracking-widest" style={{ color: "rgba(250,204,21,0.75)" }}>
               Matched to your profile
             </span>
             {calibrationContext && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(250,204,21,0.08)", color: "rgba(250,204,21,0.55)", border: "1px solid rgba(250,204,21,0.15)" }}>
+              <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: "rgba(250,204,21,0.08)", color: "rgba(250,204,21,0.55)", border: "1px solid rgba(250,204,21,0.15)" }}>
                 {calibrationContext}
               </span>
             )}
@@ -276,7 +276,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                 key={cp.id}
                 onClick={() => handleCalibrationPromptSelect(cp)}
                 data-testid={`calibration-prompt-${cp.id}`}
-                className="text-left px-3 py-2 rounded-md text-[12px] font-mono transition-all border group"
+                className="text-left px-3 py-2 rounded-md text-sm transition-all border group"
                 style={{
                   borderColor: "rgba(250,204,21,0.18)",
                   background: "rgba(250,204,21,0.04)",
@@ -296,7 +296,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                     {cp.title}
                   </span>
                 </span>
-                <span className="block text-[10px] mt-0.5 opacity-50" style={{ color: "rgba(229,233,240,0.50)" }}>
+                <span className="block text-[10px] mt-0.5 opacity-50" style={{ color: "rgba(169,176,184,0.65)" }}>
                   Tap to run EXPRESS
                 </span>
               </button>
@@ -309,7 +309,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           <Popover open={samplePromptsOpen} onOpenChange={setSamplePromptsOpen}>
             <PopoverTrigger asChild>
               <button
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] font-mono transition-all border cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm transition-all border cursor-pointer"
                 style={{
                   borderColor: "rgba(74,222,128,0.20)",
                   background: "rgba(74,222,128,0.05)",
@@ -341,7 +341,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                       setSamplePromptsOpen(false);
                     }}
                     data-testid={`demo-card-${i}`}
-                    className="w-full text-left px-3 py-2 rounded-md text-[12px] font-mono transition-all group"
+                    className="w-full text-left px-3 py-2 rounded-md text-sm transition-all group"
                     style={{
                       background: "transparent",
                     }}
@@ -355,7 +355,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                     <span className="block font-semibold tracking-wide transition-colors group-hover:brightness-125" style={{ color: "rgba(74,222,128,0.90)" }}>
                       {demo.title}
                     </span>
-                    <span className="block leading-relaxed text-[11px] mt-0.5 line-clamp-1" style={{ color: "rgba(229,233,240,0.45)" }}>
+                    <span className="block leading-relaxed text-[11px] mt-0.5 line-clamp-1" style={{ color: "rgba(112,121,131,0.95)" }}>
                       {demo.prompt.split("\n")[0]}
                     </span>
                   </button>
@@ -367,7 +367,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       )}
       {creditBalance !== null && creditBalance !== undefined && (
         <div className="px-3 sm:px-5 py-2 border-b border-white/5 flex items-center">
-          <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="text-credit-balance">
+          <span className="text-xs" style={{ color: "rgba(112,121,131,0.95)" }} data-testid="text-credit-balance">
             Runs remaining: <span className="font-semibold" style={{ color: "rgba(74,222,128,0.80)" }}>{creditBalance}</span>
           </span>
         </div>
@@ -387,14 +387,14 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           onClick={() => !isRunning && !pdfParsing && fileInputRef.current?.click()}
           disabled={isRunning || pdfParsing}
           aria-label="Upload a file for analysis"
-          className="flex items-center gap-1.5 px-3 py-2 rounded text-[12px] font-mono tracking-wide border border-white/10 text-white/60 hover:text-white/80 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+          className="flex items-center gap-1.5 px-3 py-2 rounded text-sm border border-white/10 text-white/60 hover:text-white/80 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
           {pdfParsing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
           {pdfParsing ? "Reading…" : "Upload File"}
         </button>
         <HelpIcon testId="help-upload" text="Upload a PDF or Word (.docx) document for analysis, or an image (.jpg, .png, .webp, .gif). For other text content, paste it directly into the input." />
         {uploadedFileName ? (
-          <div className="flex items-center gap-2 text-[12px] font-mono min-w-0" style={{ color: "rgba(74,222,128,0.88)" }}>
+          <div className="flex items-center gap-2 text-sm min-w-0" style={{ color: "rgba(74,222,128,0.88)" }}>
             {imageData ? (
               <img src={imageData} alt="preview" className="w-6 h-6 rounded object-cover border border-white/10 shrink-0" data-testid="img-upload-preview" />
             ) : (
@@ -417,7 +417,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             </button>
           </div>
         ) : (
-          <span className="text-[12px] font-mono text-white/60">
+          <span className="text-sm text-white/60">
             PDF, Word (.docx), or image (.jpg .png .webp .gif)
           </span>
         )}
@@ -448,11 +448,11 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           ) : (
             <ChevronRight className="w-3 h-3" style={{ color: "rgba(74,222,128,0.55)" }} />
           )}
-          <span className="text-[12px] font-mono uppercase tracking-wider" style={{ color: "rgba(74,222,128,0.55)" }}>
+          <span className="text-xs font-medium uppercase tracking-widest" style={{ color: "rgba(74,222,128,0.55)" }}>
             Advanced Options
           </span>
           {!advancedOpen && (
-            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
+            <span className="text-xs" style={{ color: "rgba(112,121,131,0.80)" }}>
               Focus area, memory settings
             </span>
           )}
@@ -487,7 +487,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                   className="w-4 h-4 accent-current disabled:cursor-not-allowed"
                   style={{ accentColor: "rgba(74,222,128,0.85)" }}
                 />
-                <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="text-reasoning-escalation-cost">
+                <span className="text-sm" style={{ color: "rgba(169,176,184,0.80)" }} data-testid="text-reasoning-escalation-cost">
                   Enable (+{REASONING_ESCALATION_EXTRA_CREDIT_COST} credit{REASONING_ESCALATION_EXTRA_CREDIT_COST === 1 ? "" : "s"} for this run)
                 </span>
               </label>
@@ -512,7 +512,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                   disabled={isRunning}
                   aria-pressed={active}
                   aria-label={`Execution depth: ${label}`}
-                  className={`px-3 py-2 min-h-[44px] rounded text-[12px] font-mono tracking-wide transition-all ${
+                  className={`px-3 py-2 min-h-[44px] rounded text-sm transition-all ${
                     active ? "border" : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
                   }`}
                   style={active ? { background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)", borderColor: "rgba(74,222,128,0.88)" } : undefined}
@@ -525,8 +525,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           {autoSuggestedMode && autoSuggestedMode === executionMode && (
             <span
               data-testid="text-execution-mode-auto-hint"
-              className="text-[11px] font-mono inline-flex items-center gap-1"
-              style={{ color: "rgba(0,229,255,0.75)" }}
+              className="text-xs inline-flex items-center gap-1"
+              style={{ color: "rgba(45,212,216,0.80)" }}
             >
               <Sparkles className="w-3 h-3" />
               We estimate this needs {autoSuggestedMode === "analyze" ? "Analyze" : "Express"} depth
@@ -544,7 +544,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             return (
               <>
                 <span
-                  className={`text-[12px] font-mono tabular-nums transition-colors ${isOver ? "text-red-400/80" : isNear ? "text-yellow-400/70" : "text-white/60"}`}
+                  className={`text-sm tabular-nums transition-colors ${isOver ? "text-red-400/80" : isNear ? "text-yellow-400/70" : "text-white/60"}`}
                   data-testid="text-byte-counter"
                 >
                   {byteKB} KB / {limitKB} KB
@@ -553,16 +553,16 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
               </>
             );
           })() : (
-            <span className="text-[12px] font-mono tabular-nums text-white/60">
+            <span className="text-sm tabular-nums text-white/60">
               {input.length.toLocaleString()} chars
             </span>
           )}
         </div>
         {!isAdmin && inputByteCount > INPUT_BYTE_LIMIT && (
-          <span className="text-[12px] font-mono text-red-400/60" data-testid="text-byte-limit-reached">Input too large — shorten your text</span>
+          <span className="text-sm text-red-400/60" data-testid="text-byte-limit-reached">Input too large — shorten your text</span>
         )}
         {!isAdmin && inputByteCount > INPUT_BYTE_LIMIT * 0.85 && inputByteCount <= INPUT_BYTE_LIMIT && (
-          <span className="text-[12px] font-mono text-yellow-400/60" data-testid="text-byte-limit-warning">Approaching size limit</span>
+          <span className="text-sm text-yellow-400/60" data-testid="text-byte-limit-warning">Approaching size limit</span>
         )}
       </div>
       {/* PAR point-of-use notice — informational only. Failure to display must
@@ -570,7 +570,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           alter any other runtime behavior. */}
       {showParNotice && !isRunning && (
         <div
-          className="mx-3 sm:mx-5 mb-2 rounded-md px-3 py-2 text-[11px] font-mono leading-relaxed"
+          className="mx-3 sm:mx-5 mb-2 rounded-md px-3 py-2 text-xs leading-relaxed"
           style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.15)", color: "rgba(245,158,11,0.70)" }}
           data-testid="notice-par"
         >
@@ -578,7 +578,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         </div>
       )}
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-white/5 flex items-center justify-between gap-2 sm:gap-3">
-        <div className="text-[12px] sm:text-[12px] font-mono text-white/50 flex items-center gap-2">
+        <div className="text-[12px] sm:text-sm text-white/50 flex items-center gap-2">
           <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "rgba(74,222,128,0.95)", boxShadow: "0 0 4px rgba(74,222,128,0.88)" } : { background: "rgba(255,255,255,0.20)" }} />
           {isRunning ? "EXECUTING..." : "READY"}
         </div>
@@ -596,7 +596,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       </div>
       {isRunning && (
         <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-2" data-testid="background-run-notice">
-          <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.65)" }}>
+          <div className="flex items-center justify-center gap-2 text-sm" style={{ color: "rgba(74,222,128,0.65)" }}>
             <Shield className="w-3 h-3 shrink-0" />
             <span>Running server-side. You can safely close this tab and return later to view results.</span>
           </div>
@@ -615,14 +615,14 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                 value={notifyEmail}
                 onChange={e => setNotifyEmail(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter") handleSubmitRunEmail(); }}
-                className="flex-1 bg-transparent text-[12px] font-mono text-white/70 placeholder:text-white/35 outline-none border-none min-w-0"
+                className="flex-1 bg-transparent text-sm text-white/70 placeholder:text-white/35 outline-none border-none min-w-0"
                 style={{ fontSize: "16px" }}
               />
               <button
                 onClick={handleSubmitRunEmail}
                 disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim())}
                 data-testid="button-submit-run-email"
-                className="px-2 py-0.5 text-[11px] font-mono rounded transition-all disabled:opacity-30 shrink-0"
+                className="px-2 py-0.5 text-xs rounded transition-all disabled:opacity-30 shrink-0"
                 style={{ background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.90)", border: "1px solid rgba(74,222,128,0.30)" }}
               >
                 Notify me
@@ -630,7 +630,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             </div>
           )}
           {emailCapable && runEmailSubmitted && (
-            <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.70)" }}>
+            <div className="flex items-center justify-center gap-2 text-sm" style={{ color: "rgba(74,222,128,0.70)" }}>
               <CheckCircle2 className="w-3 h-3 shrink-0" />
               <span data-testid="text-email-notification-info">We'll email {notifyEmail.trim()} when it's done.</span>
             </div>
@@ -639,7 +639,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       )}
       {!isRunning && (
         <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1.5">
-          <div className="flex items-center justify-center gap-1.5 text-[12px] sm:text-[12px] font-mono text-white/50">
+          <div className="flex items-center justify-center gap-1.5 text-[12px] sm:text-sm text-white/50">
             <Clock className="w-3 h-3 shrink-0" />
             {analysisType ? (
               <>
@@ -653,7 +653,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
               <span>{tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
             )}
           </div>
-          <div className="text-[12px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.62)" }}>
+          <div className="text-[12px] sm:text-sm text-center" style={{ color: "rgba(229,233,240,0.62)" }}>
             Every answer is checked before release and labeled based on what survives the review
           </div>
         </div>

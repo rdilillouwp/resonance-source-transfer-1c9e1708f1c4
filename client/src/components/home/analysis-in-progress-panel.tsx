@@ -190,11 +190,11 @@ function deriveActivityFeed(
 
 function badgeColor(badge: StatusBadge): string {
   switch (badge) {
-    case "Running":      return "rgba(0,229,255,0.90)";
+    case "Running":      return "rgba(45,212,216,0.92)";
     case "Validating":   return "rgba(102,240,255,0.90)";
     case "Adjusting":    return "rgba(251,191,36,0.90)";
     case "Synthesizing": return "rgba(139,92,246,0.90)";
-    case "Finalizing":   return "rgba(0,229,255,0.95)";
+    case "Finalizing":   return "rgba(45,212,216,0.95)";
     case "Complete":     return "rgba(74,222,128,0.95)";
     case "Interrupted":  return "rgba(255,92,92,0.90)";
     case "Error":        return "rgba(255,92,92,0.90)";
@@ -203,11 +203,11 @@ function badgeColor(badge: StatusBadge): string {
 
 function badgeBg(badge: StatusBadge): string {
   switch (badge) {
-    case "Running":      return "rgba(0,229,255,0.08)";
+    case "Running":      return "rgba(255,255,255,0.06)";
     case "Validating":   return "rgba(102,240,255,0.08)";
     case "Adjusting":    return "rgba(251,191,36,0.08)";
     case "Synthesizing": return "rgba(139,92,246,0.10)";
-    case "Finalizing":   return "rgba(0,229,255,0.10)";
+    case "Finalizing":   return "rgba(45,212,216,0.10)";
     case "Complete":     return "rgba(74,222,128,0.10)";
     case "Interrupted":  return "rgba(255,92,92,0.10)";
     case "Error":        return "rgba(255,92,92,0.10)";
@@ -290,7 +290,7 @@ function EtaDeltaIndicator({ deltaEvent }: { deltaEvent: { value: number; seq: n
 
   return (
     <span
-      className="text-[10px] font-mono font-bold ml-1.5 transition-opacity duration-700"
+      className="text-xs font-bold ml-1.5 transition-opacity duration-700"
       style={{ color, opacity: visible ? 1 : 0 }}
       onTransitionEnd={() => { if (!visible) setMounted(false); }}
       data-testid="text-eta-delta"
@@ -455,17 +455,17 @@ export function AnalysisInProgressPanel({
   return (
     <div
       className="rounded-xl overflow-hidden"
-      style={{ background: "#080b10", border: "1px solid rgba(0,229,255,0.12)" }}
+      style={{ background: "#080b10", border: "1px solid rgba(255,255,255,0.08)" }}
       data-testid="panel-analysis-in-progress"
     >
       <div
         className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
-        style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "#0b0f14" }}
+        style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "#0b0f14" }}
       >
         <div className="flex items-center gap-3">
           <span
-            className="font-orbitron text-[13px] uppercase tracking-[0.18em] font-semibold"
-            style={{ color: "rgba(0,229,255,0.95)" }}
+            className="font-semibold tracking-tight"
+            style={{ color: "rgba(45,212,216,0.95)" }}
             data-testid="text-analysis-title"
           >
             Checking Your Thinking
@@ -473,7 +473,7 @@ export function AnalysisInProgressPanel({
           {sessionId != null && (
             <span
               className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded whitespace-nowrap"
-              style={{ color: "rgba(0,229,255,0.80)", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}
+              style={{ color: "rgba(45,212,216,0.85)", background: "rgba(45,212,216,0.07)", border: "1px solid rgba(45,212,216,0.12)" }}
               data-testid="text-analysis-session-id"
             >
               <span className="hidden sm:inline">Session </span>#{sessionId}
@@ -482,7 +482,7 @@ export function AnalysisInProgressPanel({
         </div>
         <div className="flex items-center gap-2">
           <span
-            className="text-[11px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+            className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
             style={{
               color: badgeColor(badge),
               background: badgeBg(badge),
@@ -498,21 +498,21 @@ export function AnalysisInProgressPanel({
         </div>
       </div>
 
-      <div className="px-4 py-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
-        <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-subheader">
+      <div className="px-4 py-2" style={{ borderBottom: "1px solid rgba(45,212,216,0.07)" }}>
+        <div className="text-sm" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-subheader">
           <SubheaderMessage uiState={uiState} completedCount={completedCount} routePhaseCount={routePhaseCount} activePhaseLabel={activePhaseLabel} isAdmin={isAdmin} />
         </div>
       </div>
 
       {userInput && userInput.trim().length > 0 && (
-        <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }} data-testid="panel-user-prompt">
-          <div className="text-[10px] font-mono uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,229,255,0.45)" }}>
+        <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(45,212,216,0.07)" }} data-testid="panel-user-prompt">
+          <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,229,255,0.45)" }}>
             Your question
           </div>
           <div
-            className="text-[12px] font-mono leading-relaxed"
+            className="text-sm leading-relaxed"
             style={{
-              color: "rgba(229,233,240,0.55)",
+              color: "rgba(169,176,184,0.75)",
               overflow: "hidden",
               display: "-webkit-box",
               WebkitBoxOrient: "vertical",
@@ -524,8 +524,8 @@ export function AnalysisInProgressPanel({
           </div>
           {userInput.trim().length > 160 && (
             <button
-              className="mt-1 text-[10px] font-mono flex items-center gap-1"
-              style={{ color: "rgba(0,229,255,0.50)", background: "transparent", border: "none", cursor: "pointer", padding: 0 }}
+              className="mt-1 text-xs flex items-center gap-1"
+              style={{ color: "rgba(45,212,216,0.55)", background: "transparent", border: "none", cursor: "pointer", padding: 0 }}
               onClick={() => setPromptExpanded(prev => !prev)}
               data-testid="button-prompt-expand"
             >
@@ -541,16 +541,16 @@ export function AnalysisInProgressPanel({
 
       <span data-testid="text-session-phase-progress" style={{ display: "none" }} aria-hidden="true">{completedCount}/{routePhaseCount}</span>
 
-      <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
+      <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(45,212,216,0.07)" }}>
         <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.70)" }}>
+          <span className="text-xs uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.75)" }}>
             Progress
           </span>
-          <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.80)" }} data-testid="text-progress-pct">
+          <span className="text-xs" style={{ color: "rgba(45,212,216,0.85)" }} data-testid="text-progress-pct">
             {Math.round(progressPct * 100)}%
           </span>
         </div>
-        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(45,212,216,0.07)" }}>
           <div
             className="h-full rounded-full transition-all duration-700 ease-out"
             style={{
@@ -559,7 +559,7 @@ export function AnalysisInProgressPanel({
                 ? "linear-gradient(90deg, rgba(74,222,128,0.85), rgba(74,222,128,1))"
                 : isTerminalFailure
                   ? "linear-gradient(90deg, rgba(255,92,92,0.70), rgba(255,92,92,1))"
-                  : "linear-gradient(90deg, rgba(0,229,255,0.70), rgba(0,229,255,1))",
+                  : "linear-gradient(90deg, rgba(45,212,216,0.75), rgba(0,229,255,1))",
             }}
             data-testid="progress-bar-analysis"
           />
@@ -567,14 +567,14 @@ export function AnalysisInProgressPanel({
         <div className="flex items-center justify-between mt-1.5">
           <div className="flex items-center gap-1.5">
             <Clock className="w-3 h-3" style={{ color: "rgba(0,229,255,0.55)" }} />
-            <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-elapsed">
+            <span className="text-xs" style={{ color: "rgba(45,212,216,0.75)" }} data-testid="text-elapsed">
               {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--"}
             </span>
           </div>
           {runState === "running" && (etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0)) && (
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-mono uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>ETA</span>
-              <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-session-eta" data-eta-seconds={etaSecs === "calculating" ? -1 : etaSecs === "imminent" ? 0 : etaSecs as number}>
+              <span className="text-xs uppercase" style={{ color: "rgba(45,212,216,0.55)" }}>ETA</span>
+              <span className="text-xs" style={{ color: "rgba(45,212,216,0.75)" }} data-testid="text-session-eta" data-eta-seconds={etaSecs === "calculating" ? -1 : etaSecs === "imminent" ? 0 : etaSecs as number}>
                 {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
               </span>
               {typeof etaSecs === "number" && etaSecs > 0 && (
@@ -586,7 +586,7 @@ export function AnalysisInProgressPanel({
       </div>
 
       <div className="px-4 py-2.5">
-        <div className="text-[11px] font-mono uppercase tracking-wider mb-2" style={{ color: "rgba(0,229,255,0.60)" }}>
+        <div className="text-xs uppercase tracking-wider mb-2" style={{ color: "rgba(45,212,216,0.65)" }}>
           Activity
         </div>
         <div ref={feedRef} className="space-y-1 max-h-[180px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
@@ -601,18 +601,18 @@ export function AnalysisInProgressPanel({
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.85)" }} />
               )}
               {entry.state === "active" && (
-                <ArrowRight className="w-3.5 h-3.5 shrink-0 animate-pulse" style={{ color: "rgba(0,229,255,0.90)" }} />
+                <ArrowRight className="w-3.5 h-3.5 shrink-0 animate-pulse" style={{ color: "rgba(45,212,216,0.92)" }} />
               )}
               {entry.state === "pending" && (
                 <Circle className="w-3 h-3 shrink-0" style={{ color: "rgba(255,255,255,0.18)" }} />
               )}
               <span
-                className="text-[12px] font-mono"
+                className="text-sm"
                 style={{
                   color: entry.state === "completed"
-                    ? "rgba(229,233,240,0.70)"
+                    ? "rgba(169,176,184,0.85)"
                     : entry.state === "active"
-                      ? "rgba(0,229,255,0.90)"
+                      ? "rgba(45,212,216,0.92)"
                       : "rgba(255,255,255,0.30)",
                 }}
               >
@@ -624,17 +624,17 @@ export function AnalysisInProgressPanel({
       </div>
 
       {isActiveRun && (
-        <div className="px-4 py-3" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }} data-testid="panel-safe-to-close">
+        <div className="px-4 py-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} data-testid="panel-safe-to-close">
           <div className="flex items-center gap-2 mb-2">
             <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.70)" }} />
-            <span className="text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.80)" }}>
+            <span className="text-sm" style={{ color: "rgba(74,222,128,0.80)" }}>
               Running server-side — you can safely close this tab.
             </span>
           </div>
           {hasValidEmail ? (
             <div className="flex items-center gap-2 ml-5">
               <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.55)" }} />
-              <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-notify-email-status">
+              <span className="text-xs" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-notify-email-status">
                 We'll email {notifyEmail} when results are ready.
               </span>
             </div>
@@ -642,7 +642,7 @@ export function AnalysisInProgressPanel({
             <div className="ml-5 mt-1">
               <div className="flex items-center gap-2 mb-1.5">
                 <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
-                <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.50)" }}>
+                <span className="text-xs" style={{ color: "rgba(169,176,184,0.65)" }}>
                   Add your email to get notified when done:
                 </span>
               </div>
@@ -659,11 +659,11 @@ export function AnalysisInProgressPanel({
                 onChange={e => onNotifyEmailChange(e.target.value)}
                 onBlur={e => commitNotifyEmail(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); commitNotifyEmail((e.target as HTMLInputElement).value); } }}
-                className="w-full bg-transparent text-[12px] font-mono text-white/70 placeholder:text-white/25 outline-none rounded px-2 py-1.5"
-                style={{ border: "1px solid rgba(0,229,255,0.15)", background: "rgba(0,229,255,0.03)", fontSize: "16px" }}
+                className="w-full bg-transparent text-sm text-white/70 placeholder:text-white/25 outline-none rounded px-2 py-1.5"
+                style={{ border: "1px solid rgba(45,212,216,0.12)", background: "rgba(45,212,216,0.04)", fontSize: "16px" }}
               />
               {emailSaved && (
-                <span className="text-[10px] font-mono mt-1" style={{ color: "rgba(74,222,128,0.70)" }} data-testid="text-email-saved">
+                <span className="text-xs mt-1" style={{ color: "rgba(74,222,128,0.70)" }} data-testid="text-email-saved">
                   Email saved
                 </span>
               )}
@@ -673,10 +673,10 @@ export function AnalysisInProgressPanel({
       )}
 
       {isAdmin && (
-        <div style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
+        <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
           <button
-            className="w-full px-4 py-2 flex items-center justify-between text-[11px] font-mono uppercase tracking-wider"
-            style={{ color: "rgba(0,229,255,0.60)", background: "transparent" }}
+            className="w-full px-4 py-2 flex items-center justify-between text-xs uppercase tracking-wider"
+            style={{ color: "rgba(45,212,216,0.65)", background: "transparent" }}
             onClick={() => setAdminExpanded(prev => !prev)}
             data-testid="button-admin-trace-toggle"
           >
@@ -693,12 +693,12 @@ export function AnalysisInProgressPanel({
               </div>
               {perStageTiming.length > 0 && (
                 <div className="mt-2">
-                  <div className="text-[10px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(0,229,255,0.50)" }}>
+                  <div className="text-xs uppercase tracking-wider mb-1" style={{ color: "rgba(45,212,216,0.55)" }}>
                     Per-Stage Timing
                   </div>
                   <div className="space-y-0.5 max-h-[120px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
                     {perStageTiming.map((t, i) => (
-                      <div key={i} className="flex items-center gap-2 text-[10px] font-mono" data-testid={`admin-stage-timing-${i}`}>
+                      <div key={i} className="flex items-center gap-2 text-xs" data-testid={`admin-stage-timing-${i}`}>
                         <span style={{ color: "rgba(0,229,255,0.55)" }}>Phase {t.phase}</span>
                         <span style={{
                           color: t.status === "PASS" ? "rgba(74,222,128,0.75)"
@@ -725,11 +725,11 @@ export function AnalysisInProgressPanel({
 
 function AdminStat({ label, value, testId }: { label: string; value: string; testId: string }) {
   return (
-    <div className="rounded px-2 py-1.5" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.08)" }}>
-      <div className="text-[9px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.50)" }}>
+    <div className="rounded px-2 py-1.5" style={{ background: "rgba(45,212,216,0.05)", border: "1px solid rgba(255,255,255,0.06)" }}>
+      <div className="text-[9px] font-mono uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.55)" }}>
         {label}
       </div>
-      <div className="text-[12px] font-mono font-bold mt-0.5" style={{ color: "rgba(0,229,255,0.85)" }} data-testid={testId}>
+      <div className="text-sm font-bold mt-0.5" style={{ color: "rgba(45,212,216,0.88)" }} data-testid={testId}>
         {value}
       </div>
     </div>

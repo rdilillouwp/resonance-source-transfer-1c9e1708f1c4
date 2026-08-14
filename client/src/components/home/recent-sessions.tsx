@@ -17,10 +17,10 @@ function SessionStatusIcon({ status, outputStatus }: { status?: string; outputSt
   if (status === "completed" && (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial")) {
     return <AlertTriangle className="w-3 h-3" style={{ color: "rgba(251,191,36,0.7)" }} />;
   }
-  if (status === "completed") return <CheckCircle2 className="w-3 h-3" style={{ color: "rgba(0,229,255,0.7)" }} />;
+  if (status === "completed") return <CheckCircle2 className="w-3 h-3" style={{ color: "rgba(45,212,216,0.7)" }} />;
   if (status === "hardlocked") return <Lock className="w-3 h-3" style={{ color: "rgba(239,68,68,0.7)" }} />;
   if (status === "in_progress") return <Loader2 className="w-3 h-3 animate-spin" style={{ color: "rgba(251,191,36,0.7)" }} />;
-  return <CheckCircle2 className="w-3 h-3" style={{ color: "rgba(0,229,255,0.5)" }} />;
+  return <CheckCircle2 className="w-3 h-3" style={{ color: "rgba(45,212,216,0.5)" }} />;
 }
 
 function formatTimeAgo(dateStr: string): string {
@@ -65,10 +65,10 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
       <button
         onClick={() => setOpen(o => !o)}
         data-testid="button-recent-sessions"
-        className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
-        style={{ color: "rgba(0,229,255,0.55)" }}
-        onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
-        onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
+        className="w-full flex items-center gap-2 text-xs tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(45,212,216,0.05)]"
+        style={{ color: "rgba(45,212,216,0.55)" }}
+        onMouseEnter={e => (e.currentTarget.style.color = "rgba(45,212,216,0.85)")}
+        onMouseLeave={e => (e.currentTarget.style.color = "rgba(45,212,216,0.55)")}
       >
         <Clock className="w-3 h-3" />
         <span>Recent Sessions</span>
@@ -85,7 +85,7 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
             className="absolute left-0 right-0 bottom-full mb-1 z-[56] rounded-lg overflow-hidden"
             style={{
               background: "rgba(10,12,20,0.97)",
-              border: "1px solid rgba(0,229,255,0.18)",
+              border: "1px solid rgba(45,212,216,0.18)",
               boxShadow: "0 -8px 32px rgba(0,0,0,0.5)",
               maxHeight: "320px",
             }}
@@ -94,22 +94,22 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
             <div
               className="px-3 py-2 flex items-center gap-2"
               style={{
-                borderBottom: "1px solid rgba(0,229,255,0.10)",
-                background: "rgba(0,229,255,0.03)",
+                borderBottom: "1px solid rgba(45,212,216,0.10)",
+                background: "rgba(45,212,216,0.03)",
               }}
             >
-              <Clock className="w-3 h-3" style={{ color: "rgba(0,229,255,0.6)" }} />
+              <Clock className="w-3 h-3" style={{ color: "rgba(45,212,216,0.6)" }} />
               <span
-                className="text-[10px] font-mono uppercase tracking-wider font-bold"
-                style={{ color: "rgba(0,229,255,0.6)" }}
+                className="text-xs uppercase tracking-wider font-bold"
+                style={{ color: "rgba(45,212,216,0.6)" }}
               >
                 Recent Sessions
               </span>
               <span
-                className="ml-auto text-[10px] font-mono px-1.5 py-0.5 rounded"
+                className="ml-auto text-xs px-1.5 py-0.5 rounded"
                 style={{
-                  background: "rgba(0,229,255,0.08)",
-                  color: "rgba(0,229,255,0.5)",
+                  background: "rgba(45,212,216,0.08)",
+                  color: "rgba(45,212,216,0.5)",
                 }}
               >
                 {recentSessions.length}
@@ -122,7 +122,7 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
                   data-testid="text-sessions-load-error"
                 >
                   <AlertTriangle className="w-5 h-5 mb-2" style={{ color: "rgba(239,68,68,0.5)" }} />
-                  <p className="text-[11px] font-mono" style={{ color: "rgba(239,68,68,0.6)" }}>
+                  <p className="text-[11px]" style={{ color: "rgba(239,68,68,0.6)" }}>
                     Failed to load sessions
                   </p>
                 </div>
@@ -132,8 +132,8 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
                   className="flex flex-col items-center justify-center py-8 px-4 text-center"
                   data-testid="text-no-recent-sessions"
                 >
-                  <Clock className="w-5 h-5 mb-2" style={{ color: "rgba(0,229,255,0.25)" }} />
-                  <p className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
+                  <Clock className="w-5 h-5 mb-2" style={{ color: "rgba(45,212,216,0.25)" }} />
+                  <p className="text-[11px]" style={{ color: "rgba(229,233,240,0.35)" }}>
                     No recent sessions
                   </p>
                 </div>
@@ -151,21 +151,21 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
                   </div>
                   <div className="flex-1 min-w-0">
                     <div
-                      className="text-[12px] font-mono line-clamp-1"
+                      className="text-sm line-clamp-1"
                       style={{ color: "rgba(255,255,255,0.75)" }}
                     >
                       {session.prompt || session.topic || `Session #${session.id}`}
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span
-                        className="text-[10px] font-mono"
+                        className="text-[10px]"
                         style={{ color: "rgba(255,255,255,0.35)" }}
                       >
                         {formatTimeAgo(session.date)}
                       </span>
                       <span
-                        className="text-[10px] font-mono"
-                        style={{ color: "rgba(0,229,255,0.4)" }}
+                        className="text-[10px]"
+                        style={{ color: "rgba(45,212,216,0.4)" }}
                       >
                         #{session.id}
                       </span>
@@ -173,7 +173,7 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
                   </div>
                   <ExternalLink
                     className="w-3 h-3 shrink-0 mt-1"
-                    style={{ color: "rgba(0,229,255,0.3)" }}
+                    style={{ color: "rgba(45,212,216,0.3)" }}
                   />
                 </button>
               ))}
@@ -183,13 +183,13 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
               data-testid="link-view-full-history"
               className="w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04]"
               style={{
-                borderTop: "1px solid rgba(0,229,255,0.10)",
-                background: "rgba(0,229,255,0.02)",
+                borderTop: "1px solid rgba(45,212,216,0.10)",
+                background: "rgba(45,212,216,0.02)",
               }}
             >
               <span
-                className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.12em]"
-                style={{ color: "rgba(0,229,255,0.6)" }}
+                className="flex items-center gap-2 text-xs uppercase tracking-[0.12em]"
+                style={{ color: "rgba(45,212,216,0.6)" }}
               >
                 <History className="w-3 h-3" />
                 View Full History

@@ -38,7 +38,7 @@ interface MemoryData {
 
 const categoryConfig: Record<string, { label: string; color: string; icon: typeof Brain }> = {
   pattern_detected: { label: "Pattern", color: "rgba(147,51,234,0.7)", icon: Zap },
-  symbol_extraction: { label: "Symbol", color: "rgba(0,229,255,0.7)", icon: Eye },
+  symbol_extraction: { label: "Symbol", color: "rgba(45,212,216,0.7)", icon: Eye },
   error_correction: { label: "Error Fix", color: "rgba(255,191,0,0.7)", icon: AlertCircle },
   reasoning_preference: { label: "Signal", color: "rgba(34,197,94,0.7)", icon: Activity },
   continuity_marker: { label: "Continuity", color: "rgba(99,102,241,0.7)", icon: Shield },
@@ -248,7 +248,7 @@ export default function MemoryPage() {
                       </span>
                     )}
                   </div>
-                  <div className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.55)" }}>{contentPreview}</div>
+                  <div className="text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>{contentPreview}</div>
                   <div className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.15)" }}>
                     {new Date(entry.createdAt).toLocaleDateString()}
                   </div>

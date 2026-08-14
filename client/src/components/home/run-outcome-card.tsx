@@ -283,7 +283,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
           <Icon className={`w-5 h-5 ${band.text}`} />
           <Badge
             variant="outline"
-            className={`h-6 px-2.5 text-xs font-mono font-bold border ${band.border} ${band.text}`}
+            className={`h-6 px-2.5 text-xs font-semibold border ${band.border} ${band.text}`}
             data-testid="badge-public-state"
           >
             {displayChipLabel}
@@ -301,7 +301,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
             that wrongly framed advisory as broken. (Task #1736) */}
         {!isAdvisory && (
           <div className="space-y-1" data-testid="block-failure-summary">
-            <div className="text-[11px] font-mono uppercase tracking-widest text-white/45">
+            <div className="text-xs uppercase tracking-widest text-white/45">
               What happened
             </div>
             <p className="text-sm text-white/85 leading-relaxed">{failureSummary}</p>
@@ -311,7 +311,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
         {/* Slot 3b: withheld reason (Task #808) — specific sanitized reason when available */}
         {withheldReasonMessage && (
           <div className="space-y-1" data-testid="block-withheld-reason">
-            <div className="text-[11px] font-mono uppercase tracking-widest text-white/45">
+            <div className="text-xs uppercase tracking-widest text-white/45">
               Why this was withheld
             </div>
             <p className="text-sm text-white/80 leading-relaxed">{withheldReasonMessage}</p>
@@ -321,7 +321,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
         {/* Slot 4: failure reasons (bullets) */}
         {failureReasons.length > 0 && (
           <div className="space-y-1.5" data-testid="block-failure-reasons">
-            <div className="text-[11px] font-mono uppercase tracking-widest text-white/45">
+            <div className="text-xs uppercase tracking-widest text-white/45">
               Reasons
             </div>
             <ul className="space-y-1 list-disc list-inside text-sm text-white/75">
@@ -338,7 +338,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
             className="space-y-1 rounded-md border border-white/10 bg-white/[0.02] p-3"
             data-testid="block-partial-answer"
           >
-            <div className="text-[11px] font-mono uppercase tracking-widest text-amber-400/80">
+            <div className="text-xs uppercase tracking-widest text-amber-400/80">
               Partial answer — not a verified call
             </div>
             <p className="text-sm text-white/80 leading-relaxed whitespace-pre-wrap">{partialAnswer}</p>
@@ -348,7 +348,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
         {/* Slot 6: scenarios */}
         {scenarios.length > 0 && (
           <div className="space-y-1.5" data-testid="block-scenarios">
-            <div className="text-[11px] font-mono uppercase tracking-widest text-white/45">
+            <div className="text-xs uppercase tracking-widest text-white/45">
               Scenarios
             </div>
             <ul className="space-y-2">
@@ -366,7 +366,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
         {/* Slot 7: next steps */}
         {nextSteps.length > 0 && (
           <div className="space-y-1.5" data-testid="block-next-steps">
-            <div className="text-[11px] font-mono uppercase tracking-widest text-white/45">
+            <div className="text-xs uppercase tracking-widest text-white/45">
               Suggested next steps
             </div>
             <ul className="space-y-1 list-disc list-inside text-sm text-white/75">
@@ -379,14 +379,14 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
 
         {/* Slot 8: confidence + integrity chip + action row */}
         <div className="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-white/5">
-          <div className="flex items-center gap-3 text-[11px] font-mono text-white/55">
+          <div className="flex items-center gap-3 text-xs text-white/55">
             {integrity != null && scoreToLabel(integrity) != null && (
               <Popover>
                 <PopoverTrigger asChild>
                   <button
                     type="button"
                     data-testid="chip-integrity"
-                    className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
+                    className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-xs text-white/55"
                   >
                     Predictability: {scoreToLabel(integrity)}
                   </button>
@@ -402,7 +402,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
                   <button
                     type="button"
                     data-testid="chip-confidence"
-                    className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
+                    className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-xs text-white/55"
                   >
                     Reasoning: {scoreToLabel(confidence)}
                   </button>

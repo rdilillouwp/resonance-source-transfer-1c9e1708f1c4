@@ -46,20 +46,20 @@ export function SubmittedFlagsBanner({ sessionId, accessToken }: Props) {
     <div
       data-testid="banner-submitted-flags"
       className="rounded-xl overflow-hidden animate-fade-up"
-      style={{ border: "1px solid rgba(0,229,255,0.18)", background: "rgba(0,229,255,0.04)" }}
+      style={{ border: "1px solid rgba(45,212,216,0.18)", background: "rgba(45,212,216,0.04)" }}
     >
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
         data-testid="button-toggle-submitted-flags"
         className="w-full px-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.03] transition-colors"
-        style={{ borderBottom: expanded ? "1px solid rgba(0,229,255,0.10)" : "none" }}
+        style={{ borderBottom: expanded ? "1px solid rgba(45,212,216,0.10)" : "none" }}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <ShieldAlert className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.85)" }} />
+          <ShieldAlert className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(45,212,216,0.85)" }} />
           <span
-            className="text-[11px] font-mono uppercase tracking-wider truncate"
-            style={{ color: "rgba(0,229,255,0.85)" }}
+            className="text-xs uppercase tracking-wider truncate"
+            style={{ color: "rgba(45,212,216,0.85)" }}
             data-testid="text-submitted-flags-summary"
           >
             Submitted with {total} known {total === 1 ? "gap" : "gaps"}
@@ -81,12 +81,12 @@ export function SubmittedFlagsBanner({ sessionId, accessToken }: Props) {
               {flags.counts.missingContext} missing
             </Pill>
           )}
-          <Caret className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.6)" }} />
+          <Caret className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.6)" }} />
         </div>
       </button>
       {expanded && (
         <div className="px-4 py-3 space-y-3" data-testid="region-submitted-flags-detail">
-          <p className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.55)" }}>
+          <p className="text-[11px]" style={{ color: "rgba(255,255,255,0.55)" }}>
             These typing-time signals were carried into the run.
           </p>
           {flags.contradictions.length > 0 && (
@@ -132,7 +132,7 @@ function Pill({ children, color, bg, border, testId }: { children: React.ReactNo
   return (
     <span
       data-testid={testId}
-      className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded"
+      className="text-xs uppercase px-1.5 py-0.5 rounded"
       style={{ color, background: bg, border: `1px solid ${border}` }}
     >
       {children}
@@ -155,7 +155,7 @@ function FlagList({ kind, label, items, color, bg, border, Icon }: FlagListProps
     <div className="space-y-1.5" data-testid={`submitted-section-${kind}`}>
       <div className="flex items-center gap-1.5">
         <Icon className="w-3 h-3" style={{ color }} />
-        <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color }}>{label}</span>
+        <span className="text-xs uppercase tracking-wider" style={{ color }}>{label}</span>
       </div>
       <ul className="space-y-1">
         {items.map((item) => (

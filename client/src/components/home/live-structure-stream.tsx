@@ -13,11 +13,11 @@ function StructureInteractionPrompt({ onSelect, isRunning }: {
 
   return (
     <div className="rounded-md px-3 py-3 transition-all duration-500 animate-in fade-in slide-in-from-bottom-2"
-      style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.18)" }}
+      style={{ background: "rgba(45,212,216,0.04)", border: "1px solid rgba(45,212,216,0.18)" }}
       data-testid="structure-interaction-prompt">
       <div className="flex items-center gap-1.5 mb-2">
-        <MessageCircle className="w-3 h-3" style={{ color: "rgba(0,229,255,0.75)" }} />
-        <span className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "rgba(0,229,255,0.85)" }}>
+        <MessageCircle className="w-3 h-3" style={{ color: "rgba(45,212,216,0.75)" }} />
+        <span className="text-xs font-semibold tracking-wide uppercase" style={{ color: "rgba(45,212,216,0.85)" }}>
           Which of these feels most important?
         </span>
       </div>
@@ -27,15 +27,15 @@ function StructureInteractionPrompt({ onSelect, isRunning }: {
             key={opt.id}
             data-testid={`interaction-${opt.id}`}
             onClick={() => { onSelect(opt.id); setDismissed(true); }}
-            className="px-2.5 py-1.5 rounded text-[11px] font-mono transition-all border hover:border-[rgba(0,229,255,0.40)]"
-            style={{ borderColor: "rgba(0,229,255,0.15)", color: "rgba(255,255,255,0.70)", background: "rgba(0,229,255,0.03)" }}
+            className="px-2.5 py-1.5 rounded text-xs transition-all border hover:border-[rgba(45,212,216,0.40)]"
+            style={{ borderColor: "rgba(45,212,216,0.15)", color: "rgba(255,255,255,0.70)", background: "rgba(45,212,216,0.03)" }}
             title={opt.desc}
           >
             {opt.label}
           </button>
         ))}
       </div>
-      <p className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(255,255,255,0.30)" }}>
+      <p className="text-xs mt-1.5" style={{ color: "rgba(255,255,255,0.30)" }}>
         Optional · Helps shape the final synthesis
       </p>
     </div>
@@ -74,9 +74,9 @@ export function LiveStructureStream({ blocks, isRunning }: {
       <div className="flex flex-col items-center justify-center py-8 gap-3" data-testid="structure-stream-loading">
         <div className="relative">
           <div className="w-8 h-8 rounded-full border-2 border-t-transparent animate-spin"
-            style={{ borderColor: "rgba(0,229,255,0.3)", borderTopColor: "transparent" }} />
+            style={{ borderColor: "rgba(45,212,216,0.3)", borderTopColor: "transparent" }} />
           <Sparkles className="w-3.5 h-3.5 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-            style={{ color: "rgba(0,229,255,0.7)" }} />
+            style={{ color: "rgba(45,212,216,0.7)" }} />
         </div>
         <span className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.4)" }}>
           Identifying problem structure...
@@ -101,10 +101,10 @@ export function LiveStructureStream({ blocks, isRunning }: {
               transform: isVisible ? "translateY(0)" : "translateY(8px)",
               background: isLocked
                 ? "rgba(255,255,255,0.03)"
-                : "rgba(0,229,255,0.04)",
+                : "rgba(45,212,216,0.04)",
               border: `1px solid ${isLocked
                 ? "rgba(255,255,255,0.06)"
-                : "rgba(0,229,255,0.15)"}`,
+                : "rgba(45,212,216,0.15)"}`,
             }}
             data-testid={`structure-block-${block.id}`}
           >
@@ -112,10 +112,10 @@ export function LiveStructureStream({ blocks, isRunning }: {
               {isLocked ? (
                 <Lock className="w-3 h-3 shrink-0" style={{ color: "rgba(255,255,255,0.25)" }} />
               ) : (
-                <ArrowRight className="w-3 h-3 shrink-0 animate-pulse" style={{ color: "rgba(0,229,255,0.7)" }} />
+                <ArrowRight className="w-3 h-3 shrink-0 animate-pulse" style={{ color: "rgba(45,212,216,0.7)" }} />
               )}
-              <span className="text-[11px] font-semibold tracking-wide uppercase"
-                style={{ color: isLocked ? "rgba(255,255,255,0.35)" : "rgba(0,229,255,0.85)" }}>
+              <span className="text-xs font-semibold tracking-wide uppercase"
+                style={{ color: isLocked ? "rgba(255,255,255,0.35)" : "rgba(45,212,216,0.85)" }}>
                 {block.title}
               </span>
             </div>
@@ -128,7 +128,7 @@ export function LiveStructureStream({ blocks, isRunning }: {
       })}
       {isRunning && blocks.length > 0 && (
         <div className="flex items-center gap-2 py-1.5 pl-1" data-testid="structure-stream-analyzing">
-          <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(0,229,255,0.6)" }} />
+          <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(45,212,216,0.6)" }} />
           <span className="text-[11px]" style={{ color: "rgba(255,255,255,0.3)" }}>
             Analyzing deeper structure...
           </span>
@@ -180,22 +180,22 @@ export function StructureStreamPanel({ blocks, isRunning, completedCount, totalP
     <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
       style={{
         background: "rgba(10,12,18,0.65)",
-        border: `1px solid ${isRunning ? "rgba(0,229,255,0.18)" : "rgba(255,255,255,0.06)"}`,
-        boxShadow: isRunning ? "0 0 24px rgba(0,229,255,0.06)" : "none",
+        border: `1px solid ${isRunning ? "rgba(45,212,216,0.18)" : "rgba(255,255,255,0.06)"}`,
+        boxShadow: isRunning ? "0 0 24px rgba(45,212,216,0.06)" : "none",
       }}
       data-testid="panel-structure-stream">
       <div className="px-3 py-2 border-b flex items-center justify-between shrink-0"
-        style={{ borderColor: isRunning ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}>
+        style={{ borderColor: isRunning ? "rgba(45,212,216,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}>
         <div className="flex items-center gap-2">
-          <Layers className="w-3.5 h-3.5" style={{ color: isRunning ? "rgba(0,229,255,0.8)" : "rgba(255,255,255,0.3)" }} />
+          <Layers className="w-3.5 h-3.5" style={{ color: isRunning ? "rgba(45,212,216,0.8)" : "rgba(255,255,255,0.3)" }} />
           <span className="text-sm font-semibold tracking-wide"
-            style={{ color: isRunning ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>
+            style={{ color: isRunning ? "rgba(45,212,216,0.90)" : "rgba(255,255,255,0.50)" }}>
             Checking Your Thinking
           </span>
         </div>
         {isRunning && (
-          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded"
-            style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.75)" }}>
+          <span className="text-xs px-1.5 py-0.5 rounded"
+            style={{ background: "rgba(45,212,216,0.06)", border: "1px solid rgba(45,212,216,0.15)", color: "rgba(45,212,216,0.75)" }}>
             {completedCount}/{totalPhases}
           </span>
         )}
@@ -206,7 +206,7 @@ export function StructureStreamPanel({ blocks, isRunning, completedCount, totalP
           <StructureInteractionPrompt onSelect={onInteractionSignal} isRunning={isRunning} />
         )}
         {interactionSignal && (
-          <div className="flex items-center gap-1.5 px-2 py-1.5 rounded text-[10px] font-mono"
+          <div className="flex items-center gap-1.5 px-2 py-1.5 rounded text-[10px]"
             style={{ background: "rgba(74,222,128,0.04)", border: "1px solid rgba(74,222,128,0.12)", color: "rgba(74,222,128,0.70)" }}
             data-testid="interaction-signal-confirmed">
             <MessageCircle className="w-2.5 h-2.5" />

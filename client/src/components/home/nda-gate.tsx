@@ -112,7 +112,7 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
   if (loading) {
     return (
       <div className="fixed inset-0 z-[70] flex items-center justify-center" style={{ background: "rgba(4,8,14,0.97)" }} data-testid="nda-gate-loading">
-        <Loader2 className="w-10 h-10 animate-spin" style={{ color: "rgba(0,229,255,0.70)" }} />
+        <Loader2 className="w-10 h-10 animate-spin" style={{ color: "rgba(45,212,216,0.70)" }} />
       </div>
     );
   }
@@ -125,7 +125,7 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
         <div className="text-center">
           <CheckCircle2 className="w-14 h-14 mx-auto mb-4" style={{ color: "rgba(34,197,94,0.80)" }} />
           <div className="font-orbitron text-sm tracking-[0.2em] uppercase mb-2" style={{ color: "rgba(34,197,94,0.90)" }}>Agreement Accepted</div>
-          <div className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>
+          <div className="text-xs" style={{ color: "rgba(169,176,184,0.55)" }}>
             Your acceptance has been cryptographically recorded. Continuing...
           </div>
         </div>
@@ -155,13 +155,13 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
               <Shield className="w-5 h-5" style={{ color: "rgba(251,191,36,0.85)" }} />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1" style={{ color: "rgba(251,191,36,0.80)" }}>
+              <div className="font-orbitron text-xs tracking-[0.25em] uppercase leading-none mb-1" style={{ color: "rgba(251,191,36,0.80)" }}>
                 RESONANCE — Confidentiality Required
               </div>
-              <div className="text-sm font-medium leading-snug" style={{ color: "rgba(229,233,240,0.90)" }}>
+              <div className="text-sm font-medium leading-snug" style={{ color: "rgba(169,176,184,0.90)" }}>
                 Non-Disclosure Agreement
               </div>
-              <div className="text-[11px] font-mono mt-1" style={{ color: "rgba(229,233,240,0.50)" }}>
+              <div className="text-xs mt-1" style={{ color: "rgba(169,176,184,0.50)" }}>
                 Version {ndaInfo.versionNumber} · Effective {new Date(ndaInfo.effectiveDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
               </div>
             </div>
@@ -170,10 +170,10 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
           <div className="mt-3 rounded-lg px-3 py-2.5" style={{ background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.14)" }}>
             <div className="flex items-start gap-2">
               <AlertTriangle className="w-3.5 h-3.5 flex-none mt-0.5" style={{ color: "rgba(251,191,36,0.75)" }} />
-              <div className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
+              <div className="text-xs leading-relaxed" style={{ color: "rgba(169,176,184,0.65)" }}>
                 Access to this platform requires acceptance of a binding confidentiality agreement. You cannot execute protocol runs, upload documents, or access analysis outputs until you have read and accepted the terms below.
                 {tierLabel && (
-                  <span className="block mt-1" style={{ color: "rgba(0,229,255,0.65)" }}>
+                  <span className="block mt-1" style={{ color: "rgba(45,212,216,0.65)" }}>
                     Access tier upon acceptance: <strong>{tierLabel}</strong>
                   </span>
                 )}
@@ -188,8 +188,8 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
             <button
               data-testid="button-nda-toggle-expand"
               onClick={() => setExpanded(p => !p)}
-              className="flex items-center gap-1.5 text-xs font-mono transition-colors"
-              style={{ color: "rgba(0,229,255,0.60)" }}
+              className="flex items-center gap-1.5 text-xs transition-colors"
+              style={{ color: "rgba(45,212,216,0.60)" }}
             >
               {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
               {expanded ? "Collapse agreement text" : "Expand agreement text (required to accept)"}
@@ -200,10 +200,10 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
             <div
               ref={contentRef}
               onScroll={handleScroll}
-              className="flex-1 mx-5 sm:mx-6 mb-3 overflow-y-auto rounded-lg text-[11px] font-mono leading-relaxed whitespace-pre-wrap"
+              className="flex-1 mx-5 sm:mx-6 mb-3 overflow-y-auto rounded-lg text-xs leading-relaxed whitespace-pre-wrap"
               style={{
                 background: "rgba(4,6,10,0.80)",
-                border: "1px solid rgba(0,229,255,0.08)",
+                border: "1px solid rgba(45,212,216,0.08)",
                 color: "rgba(200,210,220,0.75)",
                 padding: "1rem",
                 maxHeight: "220px",
@@ -215,7 +215,7 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
           )}
 
           {expanded && !scrolled && (
-            <div className="flex-none mx-5 sm:mx-6 mb-2 text-[10px] font-mono text-center" style={{ color: "rgba(251,191,36,0.55)" }}>
+            <div className="flex-none mx-5 sm:mx-6 mb-2 text-xs text-center" style={{ color: "rgba(251,191,36,0.55)" }}>
               Scroll to the bottom of the agreement to enable acceptance
             </div>
           )}
@@ -224,15 +224,15 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
         {/* Footer / acceptance form */}
         <div className="flex-none px-5 pb-5 sm:px-6 sm:pb-6 border-t pt-4" style={{ borderColor: "rgba(251,191,36,0.10)" }}>
           <div className="mb-3 flex items-center gap-2">
-            <Lock className="w-3 h-3 flex-none" style={{ color: "rgba(0,229,255,0.50)" }} />
-            <div className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.45)" }}>
-              Agreement hash: <span style={{ color: "rgba(0,229,255,0.45)" }}>{ndaInfo.contentHash.slice(0, 16)}…</span>
+            <Lock className="w-3 h-3 flex-none" style={{ color: "rgba(45,212,216,0.50)" }} />
+            <div className="text-[10px]" style={{ color: "rgba(169,176,184,0.45)" }}>
+              Agreement hash: <span style={{ color: "rgba(45,212,216,0.45)" }}>{ndaInfo.contentHash.slice(0, 16)}…</span>
               &nbsp;·&nbsp;Your acceptance will be cryptographically recorded with timestamp, IP, and session metadata.
             </div>
           </div>
 
           <div className="mb-3">
-            <div className="text-[11px] font-mono mb-1.5" style={{ color: "rgba(229,233,240,0.60)" }}>
+            <div className="text-xs mb-1.5" style={{ color: "rgba(169,176,184,0.60)" }}>
               Type <strong style={{ color: "rgba(251,191,36,0.85)" }}>I AGREE</strong> to confirm you have read and accept the confidentiality agreement:
             </div>
             <input
@@ -242,18 +242,18 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
               value={confirmationText}
               onChange={e => setConfirmationText(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") handleAccept(); }}
-              className="w-full rounded-lg px-3 py-2 text-sm font-mono placeholder:text-white/30 focus:outline-none"
+              className="w-full rounded-lg px-3 py-2 text-sm placeholder:text-white/30 focus:outline-none"
               style={{
                 background: "rgba(255,255,255,0.04)",
                 border: `1px solid ${confirmationText.trim().toUpperCase() === "I AGREE" ? "rgba(34,197,94,0.35)" : "rgba(251,191,36,0.18)"}`,
-                color: "rgba(229,233,240,0.85)",
+                color: "rgba(169,176,184,0.85)",
                 fontSize: "16px",
               }}
             />
           </div>
 
           {error && (
-            <div className="mb-3 text-xs font-mono" style={{ color: "rgba(239,68,68,0.80)" }} data-testid="nda-error">
+            <div className="mb-3 text-xs" style={{ color: "rgba(239,68,68,0.80)" }} data-testid="nda-error">
               {error}
             </div>
           )}
@@ -263,10 +263,10 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
               data-testid="button-nda-accept"
               onClick={handleAccept}
               disabled={accepting || confirmationText.trim().toUpperCase() !== "I AGREE" || (!scrolled && expanded)}
-              className="flex-1 font-orbitron text-[11px] tracking-widest"
+              className="flex-1 text-xs tracking-widest"
               style={{
                 background: confirmationText.trim().toUpperCase() === "I AGREE" ? "rgba(34,197,94,0.85)" : "rgba(255,255,255,0.06)",
-                color: confirmationText.trim().toUpperCase() === "I AGREE" ? "#000" : "rgba(229,233,240,0.45)",
+                color: confirmationText.trim().toUpperCase() === "I AGREE" ? "#000" : "rgba(169,176,184,0.45)",
                 border: "1px solid rgba(34,197,94,0.25)",
                 transition: "all 0.2s",
               }}
@@ -281,15 +281,15 @@ export function NdaGate({ inviteCode, onAccepted, onSkip }: NdaGateProps) {
               <button
                 data-testid="button-nda-skip"
                 onClick={onSkip}
-                className="w-full text-[10px] font-mono text-center transition-colors hover:underline"
-                style={{ color: "rgba(229,233,240,0.35)" }}
+                className="w-full text-xs text-center transition-colors hover:underline"
+                style={{ color: "rgba(169,176,184,0.35)" }}
               >
                 Skip for now — analysis features will be restricted until accepted
               </button>
             </div>
           )}
 
-          <div className="mt-3 text-[10px] font-mono text-center" style={{ color: "rgba(229,233,240,0.35)" }}>
+          <div className="mt-3 text-xs text-center" style={{ color: "rgba(169,176,184,0.35)" }}>
             By accepting, you acknowledge you have the authority to bind yourself or your organization to these terms.
             {!onSkip && " Declining will cancel access to this platform session."}
           </div>

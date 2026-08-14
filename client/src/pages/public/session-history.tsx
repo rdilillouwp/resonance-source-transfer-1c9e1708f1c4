@@ -42,8 +42,8 @@ function CertificationDepthRow({ session }: { session: HistorySession }) {
   const isFull = depth === "full";
   const isPreliminary = depth === "preliminary";
   const accent = isFull ? "rgb(0,229,255)" : isPreliminary ? "rgb(251,191,36)" : "rgb(239,68,68)";
-  const bg = isFull ? "rgba(0,229,255,0.05)" : isPreliminary ? "rgba(251,191,36,0.06)" : "rgba(239,68,68,0.05)";
-  const border = isFull ? "rgba(0,229,255,0.18)" : isPreliminary ? "rgba(251,191,36,0.30)" : "rgba(239,68,68,0.22)";
+  const bg = isFull ? "rgba(45,212,216,0.05)" : isPreliminary ? "rgba(251,191,36,0.06)" : "rgba(239,68,68,0.05)";
+  const border = isFull ? "rgba(45,212,216,0.18)" : isPreliminary ? "rgba(251,191,36,0.30)" : "rgba(239,68,68,0.22)";
   const Icon = isFull ? ShieldCheck : isPreliminary ? AlertTriangle : ShieldAlert;
   const pending = session.certificationPendingChecks ?? [];
 
@@ -56,7 +56,7 @@ function CertificationDepthRow({ session }: { session: HistorySession }) {
       <Icon className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: accent }} />
       <div className="min-w-0 flex-1">
         <div
-          className="font-mono text-[11px] font-bold tracking-wide"
+          className="font-mono text-xs font-bold tracking-wide"
           style={{ color: accent }}
           data-testid={`text-certification-status-label-${session.id}`}
         >
@@ -64,8 +64,8 @@ function CertificationDepthRow({ session }: { session: HistorySession }) {
         </div>
         {session.certificationStatusDetail && (
           <div
-            className="text-[11px] mt-0.5 leading-snug"
-            style={{ color: "rgba(229,233,240,0.55)" }}
+            className="text-xs mt-0.5 leading-snug"
+            style={{ color: "rgba(169,176,184,0.55)" }}
             data-testid={`text-certification-status-detail-${session.id}`}
           >
             {session.certificationStatusDetail}
@@ -76,7 +76,7 @@ function CertificationDepthRow({ session }: { session: HistorySession }) {
             {pending.map(check => (
               <span
                 key={check}
-                className="text-[10px] font-mono px-1.5 py-0.5 rounded"
+                className="text-xs px-1.5 py-0.5 rounded"
                 style={{
                   background: "rgba(251,191,36,0.10)",
                   color: "rgba(251,191,36,0.85)",
@@ -117,7 +117,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     return (
       <span
         data-testid="badge-status-hardlocked"
-        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
         style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.85)", border: "1px solid rgba(239,68,68,0.25)" }}
       >
         <Lock className="w-2.5 h-2.5" />
@@ -129,7 +129,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     return (
       <span
         data-testid="badge-status-in-progress"
-        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
         style={{ background: "rgba(251,191,36,0.10)", color: "rgba(251,191,36,0.85)", border: "1px solid rgba(251,191,36,0.25)" }}
       >
         <Loader2 className="w-2.5 h-2.5 animate-spin" />
@@ -141,7 +141,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     return (
       <span
         data-testid="badge-status-partial"
-        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
         style={{ background: "rgba(251,191,36,0.10)", color: "rgba(251,191,36,0.85)", border: "1px solid rgba(251,191,36,0.25)" }}
       >
         <AlertTriangle className="w-2.5 h-2.5" />
@@ -153,7 +153,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     return (
       <span
         data-testid={status === "failed" ? "badge-status-failed" : "badge-status-error"}
-        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
         style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.85)", border: "1px solid rgba(239,68,68,0.25)" }}
       >
         <XCircle className="w-2.5 h-2.5" />
@@ -165,7 +165,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     return (
       <span
         data-testid="badge-status-knowledge-gap"
-        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
         style={{ background: "rgba(245,158,11,0.10)", color: "rgba(245,158,11,0.85)", border: "1px solid rgba(245,158,11,0.25)" }}
       >
         <AlertTriangle className="w-2.5 h-2.5" />
@@ -185,7 +185,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
       return (
         <span
           data-testid="badge-status-withheld"
-          className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+          className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
           style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.85)", border: "1px solid rgba(239,68,68,0.25)" }}
         >
           <XCircle className="w-2.5 h-2.5" />
@@ -196,7 +196,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     return (
       <span
         data-testid="badge-status-advisory"
-        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
         style={{ background: "rgba(245,158,11,0.10)", color: "rgba(245,158,11,0.85)", border: "1px solid rgba(245,158,11,0.25)" }}
       >
         <AlertTriangle className="w-2.5 h-2.5" />
@@ -208,7 +208,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     return (
       <span
         data-testid="badge-status-hardlocked-reviewable"
-        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
         style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.85)", border: "1px solid rgba(239,68,68,0.25)" }}
       >
         <Lock className="w-2.5 h-2.5" />
@@ -219,8 +219,8 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
   return (
     <span
       data-testid="badge-status-completed"
-      className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
-      style={{ background: "rgba(0,229,255,0.08)", color: "#00e5ff", border: "1px solid rgba(0,229,255,0.22)" }}
+      className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-[0.12em]"
+      style={{ background: "rgba(45,212,216,0.08)", color: "#2DD4D8", border: "1px solid rgba(45,212,216,0.22)" }}
     >
       <CheckCircle2 className="w-2.5 h-2.5" />
       COMPLETED
@@ -235,16 +235,16 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
       onClick={onClick}
       className="w-full text-left group transition-all duration-200 rounded-lg p-4 border"
       style={{
-        background: "rgba(0,229,255,0.015)",
-        borderColor: "rgba(0,229,255,0.08)",
+        background: "rgba(45,212,216,0.015)",
+        borderColor: "rgba(45,212,216,0.08)",
       }}
       onMouseEnter={e => {
-        (e.currentTarget as HTMLElement).style.background = "rgba(0,229,255,0.04)";
-        (e.currentTarget as HTMLElement).style.borderColor = "rgba(0,229,255,0.18)";
+        (e.currentTarget as HTMLElement).style.background = "rgba(45,212,216,0.04)";
+        (e.currentTarget as HTMLElement).style.borderColor = "rgba(45,212,216,0.18)";
       }}
       onMouseLeave={e => {
-        (e.currentTarget as HTMLElement).style.background = "rgba(0,229,255,0.015)";
-        (e.currentTarget as HTMLElement).style.borderColor = "rgba(0,229,255,0.08)";
+        (e.currentTarget as HTMLElement).style.background = "rgba(45,212,216,0.015)";
+        (e.currentTarget as HTMLElement).style.borderColor = "rgba(45,212,216,0.08)";
       }}
     >
       <div className="flex items-start gap-3">
@@ -252,8 +252,8 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
           <div className="flex items-center gap-2 flex-wrap mb-1.5">
             <span
               data-testid={`chip-session-id-${session.id}`}
-              className="font-mono text-[10px] tracking-[0.18em] px-2 py-0.5 rounded"
-              style={{ background: "rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.6)", border: "1px solid rgba(0,229,255,0.12)" }}
+              className="font-mono text-xs tracking-[0.18em] px-2 py-0.5 rounded"
+              style={{ background: "rgba(45,212,216,0.06)", color: "rgba(45,212,216,0.6)", border: "1px solid rgba(45,212,216,0.12)" }}
             >
               #{session.id.toString().padStart(6, "0")}
             </span>
@@ -263,13 +263,13 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
           <p
             data-testid={`text-session-topic-${session.id}`}
             className="text-sm leading-snug mb-2 pr-4"
-            style={{ color: "rgba(229,233,240,0.75)" }}
+            style={{ color: "rgba(169,176,184,0.75)" }}
           >
             {session.topic || "No topic recorded"}
           </p>
 
           <div className="flex items-center gap-4 flex-wrap">
-            <span className="flex items-center gap-1.5 font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.35)" }}>
+            <span className="flex items-center gap-1.5 text-[10px]" style={{ color: "rgba(255,255,255,0.35)" }}>
               <Clock className="w-3 h-3" />
               <span data-testid={`text-session-date-${session.id}`}>{formatDate(session.date)} · {formatTime(session.date)}</span>
             </span>
@@ -284,7 +284,7 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
                 data-testid={`link-verify-session-${session.id}`}
                 onClick={e => e.stopPropagation()}
                 className="font-mono text-[10px]"
-                style={{ color: "rgba(0,229,255,0.55)" }}
+                style={{ color: "rgba(45,212,216,0.55)" }}
               >
                 Verify →
               </Link>
@@ -301,10 +301,10 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
               className="flex items-center gap-1.5 mt-2"
               data-testid={`source-doc-${session.id}`}
             >
-              <FileText className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <FileText className="w-3 h-3 shrink-0" style={{ color: "rgba(45,212,216,0.5)" }} />
               <span
-                className="font-mono text-[10px] truncate max-w-[260px]"
-                style={{ color: "rgba(0,229,255,0.6)" }}
+                className="font-mono text-xs truncate max-w-[260px]"
+                style={{ color: "rgba(45,212,216,0.6)" }}
                 title={session.sourceDocumentName}
                 data-testid={`text-source-doc-name-${session.id}`}
               >
@@ -318,7 +318,7 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
 
         <ChevronRight
           className="w-4 h-4 shrink-0 mt-1 transition-transform group-hover:translate-x-0.5"
-          style={{ color: "rgba(0,229,255,0.35)" }}
+          style={{ color: "rgba(45,212,216,0.35)" }}
         />
       </div>
     </button>
@@ -343,26 +343,26 @@ export default function SessionHistoryPage() {
   return (
     <div
       className="min-h-screen flex flex-col"
-      style={{ background: "#060910", color: "rgba(229,233,240,0.85)" }}
+      style={{ background: "#060910", color: "rgba(169,176,184,0.85)" }}
     >
       <div className="flex-1 max-w-3xl mx-auto w-full px-4 py-8 pb-24">
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-2">
             <div
               className="w-8 h-8 rounded-md flex items-center justify-center"
-              style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}
+              style={{ background: "rgba(45,212,216,0.06)", border: "1px solid rgba(45,212,216,0.15)" }}
             >
-              <History className="w-4 h-4" style={{ color: "#00e5ff" }} />
+              <History className="w-4 h-4" style={{ color: "#2DD4D8" }} />
             </div>
             <h1
-              className="font-orbitron text-xl font-bold tracking-[0.14em] uppercase"
-              style={{ color: "#00e5ff" }}
+              className="text-xl font-bold tracking-[0.14em] uppercase"
+              style={{ color: "#2DD4D8" }}
               data-testid="heading-session-history"
             >
               SESSION HISTORY
             </h1>
           </div>
-          <p className="font-mono text-[11px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.4)" }}>
+          <p className="font-mono text-xs tracking-[0.12em] uppercase" style={{ color: "rgba(45,212,216,0.4)" }}>
             Past analysis runs · Your account
           </p>
         </div>
@@ -370,17 +370,17 @@ export default function SessionHistoryPage() {
         {!isAuthenticated && (
           <div
             className="rounded-xl p-6 text-center"
-            style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.12)" }}
+            style={{ background: "rgba(45,212,216,0.03)", border: "1px solid rgba(45,212,216,0.12)" }}
             data-testid="banner-login-required"
           >
-            <p className="font-mono text-sm" style={{ color: "rgba(229,233,240,0.55)" }}>
+            <p className="font-mono text-sm" style={{ color: "rgba(169,176,184,0.55)" }}>
               Sign in to view your session history.
             </p>
             <button
               onClick={() => setLocation("/login")}
               data-testid="button-login-to-view"
-              className="mt-4 px-5 py-2 rounded font-mono text-[11px] tracking-[0.1em] uppercase transition-colors"
-              style={{ background: "rgba(0,229,255,0.08)", color: "#00e5ff", border: "1px solid rgba(0,229,255,0.25)" }}
+              className="mt-4 px-5 py-2 rounded text-xs tracking-[0.1em] uppercase transition-colors"
+              style={{ background: "rgba(45,212,216,0.08)", color: "#2DD4D8", border: "1px solid rgba(45,212,216,0.25)" }}
             >
               Sign In
             </button>
@@ -389,29 +389,29 @@ export default function SessionHistoryPage() {
 
         {isAuthenticated && isLoading && (
           <div className="flex items-center justify-center py-16 gap-3" data-testid="loading-session-history">
-            <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(0,229,255,0.6)" }} />
-            <span className="font-mono text-sm" style={{ color: "rgba(229,233,240,0.45)" }}>Loading sessions…</span>
+            <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(45,212,216,0.6)" }} />
+            <span className="font-mono text-sm" style={{ color: "rgba(169,176,184,0.45)" }}>Loading sessions…</span>
           </div>
         )}
 
         {isAuthenticated && !isLoading && sessions.length === 0 && (
           <div
             className="rounded-xl p-8 text-center"
-            style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}
+            style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.08)" }}
             data-testid="empty-session-history"
           >
-            <History className="w-8 h-8 mx-auto mb-3" style={{ color: "rgba(0,229,255,0.25)" }} />
-            <p className="font-orbitron text-sm tracking-wider uppercase mb-1" style={{ color: "rgba(0,229,255,0.5)" }}>
+            <History className="w-8 h-8 mx-auto mb-3" style={{ color: "rgba(45,212,216,0.25)" }} />
+            <p className="text-sm tracking-wider uppercase mb-1" style={{ color: "rgba(45,212,216,0.5)" }}>
               No Sessions Yet
             </p>
-            <p className="font-mono text-[11px]" style={{ color: "rgba(229,233,240,0.35)" }}>
+            <p className="font-mono text-[11px]" style={{ color: "rgba(169,176,184,0.35)" }}>
               Submit your first analysis to see history here.
             </p>
             <button
               onClick={() => setLocation("/?mode=analyze")}
               data-testid="button-start-first-session"
-              className="mt-5 px-5 py-2 rounded font-mono text-[11px] tracking-[0.1em] uppercase transition-colors"
-              style={{ background: "rgba(0,229,255,0.08)", color: "#00e5ff", border: "1px solid rgba(0,229,255,0.22)" }}
+              className="mt-5 px-5 py-2 rounded text-xs tracking-[0.1em] uppercase transition-colors"
+              style={{ background: "rgba(45,212,216,0.08)", color: "#2DD4D8", border: "1px solid rgba(45,212,216,0.22)" }}
             >
               Start Analyzing
             </button>
@@ -421,7 +421,7 @@ export default function SessionHistoryPage() {
         {isAuthenticated && !isLoading && sessions.length > 0 && (
           <div className="space-y-2" data-testid="list-session-history">
             <div className="flex items-center justify-between mb-4">
-              <span className="font-mono text-[10px] uppercase tracking-[0.18em]" style={{ color: "rgba(0,229,255,0.4)" }}>
+              <span className="font-mono text-xs uppercase tracking-[0.18em]" style={{ color: "rgba(45,212,216,0.4)" }}>
                 {sessions.length} session{sessions.length !== 1 ? "s" : ""} found
               </span>
             </div>

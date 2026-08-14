@@ -27,7 +27,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
     : isComplete && outputStatus === "missing" ? "INCOMPLETE"
     : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)"
-    : isHonestComplete ? "rgba(0,229,255,0.95)"
+    : isHonestComplete ? "rgba(45,212,216,0.95)"
     : isComplete && !isFullyDelivered ? "rgba(251,191,36,0.85)"
     : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.88)";
   const protoState = isRunning ? "PROCESSING"
@@ -64,7 +64,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
 
   const modules = [
     { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
-    { label: "ANALYSIS STATE", value: protoState, color: isRunning ? "rgba(102,240,255,0.70)" : "rgba(0,229,255,0.92)" },
+    { label: "ANALYSIS STATE", value: protoState, color: isRunning ? "rgba(102,240,255,0.70)" : "rgba(45,212,216,0.93)" },
     { label: "STEP PROGRESS", value: isIdle ? "READY" : `${stepCompleted} / ${stepTotal}`, color: "rgba(0,229,255,0.62)" },
     { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(0,229,255,0.88)" },
   ];
@@ -75,8 +75,8 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
       <div key={i} style={{
         width: 6, height: 10, borderRadius: 1,
         background: filled
-          ? (isLocked ? "rgba(225,29,72,0.85)" : isRunning ? "rgba(0,229,255,0.70)" : isComplete ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.88)")
-          : "rgba(0,229,255,0.10)",
+          ? (isLocked ? "rgba(225,29,72,0.85)" : isRunning ? "rgba(45,212,216,0.75)" : isComplete ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.88)")
+          : "rgba(45,212,216,0.10)",
         boxShadow: filled ? `0 0 4px ${isLocked ? "rgba(225,29,72,0.40)" : "rgba(0,229,255,0.38)"}` : "none",
         transition: "background 0.3s ease",
       }} />
@@ -87,7 +87,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
     <div className="shrink-0 flex flex-wrap" role="status" aria-label={`Engine status: ${stateLabel}. Step progress: ${stepCompleted} of ${stepTotal}`} style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.88)" }}>
       {modules.map(({ label, value, color }) => (
         <div key={label} className="telem-module" style={{ minWidth: 0 }}>
-          <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>
+          <div className="text-[12px] sm:text-sm font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(45,212,216,0.92)" }}>
             {label}
           </div>
           <div
@@ -99,7 +99,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
         </div>
       ))}
       <div className="telem-module" style={{ minWidth: 0 }} title="Completion seal: fills as analysis progresses">
-        <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>
+        <div className="text-[12px] sm:text-sm font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(45,212,216,0.92)" }}>
           Progress
         </div>
         <div className="flex items-center gap-[2px]">
@@ -141,9 +141,9 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
     : isComplete && outputStatus === "missing" ? "INCOMPLETE"
     : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)"
-    : isHonestComplete ? "rgba(0,229,255,0.92)"
+    : isHonestComplete ? "rgba(45,212,216,0.93)"
     : isComplete && !isFullyDelivered ? "rgba(251,191,36,0.85)"
-    : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
+    : isLocked ? "rgba(255,92,92,0.80)" : "rgba(45,212,216,0.95)";
 
   const compSessions = comparisonGroupStatus?.sessions ?? null;
   const isActiveComparison = compSessions != null
@@ -178,8 +178,8 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
       <div key={i} style={{
         width: 5, height: 8, borderRadius: 1,
         background: filled
-          ? (isLocked ? "rgba(225,29,72,0.85)" : isRunning ? "rgba(0,229,255,0.70)" : isComplete ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.88)")
-          : "rgba(0,229,255,0.10)",
+          ? (isLocked ? "rgba(225,29,72,0.85)" : isRunning ? "rgba(45,212,216,0.75)" : isComplete ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.88)")
+          : "rgba(45,212,216,0.10)",
         boxShadow: filled ? `0 0 3px ${isLocked ? "rgba(225,29,72,0.40)" : "rgba(0,229,255,0.38)"}` : "none",
         transition: "background 0.3s ease",
       }} />
@@ -197,16 +197,16 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
       aria-atomic="false"
       aria-label={`Engine ${stateLabel}. Step ${compStepText ? compStepText.replace("/", " of ") : synthesizing ? `${totalPhases} of ${totalPhases} — synthesizing` : isRunning ? `${Math.min(completedCount + 1, totalPhases)} of ${totalPhases}` : `${completedCount} of ${totalPhases}`}. Elapsed ${elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "not started"}.`}
       data-testid="telemetry-strip"
-      style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.12)" }}
+      style={{ background: "#06080c", borderTop: "1px solid rgba(255,255,255,0.08)" }}
     >
       <div className="flex items-center flex-wrap gap-y-1 flex-1 min-w-0 overflow-hidden">
-        <span className="text-[11px] sm:text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SYSTEM</span>
-        <span className="text-[11px] sm:text-[12px] font-mono font-bold ml-1" style={{ color: stateColor }}>
+        <span className="text-[11px] sm:text-sm uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SYSTEM</span>
+        <span className="text-[11px] sm:text-sm font-bold ml-1" style={{ color: stateColor }}>
           {stateLabel}
         </span>
         {sep}
-        <span className="text-[11px] sm:text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
-        <span className={`text-[11px] sm:text-[12px] font-mono ml-1 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.90)" }}>
+        <span className="text-[11px] sm:text-sm uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
+        <span className={`text-[11px] sm:text-sm ml-1 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(45,212,216,0.92)" }}>
           {compStepText
             ? compStepText
             : synthesizing ? `${totalPhases}/${totalPhases}`
@@ -214,33 +214,33 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
             : `${completedCount}/${totalPhases}`}
         </span>
         {sep}
-        <span className="text-[11px] sm:text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>TIME</span>
-        <span className={`text-[11px] sm:text-[12px] font-mono ml-1 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.92)" }}>
+        <span className="text-[11px] sm:text-sm uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>TIME</span>
+        <span className={`text-[11px] sm:text-sm ml-1 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(45,212,216,0.93)" }}>
           {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--:--"}
         </span>
         {isRunning && (etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0)) && (
           <>
             {sep}
-            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
-            <span className="text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
+            <span className="text-sm uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
+            <span className="text-sm ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(45,212,216,0.93)" }}>
               {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
             </span>
           </>
         )}
         <span className="hidden sm:inline">
           {sep}
-          <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ENGINE</span>
-          <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(0,229,255,0.92)" }}>{providerShort}</span>
+          <span className="text-sm uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ENGINE</span>
+          <span className="text-sm ml-1.5" style={{ color: "rgba(45,212,216,0.93)" }}>{providerShort}</span>
         </span>
         {sep}
         <span className="flex items-center gap-[1.5px]" title="Completion seal: fills as analysis progresses">
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (
-          <><span className="hidden sm:inline">{sep}</span><span className="text-[11px] sm:text-[13px] font-mono font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ml-1 sm:ml-0" data-testid="text-session-id" style={{ color: "rgba(0,229,255,1)", background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.18)" }}>#{sessionId}</span></>
+          <><span className="hidden sm:inline">{sep}</span><span className="text-[11px] sm:text-sm font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ml-1 sm:ml-0" data-testid="text-session-id" style={{ color: "rgba(0,229,255,1)", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(0,229,255,0.18)" }}>#{sessionId}</span></>
         )}
         {hasRetried && (
-          <><span className="hidden sm:inline">{sep}</span><span className="text-[11px] font-mono ml-1" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY</span></>
+          <><span className="hidden sm:inline">{sep}</span><span className="text-xs ml-1" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY</span></>
         )}
       </div>
       {isRunning && onStop && (

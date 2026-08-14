@@ -17,7 +17,7 @@ const KIND_COLOR: Record<NarrationKind, string> = {
   pre_scan: "rgba(168,85,247,0.7)",
   self_correction: "rgba(251,191,36,0.7)",
   inevitability: "rgba(244,114,182,0.7)",
-  constraint_extraction: "rgba(0,229,255,0.7)",
+  constraint_extraction: "rgba(45,212,216,0.7)",
   evidence_grounding: "rgba(34,197,94,0.7)",
   phase_skipped: "rgba(148,163,184,0.7)",
   fallback: "rgba(239,68,68,0.7)",
@@ -40,18 +40,18 @@ export function NarrationSidebar({ entries, title = "How this answer was reached
   return (
     <div
       className="rounded-xl overflow-hidden mb-6"
-      style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(0,229,255,0.15)" }}
+      style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(45,212,216,0.15)" }}
       data-testid="section-narration-sidebar"
     >
       <button
         onClick={() => setOpen(!open)}
         className="w-full px-4 py-3 flex items-center gap-2 text-left"
-        style={{ borderBottom: open ? "1px solid rgba(0,229,255,0.08)" : "none", background: "rgba(0,229,255,0.02)" }}
+        style={{ borderBottom: open ? "1px solid rgba(45,212,216,0.08)" : "none", background: "rgba(45,212,216,0.02)" }}
         data-testid="button-toggle-narration"
       >
-        {open ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />}
-        <Sparkles className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
-        <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(0,229,255,0.7)" }}>{title}</span>
+        {open ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(45,212,216,0.6)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "rgba(45,212,216,0.6)" }} />}
+        <Sparkles className="w-4 h-4" style={{ color: "rgba(45,212,216,0.6)" }} />
+        <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(45,212,216,0.7)" }}>{title}</span>
         <span className="ml-auto text-xs" style={{ color: "rgba(255,255,255,0.4)" }} data-testid="text-narration-count">{list.length} step{list.length === 1 ? "" : "s"}</span>
       </button>
       {open && (
@@ -72,7 +72,7 @@ export function NarrationSidebar({ entries, title = "How this answer was reached
                     data-testid={`button-narration-expand-${key}`}
                     aria-expanded={isExpanded}
                   >
-                    <div className="text-[10px] uppercase tracking-wider mb-0.5 flex items-center gap-1" style={{ color: KIND_COLOR[e.kind] || "rgba(255,255,255,0.5)" }} data-testid={`narration-kind-${key}`}>
+                    <div className="text-xs uppercase tracking-wider mb-0.5 flex items-center gap-1" style={{ color: KIND_COLOR[e.kind] || "rgba(255,255,255,0.5)" }} data-testid={`narration-kind-${key}`}>
                       {KIND_LABELS[e.kind] || e.kind}
                       {e.phase && <span className="opacity-60">— {e.phase}</span>}
                       {hasMore && (
@@ -86,7 +86,7 @@ export function NarrationSidebar({ entries, title = "How this answer was reached
                     </div>
                   </button>
                   {hasMore && isExpanded && (
-                    <div className="text-xs mt-1 font-mono leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }} data-testid={`narration-detail-${key}`}>
+                    <div className="text-xs mt-1 leading-relaxed" style={{ color: "rgba(169,176,184,0.70)" }} data-testid={`narration-detail-${key}`}>
                       {e.detail}
                     </div>
                   )}

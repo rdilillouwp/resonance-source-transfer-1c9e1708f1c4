@@ -1,0 +1,30 @@
+{
+  "package": "RESONANCE_GROUND_UP_UI_REDESIGN_PACKAGE_20260814T193700Z",
+  "created_utc": "2026-08-14T19:37:00Z",
+  "source_evidence_sha": "f422e6fb8c77703e190c57211dee9d492a3428f2",
+  "design_direction": "approved dark graphite / cyan-teal / restrained gold concept",
+  "protected_capabilities": [
+    "analyze",
+    "2-way comparison",
+    "3-way comparison",
+    "provider/model selection",
+    "BYOK comparison where supported",
+    "scorecards",
+    "dimension scoring",
+    "benchmarks",
+    "confidence/uncertainty",
+    "verification/certification",
+    "background continuation",
+    "email notification",
+    "auth/invite/NDA/admin gates"
+  ],
+  "admin_primary_nav": [
+    "Overview",
+    "Runs",
+    "People",
+    "Quality",
+    "Money",
+    "Business",
+    "System"
+  ]
+}
