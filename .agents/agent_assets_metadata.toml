@@ -4401,3 +4401,10 @@ uri = "file://RESONANCE_READINESS_EVIDENCE_20260810T050838Z_full.zip"
 type = "unspecified"
 title = "RESONANCE Readiness Evidence — Full Package (12MB)"
 description = "Complete evidence ZIP: all 14 required sections + source snapshot (server/, scripts/, shared/, tests/, migrations/, client/, configs). Opens as a standard ZIP folder."
+
+[[outputs]]
+id = "vvS4Bf_iko7nF4SwmG8gQ"
+uri = "file://RESONANCE_HISTORICAL_EVIDENCE_ONLY_20260814T034049Z.zip"
+type = "unspecified"
+title = "RESONANCE Historical Evidence Export"
+description = "Read-only export of 2,621 historical benchmark sessions. 81 prompt groups (78 repeated). 82.9 MB ZIP."
