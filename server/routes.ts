@@ -21892,10 +21892,12 @@ Rules:
       if (!fsModule.existsSync(zipPath)) {
         return res.status(404).json({ message: "Export file not found." });
       }
-      res.setHeader("Content-Type", "application/zip");
-      res.setHeader("Content-Disposition", 'attachment; filename="RESONANCE_HISTORICAL_EVIDENCE_ONLY_20260814T034049Z.zip"');
-      res.setHeader("Content-Length", fsModule.statSync(zipPath).size);
-      fsModule.createReadStream(zipPath).pipe(res);
+      res.download(zipPath, "RESONANCE_HISTORICAL_EVIDENCE_ONLY_20260814T034049Z.zip", (err) => {
+        if (err && !res.headersSent) {
+          console.error("[EXPORT-DOWNLOAD] Error:", err);
+          res.status(500).json({ message: "Failed to serve export." });
+        }
+      });
     } catch (err: any) {
       console.error("[EXPORT-DOWNLOAD] Error:", err);
       res.status(500).json({ message: "Failed to serve export." });
