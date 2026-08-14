@@ -21883,6 +21883,25 @@ Rules:
     }
   });
 
+  // TEMP: one-time export download — remove after delivery
+  app.get("/api/admin/export-download", requireAdminToken, async (_req, res) => {
+    try {
+      const fsModule = await import("fs");
+      const pathModule = await import("path");
+      const zipPath = pathModule.resolve(process.cwd(), "RESONANCE_HISTORICAL_EVIDENCE_ONLY_20260814T034049Z.zip");
+      if (!fsModule.existsSync(zipPath)) {
+        return res.status(404).json({ message: "Export file not found." });
+      }
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Content-Disposition", 'attachment; filename="RESONANCE_HISTORICAL_EVIDENCE_ONLY_20260814T034049Z.zip"');
+      res.setHeader("Content-Length", fsModule.statSync(zipPath).size);
+      fsModule.createReadStream(zipPath).pipe(res);
+    } catch (err: any) {
+      console.error("[EXPORT-DOWNLOAD] Error:", err);
+      res.status(500).json({ message: "Failed to serve export." });
+    }
+  });
+
   app.get("/api/admin/patent/files/content", requireAdminToken, async (req, res) => {
     try {
       const { path: filePath } = req.query;
