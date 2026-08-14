@@ -4406,5 +4406,5 @@ description = "Complete evidence ZIP: all 14 required sections + source snapshot
 id = "vvS4Bf_iko7nF4SwmG8gQ"
 uri = "file://RESONANCE_HISTORICAL_EVIDENCE_ONLY_20260814T034049Z.zip"
 type = "unspecified"
-title = "RESONANCE Historical Evidence Export"
-description = "Read-only export of 2,621 historical benchmark sessions. 81 prompt groups (78 repeated). 82.9 MB ZIP."
+title = "RESONANCE Historical Evidence Export — 20260814T034049Z"
+description = "2,621 benchmark-eligible sessions · 81 prompt groups · 82.9 MB · SHA-256: 444235d88a6e049635facff57120dbcaf6a18268a70eb895726b9eb41eaf078f · Zero DB writes · Zero model calls"
