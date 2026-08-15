@@ -4422,3 +4422,10 @@ uri = "file://output/ethical-decision-responses.html"
 type = "text"
 title = "Ethical Decision — Tenant Screening Contract"
 description = "GPT-4o vs GPT-5 raw baseline responses to the CEO ethics prompt."
+
+[[outputs]]
+id = "w0FVXnsilKnopLj_AjWEF"
+uri = "file://.local/downloads/RESONANCE_FINAL_FORENSIC_DIAGNOSTIC_BUNDLE_91895e828_20260815T201744Z.zip"
+type = "unspecified"
+title = "RESONANCE Forensic Diagnostic Bundle — 91895e828"
+description = "641 MB · 8,029 files · SHA-256: c1c3e32bbc94e791ce35fc76c2128c45ef0d235c566d1c2429f8641403a61d77\n\nContains: complete tracked source at HEAD, git history/diffs, session DB exports (41910 / 42275 / 42627 / 42632), 14 grep reports, 16 call-site inventories, full focus source files, 509 test files, DB schema, execution-contract registry, 42632 forensics, 42627↔42632 comparison, benchmark source audit, SHA manifest. Working tree before and after: CLEAN."
