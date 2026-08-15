@@ -825,5 +825,14 @@ export async function executePhase(
   // route with a clean prerequisite-satisfaction slate.
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result, ctx.capturedGeneration, _phaseAttemptId, _executionRunId, 1);
 
+  // Touch lastPhaseCompletedAt on every phase pass so the watchdog's stall
+  // detector sees a live session throughout execution — not just during
+  // synthesis/finalization where the existing touch calls live.
+  if (result.status === "passed") {
+    storage.touchLastPhaseCompleted(ctx.sessionId).catch((e: unknown) =>
+      console.warn(`[PHASE-EXECUTOR] touchLastPhaseCompleted failed for session ${ctx.sessionId}:`, (e instanceof Error ? e.message : String(e)))
+    );
+  }
+
   return result;
 }
