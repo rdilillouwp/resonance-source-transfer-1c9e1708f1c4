@@ -52,13 +52,13 @@ export function WheelDefs({ runState }: { runState: RunState }) {
         <feDisplacementMap in="SourceGraphic" in2="turb" scale="3" />
       </filter>
       <radialGradient id="pulseOutwardGrad" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stopColor="#00e5ff" stopOpacity="1" />
-        <stop offset="30%" stopColor="#00e5ff" stopOpacity="0.5" />
+        <stop offset="0%" stopColor="#2DD4D8" stopOpacity="1" />
+        <stop offset="30%" stopColor="#2DD4D8" stopOpacity="0.5" />
         <stop offset="70%" stopColor="#00b8d4" stopOpacity="0.15" />
         <stop offset="100%" stopColor="#0097a7" stopOpacity="0" />
       </radialGradient>
       <radialGradient id="atmosphereGlow" cx="42%" cy="38%" r="55%">
-        <stop offset="0%" stopColor={runState === "running" ? "#00e5ff" : "#8B7355"} stopOpacity={runState === "running" ? 0.08 : 0.03} />
+        <stop offset="0%" stopColor={runState === "running" ? "#2DD4D8" : "#8B7355"} stopOpacity={runState === "running" ? 0.08 : 0.03} />
         <stop offset="50%" stopColor="#8B7355" stopOpacity="0.015" />
         <stop offset="100%" stopColor="#000" stopOpacity="0" />
       </radialGradient>

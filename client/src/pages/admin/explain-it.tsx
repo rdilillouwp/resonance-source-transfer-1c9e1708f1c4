@@ -56,7 +56,7 @@ function MetaBar({ meta, onToggleVisibility, isToggling }: {
           Generated {formatDistanceToNow(new Date(meta.generatedAt), { addSuffix: true })}
         </span>
       )}
-      {meta.reused && <span data-testid="badge-explanation-reused" style={{ color: "rgba(0,229,255,0.7)" }}>cached</span>}
+      {meta.reused && <span data-testid="badge-explanation-reused" style={{ color: "rgba(45,212,216,0.7)" }}>cached</span>}
       {meta.regenerated && <span data-testid="badge-explanation-regenerated" style={{ color: "rgba(255,191,0,0.85)" }}>regenerated</span>}
       <span className="ml-auto flex items-center gap-2">
         <span data-testid="text-explanation-visibility">Visibility: <strong>{meta.visibility}</strong></span>
@@ -208,13 +208,13 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
             className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
             style={{
               background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(0,229,255,0.12)",
+              border: "1px solid rgba(45,212,216,0.12)",
             }}
           >
             <TabsTrigger
               value="session"
               data-testid="tab-explain-session"
-              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(45,212,216,0.12)] data-[state=active]:text-[rgba(45,212,216,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(45,212,216,0.08)]"
             >
               <Sparkles className="w-4 h-4" />
               Session Explainer
@@ -222,7 +222,7 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
             <TabsTrigger
               value="system"
               data-testid="tab-explain-system"
-              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(45,212,216,0.12)] data-[state=active]:text-[rgba(45,212,216,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(45,212,216,0.08)]"
             >
               <Globe className="w-4 h-4" />
               System Overview
@@ -235,13 +235,13 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
             className="border overflow-hidden"
             style={{
               background: "linear-gradient(135deg, rgba(10,10,10,0.95) 0%, rgba(16,12,8,0.95) 100%)",
-              borderColor: "rgba(0,229,255,0.15)",
+              borderColor: "rgba(45,212,216,0.15)",
             }}
           >
             <CardContent className="p-6 space-y-6">
               <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
                 <div className="flex-1 w-full sm:w-auto">
-                  <label className="text-xs font-mono uppercase tracking-wider mb-2 block" style={{ color: "rgba(0,229,255,0.92)" }}>
+                  <label className="text-xs font-mono uppercase tracking-wider mb-2 block" style={{ color: "rgba(45,212,216,0.92)" }}>
                     Pick a session
                   </label>
                   <Select value={selectedSessionId} onValueChange={setSelectedSessionId}>
@@ -263,9 +263,9 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                   data-testid="button-explain-session"
                   className="shrink-0"
                   style={{
-                    background: "rgba(0,229,255,0.15)",
-                    borderColor: "rgba(0,229,255,0.92)",
-                    color: "rgba(0,229,255,0.90)",
+                    background: "rgba(45,212,216,0.15)",
+                    borderColor: "rgba(45,212,216,0.92)",
+                    color: "rgba(45,212,216,0.90)",
                   }}
                 >
                   {sessionExplainMutation.isPending ? (
@@ -291,7 +291,7 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
 
               {sessionExplainMutation.isPending && (
                 <div className="flex items-center justify-center py-12 gap-3" data-testid="loading-session-explanation">
-                  <Loader2 className="w-6 h-6 animate-spin" style={{ color: "rgba(0,229,255,0.88)" }} />
+                  <Loader2 className="w-6 h-6 animate-spin" style={{ color: "rgba(45,212,216,0.88)" }} />
                   <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.55)" }}>
                     Reading through the session data and writing your explanation...
                   </span>
@@ -330,13 +330,13 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                   <div
                     className="rounded-xl p-6 space-y-4"
                     style={{
-                      background: "rgba(0,229,255,0.04)",
-                      border: "1px solid rgba(0,229,255,0.12)",
+                      background: "rgba(45,212,216,0.04)",
+                      border: "1px solid rgba(45,212,216,0.12)",
                     }}
                   >
                     <div className="flex items-center gap-2 mb-3">
-                      <MessageCircle className="w-4 h-4" style={{ color: "rgba(0,229,255,0.90)" }} />
-                      <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.92)" }}>
+                      <MessageCircle className="w-4 h-4" style={{ color: "rgba(45,212,216,0.90)" }} />
+                      <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.92)" }}>
                         Here's what happened
                       </span>
                     </div>

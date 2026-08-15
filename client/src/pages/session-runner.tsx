@@ -193,7 +193,7 @@ function SynthesizedReportSection({ sessionId }: { sessionId: number }) {
   if (!data || data.sections.length === 0) return null;
 
   return (
-    <Card className="glass-panel mb-4 overflow-hidden" data-testid="card-synthesized-report">
+    <Card className="mb-4 overflow-hidden" data-testid="card-synthesized-report">
       <CardHeader className="py-3 px-4 border-b border-cyan-500/20 bg-cyan-950/10">
         <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-cyan-400">
           <ScrollText className="w-3.5 h-3.5" />
@@ -898,7 +898,7 @@ export default function SessionRunner() {
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="absolute right-0 mt-1 z-50">
-                <Card className="glass-panel border border-border/60 shadow-lg min-w-[200px]">
+                <Card className="border border-border/60 shadow-lg min-w-[200px]">
                   <CardContent className="p-2 space-y-1">
                     {isReviewableGate && (
                       <button
@@ -1082,7 +1082,7 @@ export default function SessionRunner() {
               <div className={`p-4 rounded-lg border mb-4 ${isReviewableGate ? "border-orange-500/40 bg-orange-950/10" : "border-red-500/40 bg-red-950/10"}`} data-testid="card-hardlocked">
                 <div className="flex items-center gap-3">
                   <Loader2 className={`w-5 h-5 animate-spin ${isReviewableGate ? "text-orange-400" : "text-red-500"}`} />
-                  <span className="text-sm font-mono text-white/40">Loading forensic report...</span>
+                  <span className="text-sm font-mono text-muted-foreground/60">Loading forensic report...</span>
                 </div>
               </div>
             ) : (
@@ -1158,39 +1158,39 @@ export default function SessionRunner() {
 
           {/* Executive summary content */}
           {isLocked && hardlockReport ? (
-            <Card className="glass-panel" data-testid="card-executive-summary">
+            <Card className="" data-testid="card-executive-summary">
               <CardContent className="p-5">
                 <div className="space-y-3">
                   <div className="flex items-center gap-3 flex-wrap">
                     <Badge variant="outline" className="h-6 px-2.5 text-xs font-mono font-bold border text-red-400 border-red-500/30 bg-red-500/10" data-testid="badge-certification-status">BLOCKED</Badge>
-                    <Badge variant="outline" className="h-6 px-2.5 text-xs font-mono font-bold border border-white/10 text-white/60" data-testid="badge-breach-type-summary">{hardlockReport.breachType}</Badge>
+                    <Badge variant="outline" className="h-6 px-2.5 text-xs font-mono font-bold border border-white/10 text-muted-foreground" data-testid="badge-breach-type-summary">{hardlockReport.breachType}</Badge>
                     {execSummary?.executionTimeMs && (
-                      <span className="text-xs font-mono text-white/30 flex items-center gap-1">
+                      <span className="text-xs font-mono text-muted-foreground/60 flex items-center gap-1">
                         <Clock className="w-3 h-3" />{(execSummary.executionTimeMs / 1000).toFixed(1)}s
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-assessment">
+                  <p className="text-sm text-foreground/70 leading-relaxed" data-testid="text-summary-assessment">
                     {hardlockReport.reason}
                   </p>
-                  <p className="text-xs text-white/40 font-mono" data-testid="text-forensic-reference">
+                  <p className="text-xs text-muted-foreground/60 font-mono" data-testid="text-forensic-reference">
                     Full forensic details are shown in the panel above. {hardlockReport.isRecoverable ? "An admin override is available for this block." : "This block is terminal and cannot be overridden."}
                   </p>
                 </div>
               </CardContent>
             </Card>
           ) : (
-          <Card className="glass-panel" data-testid="card-executive-summary">
+          <Card className="" data-testid="card-executive-summary">
             <CardContent className="p-5">
               {isExecSummaryLoading ? (
                 <div className="flex items-center justify-center py-8 gap-3" data-testid="summary-loading">
                   <Loader2 className="w-5 h-5 animate-spin text-amber-400/60" />
-                  <span className="text-sm font-mono text-white/40">Generating executive summary...</span>
+                  <span className="text-sm font-mono text-muted-foreground/60">Generating executive summary...</span>
                 </div>
               ) : !execSummary ? (
                 <div className="flex flex-col items-center py-6 gap-2" data-testid="summary-fallback">
-                  <AlertTriangle className="w-5 h-5 text-white/20" />
-                  <p className="text-sm text-white/30 font-mono">Summary unavailable. Review phase outputs below.</p>
+                  <AlertTriangle className="w-5 h-5 text-muted-foreground/40" />
+                  <p className="text-sm text-muted-foreground/60 font-mono">Summary unavailable. Review phase outputs below.</p>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -1207,7 +1207,7 @@ export default function SessionRunner() {
                       }`} data-testid="badge-risk-level">RISK: {execSummary.riskLevel}</Badge>
                     )}
                     {execSummary.executionTimeMs && (
-                      <span className="text-xs font-mono text-white/30 flex items-center gap-1">
+                      <span className="text-xs font-mono text-muted-foreground/60 flex items-center gap-1">
                         <Clock className="w-3 h-3" />{(execSummary.executionTimeMs / 1000).toFixed(1)}s
                       </span>
                     )}
@@ -1231,7 +1231,7 @@ export default function SessionRunner() {
                       const { riskLevel, keyFindings } = execSummary;
                       displayText = `Session assessed at ${riskLevel} risk level. ${(keyFindings || []).slice(0, 2).join(". ")}.`;
                     }
-                    return <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-assessment">{displayText}</p>;
+                    return <p className="text-sm text-foreground/70 leading-relaxed" data-testid="text-summary-assessment">{displayText}</p>;
                   })()}
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1242,7 +1242,7 @@ export default function SessionRunner() {
                       </div>
                       <ul className="space-y-1.5">
                         {(execSummary.keyFindings || []).map((finding: string, i: number) => (
-                          <li key={i} className="flex items-start gap-2 text-xs text-white/60" data-testid={`text-finding-${i}`}>
+                          <li key={i} className="flex items-start gap-2 text-xs text-muted-foreground" data-testid={`text-finding-${i}`}>
                             <span className="text-amber-400/50 mt-0.5 shrink-0">&#x25B8;</span>
                             {finding}
                           </li>
@@ -1285,7 +1285,7 @@ export default function SessionRunner() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 pt-2 border-t border-white/5 text-xs font-mono text-white/25">
+                  <div className="flex items-center gap-4 pt-2 border-t border-white/5 text-xs font-mono text-muted-foreground/40">
                     <span className="flex items-center gap-1"><Cpu className="w-2.5 h-2.5" /> {execSummary.modelUsed || "openai"}</span>
                     <span>{format(new Date(session.createdAt), "MMM d, yyyy HH:mm")}</span>
                   </div>
@@ -1303,7 +1303,7 @@ export default function SessionRunner() {
       {/* ═══════ Override Section (if reviewable) ═══════ */}
       {isReviewableGate && (
         <section id="override-section" data-testid="section-override">
-          <Card className="glass-panel border-orange-500/40">
+          <Card className="border-orange-500/40">
             <CardContent className="p-5 space-y-3">
               <div className="flex items-center gap-2 text-xs font-mono text-orange-400 uppercase tracking-wider">
                 <Shield className="w-3.5 h-3.5" />
@@ -1365,7 +1365,7 @@ export default function SessionRunner() {
           iconColor="bg-blue-500/10 border-blue-500/20 text-blue-400"
         />
         {sessionContent?.userInput ? (
-          <Card className="glass-panel" data-testid="card-session-input">
+          <Card className="" data-testid="card-session-input">
             <CardContent className="p-4">
               <div className="p-3 bg-black/30 border border-border/30 rounded-lg">
                 <p className="text-sm font-mono text-foreground/80 whitespace-pre-wrap" data-testid="text-session-input">
@@ -1378,7 +1378,7 @@ export default function SessionRunner() {
             </CardContent>
           </Card>
         ) : (
-          <Card className="glass-panel">
+          <Card className="">
             <CardContent className="p-6 text-center">
               <p className="text-sm text-muted-foreground">No input recorded yet. The session may still be initializing.</p>
             </CardContent>
@@ -1413,7 +1413,7 @@ export default function SessionRunner() {
 
         {/* Auto-run status banner */}
         {isAutoRunning && (
-          <Card className="glass-panel border-blue-500/40 mb-4" data-testid="card-auto-run-active">
+          <Card className="border-blue-500/40 mb-4" data-testid="card-auto-run-active">
             <CardContent className="p-4">
               <div className="flex items-center gap-3 mb-3">
                 <div className="relative">
@@ -1453,7 +1453,7 @@ export default function SessionRunner() {
                         placeholder="your@email.com"
                         value={notifyEmail}
                         onChange={e => setNotifyEmail(e.target.value)}
-                        className="flex-1 bg-black/30 border border-blue-500/20 rounded px-3 py-1.5 text-xs font-mono text-white/80 placeholder:text-white/30 outline-none focus:border-blue-400/50"
+                        className="flex-1 bg-black/30 border border-blue-500/20 rounded px-3 py-1.5 text-xs font-mono text-foreground/80 placeholder:text-muted-foreground/60 outline-none focus:border-blue-400/50"
                       />
                       <Button
                         data-testid="button-submit-notify-email"
@@ -1461,7 +1461,7 @@ export default function SessionRunner() {
                         disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
                         onClick={() => notifyEmailMutation.mutate(notifyEmail.trim())}
                         className="text-xs font-mono shrink-0"
-                        style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.9)", border: "1px solid rgba(0,229,255,0.3)" }}
+                        style={{ background: "rgba(45,212,216,0.15)", color: "rgba(45,212,216,0.9)", border: "1px solid rgba(45,212,216,0.3)" }}
                       >
                         {notifyEmailMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Notify Me"}
                       </Button>
@@ -1484,7 +1484,7 @@ export default function SessionRunner() {
             progress stream. The draft synthesis card below is hard-labelled
             "preview only" and never replaces the canonical final answer. */}
         {isAutoRunning && autoRunStatus?.progress?.events && autoRunStatus.progress.events.length > 0 && (
-          <Card className="glass-panel border-cyan-500/20 mb-4" data-testid="card-progress-stream">
+          <Card className="border-cyan-500/20 mb-4" data-testid="card-progress-stream">
             <CardContent className="p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-cyan-300/90 font-mono text-xs uppercase tracking-widest" data-testid="text-progress-stream-title">
@@ -1600,7 +1600,7 @@ export default function SessionRunner() {
           </div>
           <div className="w-full space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <Card className="glass-panel" data-testid="stat-phase-progress">
+              <Card className="" data-testid="stat-phase-progress">
                 <CardContent className="p-3 text-center">
                   <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Progress</p>
                   <p className="text-xl font-bold font-mono text-primary" data-testid="text-engine-phase-progress">
@@ -1608,19 +1608,19 @@ export default function SessionRunner() {
                   </p>
                 </CardContent>
               </Card>
-              <Card className="glass-panel" data-testid="stat-elapsed-time">
+              <Card className="" data-testid="stat-elapsed-time">
                 <CardContent className="p-3 text-center">
                   <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Elapsed Time</p>
                   <p className="text-xl font-bold font-mono text-blue-400" data-testid="text-engine-elapsed">{formatElapsed(elapsedSeconds)}</p>
                 </CardContent>
               </Card>
-              <Card className="glass-panel" data-testid="stat-completed-phases">
+              <Card className="" data-testid="stat-completed-phases">
                 <CardContent className="p-3 text-center">
                   <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Completed</p>
                   <p className="text-xl font-bold font-mono text-green-400" data-testid="text-engine-completed">{engineCompletedCount}</p>
                 </CardContent>
               </Card>
-              <Card className="glass-panel" data-testid="stat-run-status">
+              <Card className="" data-testid="stat-run-status">
                 <CardContent className="p-3 text-center">
                   <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Status</p>
                   <p className={`text-base font-bold font-mono ${
@@ -1645,7 +1645,7 @@ export default function SessionRunner() {
             </div>
 
             {currentPhase && !isComplete && !isLocked && !isKnowledgeGap && !isFailed && (
-              <Card className="glass-panel border-l-4 border-l-primary" data-testid="card-current-phase">
+              <Card className="border-l-4 border-l-primary" data-testid="card-current-phase">
                 <CardContent className="p-3">
                   <div className="flex items-center gap-2">
                     <div className="px-1.5 py-0.5 bg-primary/20 rounded text-primary text-xs font-mono font-bold">
@@ -1667,7 +1667,7 @@ export default function SessionRunner() {
 
         {/* Phase sidebar - collapsed by default, shows flagged phases prominently */}
         <Collapsible open={phaseSidebarOpen} onOpenChange={setPhaseSidebarOpen}>
-          <Card className="glass-panel mt-4" data-testid="card-phase-list">
+          <Card className="mt-4" data-testid="card-phase-list">
             <CollapsibleTrigger className="w-full">
               <div className="flex items-center justify-between px-4 py-3">
                 <div className="flex items-center gap-2">
@@ -1771,7 +1771,7 @@ export default function SessionRunner() {
             });
           if (!finalLog || !finalLog.output?.trim()) return null;
           return (
-            <Card className="glass-panel border-green-500/40 overflow-hidden mb-4" data-testid="card-final-output">
+            <Card className="border-green-500/40 overflow-hidden mb-4" data-testid="card-final-output">
               <CardHeader className="py-3 px-4 border-b border-green-500/20 bg-green-950/20">
                 <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-green-400">
                   <Award className="w-3.5 h-3.5" />
@@ -1796,7 +1796,7 @@ export default function SessionRunner() {
           const noUsableAnswerReason = aiBlob?.noUsableAnswerReason;
           if (!noUsableAnswerReason?.code) return null;
           return (
-            <Card className="glass-panel border-amber-500/30 overflow-hidden mb-4" data-testid="card-no-viable-candidates-reason">
+            <Card className="border-amber-500/30 overflow-hidden mb-4" data-testid="card-no-viable-candidates-reason">
               <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
                 <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400">
                   <AlertTriangle className="w-3.5 h-3.5" />
@@ -1827,7 +1827,7 @@ export default function SessionRunner() {
           const knowledgeGapLog = [...logs].find(l => l.action === "knowledge_gap_detected");
           if (!knowledgeGapLog?.output) return null;
           return (
-            <Card className="glass-panel border-amber-500/30 overflow-hidden mb-4" data-testid="card-knowledge-gap-response">
+            <Card className="border-amber-500/30 overflow-hidden mb-4" data-testid="card-knowledge-gap-response">
               <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
                 <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400">
                   <AlertTriangle className="w-3.5 h-3.5" />
@@ -1850,7 +1850,7 @@ export default function SessionRunner() {
           const showWarning = shouldShowBaselineWarning(baselineSourceType);
           return (
             <Card
-              className="glass-panel border-amber-500/30 overflow-hidden mb-4"
+              className="border-amber-500/30 overflow-hidden mb-4"
               data-testid="card-baseline-response"
               role="region"
               aria-label="Unvalidated model output — comparison only."
@@ -1897,7 +1897,7 @@ export default function SessionRunner() {
 
         {/* Phase executions fetch error */}
         {phaseExecutionsError && (
-          <Card className="glass-panel border-amber-500/30 bg-amber-950/10" data-testid="card-phase-executions-error">
+          <Card className="border-amber-500/30 bg-amber-950/10" data-testid="card-phase-executions-error">
             <CardContent className="p-4 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
@@ -1916,7 +1916,7 @@ export default function SessionRunner() {
 
         {/* All phase outputs - collapsible */}
         <Collapsible open={phaseOutputsOpen} onOpenChange={setPhaseOutputsOpen}>
-          <Card className="glass-panel" data-testid="card-last-output">
+          <Card className="" data-testid="card-last-output">
             <CollapsibleTrigger className="w-full">
               <div className="flex items-center justify-between px-4 py-3 border-b border-border/30">
                 <div className="flex items-center gap-2">
@@ -2022,7 +2022,7 @@ export default function SessionRunner() {
             />
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <Card className="glass-panel" data-testid="card-audit-log">
+            <Card className="" data-testid="card-audit-log">
               <CardContent className="p-0 max-h-[500px] overflow-auto">
                 {isLogsLoading ? (
                   <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
@@ -2123,7 +2123,7 @@ export default function SessionRunner() {
 
               {/* Telemetry */}
               <Collapsible>
-                <Card className="glass-panel overflow-hidden" data-testid="card-telemetry-section">
+                <Card className="overflow-hidden" data-testid="card-telemetry-section">
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-blue-950/10">
                       <div className="flex items-center gap-2">
@@ -2202,7 +2202,7 @@ export default function SessionRunner() {
 
               {/* Emergence */}
               <Collapsible defaultOpen>
-                <Card className="glass-panel overflow-hidden" data-testid="card-emergence">
+                <Card className="overflow-hidden" data-testid="card-emergence">
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-orange-950/10">
                       <div className="flex items-center gap-2">
@@ -2340,7 +2340,7 @@ export default function SessionRunner() {
 
               {sessionContent?.compressionAudit && (
                 <Collapsible>
-                  <Card className="glass-panel overflow-hidden" data-testid="card-compression-audit">
+                  <Card className="overflow-hidden" data-testid="card-compression-audit">
                     <CollapsibleTrigger className="w-full">
                       <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-teal-950/10">
                         <div className="flex items-center gap-2">
@@ -2401,7 +2401,7 @@ export default function SessionRunner() {
 
               {/* Runtime Layers */}
               <Collapsible>
-                <Card className="glass-panel overflow-hidden" data-testid="card-layers-section">
+                <Card className="overflow-hidden" data-testid="card-layers-section">
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-purple-950/10">
                       <div className="flex items-center gap-2">
@@ -2466,7 +2466,7 @@ export default function SessionRunner() {
                                   });
                                 }}
                               >
-                                <Card className={`glass-panel overflow-hidden ${section.borderColor}`} data-testid={`card-layer-${section.key}`}>
+                                <Card className={`overflow-hidden ${section.borderColor}`} data-testid={`card-layer-${section.key}`}>
                                   <CollapsibleTrigger className="w-full">
                                     <div className={`flex items-center justify-between px-4 py-2.5 border-b border-border/30 ${section.headerBg}`}>
                                       <div className="flex items-center gap-2">
@@ -2515,7 +2515,7 @@ export default function SessionRunner() {
 
               {/* User Intelligence */}
               <Collapsible>
-                <Card className="glass-panel overflow-hidden" data-testid="card-intelligence-section">
+                <Card className="overflow-hidden" data-testid="card-intelligence-section">
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-blue-950/10">
                       <div className="flex items-center gap-2">
@@ -2536,7 +2536,7 @@ export default function SessionRunner() {
 
               {/* Adaptive Intelligence Telemetry */}
               <Collapsible>
-                <Card className="glass-panel overflow-hidden" data-testid="card-adaptive-intelligence-section">
+                <Card className="overflow-hidden" data-testid="card-adaptive-intelligence-section">
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-cyan-950/10">
                       <div className="flex items-center gap-2">
@@ -2557,7 +2557,7 @@ export default function SessionRunner() {
 
               {/* Evidence Credibility */}
               <Collapsible>
-                <Card className="glass-panel overflow-hidden" data-testid="card-evidence-section">
+                <Card className="overflow-hidden" data-testid="card-evidence-section">
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-green-950/10">
                       <div className="flex items-center gap-2">
@@ -2578,7 +2578,7 @@ export default function SessionRunner() {
 
               {/* Trustworthiness Summary */}
               <Collapsible>
-                <Card className="glass-panel overflow-hidden border-violet-500/20" data-testid="card-trustworthiness-section">
+                <Card className="overflow-hidden border-violet-500/20" data-testid="card-trustworthiness-section">
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-violet-950/10">
                       <div className="flex items-center gap-2">
@@ -2599,7 +2599,7 @@ export default function SessionRunner() {
 
               {/* Before/After Baseline Comparison */}
               <Collapsible>
-                <Card className="glass-panel overflow-hidden border-sky-500/20" data-testid="card-baseline-comparison-section">
+                <Card className="overflow-hidden border-sky-500/20" data-testid="card-baseline-comparison-section">
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-sky-950/10">
                       <div className="flex items-center gap-2">

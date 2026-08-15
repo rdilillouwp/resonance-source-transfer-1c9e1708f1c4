@@ -87,8 +87,8 @@ function MirrorDriftPanel() {
 
   if (isLoading) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="mirror-drift-panel">
-        <div className="text-sm font-mono text-white/40">Loading mirror-drift alerts...</div>
+      <div className="rounded-xl p-6" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="mirror-drift-panel">
+        <div className="text-sm font-mono text-muted-foreground/60">Loading mirror-drift alerts...</div>
       </div>
     );
   }
@@ -96,27 +96,27 @@ function MirrorDriftPanel() {
   const md = data?.mirrorDriftAlerts ?? null;
   if (!md) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="mirror-drift-panel">
-        <div className="text-sm font-mono text-white/40">Unable to fetch mirror-drift alerts.</div>
+      <div className="rounded-xl p-6" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="mirror-drift-panel">
+        <div className="text-sm font-mono text-muted-foreground/60">Unable to fetch mirror-drift alerts.</div>
       </div>
     );
   }
 
   const tripped = md.totalCount > 0;
-  const accent = tripped ? "rgba(239,68,68,0.95)" : "rgba(0,229,255,0.85)";
-  const borderAccent = tripped ? "rgba(239,68,68,0.35)" : "rgba(0,229,255,0.15)";
+  const accent = tripped ? "rgba(239,68,68,0.95)" : "rgba(45,212,216,0.85)";
+  const borderAccent = tripped ? "rgba(239,68,68,0.35)" : "rgba(45,212,216,0.15)";
   const windowLabel = formatWindowHours(md.windowMs);
 
   return (
     <div
-      className="glass-panel rounded-xl p-6 space-y-4"
+      className="rounded-xl p-6 space-y-4"
       style={{ border: `1px solid ${borderAccent}` }}
       data-testid="mirror-drift-panel"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <ShieldAlert className="w-4 h-4" style={{ color: accent }} />
-          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: accent }}>
+          <span className="text-sm tracking-wider font-bold" style={{ color: accent }}>
             Mirror-Drift Alerts
           </span>
         </div>
@@ -140,30 +140,30 @@ function MirrorDriftPanel() {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-mono">
         <div data-testid="mirror-drift-total">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Total trips</div>
-          <div className="text-white/80">{md.totalCount.toLocaleString()}</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Total trips</div>
+          <div className="text-foreground/80">{md.totalCount.toLocaleString()}</div>
         </div>
         <div data-testid="mirror-drift-sessions">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Sessions affected</div>
-          <div className="text-white/80">{md.sessionCount.toLocaleString()}</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Sessions affected</div>
+          <div className="text-foreground/80">{md.sessionCount.toLocaleString()}</div>
         </div>
         <div data-testid="mirror-drift-blocked-count">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Mirror blocked</div>
-          <div className="text-white/80">
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Mirror blocked</div>
+          <div className="text-foreground/80">
             {(md.countsByKind.publication_state_mirror_drift_blocked ?? 0).toLocaleString()}
           </div>
         </div>
         <div data-testid="mirror-drift-view-count">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">View drift</div>
-          <div className="text-white/80">
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">View drift</div>
+          <div className="text-foreground/80">
             {(md.countsByKind.publication_state_view_drift_observed ?? 0).toLocaleString()}
           </div>
         </div>
       </div>
 
       {tripped ? (
-        <div className="border-t border-white/5 pt-3 space-y-2">
-          <div className="text-xs font-mono text-white/35 uppercase tracking-wider">
+        <div className="border-t border pt-3 space-y-2">
+          <div className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider">
             Affected sessions {md.truncated ? `(showing ${md.sample.length} of ${md.totalCount})` : ""}
           </div>
           <div className="flex flex-wrap gap-1.5" data-testid="mirror-drift-session-links">
@@ -181,7 +181,7 @@ function MirrorDriftPanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-xs font-mono mt-2" data-testid="mirror-drift-sample-table">
               <thead>
-                <tr className="text-white/35 uppercase tracking-wider">
+                <tr className="text-muted-foreground/60 uppercase tracking-wider">
                   <th className="text-left py-1 pr-3 font-normal">When</th>
                   <th className="text-left py-1 pr-3 font-normal">Session</th>
                   <th className="text-left py-1 pr-3 font-normal">Kind</th>
@@ -193,10 +193,10 @@ function MirrorDriftPanel() {
                 {md.sample.map((s) => (
                   <tr
                     key={s.id}
-                    className="border-t border-white/5 align-top"
+                    className="border-t border align-top"
                     data-testid={`row-mirror-drift-${s.id}`}
                   >
-                    <td className="py-1 pr-3 text-white/70 whitespace-nowrap">
+                    <td className="py-1 pr-3 text-foreground/70 whitespace-nowrap">
                       {new Date(s.createdAt).toLocaleString()}
                     </td>
                     <td className="py-1 pr-3">
@@ -208,9 +208,9 @@ function MirrorDriftPanel() {
                         #{s.sessionId}
                       </Link>
                     </td>
-                    <td className="py-1 pr-3 text-white/70">{MIRROR_DRIFT_KIND_LABEL[s.kind] ?? s.kind}</td>
-                    <td className="py-1 pr-3 text-white/70">{s.columnPublicationState ?? "—"}</td>
-                    <td className="py-1 pr-3 text-white/70">{s.mirrorPublicationState ?? "—"}</td>
+                    <td className="py-1 pr-3 text-foreground/70">{MIRROR_DRIFT_KIND_LABEL[s.kind] ?? s.kind}</td>
+                    <td className="py-1 pr-3 text-foreground/70">{s.columnPublicationState ?? "—"}</td>
+                    <td className="py-1 pr-3 text-foreground/70">{s.mirrorPublicationState ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -218,7 +218,7 @@ function MirrorDriftPanel() {
           </div>
         </div>
       ) : (
-        <div className="text-xs font-mono text-white/40" data-testid="mirror-drift-empty">
+        <div className="text-xs font-mono text-muted-foreground/60" data-testid="mirror-drift-empty">
           No publication-state mirror-drift trips in the last {windowLabel}.
         </div>
       )}
@@ -256,26 +256,26 @@ function SchemaHealthPanel() {
 
   if (isLoading) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="schema-health-panel">
-        <div className="text-sm font-mono text-white/40">Loading schema health...</div>
+      <div className="rounded-xl p-6" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="schema-health-panel">
+        <div className="text-sm font-mono text-muted-foreground/60">Loading schema health...</div>
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="schema-health-panel">
-        <div className="text-sm font-mono text-white/40">Unable to fetch schema health.</div>
+      <div className="rounded-xl p-6" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="schema-health-panel">
+        <div className="text-sm font-mono text-muted-foreground/60">Unable to fetch schema health.</div>
       </div>
     );
   }
 
   return (
-    <div className="glass-panel rounded-xl p-6 space-y-4" style={{ border: `1px solid ${data.valid ? "rgba(0,229,255,0.15)" : "rgba(239,68,68,0.25)"}` }} data-testid="schema-health-panel">
+    <div className="rounded-xl p-6 space-y-4" style={{ border: `1px solid ${data.valid ? "rgba(45,212,216,0.15)" : "rgba(239,68,68,0.25)"}` }} data-testid="schema-health-panel">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Database className="w-4 h-4" style={{ color: data.valid ? "rgba(0,229,255,0.7)" : "rgba(239,68,68,0.7)" }} />
-          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: data.valid ? "rgba(0,229,255,0.85)" : "rgba(239,68,68,0.85)" }}>
+          <Database className="w-4 h-4" style={{ color: data.valid ? "rgba(45,212,216,0.7)" : "rgba(239,68,68,0.7)" }} />
+          <span className="text-sm tracking-wider font-bold" style={{ color: data.valid ? "rgba(45,212,216,0.85)" : "rgba(239,68,68,0.85)" }}>
             Schema Health
           </span>
         </div>
@@ -283,11 +283,11 @@ function SchemaHealthPanel() {
           <button
             onClick={handleRefresh}
             disabled={refreshing}
-            className="p-1.5 rounded-md transition-colors hover:bg-white/5 disabled:opacity-40"
+            className="p-1.5 rounded-md transition-colors hover:bg-card disabled:opacity-40"
             data-testid="btn-refresh-schema-health"
             title="Re-check schema health"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-white/50 ${refreshing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-muted-foreground ${refreshing ? "animate-spin" : ""}`} />
           </button>
           <Badge
             className={data.valid
@@ -305,7 +305,7 @@ function SchemaHealthPanel() {
       </div>
 
       {data.checkedAt && (
-        <div className="text-xs font-mono text-white/35" data-testid="schema-health-checked-at">
+        <div className="text-xs font-mono text-muted-foreground/60" data-testid="schema-health-checked-at">
           Last checked: {new Date(data.checkedAt).toLocaleString()}
         </div>
       )}
@@ -336,14 +336,14 @@ function SchemaHealthPanel() {
               </div>
             </div>
           )}
-          <div className="text-xs font-mono text-white/40 mt-2">
+          <div className="text-xs font-mono text-muted-foreground/60 mt-2">
             Run <code className="text-red-400/60">npx drizzle-kit push --force</code> to fix schema drift.
           </div>
         </div>
       )}
 
       {data.valid && (
-        <div className="text-xs font-mono text-white/40">
+        <div className="text-xs font-mono text-muted-foreground/60">
           All required tables and columns are present. Schema is in sync with the application.
         </div>
       )}
@@ -502,7 +502,7 @@ function ProviderHealthBadge({ result }: { result: ProviderHealthResult }) {
     );
   }
   return (
-    <Badge className="bg-white/5 text-white/40 border-white/10" data-testid="provider-health-badge-pending">
+    <Badge className="bg-card/50 text-muted-foreground/60 border" data-testid="provider-health-badge-pending">
       Pending
     </Badge>
   );
@@ -540,26 +540,26 @@ function ProviderHealthPanel() {
     health.anthropic.status === "degraded" ||
     health.gemini.status === "degraded"
   );
-  const accent = anyDegraded ? "rgba(239,68,68,0.95)" : "rgba(0,229,255,0.85)";
-  const borderAccent = anyDegraded ? "rgba(239,68,68,0.35)" : "rgba(0,229,255,0.15)";
+  const accent = anyDegraded ? "rgba(239,68,68,0.95)" : "rgba(45,212,216,0.85)";
+  const borderAccent = anyDegraded ? "rgba(239,68,68,0.35)" : "rgba(45,212,216,0.15)";
 
   return (
     <div
-      className="glass-panel rounded-xl p-6 space-y-4"
+      className="rounded-xl p-6 space-y-4"
       style={{ border: `1px solid ${borderAccent}` }}
       data-testid="provider-health-panel"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Wifi className="w-4 h-4" style={{ color: accent }} />
-          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: accent }}>
+          <span className="text-sm tracking-wider font-bold" style={{ color: accent }}>
             AI Provider Health
           </span>
         </div>
         <button
           onClick={() => refresh.mutate()}
           disabled={refresh.isPending}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono text-white/55 hover:text-white/80 transition-colors"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono text-muted-foreground hover:text-foreground/80 transition-colors"
           style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
           data-testid="button-provider-health-refresh"
         >
@@ -573,9 +573,9 @@ function ProviderHealthPanel() {
       </div>
 
       {isLoading ? (
-        <div className="text-sm font-mono text-white/40" data-testid="provider-health-loading">Loading...</div>
+        <div className="text-sm font-mono text-muted-foreground/60" data-testid="provider-health-loading">Loading...</div>
       ) : !health ? (
-        <div className="text-sm font-mono text-white/40" data-testid="provider-health-unavailable">
+        <div className="text-sm font-mono text-muted-foreground/60" data-testid="provider-health-unavailable">
           Probe results not yet available — results appear ~5 s after server start.
         </div>
       ) : (
@@ -590,23 +590,23 @@ function ProviderHealthPanel() {
                 data-testid={`provider-health-row-${p}`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-mono font-semibold text-white/80">{PROVIDER_LABEL[p] ?? p}</span>
+                  <span className="text-sm font-mono font-semibold text-foreground/80">{PROVIDER_LABEL[p] ?? p}</span>
                   <ProviderHealthBadge result={r} />
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono text-white/50">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono text-muted-foreground">
                   <div data-testid={`provider-health-model-${p}`}>
-                    <span className="text-white/30 uppercase tracking-wider">Model</span>
-                    <div className="text-white/65 truncate">{r.model ?? "—"}</div>
+                    <span className="text-muted-foreground/60 uppercase tracking-wider">Model</span>
+                    <div className="text-muted-foreground truncate">{r.model ?? "—"}</div>
                   </div>
                   <div data-testid={`provider-health-latency-${p}`}>
-                    <span className="text-white/30 uppercase tracking-wider">Latency</span>
-                    <div className="text-white/65">
+                    <span className="text-muted-foreground/60 uppercase tracking-wider">Latency</span>
+                    <div className="text-muted-foreground">
                       {r.latencyMs != null ? `${r.latencyMs.toLocaleString()} ms` : "—"}
                     </div>
                   </div>
                   <div data-testid={`provider-health-checked-${p}`}>
-                    <span className="text-white/30 uppercase tracking-wider">Last checked</span>
-                    <div className="text-white/65">
+                    <span className="text-muted-foreground/60 uppercase tracking-wider">Last checked</span>
+                    <div className="text-muted-foreground">
                       {r.checkedAt ? new Date(r.checkedAt).toLocaleTimeString() : "—"}
                     </div>
                   </div>
@@ -654,35 +654,35 @@ function ClassifierHealthPanel() {
   });
 
   const atOrAbove = data?.atOrAboveThreshold ?? false;
-  const accent = atOrAbove ? "rgba(239,68,68,0.95)" : "rgba(0,229,255,0.85)";
-  const borderAccent = atOrAbove ? "rgba(239,68,68,0.35)" : "rgba(0,229,255,0.15)";
+  const accent = atOrAbove ? "rgba(239,68,68,0.95)" : "rgba(45,212,216,0.85)";
+  const borderAccent = atOrAbove ? "rgba(239,68,68,0.35)" : "rgba(45,212,216,0.15)";
 
   if (isLoading) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="classifier-health-panel">
-        <div className="text-sm font-mono text-white/40">Loading classifier health...</div>
+      <div className="rounded-xl p-6" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="classifier-health-panel">
+        <div className="text-sm font-mono text-muted-foreground/60">Loading classifier health...</div>
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="classifier-health-panel">
-        <div className="text-sm font-mono text-white/40">Unable to fetch classifier health.</div>
+      <div className="rounded-xl p-6" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="classifier-health-panel">
+        <div className="text-sm font-mono text-muted-foreground/60">Unable to fetch classifier health.</div>
       </div>
     );
   }
 
   return (
     <div
-      className="glass-panel rounded-xl p-6 space-y-4"
+      className="rounded-xl p-6 space-y-4"
       style={{ border: `1px solid ${borderAccent}` }}
       data-testid="classifier-health-panel"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Cpu className="w-4 h-4" style={{ color: accent }} />
-          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: accent }}>
+          <span className="text-sm tracking-wider font-bold" style={{ color: accent }}>
             Route Classifier Health
           </span>
         </div>
@@ -709,29 +709,29 @@ function ClassifierHealthPanel() {
           }}
           data-testid="classifier-health-count"
         >
-          <div className="text-white/35 uppercase tracking-wider mb-1">Empty Output Count</div>
-          <div className={atOrAbove ? "text-red-400 font-semibold text-base" : "text-white/80 text-base"}>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-1">Empty Output Count</div>
+          <div className={atOrAbove ? "text-red-400 font-semibold text-base" : "text-foreground/80 text-base"}>
             {data.primaryEmptyOutputCount}
           </div>
-          <div className="text-white/30 mt-0.5">consecutive failures</div>
+          <div className="text-muted-foreground/60 mt-0.5">consecutive failures</div>
         </div>
         <div
           className="rounded-lg p-3"
           style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
           data-testid="classifier-health-threshold"
         >
-          <div className="text-white/35 uppercase tracking-wider mb-1">Alert Threshold</div>
-          <div className="text-white/80 text-base">{data.threshold}</div>
-          <div className="text-white/30 mt-0.5">consecutive failures</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-1">Alert Threshold</div>
+          <div className="text-foreground/80 text-base">{data.threshold}</div>
+          <div className="text-muted-foreground/60 mt-0.5">consecutive failures</div>
         </div>
         <div
           className="rounded-lg p-3"
           style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
           data-testid="classifier-health-model"
         >
-          <div className="text-white/35 uppercase tracking-wider mb-1">Primary Model</div>
-          <div className="text-white/80 truncate">{data.primaryModel}</div>
-          <div className="text-white/30 mt-0.5">route classifier</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-1">Primary Model</div>
+          <div className="text-foreground/80 truncate">{data.primaryModel}</div>
+          <div className="text-muted-foreground/60 mt-0.5">route classifier</div>
         </div>
       </div>
 
@@ -749,7 +749,7 @@ function ClassifierHealthPanel() {
       )}
 
       {data.fetchedAt && (
-        <div className="text-xs font-mono text-white/30" data-testid="classifier-health-fetched-at">
+        <div className="text-xs font-mono text-muted-foreground/60" data-testid="classifier-health-fetched-at">
           Fetched at: {new Date(data.fetchedAt).toLocaleString()}
         </div>
       )}
@@ -788,8 +788,8 @@ function ReceiptArchivePanel() {
 
   if (isLoading) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="receipt-archive-panel">
-        <div className="text-sm font-mono text-white/40">Loading audit-log archive status...</div>
+      <div className="rounded-xl p-6" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="receipt-archive-panel">
+        <div className="text-sm font-mono text-muted-foreground/60">Loading audit-log archive status...</div>
       </div>
     );
   }
@@ -797,8 +797,8 @@ function ReceiptArchivePanel() {
   const ra = data?.receiptArchive;
   if (!ra) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="receipt-archive-panel">
-        <div className="text-sm font-mono text-white/40">Unable to fetch audit-log archive status.</div>
+      <div className="rounded-xl p-6" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="receipt-archive-panel">
+        <div className="text-sm font-mono text-muted-foreground/60">Unable to fetch audit-log archive status.</div>
       </div>
     );
   }
@@ -810,26 +810,26 @@ function ReceiptArchivePanel() {
     : enabled
     ? ra.lastError
       ? "rgba(234,179,8,0.85)"
-      : "rgba(0,229,255,0.85)"
+      : "rgba(45,212,216,0.85)"
     : "rgba(229,233,240,0.55)";
   const borderAccent = alarming
     ? "rgba(239,68,68,0.35)"
     : enabled
     ? ra.lastError
       ? "rgba(234,179,8,0.25)"
-      : "rgba(0,229,255,0.15)"
+      : "rgba(45,212,216,0.15)"
     : "rgba(229,233,240,0.15)";
 
   return (
     <div
-      className="glass-panel rounded-xl p-6 space-y-4"
+      className="rounded-xl p-6 space-y-4"
       style={{ border: `1px solid ${borderAccent}` }}
       data-testid="receipt-archive-panel"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Archive className="w-4 h-4" style={{ color: accent }} />
-          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: accent }}>
+          <span className="text-sm tracking-wider font-bold" style={{ color: accent }}>
             Audit-Log Archive
           </span>
         </div>
@@ -838,7 +838,7 @@ function ReceiptArchivePanel() {
             <button
               onClick={() => runNow.mutate()}
               disabled={runNow.isPending}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono transition-colors hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed border border-white/10 text-white/70"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono transition-colors hover:bg-card disabled:opacity-40 disabled:cursor-not-allowed border border text-foreground/70"
               data-testid="btn-receipt-archive-run-now"
               title="Trigger an archive run now"
             >
@@ -854,7 +854,7 @@ function ReceiptArchivePanel() {
                 ? ra.lastError
                   ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30"
                   : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                : "bg-white/10 text-white/60 border-white/20"
+                : "bg-white/10 text-muted-foreground border-white/20"
             }
             data-testid="receipt-archive-status"
           >
@@ -876,83 +876,83 @@ function ReceiptArchivePanel() {
       </div>
 
       {!enabled && (
-        <div className="text-xs font-mono text-white/50" data-testid="receipt-archive-disabled-reason">
+        <div className="text-xs font-mono text-muted-foreground" data-testid="receipt-archive-disabled-reason">
           {ra.disabledReason ?? "Scheduler disabled."}
         </div>
       )}
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs font-mono">
         <div data-testid="receipt-archive-cadence">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Cadence</div>
-          <div className="text-white/80">{enabled ? formatInterval(ra.intervalMs) : "—"}</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Cadence</div>
+          <div className="text-foreground/80">{enabled ? formatInterval(ra.intervalMs) : "—"}</div>
         </div>
         <div data-testid="receipt-archive-age-threshold">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Age threshold</div>
-          <div className="text-white/80">{ra.ageDays > 0 ? `${ra.ageDays}d` : "—"}</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Age threshold</div>
+          <div className="text-foreground/80">{ra.ageDays > 0 ? `${ra.ageDays}d` : "—"}</div>
         </div>
         <div data-testid="receipt-archive-total-runs">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Runs / Errors</div>
-          <div className="text-white/80">
-            {ra.totalRuns.toLocaleString()} / <span className={ra.totalErrors > 0 ? "text-red-400/80" : "text-white/80"}>{ra.totalErrors.toLocaleString()}</span>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Runs / Errors</div>
+          <div className="text-foreground/80">
+            {ra.totalRuns.toLocaleString()} / <span className={ra.totalErrors > 0 ? "text-red-400/80" : "text-foreground/80"}>{ra.totalErrors.toLocaleString()}</span>
           </div>
         </div>
         <div data-testid="receipt-archive-lifetime-rows">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Lifetime rows updated</div>
-          <div className="text-white/80">{ra.lifetime.rowsUpdated.toLocaleString()}</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Lifetime rows updated</div>
+          <div className="text-foreground/80">{ra.lifetime.rowsUpdated.toLocaleString()}</div>
         </div>
         <div data-testid="receipt-archive-lifetime-bodies">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Lifetime bodies archived</div>
-          <div className="text-white/80">{ra.lifetime.bodiesArchived.toLocaleString()}</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Lifetime bodies archived</div>
+          <div className="text-foreground/80">{ra.lifetime.bodiesArchived.toLocaleString()}</div>
         </div>
         <div data-testid="receipt-archive-lifetime-bytes">
-          <div className="text-white/35 uppercase tracking-wider mb-0.5">Lifetime bytes reclaimed</div>
-          <div className="text-white/80">{formatBytes(ra.lifetime.bytesReclaimed)}</div>
+          <div className="text-muted-foreground/60 uppercase tracking-wider mb-0.5">Lifetime bytes reclaimed</div>
+          <div className="text-foreground/80">{formatBytes(ra.lifetime.bytesReclaimed)}</div>
         </div>
       </div>
 
-      <div className="border-t border-white/5 pt-3">
-        <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-2">Last run</div>
+      <div className="border-t border pt-3">
+        <div className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider mb-2">Last run</div>
         {ra.lastRun ? (
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs font-mono">
             <div data-testid="receipt-archive-last-run-at">
-              <div className="text-white/35 mb-0.5">Finished</div>
-              <div className="text-white/80">{new Date(ra.lastRun.finishedAt).toLocaleString()}</div>
+              <div className="text-muted-foreground/60 mb-0.5">Finished</div>
+              <div className="text-foreground/80">{new Date(ra.lastRun.finishedAt).toLocaleString()}</div>
             </div>
             <div data-testid="receipt-archive-last-run-duration">
-              <div className="text-white/35 mb-0.5">Duration</div>
-              <div className="text-white/80">{ra.lastRun.durationMs.toLocaleString()} ms</div>
+              <div className="text-muted-foreground/60 mb-0.5">Duration</div>
+              <div className="text-foreground/80">{ra.lastRun.durationMs.toLocaleString()} ms</div>
             </div>
             <div data-testid="receipt-archive-last-run-cutoff">
-              <div className="text-white/35 mb-0.5">Cutoff</div>
-              <div className="text-white/80">{new Date(ra.lastRun.cutoffIso).toLocaleString()}</div>
+              <div className="text-muted-foreground/60 mb-0.5">Cutoff</div>
+              <div className="text-foreground/80">{new Date(ra.lastRun.cutoffIso).toLocaleString()}</div>
             </div>
             <div data-testid="receipt-archive-last-run-rows-updated">
-              <div className="text-white/35 mb-0.5">Rows updated</div>
-              <div className="text-white/80">{ra.lastRun.rowsUpdated.toLocaleString()}</div>
+              <div className="text-muted-foreground/60 mb-0.5">Rows updated</div>
+              <div className="text-foreground/80">{ra.lastRun.rowsUpdated.toLocaleString()}</div>
             </div>
             <div data-testid="receipt-archive-last-run-bodies">
-              <div className="text-white/35 mb-0.5">Bodies archived</div>
-              <div className="text-white/80">{ra.lastRun.bodiesArchived.toLocaleString()}</div>
+              <div className="text-muted-foreground/60 mb-0.5">Bodies archived</div>
+              <div className="text-foreground/80">{ra.lastRun.bodiesArchived.toLocaleString()}</div>
             </div>
             <div data-testid="receipt-archive-last-run-bytes">
-              <div className="text-white/35 mb-0.5">Bytes reclaimed</div>
-              <div className="text-white/80">{formatBytes(ra.lastRun.bytesReclaimed)}</div>
+              <div className="text-muted-foreground/60 mb-0.5">Bytes reclaimed</div>
+              <div className="text-foreground/80">{formatBytes(ra.lastRun.bytesReclaimed)}</div>
             </div>
           </div>
         ) : (
-          <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-last-run-empty">
+          <div className="text-xs font-mono text-muted-foreground/60" data-testid="receipt-archive-last-run-empty">
             No runs have completed yet.
           </div>
         )}
       </div>
 
-      <div className="border-t border-white/5 pt-3">
-        <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-2">Recent runs</div>
+      <div className="border-t border pt-3">
+        <div className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider mb-2">Recent runs</div>
         {ra.recentRuns && ra.recentRuns.length > 0 ? (
           <div className="overflow-x-auto -mx-1 px-1">
             <table className="w-full text-xs font-mono" data-testid="receipt-archive-recent-runs">
               <thead>
-                <tr className="text-white/35 uppercase tracking-wider">
+                <tr className="text-muted-foreground/60 uppercase tracking-wider">
                   <th className="text-left font-normal pb-1.5 pr-3">Finished</th>
                   <th className="text-right font-normal pb-1.5 pr-3">Duration</th>
                   <th className="text-right font-normal pb-1.5 pr-3">Rows updated</th>
@@ -964,7 +964,7 @@ function ReceiptArchivePanel() {
                 {ra.recentRuns.map((run, idx) => (
                   <tr
                     key={`${run.finishedAt}-${run.startedAt}-${idx}`}
-                    className="text-white/80 border-t border-white/5"
+                    className="text-foreground/80 border-t border"
                     data-testid={`receipt-archive-recent-run-${idx}`}
                   >
                     <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(run.finishedAt).toLocaleString()}</td>
@@ -978,18 +978,18 @@ function ReceiptArchivePanel() {
             </table>
           </div>
         ) : (
-          <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-recent-runs-empty">
+          <div className="text-xs font-mono text-muted-foreground/60" data-testid="receipt-archive-recent-runs-empty">
             No runs have completed yet.
           </div>
         )}
       </div>
 
-      <div className="border-t border-white/5 pt-3">
-        <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-2">Last vacuum</div>
+      <div className="border-t border pt-3">
+        <div className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider mb-2">Last vacuum</div>
         {ra.lastVacuum ? (
-          <div className="text-xs font-mono text-white/80" data-testid="receipt-archive-last-vacuum">
+          <div className="text-xs font-mono text-foreground/80" data-testid="receipt-archive-last-vacuum">
             {ra.lastVacuum.skipped ? (
-              <span className="text-white/55">
+              <span className="text-muted-foreground">
                 Skipped ({ra.lastVacuum.skipped === "no_rows_updated" ? "no rows updated" : "disabled"}) at{" "}
                 {new Date(ra.lastVacuum.at).toLocaleString()}
               </span>
@@ -1004,7 +1004,7 @@ function ReceiptArchivePanel() {
             )}
           </div>
         ) : (
-          <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-last-vacuum-empty">
+          <div className="text-xs font-mono text-muted-foreground/60" data-testid="receipt-archive-last-vacuum-empty">
             No vacuum has run yet.
           </div>
         )}
@@ -1023,8 +1023,8 @@ function ReceiptArchivePanel() {
         </div>
       )}
 
-      <div className="border-t border-white/5 pt-3">
-        <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-2">
+      <div className="border-t border pt-3">
+        <div className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider mb-2">
           Operator alert
           {typeof ra.alertThreshold === "number" && ra.alertThreshold > 0
             ? ` · threshold ${ra.alertThreshold}`
@@ -1054,17 +1054,17 @@ function ReceiptArchivePanel() {
               )}
               {ra.lastAlert.kind === "failure" ? "Failure" : "Recovery"} · {new Date(ra.lastAlert.at).toLocaleString()}
             </div>
-            <div className="text-white/70">
+            <div className="text-foreground/70">
               {ra.lastAlert.consecutiveFailures} consecutive failure
               {ra.lastAlert.consecutiveFailures === 1 ? "" : "s"} ·{" "}
               <span className={ra.lastAlert.dispatched ? "text-emerald-300/80" : "text-yellow-300/80"}>
                 {ra.lastAlert.dispatched ? "email dispatched" : "email not dispatched"}
               </span>
-              {ra.lastAlert.reason ? <span className="text-white/55"> · {ra.lastAlert.reason}</span> : null}
+              {ra.lastAlert.reason ? <span className="text-muted-foreground"> · {ra.lastAlert.reason}</span> : null}
             </div>
           </div>
         ) : (
-          <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-last-alert-empty">
+          <div className="text-xs font-mono text-muted-foreground/60" data-testid="receipt-archive-last-alert-empty">
             No operator alerts have been raised.
           </div>
         )}
@@ -1154,11 +1154,11 @@ function ModelVersionsPanel() {
   if (isLoading) {
     return (
       <div
-        className="glass-panel rounded-xl p-6"
-        style={{ border: "1px solid rgba(0,229,255,0.10)" }}
+        className="rounded-xl p-6"
+        style={{ border: "1px solid rgba(45,212,216,0.10)" }}
         data-testid="model-versions-panel"
       >
-        <div className="text-sm font-mono text-white/40">Loading model version status...</div>
+        <div className="text-sm font-mono text-muted-foreground/60">Loading model version status...</div>
       </div>
     );
   }
@@ -1175,8 +1175,8 @@ function ModelVersionsPanel() {
 
   return (
     <div
-      className="glass-panel rounded-xl p-6 space-y-5"
-      style={{ border: `1px solid ${hasAlerts ? "rgba(234,179,8,0.30)" : "rgba(0,229,255,0.15)"}` }}
+      className="rounded-xl p-6 space-y-5"
+      style={{ border: `1px solid ${hasAlerts ? "rgba(234,179,8,0.30)" : "rgba(45,212,216,0.15)"}` }}
       data-testid="model-versions-panel"
     >
       {/* Header */}
@@ -1184,11 +1184,11 @@ function ModelVersionsPanel() {
         <div className="flex items-center gap-2">
           <Cpu
             className="w-4 h-4"
-            style={{ color: hasAlerts ? "rgba(234,179,8,0.85)" : "rgba(0,229,255,0.85)" }}
+            style={{ color: hasAlerts ? "rgba(234,179,8,0.85)" : "rgba(45,212,216,0.85)" }}
           />
           <span
-            className="font-orbitron text-sm tracking-wider font-bold"
-            style={{ color: hasAlerts ? "rgba(234,179,8,0.85)" : "rgba(0,229,255,0.85)" }}
+            className="text-sm tracking-wider font-bold"
+            style={{ color: hasAlerts ? "rgba(234,179,8,0.85)" : "rgba(45,212,216,0.85)" }}
           >
             Model Versions
           </span>
@@ -1197,7 +1197,7 @@ function ModelVersionsPanel() {
           <button
             onClick={() => checkNow.mutate()}
             disabled={checkNow.isPending}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono transition-colors hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed border border-white/10 text-white/70"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono transition-colors hover:bg-card disabled:opacity-40 disabled:cursor-not-allowed border border text-foreground/70"
             data-testid="btn-model-versions-check-now"
             title="Trigger a manual model staleness check"
           >
@@ -1210,7 +1210,7 @@ function ModelVersionsPanel() {
                 ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30"
                 : result
                 ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                : "bg-white/10 text-white/60 border-white/20"
+                : "bg-white/10 text-muted-foreground border-white/20"
             }
             data-testid="model-versions-status-badge"
           >
@@ -1230,7 +1230,7 @@ function ModelVersionsPanel() {
       </div>
 
       {result && (
-        <div className="text-xs font-mono text-white/35" data-testid="model-versions-last-checked">
+        <div className="text-xs font-mono text-muted-foreground/60" data-testid="model-versions-last-checked">
           Last checked: {new Date(result.lastCheckedAt).toLocaleString()}
         </div>
       )}
@@ -1257,7 +1257,7 @@ function ModelVersionsPanel() {
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono font-semibold text-white/80">
+                  <span className="text-xs font-mono font-semibold text-foreground/80">
                     {MODEL_PROVIDER_LABEL[key] ?? key}
                   </span>
                   <Badge
@@ -1268,7 +1268,7 @@ function ModelVersionsPanel() {
                         ? "bg-yellow-500/10 text-yellow-400 border-yellow-500/25 text-[10px] py-0"
                         : status === "error"
                         ? "bg-red-500/10 text-red-400 border-red-500/25 text-[10px] py-0"
-                        : "bg-white/5 text-white/40 border-white/10 text-[10px] py-0"
+                        : "bg-card/50 text-muted-foreground/60 border text-[10px] py-0"
                     }
                     data-testid={`model-versions-status-${key}`}
                   >
@@ -1285,7 +1285,7 @@ function ModelVersionsPanel() {
                   <button
                     onClick={() => dismiss.mutate(key)}
                     disabled={dismiss.isPending}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono text-white/50 hover:text-white/80 border border-white/10 hover:border-white/20 transition-colors disabled:opacity-40"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono text-muted-foreground hover:text-foreground/80 border border hover:border-white/20 transition-colors disabled:opacity-40"
                     data-testid={`btn-dismiss-model-alert-${key}`}
                     title={`Dismiss update alert for ${MODEL_PROVIDER_LABEL[key] ?? key}`}
                   >
@@ -1296,8 +1296,8 @@ function ModelVersionsPanel() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
                 <div data-testid={`model-versions-current-${key}`}>
-                  <span className="text-white/35">Configured: </span>
-                  <span className="text-white/75">{pr?.currentModel ?? "—"}</span>
+                  <span className="text-muted-foreground/60">Configured: </span>
+                  <span className="text-foreground/75">{pr?.currentModel ?? "—"}</span>
                 </div>
                 {isUpdateAvailable && (pr?.detectedNewerModel ?? alert?.detectedModel) && (
                   <div data-testid={`model-versions-newer-${key}`}>
@@ -1306,7 +1306,7 @@ function ModelVersionsPanel() {
                   </div>
                 )}
                 {pr?.checkedAt && (
-                  <div className="text-white/30">
+                  <div className="text-muted-foreground/60">
                     Checked: {new Date(pr.checkedAt).toLocaleString()}
                   </div>
                 )}
@@ -1323,9 +1323,9 @@ function ModelVersionsPanel() {
                   style={{ background: "rgba(234,179,8,0.06)", border: "1px solid rgba(234,179,8,0.12)" }}
                   data-testid={`model-versions-update-hint-${key}`}
                 >
-                  <span className="text-white/40">To upgrade: update </span>
+                  <span className="text-muted-foreground/60">To upgrade: update </span>
                   <code className="text-yellow-300/70">{MODEL_PROVIDER_CONSTANT[key]}</code>
-                  <span className="text-white/40"> in </span>
+                  <span className="text-muted-foreground/60"> in </span>
                   <code className="text-yellow-300/70">server/lib/runtime/providers/index.ts</code>
                 </div>
               )}
@@ -1335,7 +1335,7 @@ function ModelVersionsPanel() {
       </div>
 
       {!result && (
-        <div className="text-xs font-mono text-white/40" data-testid="model-versions-no-data">
+        <div className="text-xs font-mono text-muted-foreground/60" data-testid="model-versions-no-data">
           No check has been run yet. Click <strong>Check Now</strong> to fetch model availability from each provider.
         </div>
       )}
@@ -1396,7 +1396,7 @@ export default function SettingsHub() {
             className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
             style={{
               background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(0,229,255,0.12)",
+              border: "1px solid rgba(45,212,216,0.12)",
             }}
           >
             {TABS.map(({ value, label, icon: Icon }) => (
@@ -1404,7 +1404,7 @@ export default function SettingsHub() {
                 key={value}
                 value={value}
                 data-testid={`tab-${value}`}
-                className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+                className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(45,212,216,0.12)] data-[state=active]:text-[rgba(45,212,216,0.95)]"
               >
                 <Icon className="w-4 h-4" />
                 {label}

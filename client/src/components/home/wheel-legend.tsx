@@ -19,7 +19,7 @@ export function WheelLegend() {
       >
         <HelpCircle
           className="w-3.5 h-3.5 transition-colors"
-          style={{ color: open ? "rgba(45,212,216,0.88)" : "rgba(0,229,255,0.45)" }}
+          style={{ color: open ? "rgba(45,212,216,0.88)" : "rgba(45,212,216,0.45)" }}
         />
       </button>
 

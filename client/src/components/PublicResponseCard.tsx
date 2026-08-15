@@ -86,10 +86,10 @@ const POSTURE_VISUAL: Record<ConfidencePosture, PostureVisual> = {
     Icon: CheckCircle2,
   },
   useful_but_conditional: {
-    bg: "rgba(0,229,255,0.05)",
-    border: "rgba(0,229,255,0.25)",
+    bg: "rgba(45,212,216,0.05)",
+    border: "rgba(45,212,216,0.25)",
     fg: "rgba(186,230,253,0.95)",
-    accent: "rgba(0,229,255,0.8)",
+    accent: "rgba(45,212,216,0.8)",
     Icon: Compass,
   },
   not_enough_signal: {
@@ -522,8 +522,8 @@ export function PublicResponseCard({
           title={BLOCK_TITLES.why}
           testId="block-why"
           Icon={Lightbulb}
-          iconColor="rgba(0,229,255,0.85)"
-          borderColor="rgba(0,229,255,0.18)"
+          iconColor="rgba(45,212,216,0.85)"
+          borderColor="rgba(45,212,216,0.18)"
         >
           <BulletList items={response.whyImLeaningThisWay} testId="list-why" />
         </Block>
@@ -574,7 +574,7 @@ export function PublicResponseCard({
           testId="block-next"
           Icon={MessagesSquare}
           iconColor="rgba(186,230,253,0.85)"
-          borderColor={isFailure ? "rgba(148,163,184,0.5)" : "rgba(0,229,255,0.18)"}
+          borderColor={isFailure ? "rgba(148,163,184,0.5)" : "rgba(45,212,216,0.18)"}
           emphasized={isFailure}
         >
           <BulletList items={response.whatINeedFromYouNext} testId="list-next" />

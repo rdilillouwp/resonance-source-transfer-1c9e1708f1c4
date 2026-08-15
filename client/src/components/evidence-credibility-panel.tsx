@@ -128,7 +128,7 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
 
   if (isLoading) {
     return (
-      <Card className="glass-panel">
+      <Card className="">
         <CardContent className="flex items-center justify-center py-12">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-sm text-muted-foreground">Loading evidence credibility data...</span>
@@ -139,7 +139,7 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
 
   if (error || !report) {
     return (
-      <Card className="glass-panel">
+      <Card className="">
         <CardHeader>
           <CardTitle className="text-sm flex items-center gap-2">
             <Shield className="w-4 h-4" />
@@ -167,7 +167,7 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
 
   return (
     <div className="space-y-4">
-      <Card className="glass-panel" data-testid="card-evidence-summary">
+      <Card className="" data-testid="card-evidence-summary">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm flex items-center gap-2">
@@ -221,7 +221,7 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
       </Card>
 
       {items.length > 0 && (
-        <Card className="glass-panel" data-testid="card-evidence-items">
+        <Card className="" data-testid="card-evidence-items">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Evidence Items</CardTitle>
           </CardHeader>
@@ -294,7 +294,7 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
       )}
 
       {conflicts.length > 0 && (
-        <Card className="glass-panel" data-testid="card-evidence-conflicts">
+        <Card className="" data-testid="card-evidence-conflicts">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-yellow-400" />

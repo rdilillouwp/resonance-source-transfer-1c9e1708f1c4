@@ -218,7 +218,7 @@ export default function FAQPage() {
       <div className="max-w-3xl mx-auto px-4 py-12">
         <button
           onClick={() => setLocation("/")}
-          className="flex items-center gap-1.5 text-xs text-white/40 hover:text-white/65 transition-colors mb-8"
+          className="flex items-center gap-1.5 text-xs text-white/40 hover:text-muted-foreground transition-colors mb-8"
           data-testid="button-back-home-faq"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

@@ -12,13 +12,13 @@ interface PhaseTimelineEntry {
 }
 
 const PHASE_STATE_COLORS: Record<string, string> = {
-  complete: "rgba(0,229,255,0.6)",
+  complete: "rgba(45,212,216,0.6)",
   retry: "rgba(255,193,7,0.6)",
   hardlock: "rgba(239,68,68,0.6)",
   timed_out: "rgba(255,140,0,0.6)",
   skipped: "rgba(255,255,255,0.2)",
   pending: "rgba(255,255,255,0.15)",
-  processing: "rgba(0,229,255,0.4)",
+  processing: "rgba(45,212,216,0.4)",
 };
 
 export function PhaseTimelineStrip({
@@ -89,9 +89,9 @@ export function CertificationBadge({
           <span
             className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
             style={{
-              background: "rgba(0,229,255,0.15)",
-              border: "1px solid rgba(0,229,255,0.3)",
-              color: "#00e5ff",
+              background: "rgba(45,212,216,0.15)",
+              border: "1px solid rgba(45,212,216,0.3)",
+              color: "#2DD4D8",
             }}
             data-testid={testId}
           >
@@ -100,7 +100,7 @@ export function CertificationBadge({
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Info className="w-3.5 h-3.5 cursor-help shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+                <Info className="w-3.5 h-3.5 cursor-help shrink-0" style={{ color: "rgba(45,212,216,0.45)" }} />
               </TooltipTrigger>
               <TooltipContent className="max-w-[260px] text-xs leading-relaxed">
                 Certified means this analysis passed RESONANCE internal consistency, structure, and integrity checks. It does not guarantee factual accuracy.
@@ -173,9 +173,9 @@ export function CertificationBadge({
         <span
           className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
           style={{
-            background: "rgba(0,229,255,0.15)",
-            border: "1px solid rgba(0,229,255,0.3)",
-            color: "#00e5ff",
+            background: "rgba(45,212,216,0.15)",
+            border: "1px solid rgba(45,212,216,0.3)",
+            color: "#2DD4D8",
           }}
           data-testid={testId}
         >
@@ -184,7 +184,7 @@ export function CertificationBadge({
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Info className="w-3.5 h-3.5 cursor-help shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+              <Info className="w-3.5 h-3.5 cursor-help shrink-0" style={{ color: "rgba(45,212,216,0.45)" }} />
             </TooltipTrigger>
             <TooltipContent className="max-w-[260px] text-xs leading-relaxed">
               Certified means this analysis passed RESONANCE internal consistency, structure, and integrity checks. It does not guarantee factual accuracy.
@@ -403,32 +403,27 @@ export function CertificationSeal({
   const isProvisional = runState === "advisory";
 
   const bgColor = isCertified
-    ? "rgba(0,229,255,0.04)"
+    ? "rgba(45,212,216,0.04)"
     : isProvisional
     ? "rgba(245,158,11,0.04)"
     : "rgba(239,68,68,0.04)";
   const borderColor = isCertified
-    ? "rgba(0,229,255,0.15)"
+    ? "rgba(45,212,216,0.15)"
     : isProvisional
     ? "rgba(245,158,11,0.15)"
     : "rgba(239,68,68,0.15)";
   const iconBorderClass = isCertified
-    ? "border-[#00e5ff]/40"
+    ? "border-primary/40"
     : isProvisional
     ? "border-amber-400/40"
     : "border-destructive/40";
   const iconBg = isCertified
-    ? "rgba(0,229,255,0.06)"
+    ? "rgba(45,212,216,0.06)"
     : isProvisional
     ? "rgba(245,158,11,0.06)"
     : "rgba(239,68,68,0.06)";
-  const iconShadow = isCertified
-    ? "0 0 20px rgba(0,229,255,0.12)"
-    : isProvisional
-    ? "0 0 20px rgba(245,158,11,0.08)"
-    : "0 0 20px rgba(239,68,68,0.08)";
   const titleColor = isCertified
-    ? "#00e5ff"
+    ? "#2DD4D8"
     : isProvisional
     ? "rgba(245,158,11,0.9)"
     : "hsl(var(--destructive))";
@@ -462,7 +457,7 @@ export function CertificationSeal({
     : answerConfidence === "MODERATE"
     ? "#f59e0b"
     : "#ef4444";
-  const runStateLabelColor = isCertified ? "#00e5ff" : isProvisional ? "rgba(245,158,11,0.9)" : "#ef4444";
+  const runStateLabelColor = isCertified ? "#2DD4D8" : isProvisional ? "rgba(245,158,11,0.9)" : "#ef4444";
 
   return (
     <div
@@ -474,10 +469,10 @@ export function CertificationSeal({
       <div className="flex items-center gap-4 px-4 py-3">
         <div
           className={`w-12 h-12 rounded-full border-2 flex items-center justify-center shrink-0 ${iconBorderClass}`}
-          style={{ background: iconBg, boxShadow: iconShadow }}
+          style={{ background: iconBg }}
         >
           {isCertified ? (
-            <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
+            <Shield className="w-5 h-5" style={{ color: "#2DD4D8" }} />
           ) : isProvisional ? (
             <AlertTriangle className="w-5 h-5" style={{ color: "rgba(245,158,11,0.85)" }} />
           ) : (
@@ -487,7 +482,7 @@ export function CertificationSeal({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span
-              className="font-orbitron text-sm tracking-[0.15em] font-bold"
+              className="text-sm tracking-[0.1em] font-bold"
               style={{ color: titleColor }}
               data-testid="seal-title"
             >
@@ -629,17 +624,17 @@ export function AtAGlanceBar({
     <div
       className="flex flex-wrap gap-x-6 gap-y-2 rounded-lg px-4 py-2.5"
       style={{
-        background: "rgba(0,229,255,0.02)",
-        border: "1px solid rgba(0,229,255,0.08)",
+        background: "rgba(45,212,216,0.02)",
+        border: "1px solid rgba(45,212,216,0.08)",
       }}
       data-testid={testId}
     >
       {items.map(({ label, value, color }) => (
         <div key={label} className="flex items-center gap-1.5" data-testid={`glance-${label.toLowerCase()}`}>
-          <span className="text-[11px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>
+          <span className="text-[11px] uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.35)" }}>
             {label}
           </span>
-          <span className="text-sm font-bold font-mono" style={{ color: color || "rgba(0,229,255,0.7)" }}>
+          <span className="text-sm font-bold font-mono" style={{ color: color || "rgba(45,212,216,0.7)" }}>
             {value}
           </span>
         </div>
@@ -648,24 +643,21 @@ export function AtAGlanceBar({
   );
 }
 
-const CONFIDENCE_COLORS: Record<string, { bg: string; border: string; text: string; glow: string }> = {
+const CONFIDENCE_COLORS: Record<string, { bg: string; border: string; text: string }> = {
   High: {
     bg: "rgba(34,197,94,0.06)",
     border: "rgba(34,197,94,0.25)",
     text: "#22c55e",
-    glow: "0 0 12px rgba(34,197,94,0.15)",
   },
   Medium: {
     bg: "rgba(250,204,21,0.06)",
     border: "rgba(250,204,21,0.25)",
     text: "#facc15",
-    glow: "0 0 12px rgba(250,204,21,0.12)",
   },
   Low: {
     bg: "rgba(239,68,68,0.06)",
     border: "rgba(239,68,68,0.25)",
     text: "#ef4444",
-    glow: "0 0 12px rgba(239,68,68,0.12)",
   },
 };
 
@@ -687,7 +679,7 @@ export function ConfidenceSeal({
   return (
     <div
       className="flex items-center gap-3 rounded-lg px-4 py-2.5"
-      style={{ background: colors.bg, border: `1px solid ${colors.border}`, boxShadow: colors.glow }}
+      style={{ background: colors.bg, border: `1px solid ${colors.border}` }}
       data-testid={testId}
     >
       <div

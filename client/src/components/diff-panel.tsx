@@ -466,7 +466,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, pr
   return (
     <div className="space-y-3">
     <ObjectiveScorecard sessionId={sessionId} isPublic={isPublic} />
-    <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-diff">
+    <div className="rounded-xl overflow-hidden animate-fade-up" data-testid="panel-diff">
       <div className="px-4 py-3 border-b border-white/5">
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-2">
@@ -492,18 +492,18 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, pr
       {!isAdmin && (
         <div className="px-4 py-4 border-b border-white/5">
           {aiSummaryMutation.isPending ? (
-            <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(0,229,255,0.50)" }}>
+            <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(45,212,216,0.50)" }}>
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Generating analysis summary…
             </div>
           ) : aiSummaryStructured ? (
             <div className="space-y-2">
-              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
+              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(45,212,216,0.4)" }}>Analysis Summary</div>
               <StructuredAnalysisView analysis={aiSummaryStructured} compact baselineLabel={baselineLabel} />
             </div>
           ) : aiSummary ? (
             <div className="space-y-2">
-              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
+              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(45,212,216,0.4)" }}>Analysis Summary</div>
               <div className="text-[12px] font-mono text-white/70 leading-relaxed whitespace-pre-wrap">{aiSummary}</div>
             </div>
           ) : aiSummaryMutation.isError ? (
@@ -517,7 +517,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, pr
           <div className="space-y-1.5">
             {bullets.map((bullet, i) => (
               <div key={i} className="flex items-start gap-2">
-                <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(0,229,255,0.55)" }} />
+                <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(45,212,216,0.55)" }} />
                 <span className="text-xs font-mono text-white/65 leading-relaxed">{bullet}</span>
               </div>
             ))}

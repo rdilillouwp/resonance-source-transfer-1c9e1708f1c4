@@ -1387,7 +1387,7 @@ export default function ProfilePage() {
                         value={requestForm.fullName}
                         onChange={e => setRequestForm(f => ({ ...f, fullName: e.target.value }))}
                         placeholder="Your name"
-                        className="font-mono text-xs bg-transparent border-white/10 text-white/80 placeholder:text-white/20"
+                        className="font-mono text-xs bg-transparent border-white/10 text-foreground/80 placeholder:text-white/20"
                         data-testid="input-request-name"
                       />
                     </div>
@@ -1405,7 +1405,7 @@ export default function ProfilePage() {
                         value={requestForm.email}
                         onChange={e => setRequestForm(f => ({ ...f, email: e.target.value }))}
                         placeholder="your@email.com"
-                        className="font-mono text-xs bg-transparent border-white/10 text-white/80 placeholder:text-white/20"
+                        className="font-mono text-xs bg-transparent border-white/10 text-foreground/80 placeholder:text-white/20"
                         data-testid="input-request-email"
                       />
                     </div>
@@ -1420,7 +1420,7 @@ export default function ProfilePage() {
                       max={100}
                       value={requestForm.requestedUses}
                       onChange={e => setRequestForm(f => ({ ...f, requestedUses: Math.max(1, Math.min(100, parseInt(e.target.value) || 1)) }))}
-                      className="font-mono text-xs bg-transparent border-white/10 text-white/80 placeholder:text-white/20 w-32"
+                      className="font-mono text-xs bg-transparent border-white/10 text-foreground/80 placeholder:text-white/20 w-32"
                       data-testid="input-request-uses-count"
                     />
                   </div>
@@ -1433,7 +1433,7 @@ export default function ProfilePage() {
                       onChange={e => setRequestForm(f => ({ ...f, reason: e.target.value }))}
                       placeholder="Why do you need more uses? (minimum 10 characters)"
                       rows={3}
-                      className="font-mono text-xs bg-transparent border-white/10 text-white/80 placeholder:text-white/20 resize-none"
+                      className="font-mono text-xs bg-transparent border-white/10 text-foreground/80 placeholder:text-white/20 resize-none"
                       data-testid="input-request-reason"
                     />
                   </div>

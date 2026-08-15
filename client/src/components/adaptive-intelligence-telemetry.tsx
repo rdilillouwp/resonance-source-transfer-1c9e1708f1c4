@@ -70,8 +70,8 @@ export function AdaptiveIntelligenceTelemetry({ sessionId }: { sessionId: number
   return (
     <div className="space-y-3" data-testid="adaptive-intelligence-telemetry">
       <div className="flex items-center gap-2 mb-2">
-        <Brain className="w-4 h-4 text-[rgba(0,229,255,0.8)]" />
-        <h4 className="text-sm font-medium text-[rgba(0,229,255,0.9)]">Adaptive Intelligence</h4>
+        <Brain className="w-4 h-4 text-[rgba(45,212,216,0.8)]" />
+        <h4 className="text-sm font-medium text-[rgba(45,212,216,0.9)]">Adaptive Intelligence</h4>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
@@ -168,7 +168,7 @@ export function AdaptiveIntelligenceTelemetry({ sessionId }: { sessionId: number
         )}
 
         {telemetry.parallelGroupsUsed && telemetry.parallelGroupsUsed.length > 0 && (
-          <div className="flex items-center gap-2 p-2 rounded bg-[rgba(0,229,255,0.04)] border border-[rgba(0,229,255,0.15)]" data-testid="parallel-groups-used">
+          <div className="flex items-center gap-2 p-2 rounded bg-[rgba(45,212,216,0.04)] border border-[rgba(45,212,216,0.15)]" data-testid="parallel-groups-used">
             <Zap className="w-3.5 h-3.5 text-cyan-400/60" />
             <div>
               <p className="text-[10px] text-gray-500">Parallel Groups</p>
@@ -185,7 +185,7 @@ export function AdaptiveIntelligenceTelemetry({ sessionId }: { sessionId: number
         const savedMs = serialMs - parallelMs;
         const savedPct = serialMs > 0 ? Math.round((savedMs / serialMs) * 100) : 0;
         return (
-          <div className="p-2 rounded bg-[rgba(0,229,255,0.03)] border border-[rgba(0,229,255,0.12)]" data-testid="parallel-groups-detail">
+          <div className="p-2 rounded bg-[rgba(45,212,216,0.03)] border border-[rgba(45,212,216,0.12)]" data-testid="parallel-groups-detail">
             <div className="flex items-center gap-1.5 mb-1.5">
               <Zap className="w-3 h-3 text-cyan-400/70" />
               <p className="text-[10px] text-cyan-400/80 font-medium">Parallel Dispatch</p>
@@ -200,7 +200,7 @@ export function AdaptiveIntelligenceTelemetry({ sessionId }: { sessionId: number
               ))}
             </div>
             {groups.length > 0 && (
-              <div className="mt-1.5 pt-1.5 border-t border-[rgba(0,229,255,0.1)]" data-testid="parallel-dispatch-savings">
+              <div className="mt-1.5 pt-1.5 border-t border-[rgba(45,212,216,0.1)]" data-testid="parallel-dispatch-savings">
                 <div className="flex items-center justify-between text-[10px] mb-0.5">
                   <span className="text-gray-500">Serial equivalent</span>
                   <span className="font-mono text-gray-500">{serialMs}ms</span>

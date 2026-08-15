@@ -54,7 +54,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
     : "INTERRUPTED";
 
   const statusColor = runState === "completed" || runState === "completed_with_errors" ? "#00b8d4"
-    : runState === "running" ? "#00e5ff"
+    : runState === "running" ? "#2DD4D8"
     : runState === "failed" || runState === "knowledge_gap" ? "#dc2626"
     : runState === "hardlocked" || runState === "hardlocked_reviewable" ? "#8B0000" : "rgba(0,100,120,0.30)";
 
@@ -325,7 +325,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
                 border: "none",
                 padding: 0,
                 outline: "none",
-                boxShadow: isFocused ? "0 0 0 2px rgba(0,229,255,0.8), 0 0 8px rgba(0,229,255,0.4)" : "none",
+                boxShadow: isFocused ? "0 0 0 2px rgba(45,212,216,0.8), 0 0 8px rgba(45,212,216,0.4)" : "none",
               }}
             />
           );
@@ -364,8 +364,8 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
             fontSize: `${Math.max(8, 10 * scale)}px`,
             letterSpacing: "0.08em",
             textTransform: "uppercase" as const,
-            color: "rgba(0,229,255,0.70)",
-            textShadow: "0 0 8px rgba(0,229,255,0.35)",
+            color: "rgba(45,212,216,0.70)",
+            textShadow: "0 0 8px rgba(45,212,216,0.35)",
           }}
         >
           {displayedPhrase}

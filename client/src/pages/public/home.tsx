@@ -93,7 +93,7 @@ function ByokComparisonPanel({
   };
 
   return (
-    <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.08)" }} data-testid="panel-byok-comparison">
+    <div className="rounded-xl overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.08)" }} data-testid="panel-byok-comparison">
       <div className="px-3 sm:px-4 py-1.5 sm:py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(45,212,216,0.06)", background: "rgba(45,212,216,0.01)" }}>
         <Key className="w-3 h-3 shrink-0" style={{ color: "rgba(45,212,216,0.55)" }} />
         <span className="text-xs uppercase tracking-widest text-white/45 truncate">3-Way Compare</span>
@@ -117,7 +117,7 @@ function ByokComparisonPanel({
               style={isSelected ? { background: "rgba(45,212,216,0.04)" } : {}}
             >
               <div className="flex items-center justify-between gap-1 mb-0.5">
-                <span className="text-xs font-medium text-white/70">{p.label}</span>
+                <span className="text-xs font-medium text-foreground/70">{p.label}</span>
                 {hasKey && (
                   <button
                     data-testid={`button-clear-byok-key-${p.id}`}
@@ -143,7 +143,7 @@ function ByokComparisonPanel({
           <button
             data-testid="button-byok-compare-clear"
             onClick={() => onSelectProvider(null)}
-            className="flex items-center text-xs text-white/35 hover:text-white/50 px-2 transition-colors"
+            className="flex items-center text-xs text-white/35 hover:text-muted-foreground px-2 transition-colors"
           >
             Off
           </button>
@@ -164,7 +164,7 @@ function ByokComparisonPanel({
               value={keyInput}
               onChange={e => setKeyInput(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") handleSave(); }}
-              className="flex-1 rounded-md px-2.5 py-1 text-xs text-white/70 placeholder:text-white/40 focus:outline-none"
+              className="flex-1 rounded-md px-2.5 py-1 text-xs text-foreground/70 placeholder:text-white/40 focus:outline-none"
               style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(45,212,216,0.12)", fontSize: "16px" }}
             />
             <button
@@ -179,7 +179,7 @@ function ByokComparisonPanel({
             <button
               data-testid="button-cancel-byok-key"
               onClick={() => setEditTarget(null)}
-              className="shrink-0 text-xs px-3 py-1 rounded border border-white/10 text-white/45 hover:text-white/60 transition-colors"
+              className="shrink-0 text-xs px-3 py-1 rounded border border-white/10 text-white/45 hover:text-muted-foreground transition-colors"
             >
               Cancel
             </button>
@@ -1826,7 +1826,7 @@ export default function PublicHome() {
               {activeSection === "execution" && (
                 <>
                   {returningChecking && (
-                    <div className="flex items-center gap-3 py-12 justify-center text-white/55">
+                    <div className="flex items-center gap-3 py-12 justify-center text-muted-foreground">
                       <Loader2 className="w-4 h-4 animate-spin" />
                       <span className="text-sm">Checking for previous results…</span>
                     </div>
@@ -1834,11 +1834,11 @@ export default function PublicHome() {
 
                   {!returningChecking && returningPhases !== null && (
                     <div data-testid="view-results-readonly" className="space-y-4">
-                      <div data-testid="banner-returning-user" className="flex items-center gap-3 px-4 py-3 rounded-xl glass-panel"
+                      <div data-testid="banner-returning-user" className="flex items-center gap-3 px-4 py-3 rounded-xl"
                         style={{ border: "1px solid rgba(45,212,216,0.20)", background: "rgba(45,212,216,0.04)" }}>
                         <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#2DD4D8" }} />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
+                          <span className="text-xs text-foreground/75">You're viewing your previous analysis. Your results are permanent.</span>
                         </div>
                         <Button
                           onClick={handleNewRun}
@@ -1862,7 +1862,7 @@ export default function PublicHome() {
 
                   {!returningChecking && returningPhases === null && (runState === "idle" || runState === "error") && (
                     <>
-                      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="panel-getting-started">
+                      <div className="rounded-xl overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.10)" }} data-testid="panel-getting-started">
                         <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(45,212,216,0.08)", background: "rgba(45,212,216,0.03)" }}>
                           <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.90)" }} />
                           <span className="font-orbitron text-xs tracking-[0.12em] uppercase" style={{ color: "rgba(45,212,216,0.92)" }}>Getting Started</span>
@@ -1883,7 +1883,7 @@ export default function PublicHome() {
                         </div>
                       </div>
 
-                      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(251,191,36,0.12)" }} data-testid="panel-what-makes-different">
+                      <div className="rounded-xl overflow-hidden" style={{ border: "1px solid rgba(251,191,36,0.12)" }} data-testid="panel-what-makes-different">
                         <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(251,191,36,0.08)", background: "rgba(251,191,36,0.03)" }}>
                           <Zap className="w-3.5 h-3.5" style={{ color: "rgba(251,191,36,0.92)" }} />
                           <span className="font-orbitron text-xs tracking-[0.12em] uppercase" style={{ color: "rgba(251,191,36,0.90)" }}>What Makes This Different</span>
@@ -1964,9 +1964,9 @@ export default function PublicHome() {
                                     >
                                       <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ background: "#a882ff" }} />
                                       <div className="flex-1 min-w-0">
-                                        <div className="text-sm text-white/75 line-clamp-2">{s.prompt}</div>
+                                        <div className="text-sm text-foreground/75 line-clamp-2">{s.prompt}</div>
                                         <div className="flex items-center gap-2 mt-0.5">
-                                          <span className="text-xs text-white/50">{new Date(s.date).toLocaleDateString()}</span>
+                                          <span className="text-xs text-muted-foreground">{new Date(s.date).toLocaleDateString()}</span>
                                           <span className="text-[10px]" style={{ color: "rgba(168,130,255,0.45)" }}>#{s.id}</span>
                                         </div>
                                       </div>
@@ -2048,7 +2048,7 @@ export default function PublicHome() {
                         </div>
                       )}
                       {bypassResult && (
-                        <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(45,212,216,0.18)", background: "rgba(45,212,216,0.03)" }}>
+                        <div data-testid="panel-bypass-result" className="rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(45,212,216,0.18)", background: "rgba(45,212,216,0.03)" }}>
                           <div className="flex items-center gap-2 mb-1">
                             <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.7)" }} />
                             <span data-testid="text-bypass-label" className="text-xs uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.55)" }}>{bypassResult.label}</span>
@@ -2059,7 +2059,7 @@ export default function PublicHome() {
                             variant="outline"
                             size="sm"
                             data-testid="button-bypass-new-run"
-                            className="border-white/10 text-white/55 hover:text-white/75 text-xs"
+                            className="border-white/10 text-muted-foreground hover:text-foreground/75 text-xs"
                           >
                             <RefreshCw className="w-3 h-3 mr-1.5" />
                             New Run
@@ -2067,7 +2067,7 @@ export default function PublicHome() {
                         </div>
                       )}
                       {viewOnly && !isAdmin && runState === "idle" && (
-                        <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(45,212,216,0.15)" }}>
+                        <div data-testid="view-only-new-run" className="rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(45,212,216,0.15)" }}>
                           <div className="flex items-center gap-2">
                             <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(45,212,216,0.88)" }} />
                             <span className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>
@@ -2081,7 +2081,7 @@ export default function PublicHome() {
                             variant="outline"
                             data-testid="button-new-run-viewonly"
                             disabled={newRunLoading}
-                            className="w-full border-white/10 text-white/55 hover:text-white/75 text-xs"
+                            className="w-full border-white/10 text-muted-foreground hover:text-foreground/75 text-xs"
                           >
                             {newRunLoading ? "Preparing new run…" : "Start New Run"}
                           </Button>
@@ -2091,24 +2091,24 @@ export default function PublicHome() {
                   )}
 
                   {runState === "error" && (
-                    <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-yellow-500/15" data-testid="panel-connection-error">
+                    <div className="rounded-xl p-4 flex items-start gap-3 border-yellow-500/15" data-testid="panel-connection-error">
                       <AlertCircle className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
                       <div>
                         <div className="text-sm font-bold text-yellow-400/80 mb-1">Connection Error</div>
-                        <div className="text-xs text-white/55">{error}</div>
+                        <div className="text-xs text-muted-foreground">{error}</div>
                       </div>
                       <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-reset-error">Reset</Button>
                     </div>
                   )}
 
                   {runState === "failed" && (
-                    <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-red-500/20" data-testid="panel-analysis-failed">
+                    <div className="rounded-xl p-4 flex items-start gap-3 border-red-500/20" data-testid="panel-analysis-failed">
                       <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold text-red-400/80 mb-1">Execution Interrupted</div>
-                        <div className="text-xs text-white/55">{error}</div>
+                        <div className="text-xs text-muted-foreground">{error}</div>
                         <button
-                          className="mt-2 text-xs text-white/30 hover:text-white/60 underline underline-offset-2 transition-colors flex items-center gap-1"
+                          className="mt-2 text-xs text-white/30 hover:text-muted-foreground underline underline-offset-2 transition-colors flex items-center gap-1"
                           onClick={handleOpenReport}
                           data-testid="button-report-issue"
                         >
@@ -2122,7 +2122,7 @@ export default function PublicHome() {
                   {isRunActive && (
                     <>
                       {completedWithWarning && isFinished && (
-                        <div className="glass-panel rounded-xl p-3 flex items-start gap-3 border-amber-500/15 mb-3" data-testid="panel-completed-with-warning">
+                        <div className="rounded-xl p-3 flex items-start gap-3 border-amber-500/15 mb-3" data-testid="panel-completed-with-warning">
                           <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                           <div className="text-xs text-amber-300/80">
                             Checks completed, but some steps encountered issues. Results may be less comprehensive than usual.
@@ -2131,12 +2131,12 @@ export default function PublicHome() {
                       )}
                       {/* ── Task #681: Clarification Pause Panel ── */}
                       {runState === "awaiting_clarification" && clarificationQuestion && (
-                        <div className="glass-panel rounded-xl border border-amber-500/30 p-5 space-y-4 animate-fade-up" data-testid="panel-clarification-pause">
+                        <div className="rounded-xl border border-amber-500/30 p-5 space-y-4 animate-fade-up" data-testid="panel-clarification-pause">
                           <div className="flex items-start gap-3">
                             <MessageSquare className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                             <div className="flex-1 min-w-0">
                               <div className="text-sm font-semibold text-amber-300 mb-1">Clarification Needed</div>
-                              <div className="text-xs text-white/70 leading-relaxed">{clarificationQuestion}</div>
+                              <div className="text-xs text-foreground/70 leading-relaxed">{clarificationQuestion}</div>
                             </div>
                             <div className="shrink-0 text-right" data-testid="text-clarification-countdown">
                               <div className="text-xs text-amber-400/80">{Math.floor(clarificationCountdown / 60)}:{String(clarificationCountdown % 60).padStart(2, "0")}</div>
@@ -2145,7 +2145,7 @@ export default function PublicHome() {
                           </div>
                           <div className="w-full h-px bg-amber-500/15" />
                           <textarea
-                            className="w-full rounded-lg bg-white/5 border border-white/10 text-white/80 text-xs p-3 resize-none placeholder-white/30 focus:outline-none focus:border-amber-400/40 focus:ring-1 focus:ring-amber-400/20 transition-colors"
+                            className="w-full rounded-lg bg-white/5 border border-white/10 text-foreground/80 text-xs p-3 resize-none placeholder-white/30 focus:outline-none focus:border-amber-400/40 focus:ring-1 focus:ring-amber-400/20 transition-colors"
                             rows={3}
                             placeholder="Type your answer here (or leave blank to skip and continue)…"
                             value={clarificationAnswer}
@@ -2163,7 +2163,7 @@ export default function PublicHome() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="text-xs border-white/10 text-white/40 hover:text-white/60"
+                              className="text-xs border-white/10 text-white/40 hover:text-muted-foreground"
                               disabled={clarificationSubmitting}
                               onClick={() => handleClarificationSubmit("")}
                               data-testid="button-clarification-skip"
@@ -2452,15 +2452,15 @@ export default function PublicHome() {
                           </Button>
 
                           {!isAdmin && !reviewSubmitted && !showFeedbackForm && !feedbackDismissed && (
-                            <div className="glass-panel rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" style={{ borderColor: "rgba(45,212,216,0.10)" }} data-testid="widget-feedback-prompt">
-                              <span className="text-xs text-white/55">Was this useful? Help improve the system.</span>
+                            <div className="rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" style={{ borderColor: "rgba(45,212,216,0.10)" }} data-testid="widget-feedback-prompt">
+                              <span className="text-xs text-muted-foreground">Was this useful? Help improve the system.</span>
                               <div className="flex items-center gap-2 shrink-0">
                                 <Button
                                   variant="outline"
                                   size="sm"
                                   data-testid="button-leave-feedback"
                                   onClick={() => setShowFeedbackForm(true)}
-                                  className="border-white/10 text-white/55 hover:text-white/75 text-xs"
+                                  className="border-white/10 text-muted-foreground hover:text-foreground/75 text-xs"
                                 >
                                   <MessageSquare className="w-3 h-3 mr-1.5" />
                                   Leave Feedback
@@ -2468,7 +2468,7 @@ export default function PublicHome() {
                                 <button
                                   data-testid="button-dismiss-feedback"
                                   onClick={() => setFeedbackDismissed(true)}
-                                  className="text-white/30 hover:text-white/55 transition-colors text-xs"
+                                  className="text-white/30 hover:text-muted-foreground transition-colors text-xs"
                                 >
                                   Not now
                                 </button>
@@ -2485,9 +2485,9 @@ export default function PublicHome() {
                           )}
 
                           {!isAdmin && reviewSubmitted && (
-                            <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(45,212,216,0.20)" }}>
+                            <div className="rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(45,212,216,0.20)" }}>
                               <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(45,212,216,0.70)" }} />
-                              <span className="text-xs text-white/55">Review submitted. Thank you for your response.</span>
+                              <span className="text-xs text-muted-foreground">Review submitted. Thank you for your response.</span>
                             </div>
                           )}
                         </div>
@@ -2534,7 +2534,7 @@ export default function PublicHome() {
         <DialogContent className="bg-black/95 border-white/10 text-white max-w-sm">
           <DialogHeader>
             <DialogTitle className="text-sm font-bold text-white/90">Stop Analysis Run?</DialogTitle>
-            <DialogDescription className="text-xs text-white/60 leading-relaxed">
+            <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
               Stopping will cancel the current execution. You will be returned to the home screen. Progress cannot be recovered.
             </DialogDescription>
           </DialogHeader>
@@ -2542,7 +2542,7 @@ export default function PublicHome() {
             <Button
               variant="outline"
               size="sm"
-              className="border-white/10 text-white/55 hover:text-white/70 text-xs"
+              className="border-white/10 text-muted-foreground hover:text-foreground/70 text-xs"
               onClick={() => setShowStopConfirm(false)}
               data-testid="button-cancel-stop"
             >
@@ -2570,7 +2570,7 @@ export default function PublicHome() {
             <DialogTitle className="text-sm font-bold text-white/90 flex items-center gap-2">
               <Flag className="w-4 h-4 text-red-400" /> Report an Issue
             </DialogTitle>
-            <DialogDescription className="text-xs text-white/50">
+            <DialogDescription className="text-xs text-muted-foreground">
               {reportStep === 1 ? "What happened?" : "Any extra details? (optional)"}
             </DialogDescription>
           </DialogHeader>
@@ -2586,7 +2586,7 @@ export default function PublicHome() {
                 <button
                   key={opt.value}
                   onClick={() => setReportCategory(opt.value)}
-                  className={`w-full text-left px-3 py-2.5 rounded-lg border text-xs transition-colors ${reportCategory === opt.value ? "border-red-500/50 bg-red-500/10 text-red-300" : "border-white/10 hover:border-white/20 text-white/70 hover:text-white/90"}`}
+                  className={`w-full text-left px-3 py-2.5 rounded-lg border text-xs transition-colors ${reportCategory === opt.value ? "border-red-500/50 bg-red-500/10 text-red-300" : "border-white/10 hover:border-white/20 text-foreground/70 hover:text-white/90"}`}
                   data-testid={`button-report-category-${opt.value}`}
                 >
                   {opt.label}
@@ -2596,7 +2596,7 @@ export default function PublicHome() {
           ) : (
             <div className="py-1">
               <textarea
-                className="w-full h-24 text-xs bg-white/5 border border-white/10 rounded-lg p-3 text-white/80 placeholder:text-white/30 resize-none focus:outline-none focus:border-white/20"
+                className="w-full h-24 text-xs bg-white/5 border border-white/10 rounded-lg p-3 text-foreground/80 placeholder:text-white/30 resize-none focus:outline-none focus:border-white/20"
                 placeholder="Describe what happened… (optional)"
                 value={reportDescription}
                 onChange={e => setReportDescription(e.target.value)}
@@ -2609,7 +2609,7 @@ export default function PublicHome() {
             {reportStep === 2 && (
               <button
                 onClick={() => setReportStep(1)}
-                className="text-xs text-white/40 hover:text-white/70 transition-colors"
+                className="text-xs text-white/40 hover:text-foreground/70 transition-colors"
                 data-testid="button-report-back"
               >
                 Back
@@ -2617,7 +2617,7 @@ export default function PublicHome() {
             )}
             <button
               onClick={() => setReportOpen(false)}
-              className="text-xs text-white/40 hover:text-white/70 transition-colors"
+              className="text-xs text-white/40 hover:text-foreground/70 transition-colors"
               data-testid="button-report-cancel"
             >
               Cancel

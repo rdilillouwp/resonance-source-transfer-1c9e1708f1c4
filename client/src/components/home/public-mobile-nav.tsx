@@ -79,7 +79,7 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
             className="absolute bottom-14 left-0 right-0 rounded-t-xl p-3 space-y-1 overflow-y-auto"
             style={{
               background: "linear-gradient(180deg, #0e1420 0%, #080c12 100%)",
-              borderTop: "1px solid rgba(0,229,255,0.18)",
+              borderTop: "1px solid rgba(45,212,216,0.18)",
               maxHeight: "calc(100dvh - 4rem)",
             }}
             onClick={e => e.stopPropagation()}
@@ -87,14 +87,14 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
             <div className="flex items-center justify-between px-3 pb-2">
               <span
                 className="font-mono text-xs tracking-[0.18em] uppercase"
-                style={{ color: "rgba(0,229,255,0.45)" }}
+                style={{ color: "rgba(45,212,216,0.45)" }}
               >
                 MORE PAGES
               </span>
               <button
                 onClick={() => setMoreOpen(false)}
                 className="p-1 rounded"
-                style={{ color: "rgba(0,229,255,0.50)" }}
+                style={{ color: "rgba(45,212,216,0.50)" }}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -108,13 +108,13 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors w-full text-left"
                   data-testid={`mobile-more-${item.key}`}
                   style={{
-                    color: isItemActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
-                    background: isItemActive ? "rgba(0,229,255,0.06)" : "transparent",
+                    color: isItemActive ? "rgba(45,212,216,0.92)" : "rgba(229,233,240,0.65)",
+                    background: isItemActive ? "rgba(45,212,216,0.06)" : "transparent",
                   }}
                 >
                   <item.icon
                     className="w-4 h-4"
-                    style={{ color: "rgba(0,229,255,0.35)" }}
+                    style={{ color: "rgba(45,212,216,0.35)" }}
                   />
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm font-medium">{item.label}</span>
@@ -138,7 +138,7 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
         data-testid="public-mobile-bottom-nav"
         style={{
           background: "linear-gradient(180deg, #0c1018 0%, #080c12 100%)",
-          borderColor: "rgba(0,229,255,0.14)",
+          borderColor: "rgba(45,212,216,0.14)",
           boxShadow: "0 -2px 16px rgba(0,0,0,0.60)",
           ...(keyboardOpen ? { transform: "translateY(100%)" } : {}),
         }}
@@ -155,8 +155,8 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
                 className="flex flex-col items-center justify-center gap-0 px-1.5 py-1 rounded-md transition-colors"
                 data-testid={`public-mobile-nav-${item.key}`}
                 style={{
-                  color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
-                  background: isActive ? "rgba(0,229,255,0.06)" : "transparent",
+                  color: isActive ? "rgba(45,212,216,0.92)" : "rgba(229,233,240,0.65)",
+                  background: isActive ? "rgba(45,212,216,0.06)" : "transparent",
                 }}
               >
                 <item.icon className="w-3.5 h-3.5" />
@@ -165,7 +165,7 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
                 </span>
                 <span
                   className="text-[9px] sm:text-xs font-mono leading-tight truncate max-w-[60px] sm:max-w-none text-center"
-                  style={{ color: isActive ? "rgba(0,229,255,0.45)" : "rgba(229,233,240,0.22)" }}
+                  style={{ color: isActive ? "rgba(45,212,216,0.45)" : "rgba(229,233,240,0.22)" }}
                 >
                   {item.tip}
                 </span>
@@ -177,8 +177,8 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
             className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
             data-testid="button-public-mobile-more"
             style={{
-              color: (moreOpen || isMoreActive) ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
-              background: (moreOpen || isMoreActive) ? "rgba(0,229,255,0.06)" : "transparent",
+              color: (moreOpen || isMoreActive) ? "rgba(45,212,216,0.92)" : "rgba(229,233,240,0.65)",
+              background: (moreOpen || isMoreActive) ? "rgba(45,212,216,0.06)" : "transparent",
             }}
           >
             <MoreHorizontal className="w-4 h-4" />

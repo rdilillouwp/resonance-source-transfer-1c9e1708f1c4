@@ -43,7 +43,7 @@ const eventComparators: Record<EventSortKey, (a: BillingEvent, b: BillingEvent) 
   createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 };
 
-const sortBtnClass = "text-xs font-mono text-white/55 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+const sortBtnClass = "text-xs font-mono text-muted-foreground uppercase cursor-pointer select-none hover:text-muted-foreground transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
 export default function BillingUsage() {
   const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null);
@@ -101,60 +101,60 @@ export default function BillingUsage() {
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="glass-panel bg-gradient-to-br from-green-500/10 to-transparent" data-testid="stat-total-credits-balance">
+            <Card className="bg-card" data-testid="stat-total-credits-balance">
               <CardContent className="p-4 flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-green-500/10 border border-green-500/20">
                   <CreditCard className="w-4 h-4 text-green-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Total Credits</p>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Total Credits</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">{totalCredits.toFixed(2)}</p>
                 </div>
               </CardContent>
             </Card>
-            <Card className="glass-panel bg-gradient-to-br from-violet-500/10 to-transparent" data-testid="stat-org-count">
+            <Card className="bg-card" data-testid="stat-org-count">
               <CardContent className="p-4 flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-violet-500/10 border border-violet-500/20">
                   <Building2 className="w-4 h-4 text-violet-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Organizations</p>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Organizations</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{orgs.length}</p>
                 </div>
               </CardContent>
             </Card>
-            <Card className="glass-panel bg-gradient-to-br from-amber-500/10 to-transparent" data-testid="stat-event-count">
+            <Card className="bg-card" data-testid="stat-event-count">
               <CardContent className="p-4 flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/10 border border-amber-500/20">
                   <TrendingUp className="w-4 h-4 text-amber-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Billing Events</p>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Billing Events</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-amber-400">{totalEvents}</p>
                 </div>
               </CardContent>
             </Card>
-            <Card className="glass-panel bg-gradient-to-br from-blue-500/10 to-transparent" data-testid="stat-active-orgs">
+            <Card className="bg-card" data-testid="stat-active-orgs">
               <CardContent className="p-4 flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-blue-500/10 border border-blue-500/20">
                   <Clock className="w-4 h-4 text-blue-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Active Orgs</p>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Active Orgs</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-blue-400">{orgs.filter(o => o.status === "active").length}</p>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          <Card className="glass-panel overflow-hidden" data-testid="table-org-balances">
-            <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-white/50" />
-              <span className="text-sm font-mono text-white/75">Credit Balances by Organization</span>
+          <Card className="overflow-hidden" data-testid="table-org-balances">
+            <div className="px-4 py-3 border-b border bg-card/40 flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-muted-foreground" />
+              <span className="text-sm font-mono text-foreground/75">Credit Balances by Organization</span>
             </div>
             <div className="overflow-x-auto">
               <div className="min-w-[500px]">
-                <div className="grid grid-cols-4 px-4 py-2 bg-black/30 border-b border-white/5">
+                <div className="grid grid-cols-4 px-4 py-2 bg-card/60 border-b border">
                   <button className={sortBtnClass} onClick={() => toggleOrgSort("name")} data-testid="sort-balance-name">Org{sortIndicator("name", orgSort)}</button>
                   <button className={sortBtnClass} onClick={() => toggleOrgSort("planName")} data-testid="sort-balance-plan">Plan{sortIndicator("planName", orgSort)}</button>
                   <button className={sortBtnClass} onClick={() => toggleOrgSort("status")} data-testid="sort-balance-status">Status{sortIndicator("status", orgSort)}</button>
@@ -163,19 +163,19 @@ export default function BillingUsage() {
                 {sortedOrgs.length === 0 ? (
                   <div className="flex flex-col items-center py-10 gap-2">
                     <Building2 className="w-6 h-6 text-white/8" />
-                    <p className="text-sm text-white/50 font-mono">No organizations yet.</p>
+                    <p className="text-sm text-muted-foreground font-mono">No organizations yet.</p>
                   </div>
                 ) : sortedOrgs.map((org, i) => (
                   <div
                     key={org.id}
-                    className={`grid grid-cols-4 px-4 py-2.5 border-b border-white/5 text-sm font-mono transition-colors cursor-pointer ${
+                    className={`grid grid-cols-4 px-4 py-2.5 border-b border text-sm font-mono transition-colors cursor-pointer ${
                       selectedOrgId === org.id ? "bg-amber-500/[0.06] border-l-2 border-l-amber-500/40" : i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                     } hover:bg-white/[0.04]`}
                     onClick={() => setSelectedOrgId(selectedOrgId === org.id ? null : org.id)}
                     data-testid={`row-balance-${org.id}`}
                   >
-                    <span className="text-white/70 font-bold">{org.name}</span>
-                    <span className="text-white/55">{org.planName}</span>
+                    <span className="text-foreground/70 font-bold">{org.name}</span>
+                    <span className="text-muted-foreground">{org.planName}</span>
                     <span>
                       <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono ${org.status === "active" ? "text-green-400 border-green-500/25" : "text-red-400 border-red-500/25"}`}>
                         {org.status.toUpperCase()}
@@ -189,29 +189,29 @@ export default function BillingUsage() {
           </Card>
 
           {selectedOrgId !== null && orgDetail && (
-            <Card className="glass-panel overflow-hidden" data-testid="panel-org-ledger">
-              <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-white/50" />
-                <span className="text-sm font-mono text-white/75">Credits Ledger: {orgDetail.org.name}</span>
+            <Card className="overflow-hidden" data-testid="panel-org-ledger">
+              <div className="px-4 py-3 border-b border bg-card/40 flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-muted-foreground" />
+                <span className="text-sm font-mono text-foreground/75">Credits Ledger: {orgDetail.org.name}</span>
               </div>
               <CardContent className="p-0">
                 {orgDetail.ledger.length === 0 ? (
                   <div className="flex flex-col items-center py-8 gap-2">
-                    <p className="text-sm text-white/50 font-mono">No ledger entries yet.</p>
+                    <p className="text-sm text-muted-foreground font-mono">No ledger entries yet.</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-white/5">
                     {orgDetail.ledger.map((e: any) => (
                       <div key={e.id} className="flex items-center justify-between px-4 py-2.5 text-xs font-mono hover:bg-white/[0.03]" data-testid={`row-ledger-${e.id}`}>
                         <div className="flex items-center gap-3">
-                          <span className="text-white/50">{format(new Date(e.createdAt), "MMM d HH:mm")}</span>
-                          <span className="text-white/65">{e.description || e.type}</span>
+                          <span className="text-muted-foreground">{format(new Date(e.createdAt), "MMM d HH:mm")}</span>
+                          <span className="text-muted-foreground">{e.description || e.type}</span>
                         </div>
                         <div className="flex items-center gap-3">
                           <span className={Number(e.amount) >= 0 ? "text-green-400/70" : "text-red-400/70"}>
                             {Number(e.amount) >= 0 ? "+" : ""}{Number(e.amount).toFixed(0)}
                           </span>
-                          <span className="text-white/50">{e.type}</span>
+                          <span className="text-muted-foreground">{e.type}</span>
                         </div>
                       </div>
                     ))}
@@ -221,16 +221,16 @@ export default function BillingUsage() {
             </Card>
           )}
 
-          <Card className="glass-panel overflow-hidden" data-testid="table-billing-events">
-            <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-white/50" />
-              <span className="text-sm font-mono text-white/75">
+          <Card className="overflow-hidden" data-testid="table-billing-events">
+            <div className="px-4 py-3 border-b border bg-card/40 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-muted-foreground" />
+              <span className="text-sm font-mono text-foreground/75">
                 Billing Events Timeline{selectedOrgId !== null ? `: ${orgNameMap.get(selectedOrgId) || ""}` : ""}
               </span>
             </div>
             <div className="overflow-x-auto">
               <div className="min-w-[500px]">
-                <div className="grid grid-cols-4 px-4 py-2 bg-black/30 border-b border-white/5">
+                <div className="grid grid-cols-4 px-4 py-2 bg-card/60 border-b border">
                   <button className={sortBtnClass} onClick={() => toggleEventSort("createdAt")} data-testid="sort-event-date">Date{sortIndicator("createdAt", eventSort)}</button>
                   <span className={`${sortBtnClass} cursor-default`}>Org</span>
                   <span className={`${sortBtnClass} cursor-default`}>Parse Run</span>
@@ -239,17 +239,17 @@ export default function BillingUsage() {
                 {sortedEvents.length === 0 ? (
                   <div className="flex flex-col items-center py-10 gap-2">
                     <TrendingUp className="w-6 h-6 text-white/8" />
-                    <p className="text-sm text-white/50 font-mono">No billing events yet.</p>
+                    <p className="text-sm text-muted-foreground font-mono">No billing events yet.</p>
                   </div>
                 ) : sortedEvents.map((ev, i) => (
                   <div
                     key={ev.id}
-                    className={`grid grid-cols-4 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"} hover:bg-white/[0.04]`}
+                    className={`grid grid-cols-4 px-4 py-2.5 border-b border text-xs font-mono transition-colors ${i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"} hover:bg-white/[0.04]`}
                     data-testid={`row-event-${ev.id}`}
                   >
-                    <span className="text-white/55">{format(new Date(ev.createdAt), "MMM d HH:mm")}</span>
-                    <span className="text-white/55">{orgNameMap.get(ev.orgId) || `#${ev.orgId}`}</span>
-                    <span className="text-white/55">Run #{ev.parseRunId}</span>
+                    <span className="text-muted-foreground">{format(new Date(ev.createdAt), "MMM d HH:mm")}</span>
+                    <span className="text-muted-foreground">{orgNameMap.get(ev.orgId) || `#${ev.orgId}`}</span>
+                    <span className="text-muted-foreground">Run #{ev.parseRunId}</span>
                     <span className="text-right text-amber-400/70">{ev.creditsCharged}</span>
                   </div>
                 ))}

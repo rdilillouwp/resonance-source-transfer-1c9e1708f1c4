@@ -65,7 +65,7 @@ export function ProviderPanel({
     multiSelectMode ? selectedProviders.includes(p) : selectedProvider === p;
 
   return (
-    <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(168,130,255,0.10)" }}>
+    <div className="rounded-xl overflow-hidden" style={{ border: "1px solid rgba(168,130,255,0.10)" }}>
       <div className="px-3 sm:px-4 py-1.5 sm:py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(168,130,255,0.08)", background: "rgba(168,130,255,0.02)" }}>
         <Settings2 className="w-3 h-3 shrink-0" style={{ color: "rgba(168,130,255,0.88)" }} />
         <span className="text-xs uppercase tracking-widest text-white/55 truncate">AI Model</span>

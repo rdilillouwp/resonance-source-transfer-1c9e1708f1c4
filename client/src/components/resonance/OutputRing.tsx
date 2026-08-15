@@ -123,8 +123,8 @@ export function OutputRing({
                     <DiamondIndicator
                       cx={CX + (ring.innerR + 4) * Math.cos(midA)}
                       cy={CY + (ring.innerR + 4) * Math.sin(midA)}
-                      size={3.5} fill="#00e5ff" fillOpacity={0.85}
-                      filter="drop-shadow(0 0 4px rgba(0,229,255,0.9))" className="cog-active-indicator" />
+                      size={3.5} fill="#2DD4D8" fillOpacity={0.85}
+                      filter="drop-shadow(0 0 4px rgba(45,212,216,0.9))" className="cog-active-indicator" />
                   )}
 
                   {isError && (

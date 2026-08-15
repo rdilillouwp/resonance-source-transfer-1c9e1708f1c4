@@ -59,7 +59,7 @@ export default function CoalescerTelemetryPanel() {
   return (
     <div className="space-y-6" data-testid="panel-coalescer-telemetry">
       <div className="flex flex-wrap items-center gap-2 justify-between">
-        <div className="text-xs uppercase tracking-widest text-cyan-400/80">
+        <div className="text-xs uppercase tracking-widest text-primary/80">
           Provider In-Flight Coalescer
         </div>
         <div className="flex items-center gap-2">
@@ -101,7 +101,7 @@ export default function CoalescerTelemetryPanel() {
 
       {isLoading && (
         <div className="flex items-center justify-center py-16" data-testid="coalescer-loading">
-          <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
+          <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
       )}
 
@@ -178,39 +178,39 @@ export default function CoalescerTelemetryPanel() {
             />
           </div>
 
-          <Card style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.12)" }}>
+          <Card style={{ background: "rgba(26,30,35,0.80)", border: "1px solid rgba(45,212,216,0.12)" }}>
             <CardContent className="p-5">
-              <h3 className="text-sm font-semibold text-cyan-300/90 uppercase tracking-widest mb-3">
+              <h3 className="text-sm font-semibold text-primary uppercase tracking-widest mb-3">
                 Live State
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-                <div className="rounded-md border border-gray-800 bg-[rgba(255,255,255,0.02)] px-3 py-2">
-                  <div className="text-[11px] font-mono text-gray-400">in_flight_now</div>
-                  <div className="text-lg font-semibold text-cyan-300" data-testid="text-coalescer-in-flight">
+                <div className="rounded-md border bg-card px-3 py-2">
+                  <div className="text-[11px] font-mono text-muted-foreground">in_flight_now</div>
+                  <div className="text-lg font-semibold text-primary" data-testid="text-coalescer-in-flight">
                     {data.inFlight}
                   </div>
                 </div>
-                <div className="rounded-md border border-gray-800 bg-[rgba(255,255,255,0.02)] px-3 py-2">
-                  <div className="text-[11px] font-mono text-gray-400">savings_ratio</div>
-                  <div className="text-lg font-semibold text-cyan-300" data-testid="text-coalescer-savings-ratio">
+                <div className="rounded-md border bg-card px-3 py-2">
+                  <div className="text-[11px] font-mono text-muted-foreground">savings_ratio</div>
+                  <div className="text-lg font-semibold text-primary" data-testid="text-coalescer-savings-ratio">
                     {data.savingsRatio.toFixed(4)}
                   </div>
                 </div>
-                <div className="rounded-md border border-gray-800 bg-[rgba(255,255,255,0.02)] px-3 py-2">
-                  <div className="text-[11px] font-mono text-gray-400">avg_waiters_per_coalesced_exec</div>
-                  <div className="text-lg font-semibold text-cyan-300" data-testid="text-coalescer-avg-waiters">
+                <div className="rounded-md border bg-card px-3 py-2">
+                  <div className="text-[11px] font-mono text-muted-foreground">avg_waiters_per_coalesced_exec</div>
+                  <div className="text-lg font-semibold text-primary" data-testid="text-coalescer-avg-waiters">
                     {data.metrics.coalescedExecutions > 0
                       ? (data.metrics.coalescedWaiters / data.metrics.coalescedExecutions).toFixed(2)
                       : "—"}
                   </div>
                 </div>
               </div>
-              <p className="text-xs text-gray-500 mt-4">
-                Savings = <code className="text-cyan-400/80">coalescedWaiters / totalCalls</code> — the fraction of provider
+              <p className="text-xs text-muted-foreground mt-4">
+                Savings = <code className="text-primary/80">coalescedWaiters / totalCalls</code> — the fraction of provider
                 calls that avoided launching an upstream execution by joining one already in flight. Counters are
                 process-local and reset on deploy or via the Reset button. Per-call structured telemetry (one JSON line
-                tagged <code className="text-cyan-400/80">{data.perCallLogTag}</code>) is emitted on settle when{" "}
-                <code className="text-cyan-400/80">{data.perCallLogEnvVar}=1</code> is set in the runtime environment.
+                tagged <code className="text-primary/80">{data.perCallLogTag}</code>) is emitted on settle when{" "}
+                <code className="text-primary/80">{data.perCallLogEnvVar}=1</code> is set in the runtime environment.
               </p>
             </CardContent>
           </Card>
@@ -230,18 +230,18 @@ function MetricCard({
   const color =
     accent === "green" ? "rgba(74,222,128,0.95)" :
     accent === "amber" ? "rgba(251,191,36,0.95)" :
-    "rgba(0,229,255,0.95)";
+    "rgba(45,212,216,0.95)";
   return (
-    <Card style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.12)" }}>
+    <Card style={{ background: "rgba(26,30,35,0.80)", border: "1px solid rgba(45,212,216,0.12)" }}>
       <CardContent className="p-4">
-        <div className="flex items-center gap-2 mb-2 text-xs uppercase tracking-widest text-gray-400">
+        <div className="flex items-center gap-2 mb-2 text-xs uppercase tracking-widest text-muted-foreground">
           <Icon className="w-3.5 h-3.5" />
           {label}
         </div>
         <div className="text-2xl font-semibold" style={{ color }} data-testid={testId}>
           {value}
         </div>
-        {hint && <div className="text-xs text-gray-500 mt-2">{hint}</div>}
+        {hint && <div className="text-xs text-muted-foreground mt-2">{hint}</div>}
       </CardContent>
     </Card>
   );

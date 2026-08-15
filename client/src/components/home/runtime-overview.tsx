@@ -435,12 +435,12 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated, isAdm
               {[
                 { label: "Psychology", depth: "Focused", time: `${tierTimes.psych.min}–${tierTimes.psych.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional depth, and personal insight" },
                 { label: "Creative", depth: "Expanded", time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Creative analysis with voice, identity, and artistic depth" },
-                { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Maximum depth: the most comprehensive analysis available" },
+                { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(45,212,216,0.9)", tip: "Maximum depth: the most comprehensive analysis available" },
               ].map((tier, i) => (
                 <Popover key={tier.label}>
                   <PopoverTrigger asChild>
                     <button type="button" className="inline-flex items-center gap-1.5 text-sm cursor-help">
-                      {i > 0 && <span className="text-[12px] mr-0.5 hidden sm:inline" style={{ color: "rgba(0,229,255,0.38)" }}>●</span>}
+                      {i > 0 && <span className="text-[12px] mr-0.5 hidden sm:inline" style={{ color: "rgba(45,212,216,0.38)" }}>●</span>}
                       <span className="text-white/65">{tier.label}</span>
                       <span className="font-bold text-[12px]" style={{ color: tier.color }}>{tier.time}</span>
                     </button>

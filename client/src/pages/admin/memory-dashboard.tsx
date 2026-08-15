@@ -46,7 +46,7 @@ export default function MemoryDashboard() {
       </div>
 
       {statsQuery.isLoading ? (
-        <div className="text-sm text-white/40">Loading memory stats...</div>
+        <div className="text-sm text-muted-foreground/60">Loading memory stats...</div>
       ) : stats ? (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -59,7 +59,7 @@ export default function MemoryDashboard() {
               <div key={label} className="rounded-lg p-4 bg-white/[0.02] border border-white/[0.06]" data-testid={`stat-card-${label.toLowerCase().replace(/\s/g, "-")}`}>
                 <div className="flex items-center gap-2 mb-2">
                   <Icon className={`w-4 h-4 ${color}`} />
-                  <span className="text-[10px] uppercase tracking-wider text-white/40">{label}</span>
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60">{label}</span>
                 </div>
                 <div className={`text-2xl font-bold ${color}`}>{value}</div>
               </div>
@@ -69,7 +69,7 @@ export default function MemoryDashboard() {
           {stats.topUsers.length > 0 && (
             <div className="rounded-lg border border-white/[0.06] overflow-hidden">
               <div className="px-4 py-3 bg-white/[0.02] border-b border-white/[0.06]">
-                <span className="text-xs uppercase tracking-wider text-white/50 font-bold">Top Users by Memory Entries</span>
+                <span className="text-xs uppercase tracking-wider text-muted-foreground font-bold">Top Users by Memory Entries</span>
               </div>
               <div className="divide-y divide-white/[0.04]">
                 {stats.topUsers.map((user) => (
@@ -79,8 +79,8 @@ export default function MemoryDashboard() {
                         <Brain className="w-4 h-4 text-purple-400" />
                       </div>
                       <div>
-                        <div className="text-sm font-mono text-white/70">Invite Code #{user.inviteCodeId}</div>
-                        <div className="text-[10px] text-white/30">{user.entryCount} entries</div>
+                        <div className="text-sm font-mono text-foreground/70">Invite Code #{user.inviteCodeId}</div>
+                        <div className="text-[10px] text-muted-foreground/60">{user.entryCount} entries</div>
                       </div>
                     </div>
                     <Button
@@ -99,7 +99,7 @@ export default function MemoryDashboard() {
           )}
         </>
       ) : (
-        <div className="text-sm text-white/40">No memory data available.</div>
+        <div className="text-sm text-muted-foreground/60">No memory data available.</div>
       )}
 
       {viewingUser !== null && (
@@ -109,27 +109,27 @@ export default function MemoryDashboard() {
               <Brain className="w-4 h-4 text-purple-400" />
               <span className="text-sm font-bold text-purple-300">
                 User Memory: {userQuery.data?.code || `#${viewingUser}`}
-                {userQuery.data?.label && <span className="text-white/30 ml-2">({userQuery.data.label})</span>}
+                {userQuery.data?.label && <span className="text-muted-foreground/60 ml-2">({userQuery.data.label})</span>}
               </span>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setViewingUser(null)} className="text-xs text-white/40" data-testid="button-close-user-view">
+            <Button variant="ghost" size="sm" onClick={() => setViewingUser(null)} className="text-xs text-muted-foreground/60" data-testid="button-close-user-view">
               Close
             </Button>
           </div>
 
           {userQuery.isLoading ? (
-            <div className="text-sm text-white/30">Loading user memory...</div>
+            <div className="text-sm text-muted-foreground/60">Loading user memory...</div>
           ) : userQuery.data ? (
             <div className="space-y-2 max-h-96 overflow-y-auto">
               {userQuery.data.entries.length === 0 ? (
-                <div className="text-sm text-white/30 text-center py-4">No memory entries for this user.</div>
+                <div className="text-sm text-muted-foreground/60 text-center py-4">No memory entries for this user.</div>
               ) : (
                 userQuery.data.entries.map((entry) => (
                   <div key={entry.id} className="flex items-start gap-3 rounded px-3 py-2 bg-white/[0.015] border border-white/[0.04]" data-testid={`admin-entry-${entry.id}`}>
                     <span className="text-[10px] uppercase tracking-wider shrink-0 mt-0.5 px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400">
                       {entry.category.replace(/_/g, " ")}
                     </span>
-                    <span className="flex-1 font-mono text-xs text-white/50">
+                    <span className="flex-1 font-mono text-xs text-muted-foreground">
                       {typeof entry.content === "object"
                         ? JSON.stringify(entry.content).slice(0, 100)
                         : String(entry.content).slice(0, 100)}
@@ -137,7 +137,7 @@ export default function MemoryDashboard() {
                     <div className="text-right shrink-0">
                       <div className="text-[10px] text-purple-400/60">{(entry.impactScore * 100).toFixed(0)}%</div>
                       {entry.sourceSessionId && (
-                        <div className="text-[10px] text-white/20">S#{entry.sourceSessionId}</div>
+                        <div className="text-[10px] text-muted-foreground/40">S#{entry.sourceSessionId}</div>
                       )}
                     </div>
                   </div>

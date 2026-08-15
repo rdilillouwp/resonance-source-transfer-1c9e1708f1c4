@@ -312,7 +312,7 @@ function parseOutputText(text: string): ParsedBlock[] {
   return blocks;
 }
 
-function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: string; testId: string; textColor?: string }) {
+function FormattedOutput({ text, testId, textColor = "text-foreground/75" }: { text: string; testId: string; textColor?: string }) {
   const blocks = useMemo(() => parseOutputText(text), [text]);
 
   const groupedSections = useMemo(() => {
@@ -754,7 +754,7 @@ function DeepViewBlock({ content }: { content: string }) {
       </button>
       {open && (
         <div className="px-5 pb-5 pt-1 border-t" style={{ borderColor: "rgba(45,212,216,0.08)" }}>
-          <FormattedOutput text={content} testId="text-deep-view-content" textColor="text-white/70" />
+          <FormattedOutput text={content} testId="text-deep-view-content" textColor="text-foreground/70" />
         </div>
       )}
     </div>
@@ -1748,22 +1748,22 @@ function DepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: string[
 
 function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
   const mdComponents = useMemo(() => ({
-    h1: (props: ComponentPropsWithoutRef<"h1">) => <h1 className="text-base font-bold text-white/50 mt-4 mb-2" {...props} />,
-    h2: (props: ComponentPropsWithoutRef<"h2">) => <h2 className="text-[15px] font-bold text-white/50 mt-4 mb-2" {...props} />,
-    h3: (props: ComponentPropsWithoutRef<"h3">) => <h3 className="text-sm font-bold text-white/50 mt-3 mb-1.5" {...props} />,
-    h4: (props: ComponentPropsWithoutRef<"h4">) => <h4 className="text-sm font-semibold text-white/45 mt-3 mb-1" {...props} />,
-    p: (props: ComponentPropsWithoutRef<"p">) => <p className="text-sm text-white/40 leading-relaxed mb-2" {...props} />,
-    strong: (props: ComponentPropsWithoutRef<"strong">) => <strong className="font-semibold text-white/50" {...props} />,
-    em: (props: ComponentPropsWithoutRef<"em">) => <em className="italic text-white/40" {...props} />,
+    h1: (props: ComponentPropsWithoutRef<"h1">) => <h1 className="text-base font-bold text-foreground/60 mt-4 mb-2" {...props} />,
+    h2: (props: ComponentPropsWithoutRef<"h2">) => <h2 className="text-[15px] font-bold text-foreground/60 mt-4 mb-2" {...props} />,
+    h3: (props: ComponentPropsWithoutRef<"h3">) => <h3 className="text-sm font-bold text-foreground/55 mt-3 mb-1.5" {...props} />,
+    h4: (props: ComponentPropsWithoutRef<"h4">) => <h4 className="text-sm font-semibold text-muted-foreground mt-3 mb-1" {...props} />,
+    p: (props: ComponentPropsWithoutRef<"p">) => <p className="text-sm text-muted-foreground/70 leading-relaxed mb-2" {...props} />,
+    strong: (props: ComponentPropsWithoutRef<"strong">) => <strong className="font-semibold text-foreground/60" {...props} />,
+    em: (props: ComponentPropsWithoutRef<"em">) => <em className="italic text-muted-foreground/70" {...props} />,
     ul: (props: ComponentPropsWithoutRef<"ul">) => <ul className="list-disc pl-5 mb-2 space-y-1" {...props} />,
     ol: (props: ComponentPropsWithoutRef<"ol">) => <ol className="list-decimal pl-5 mb-2 space-y-1" {...props} />,
-    li: (props: ComponentPropsWithoutRef<"li">) => <li className="text-sm text-white/40 leading-relaxed" {...props} />,
-    blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => <blockquote className="border-l-2 border-white/15 pl-3 my-2 italic text-white/35" {...props} />,
-    hr: () => <hr className="border-white/10 my-4" />,
+    li: (props: ComponentPropsWithoutRef<"li">) => <li className="text-sm text-muted-foreground/70 leading-relaxed" {...props} />,
+    blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => <blockquote className="border-l-2 border pl-3 my-2 italic text-muted-foreground/60" {...props} />,
+    hr: () => <hr className="border my-4" />,
     code: ({ children, className: codeClassName, ...rest }: ComponentPropsWithoutRef<"code">) => {
       const isBlock = typeof children === "string" && children.includes("\n");
-      if (isBlock) return <pre className="bg-white/5 rounded p-3 my-2 overflow-x-auto"><code className="text-xs text-white/45" {...rest}>{children}</code></pre>;
-      return <code className="bg-white/5 rounded px-1 py-0.5 text-xs text-white/45" {...rest}>{children}</code>;
+      if (isBlock) return <pre className="bg-card rounded p-3 my-2 overflow-x-auto"><code className="text-xs text-muted-foreground font-mono" {...rest}>{children}</code></pre>;
+      return <code className="bg-card rounded px-1 py-0.5 text-xs text-muted-foreground font-mono" {...rest}>{children}</code>;
     },
     a: (props: ComponentPropsWithoutRef<"a">) => <a className="text-blue-400/60 underline" {...props} />,
   }), []);
@@ -2457,7 +2457,7 @@ function OutcomeFeedbackPrompt({ sessionId }: { sessionId: number }) {
                 placeholder="What happened? (optional)"
                 rows={2}
                 maxLength={1000}
-                className="font-mono text-xs bg-transparent border-white/10 text-white/70 placeholder:text-white/20 resize-none"
+                className="font-mono text-xs bg-transparent border-white/10 text-foreground/70 placeholder:text-white/20 resize-none"
                 style={{ fontSize: "16px" }}
                 data-testid="textarea-outcome-note"
               />
@@ -2845,7 +2845,7 @@ export default function SessionView() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: "#060d14" }}>
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="w-8 h-8 animate-spin" style={{ color: "#2DD4D8" }} />
           <span className="text-sm" style={{ color: "rgba(45,212,216,0.5)" }}>Loading session...</span>
@@ -2860,7 +2860,7 @@ export default function SessionView() {
     // reason line instead of the generic not-available copy.
     if (withheldEnvelope) {
       return (
-        <div className="min-h-screen flex items-center justify-center" style={{ background: "#060d14" }}>
+        <div className="min-h-screen flex items-center justify-center bg-background">
           <div
             className="flex flex-col items-center gap-4 text-center max-w-md rounded-xl px-6 py-8"
             style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.18)" }}
@@ -2874,11 +2874,11 @@ export default function SessionView() {
             >
               {withheldEnvelope.badge}
             </span>
-            <p className="text-sm leading-relaxed text-white/70" data-testid="text-withheld-message">
+            <p className="text-sm leading-relaxed text-foreground/70" data-testid="text-withheld-message">
               {withheldEnvelope.message}
             </p>
             {withheldEnvelope.reasonLine && (
-              <p className="text-sm leading-relaxed text-white/55" data-testid="text-withheld-reason-line">
+              <p className="text-sm leading-relaxed text-muted-foreground" data-testid="text-withheld-reason-line">
                 {withheldEnvelope.reasonLine}
               </p>
             )}
@@ -2890,14 +2890,14 @@ export default function SessionView() {
       );
     }
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: "#060d14" }}>
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4 text-center max-w-md">
           <AlertCircle className="w-10 h-10 text-destructive/60" />
-          <h2 className="text-lg tracking-wider text-white/60">Session Not Available</h2>
-          <p className="text-sm text-white/30">
+          <h2 className="text-lg text-muted-foreground">Session Not Available</h2>
+          <p className="text-sm text-muted-foreground/60">
             {(error as Error)?.message || "This session could not be found or is not yet complete."}
           </p>
-          <p className="text-xs text-white/20 max-w-xs">
+          <p className="text-xs text-muted-foreground/40 max-w-xs">
             If this is your session, return to the home page and enter your invite code to restore access.
           </p>
           <a href="/" className="text-sm px-4 py-2 rounded-lg" style={{ color: "#2DD4D8", border: "1px solid rgba(45,212,216,0.3)" }}>
@@ -2998,7 +2998,7 @@ export default function SessionView() {
   });
 
   return (
-    <div className="min-h-screen" style={{ background: "#060d14" }}>
+    <div className="min-h-screen bg-background">
       {data.isAdmin && viewingAsUser && adminReportUnlocked && (
         <div
           className="fixed bottom-14 md:bottom-0 left-0 right-0 z-50 flex items-center justify-between px-5 py-3"
@@ -3522,7 +3522,7 @@ export default function SessionView() {
               </summary>
               <div className="px-4 pb-4 pt-2 space-y-3">
                 <BaselineUnvalidatedWarning sourceType={effectiveData.baselineSourceType} variant="compact" />
-                <pre className="text-white/70 text-xs leading-relaxed whitespace-pre-wrap border border-white/8 rounded-lg p-4 bg-white/3" data-testid="text-low-confidence-baseline">
+                <pre className="text-foreground/70 text-xs leading-relaxed whitespace-pre-wrap border border-white/8 rounded-lg p-4 bg-white/3" data-testid="text-low-confidence-baseline">
                   {effectiveData.standardOutput}
                 </pre>
               </div>
@@ -3673,7 +3673,7 @@ export default function SessionView() {
                   <span className="text-sm tracking-wider" style={{ color: "rgba(255,255,255,0.5)" }}>Your Input</span>
                 </div>
                 <div className="p-4">
-                  <FormattedOutput text={effectiveData.userInput} testId="text-user-input" textColor="text-white/60" />
+                  <FormattedOutput text={effectiveData.userInput} testId="text-user-input" textColor="text-muted-foreground" />
                 </div>
               </div>
             )}
@@ -3710,7 +3710,7 @@ export default function SessionView() {
               <span className="text-sm tracking-wider" style={{ color: "rgba(255,255,255,0.5)" }}>Your Input</span>
             </div>
             <div className="p-4">
-              <FormattedOutput text={effectiveData.userInput} testId="text-user-input" textColor="text-white/60" />
+              <FormattedOutput text={effectiveData.userInput} testId="text-user-input" textColor="text-muted-foreground" />
             </div>
           </div>
         )}
@@ -3725,7 +3725,7 @@ export default function SessionView() {
               {synthesisData.sections.map((section, idx) => (
                 <div key={idx} data-testid={`synthesis-section-${idx}`}>
                   <h3 className="text-xs tracking-[0.2em] font-bold uppercase mb-2.5" style={{ color: "rgba(45,212,216,0.7)" }}>{section.title}</h3>
-                  <div className="text-sm leading-relaxed text-white/75 whitespace-pre-wrap pl-3" style={{ borderLeft: "2px solid rgba(45,212,216,0.12)" }}>
+                  <div className="text-sm leading-relaxed text-foreground/75 whitespace-pre-wrap pl-3" style={{ borderLeft: "2px solid rgba(45,212,216,0.12)" }}>
                     {section.content}
                   </div>
                 </div>
@@ -3937,7 +3937,7 @@ export default function SessionView() {
                 style={{ borderColor: "rgba(239,68,68,0.06)" }}
                 data-testid="details-hardlocked-baseline-comparison"
               >
-                <summary className="cursor-pointer px-4 py-2.5 text-xs text-white/35 hover:text-white/55">
+                <summary className="cursor-pointer px-4 py-2.5 text-xs text-white/35 hover:text-muted-foreground">
                   Show raw baseline (unvalidated comparison)
                 </summary>
                 <div

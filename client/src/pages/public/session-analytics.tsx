@@ -60,7 +60,6 @@ function ProgressBar({ value, color, height = 4 }: { value: number; color: strin
         style={{
           width: `${Math.min(100, Math.max(0, value))}%`,
           background: color,
-          boxShadow: `0 0 8px ${color}55`,
         }}
       />
     </div>
@@ -78,14 +77,14 @@ function StatCard({
       style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.10)" }}
       data-testid={testId}
     >
-      <div className="font-mono text-xs uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(255,255,255,0.35)" }}>
+      <div className="text-xs uppercase tracking-[0.18em] mb-1.5 text-muted-foreground">
         {label}
       </div>
       <div className="text-2xl font-bold" style={{ color }}>
         {value}
       </div>
       {sub && (
-        <div className="font-mono text-xs mt-1" style={{ color: "rgba(255,255,255,0.3)" }}>
+        <div className="text-xs mt-1 text-muted-foreground/60">
           {sub}
         </div>
       )}
@@ -112,7 +111,7 @@ function computeSynthesisQuality(session: HistorySession): number | null {
 function DeltaIndicator({ delta, label }: { delta: number | null; label: string }) {
   if (delta == null) {
     return (
-      <span className="flex items-center gap-1 text-[10px]" style={{ color: "rgba(255,255,255,0.25)" }}>
+      <span className="flex items-center gap-1 text-[10px] text-muted-foreground/40">
         <Minus className="w-3 h-3" />
         no prior session
       </span>
@@ -151,7 +150,7 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
           style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.10)" }}
           data-testid="stat-convergence"
         >
-          <div className="font-mono text-xs uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(255,255,255,0.35)" }}>
+          <div className="text-xs uppercase tracking-[0.18em] mb-1.5 text-muted-foreground">
             Convergence
           </div>
           <div className="text-2xl font-bold" style={{ color: "#2DD4D8" }}>
@@ -166,7 +165,7 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
           style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.10)" }}
           data-testid="stat-synthesis-quality"
         >
-          <div className="font-mono text-xs uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(255,255,255,0.35)" }}>
+          <div className="text-xs uppercase tracking-[0.18em] mb-1.5 text-muted-foreground">
             Synthesis Quality
           </div>
           <div className="text-2xl font-bold" style={{ color: "#36d7b7" }}>
@@ -183,14 +182,14 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
         style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.10)" }}
         data-testid="panel-session-overview"
       >
-        <div className="font-mono text-xs uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(45,212,216,0.5)" }}>
+        <div className="text-xs uppercase tracking-[0.18em] mb-3 text-primary/50">
           Session Summary
         </div>
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs" style={{ color: "rgba(169,176,184,0.55)" }}>Status</span>
+            <span className="text-xs text-muted-foreground">Status</span>
             <span
-              className="font-mono text-xs font-bold uppercase tracking-[0.1em]"
+              className="text-xs font-semibold uppercase tracking-[0.1em]"
               style={{
                 color: status === "completed"
                   ? "#2DD4D8"
@@ -207,37 +206,37 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs" style={{ color: "rgba(169,176,184,0.55)" }}>Session ID</span>
+            <span className="text-xs text-muted-foreground">Session ID</span>
             <span className="font-mono text-[11px]" style={{ color: "rgba(45,212,216,0.7)" }}>
               #{session.id.toString().padStart(6, "0")}
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs" style={{ color: "rgba(169,176,184,0.55)" }}>Date</span>
-            <span className="font-mono text-[11px]" style={{ color: "rgba(169,176,184,0.55)" }}>
+            <span className="text-xs text-muted-foreground">Date</span>
+            <span className="text-[11px] text-muted-foreground">
               {new Date(session.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
             </span>
           </div>
           {session.completedCount != null && session.routePhaseCount != null && (
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs" style={{ color: "rgba(169,176,184,0.55)" }}>Steps Completed</span>
-              <span className="font-mono text-[11px]" style={{ color: "rgba(169,176,184,0.55)" }}>
+              <span className="text-xs text-muted-foreground">Steps Completed</span>
+              <span className="text-[11px] text-muted-foreground">
                 {session.completedCount} / {session.routePhaseCount}
               </span>
             </div>
           )}
           {session.insightCount != null && (
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs" style={{ color: "rgba(169,176,184,0.55)" }}>Insights Generated</span>
-              <span className="font-mono text-[11px]" style={{ color: "rgba(169,176,184,0.55)" }}>
+              <span className="text-xs text-muted-foreground">Insights Generated</span>
+              <span className="text-[11px] text-muted-foreground">
                 {session.insightCount}
               </span>
             </div>
           )}
           {session.duration != null && (
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs" style={{ color: "rgba(169,176,184,0.55)" }}>Duration</span>
-              <span className="font-mono text-[11px]" style={{ color: "rgba(169,176,184,0.55)" }}>
+              <span className="text-xs text-muted-foreground">Duration</span>
+              <span className="text-[11px] text-muted-foreground">
                 {session.duration < 60
                   ? `${session.duration}s`
                   : `${Math.floor(session.duration / 60)}m ${session.duration % 60}s`}
@@ -254,7 +253,7 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
           data-testid="panel-convergence-gauge"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="font-mono text-xs uppercase tracking-[0.18em]" style={{ color: "rgba(45,212,216,0.5)" }}>
+            <span className="text-xs uppercase tracking-[0.18em] text-primary/50">
               Convergence Gauge
             </span>
             <span className="text-sm font-bold" style={{ color: "#2DD4D8" }}>
@@ -263,8 +262,8 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
           </div>
           <ProgressBar value={convergence} color="#2DD4D8" height={6} />
           <div className="flex justify-between mt-1.5">
-            <span className="font-mono text-[9px]" style={{ color: "rgba(255,255,255,0.25)" }}>0%</span>
-            <span className="font-mono text-[9px]" style={{ color: "rgba(255,255,255,0.25)" }}>100%</span>
+            <span className="text-[9px] text-muted-foreground/40">0%</span>
+            <span className="text-[9px] text-muted-foreground/40">100%</span>
           </div>
         </div>
       )}
@@ -293,17 +292,17 @@ function TiersTab({ session }: { session: HistorySession }) {
             >
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full" style={{ background: color, boxShadow: `0 0 6px ${color}88` }} />
-                  <span className="text-xs font-bold tracking-[0.14em] uppercase" style={{ color }}>
+                  <div className="w-2 h-2 rounded-full" style={{ background: color }} />
+                  <span className="text-xs font-semibold tracking-[0.14em] uppercase" style={{ color }}>
                     {cat}
                   </span>
                 </div>
-                <span className="font-mono text-sm font-bold" style={{ color: "rgba(255,255,255,0.25)" }}>
+                <span className="text-sm font-bold text-muted-foreground/40">
                   {convergence != null ? `${convergence}%` : "--"}
                 </span>
               </div>
               {convergence != null && <ProgressBar value={convergence} color={color} />}
-              <p className="font-mono text-xs mt-2 leading-relaxed" style={{ color: "rgba(169,176,184,0.35)" }}>
+              <p className="text-xs mt-2 leading-relaxed text-muted-foreground/50">
                 {TIER_DESCRIPTIONS[cat] ?? ""}
               </p>
             </div>
@@ -314,7 +313,7 @@ function TiersTab({ session }: { session: HistorySession }) {
           style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.08)" }}
           data-testid="tier-note"
         >
-          <p className="font-mono text-[10px]" style={{ color: "rgba(169,176,184,0.35)" }}>
+          <p className="text-[10px] text-muted-foreground/50">
             Detailed per-depth-option data is available for recent sessions.
           </p>
         </div>
@@ -336,16 +335,16 @@ function TiersTab({ session }: { session: HistorySession }) {
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full" style={{ background: color, boxShadow: `0 0 6px ${color}88` }} />
-                <span className="text-xs font-bold tracking-[0.14em] uppercase" style={{ color }}>
+                <div className="w-2 h-2 rounded-full" style={{ background: color }} />
+                <span className="text-xs font-semibold tracking-[0.14em] uppercase" style={{ color }}>
                   {tier.tier}
                 </span>
               </div>
               <div className="flex items-center gap-3">
-                <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>
+                <span className="text-[10px] text-muted-foreground/50">
                   {tier.completed}/{tier.total} phases
                 </span>
-                <span className="font-mono text-sm font-bold" style={{ color }}>
+                <span className="text-sm font-bold" style={{ color }}>
                   {pct}%
                 </span>
               </div>
@@ -353,12 +352,12 @@ function TiersTab({ session }: { session: HistorySession }) {
             <ProgressBar value={pct} color={color} />
             {tier.failed > 0 && (
               <div className="mt-1.5 flex items-center gap-1.5">
-                <span className="font-mono text-[9px]" style={{ color: "rgba(239,68,68,0.65)" }}>
+                <span className="text-[9px]" style={{ color: "rgba(239,68,68,0.65)" }}>
                   {tier.failed} step{tier.failed !== 1 ? "s" : ""} failed
                 </span>
               </div>
             )}
-            <p className="font-mono text-xs mt-2 leading-relaxed" style={{ color: "rgba(169,176,184,0.35)" }}>
+            <p className="text-xs mt-2 leading-relaxed text-muted-foreground/50">
               {TIER_DESCRIPTIONS[tier.tier] ?? ""}
             </p>
           </div>
@@ -406,14 +405,14 @@ function InsightsTab({ session }: { session: HistorySession }) {
             >
               <div className="flex items-center gap-1.5 mb-2">
                 <Icon className="w-3 h-3" style={{ color: m.color }} />
-                <span className="font-mono text-xs uppercase tracking-[0.18em]" style={{ color: "rgba(255,255,255,0.35)" }}>
+                <span className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
                   {m.label}
                 </span>
               </div>
               <div className="text-xl font-bold" style={{ color: m.color }}>
                 {m.value}
               </div>
-              <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
+              <div className="text-xs mt-0.5 text-muted-foreground/50">
                 {m.unit}
               </div>
             </div>
@@ -427,10 +426,10 @@ function InsightsTab({ session }: { session: HistorySession }) {
           style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.10)" }}
           data-testid="panel-insight-summary"
         >
-          <div className="font-mono text-xs uppercase tracking-[0.18em] mb-2" style={{ color: "rgba(45,212,216,0.5)" }}>
+          <div className="text-xs uppercase tracking-[0.18em] mb-2 text-primary/50">
             Insight Output Summary
           </div>
-          <p className="font-mono text-xs leading-relaxed" style={{ color: "rgba(169,176,184,0.55)" }}>
+          <p className="text-xs leading-relaxed text-muted-foreground">
             This session generated <span style={{ color: "#2DD4D8", fontWeight: "bold" }}>{insightCount}</span> insight{insightCount !== 1 ? "s" : ""} across{" "}
             {completedPhases != null ? (
               <span style={{ color: "#36d7b7", fontWeight: "bold" }}>{completedPhases}</span>
@@ -448,7 +447,7 @@ function InsightsTab({ session }: { session: HistorySession }) {
           style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.08)" }}
           data-testid="panel-no-insight-data"
         >
-          <p className="font-mono text-[11px]" style={{ color: "rgba(169,176,184,0.35)" }}>
+          <p className="text-[11px] text-muted-foreground/50">
             Detailed insight metrics are available for sessions completed with full protocol execution.
           </p>
         </div>
@@ -479,16 +478,13 @@ export default function SessionAnalyticsPage() {
     : null;
 
   const TABS: { key: AnalyticsTab; label: string; icon: typeof BarChart3 }[] = [
-    { key: "overview", label: "OVERVIEW", icon: BarChart3 },
-    { key: "tiers", label: "TIER BREAKDOWN", icon: Layers },
-    { key: "insights", label: "INSIGHTS", icon: TrendingUp },
+    { key: "overview", label: "Overview", icon: BarChart3 },
+    { key: "tiers", label: "Tier Breakdown", icon: Layers },
+    { key: "insights", label: "Insights", icon: TrendingUp },
   ];
 
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{ background: "#060910", color: "rgba(169,176,184,0.85)" }}
-    >
+    <div className="min-h-screen flex flex-col bg-background">
       <div className="flex-1 max-w-3xl mx-auto w-full px-4 py-8 pb-24">
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-2">
@@ -496,17 +492,16 @@ export default function SessionAnalyticsPage() {
               className="w-8 h-8 rounded-md flex items-center justify-center"
               style={{ background: "rgba(45,212,216,0.06)", border: "1px solid rgba(45,212,216,0.15)" }}
             >
-              <BarChart3 className="w-4 h-4" style={{ color: "#2DD4D8" }} />
+              <BarChart3 className="w-4 h-4 text-primary" />
             </div>
             <h1
-              className="text-xl font-bold tracking-[0.14em] uppercase"
-              style={{ color: "#2DD4D8" }}
+              className="text-xl font-bold"
               data-testid="heading-session-analytics"
             >
-              SESSION ANALYTICS
+              Session Analytics
             </h1>
           </div>
-          <p className="font-mono text-xs tracking-[0.12em] uppercase" style={{ color: "rgba(45,212,216,0.4)" }}>
+          <p className="text-sm text-muted-foreground">
             Per-session metrics · Convergence analysis
           </p>
         </div>
@@ -517,13 +512,13 @@ export default function SessionAnalyticsPage() {
             style={{ background: "rgba(45,212,216,0.03)", border: "1px solid rgba(45,212,216,0.12)" }}
             data-testid="banner-login-required-analytics"
           >
-            <p className="font-mono text-sm" style={{ color: "rgba(169,176,184,0.55)" }}>
+            <p className="text-sm text-muted-foreground">
               Sign in to view session analytics.
             </p>
             <button
               onClick={() => setLocation("/login")}
               data-testid="button-login-analytics"
-              className="mt-4 px-5 py-2 rounded text-xs tracking-[0.1em] uppercase"
+              className="mt-4 px-5 py-2 rounded text-xs tracking-wide uppercase"
               style={{ background: "rgba(45,212,216,0.08)", color: "#2DD4D8", border: "1px solid rgba(45,212,216,0.25)" }}
             >
               Sign In
@@ -533,8 +528,8 @@ export default function SessionAnalyticsPage() {
 
         {isAuthenticated && isLoading && (
           <div className="flex items-center justify-center py-16 gap-3" data-testid="loading-analytics">
-            <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(45,212,216,0.6)" }} />
-            <span className="font-mono text-sm" style={{ color: "rgba(169,176,184,0.45)" }}>Loading analytics…</span>
+            <Loader2 className="w-5 h-5 animate-spin text-primary/60" />
+            <span className="text-sm text-muted-foreground">Loading analytics…</span>
           </div>
         )}
 
@@ -544,17 +539,17 @@ export default function SessionAnalyticsPage() {
             style={{ background: "rgba(45,212,216,0.02)", border: "1px solid rgba(45,212,216,0.08)" }}
             data-testid="empty-analytics"
           >
-            <BarChart3 className="w-8 h-8 mx-auto mb-3" style={{ color: "rgba(45,212,216,0.25)" }} />
-            <p className="text-sm tracking-wider uppercase mb-1" style={{ color: "rgba(45,212,216,0.5)" }}>
+            <BarChart3 className="w-8 h-8 mx-auto mb-3 text-primary/25" />
+            <p className="text-sm font-medium mb-1 text-primary/50">
               No Data Yet
             </p>
-            <p className="font-mono text-[11px]" style={{ color: "rgba(169,176,184,0.35)" }}>
+            <p className="text-[11px] text-muted-foreground/60">
               Complete an analysis session to see analytics.
             </p>
             <button
               onClick={() => setLocation("/?mode=analyze")}
               data-testid="button-start-analysis"
-              className="mt-5 px-5 py-2 rounded text-xs tracking-[0.1em] uppercase"
+              className="mt-5 px-5 py-2 rounded text-xs tracking-wide uppercase"
               style={{ background: "rgba(45,212,216,0.08)", color: "#2DD4D8", border: "1px solid rgba(45,212,216,0.22)" }}
             >
               Start Analyzing
@@ -567,8 +562,7 @@ export default function SessionAnalyticsPage() {
             {sessions.length > 1 && (
               <div className="mb-5">
                 <label
-                  className="block text-xs uppercase tracking-[0.18em] mb-2"
-                  style={{ color: "rgba(45,212,216,0.4)" }}
+                  className="block text-xs uppercase tracking-[0.18em] mb-2 text-primary/40"
                 >
                   Select Session
                 </label>
@@ -576,11 +570,10 @@ export default function SessionAnalyticsPage() {
                   data-testid="select-session"
                   value={selectedSession.id}
                   onChange={e => setSelectedSessionId(parseInt(e.target.value, 10))}
-                  className="w-full rounded-lg px-3 py-2 text-xs"
+                  className="w-full rounded-lg px-3 py-2 text-xs text-muted-foreground"
                   style={{
                     background: "rgba(45,212,216,0.04)",
                     border: "1px solid rgba(45,212,216,0.18)",
-                    color: "rgba(169,176,184,0.75)",
                     outline: "none",
                   }}
                 >
@@ -607,13 +600,13 @@ export default function SessionAnalyticsPage() {
                 </span>
                 {selectedIndex === 0 && (
                   <span
-                    className="font-mono text-xs px-2 py-0.5 rounded"
+                    className="text-xs px-2 py-0.5 rounded"
                     style={{ background: "rgba(74,222,128,0.06)", color: "rgba(74,222,128,0.7)", border: "1px solid rgba(74,222,128,0.18)" }}
                   >
-                    MOST RECENT
+                    Most Recent
                   </span>
                 )}
-                <span className="font-mono text-xs flex-1 min-w-0 truncate" style={{ color: "rgba(169,176,184,0.55)" }}>
+                <span className="text-xs flex-1 min-w-0 truncate text-muted-foreground">
                   {selectedSession.topic || "No topic recorded"}
                 </span>
               </div>
@@ -628,7 +621,7 @@ export default function SessionAnalyticsPage() {
                     key={tab.key}
                     data-testid={`tab-${tab.key}`}
                     onClick={() => setActiveTab(tab.key)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs tracking-[0.1em] transition-all duration-200"
+                    className="flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs transition-all duration-200"
                     style={isActive ? {
                       background: "rgba(45,212,216,0.10)",
                       color: "#2DD4D8",
@@ -653,7 +646,7 @@ export default function SessionAnalyticsPage() {
               <button
                 data-testid="button-view-session-detail"
                 onClick={() => setLocation(`/session/${selectedSession.id}/view`)}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs tracking-[0.1em] uppercase transition-all"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs tracking-wide uppercase transition-all"
                 style={{ background: "rgba(45,212,216,0.06)", color: "rgba(45,212,216,0.7)", border: "1px solid rgba(45,212,216,0.18)" }}
                 onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = "#2DD4D8"; }}
                 onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = "rgba(45,212,216,0.7)"; }}

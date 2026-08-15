@@ -96,10 +96,10 @@ function ScoreGauge({ label, value, max = 10, color }: { label: string; value: n
   return (
     <div className="space-y-1.5" data-testid={`gauge-${label.toLowerCase().replace(/\s/g, "-")}`}>
       <div className="flex justify-between items-baseline">
-        <span className="text-xs font-mono uppercase tracking-wider text-zinc-400">{label}</span>
+        <span className="text-xs uppercase tracking-wider text-muted-foreground">{label}</span>
         <span className="text-sm font-mono font-bold" style={{ color }}>{value}/{max}</span>
       </div>
-      <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
+      <div className="h-2 rounded-full bg-card overflow-hidden">
         <div
           className="h-full rounded-full transition-all duration-700"
           style={{ width: `${pct}%`, background: color }}
@@ -116,8 +116,8 @@ function HeatmapCell({ value, max }: { value: number; max: number }) {
     <div
       className="w-full h-8 rounded flex items-center justify-center text-xs font-mono font-bold"
       style={{
-        background: `rgba(0,229,255,${alpha})`,
-        color: intensity > 0.5 ? "#1a1a1a" : "rgba(0,229,255,0.9)",
+        background: `rgba(45,212,216,${alpha})`,
+        color: intensity > 0.5 ? "#1a1a1a" : "rgba(45,212,216,0.9)",
       }}
     >
       {value}
@@ -252,7 +252,7 @@ export default function BehavioralResonance() {
       </div>
 
       <Tabs defaultValue="heatmap" className="space-y-4">
-        <TabsList className="bg-zinc-900/80 border border-zinc-800">
+        <TabsList className="bg-card border">
           <TabsTrigger value="heatmap" data-testid="tab-heatmap">
             <Eye className="w-3.5 h-3.5 mr-1.5" /> Behavioral Heatmap
           </TabsTrigger>
@@ -271,29 +271,29 @@ export default function BehavioralResonance() {
         </TabsList>
 
         <TabsContent value="heatmap" className="space-y-4">
-          <Card className="bg-zinc-950 border-zinc-800">
+          <Card className="bg-card border">
             <CardHeader>
-              <CardTitle className="text-sm font-mono tracking-wider text-zinc-300 flex items-center gap-2">
+              <CardTitle className="text-sm tracking-wider text-foreground flex items-center gap-2">
                 <Eye className="w-4 h-4 text-amber-500/80" />
                 SYMBOL ATTENTION HEATMAP
               </CardTitle>
-              <CardDescription className="text-zinc-500 text-xs">
+              <CardDescription className="text-muted-foreground text-xs">
                 Which symbols attract the most behavioral engagement across sessions
               </CardDescription>
             </CardHeader>
             <CardContent>
               {isCorrelationsLoading || isScoresLoading ? (
                 <div className="flex items-center justify-center py-12">
-                  <Loader2 className="w-5 h-5 animate-spin text-zinc-500" />
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
               ) : symbolHeatmap.length === 0 ? (
-                <div className="text-center py-12 text-zinc-500 text-sm font-mono">
+                <div className="text-center py-12 text-muted-foreground text-sm">
                   No behavioral data collected yet. Heatmap will populate as users interact with session results.
                 </div>
               ) : (
                 <div className="space-y-3 overflow-x-auto">
                   <div className="min-w-[500px]">
-                  <div className="grid grid-cols-[100px_repeat(5,1fr)] gap-2 text-xs font-mono uppercase tracking-wider text-zinc-500">
+                  <div className="grid grid-cols-[100px_repeat(5,1fr)] gap-2 text-xs uppercase tracking-wider text-muted-foreground">
                     <div>Symbol</div>
                     <div className="text-center">Hovers</div>
                     <div className="text-center">Clicks</div>
@@ -319,23 +319,23 @@ export default function BehavioralResonance() {
         </TabsContent>
 
         <TabsContent value="resonance" className="space-y-4">
-          <Card className="bg-zinc-950 border-zinc-800">
+          <Card className="bg-card border">
             <CardHeader>
-              <CardTitle className="text-sm font-mono tracking-wider text-zinc-300 flex items-center gap-2">
+              <CardTitle className="text-sm tracking-wider text-foreground flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-amber-500/80" />
                 RESONANCE SCORES BY SESSION
               </CardTitle>
-              <CardDescription className="text-zinc-500 text-xs">
+              <CardDescription className="text-muted-foreground text-xs">
                 Symbol → engagement correlation. Weights: Symbolic 25% · Emotional 25% · Identity 20% · Behavioral 30%
               </CardDescription>
             </CardHeader>
             <CardContent>
               {isScoresLoading ? (
                 <div className="flex items-center justify-center py-12">
-                  <Loader2 className="w-5 h-5 animate-spin text-zinc-500" />
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
               ) : !scores || scores.length === 0 ? (
-                <div className="text-center py-12 text-zinc-500 text-sm font-mono">
+                <div className="text-center py-12 text-muted-foreground text-sm">
                   No resonance scores computed yet. Scores are generated after Phase XV-B executes.
                 </div>
               ) : (
@@ -348,16 +348,16 @@ export default function BehavioralResonance() {
                     >
                       <CollapsibleTrigger asChild>
                         <div
-                          className="flex items-center gap-4 p-3 rounded-lg bg-zinc-900/50 border border-zinc-800/50 hover:border-amber-800/30 cursor-pointer transition-all"
+                          className="flex items-center gap-4 p-3 rounded-lg bg-card/50 border hover:border-amber-800/30 cursor-pointer transition-all"
                           data-testid={`score-row-${score.sessionId}`}
                         >
                           <div className="flex items-center gap-1.5">
                             {expandedScore === score.id ? (
-                              <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
+                              <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
                             ) : (
-                              <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+                              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />
                             )}
-                            <span className="text-xs font-mono text-zinc-400">Session #{score.sessionId}</span>
+                            <span className="text-xs font-mono text-muted-foreground">Session #{score.sessionId}</span>
                           </div>
                           <div className="flex-1 flex items-center gap-3">
                             <MiniBar label="SYM" value={score.symbolicStrength} />
@@ -373,9 +373,9 @@ export default function BehavioralResonance() {
                         </div>
                       </CollapsibleTrigger>
                       <CollapsibleContent>
-                        <div className="ml-6 mt-2 p-4 rounded-lg bg-zinc-900/30 border border-zinc-800/30 space-y-4">
+                        <div className="ml-6 mt-2 p-4 rounded-lg bg-card/50 border space-y-4">
                           <div className="grid grid-cols-2 gap-4">
-                            <ScoreGauge label="Symbolic Strength" value={score.symbolicStrength} color="#00e5ff" />
+                            <ScoreGauge label="Symbolic Strength" value={score.symbolicStrength} color="#2dd4d8" />
                             <ScoreGauge label="Emotional Alignment" value={score.emotionalAlignment} color="#7c9885" />
                             <ScoreGauge label="Identity Resonance" value={score.identityResonance} color="#8b7ec8" />
                             <ScoreGauge label="Behavioral Confirmation" value={score.behavioralConfirmation} color="#c87e7e" />
@@ -385,7 +385,7 @@ export default function BehavioralResonance() {
                             return Array.isArray(v) && v.length > 0;
                           }) && (
                             <div className="space-y-2">
-                              <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">Research-Backed Dimensions</div>
+                              <div className="text-xs uppercase tracking-wider text-muted-foreground">Research-Backed Dimensions</div>
                               {Object.entries(score.researchBackedDimensions).map(([dim, papers]) => {
                                 const safePapers = Array.isArray(papers) ? papers.map(p => safeString(p)) : [];
                                 return safePapers.length > 0 ? (
@@ -393,7 +393,7 @@ export default function BehavioralResonance() {
                                     <Badge variant="outline" className="text-xs shrink-0 border-amber-800/40 text-amber-400/70">
                                       {String(dim).replace(/([A-Z])/g, " $1").trim()}
                                     </Badge>
-                                    <div className="text-xs text-zinc-500 leading-relaxed">
+                                    <div className="text-xs text-muted-foreground leading-relaxed">
                                       {safePapers.slice(0, 3).join(" · ")}
                                       {safePapers.length > 3 && ` (+${safePapers.length - 3} more)`}
                                     </div>
@@ -413,63 +413,63 @@ export default function BehavioralResonance() {
         </TabsContent>
 
         <TabsContent value="research" className="space-y-4">
-          <Card className="bg-zinc-950 border-zinc-800">
+          <Card className="bg-card border">
             <CardHeader>
-              <CardTitle className="text-sm font-mono tracking-wider text-zinc-300 flex items-center gap-2">
+              <CardTitle className="text-sm tracking-wider text-foreground flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-amber-500/80" />
                 RESEARCH CITATIONS
               </CardTitle>
-              <CardDescription className="text-zinc-500 text-xs">
+              <CardDescription className="text-muted-foreground text-xs">
                 Cited studies from Semantic Scholar, OpenAlex, PubMed, CrossRef, and PLOS used in scoring
               </CardDescription>
             </CardHeader>
             <CardContent>
               {isCitationsLoading ? (
                 <div className="flex items-center justify-center py-12">
-                  <Loader2 className="w-5 h-5 animate-spin text-zinc-500" />
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
               ) : !citations || citations.length === 0 ? (
-                <div className="text-center py-12 text-zinc-500 text-sm font-mono">
+                <div className="text-center py-12 text-muted-foreground text-sm">
                   No research citations retrieved yet. Citations appear after Phase XV-B queries academic APIs.
                 </div>
               ) : (
                 <div className="space-y-2">
                   <div className="flex gap-2 flex-wrap mb-4">
                     {Object.entries(sourceBreakdown).map(([source, count]) => (
-                      <Badge key={source} variant="outline" className="text-xs border-zinc-700 text-zinc-400">
+                      <Badge key={source} variant="outline" className="text-xs">
                         {source}: {count}
                       </Badge>
                     ))}
                   </div>
                   <Table>
                     <TableHeader>
-                      <TableRow className="border-zinc-800">
-                        <TableHead className="text-xs font-mono text-zinc-500">Paper</TableHead>
-                        <TableHead className="text-xs font-mono text-zinc-500">Source</TableHead>
-                        <TableHead className="text-xs font-mono text-zinc-500">Year</TableHead>
-                        <TableHead className="text-xs font-mono text-zinc-500">Search Terms</TableHead>
-                        <TableHead className="text-xs font-mono text-zinc-500 text-right">Relevance</TableHead>
+                      <TableRow className="border">
+                        <TableHead className="text-xs text-muted-foreground">Paper</TableHead>
+                        <TableHead className="text-xs text-muted-foreground">Source</TableHead>
+                        <TableHead className="text-xs text-muted-foreground">Year</TableHead>
+                        <TableHead className="text-xs text-muted-foreground">Search Terms</TableHead>
+                        <TableHead className="text-xs text-muted-foreground text-right">Relevance</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {citations.slice(0, 30).map((cite) => (
-                        <TableRow key={cite.id} className="border-zinc-800/50" data-testid={`citation-row-${cite.id}`}>
+                        <TableRow key={cite.id} className="border-border/50" data-testid={`citation-row-${cite.id}`}>
                           <TableCell className="max-w-[300px]">
-                            <div className="text-xs text-zinc-300 font-medium truncate">{cite.paperTitle}</div>
-                            <div className="text-xs text-zinc-600 truncate">
+                            <div className="text-xs text-foreground font-medium truncate">{cite.paperTitle}</div>
+                            <div className="text-xs text-muted-foreground/60 truncate">
                               {(Array.isArray(cite.authors) ? cite.authors : []).slice(0, 3).map(a => safeString(a)).join(", ")}{(Array.isArray(cite.authors) ? cite.authors : []).length > 3 ? " et al." : ""}
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="text-xs border-zinc-700 text-zinc-400">
+                            <Badge variant="outline" className="text-xs">
                               {cite.sourceApi}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-xs font-mono text-zinc-500">
+                          <TableCell className="text-xs font-mono text-muted-foreground">
                             {cite.year || "-"}
                           </TableCell>
                           <TableCell className="max-w-[150px]">
-                            <span className="text-xs text-zinc-600 truncate block">{(Array.isArray(cite.queryTerms) ? cite.queryTerms : []).slice(0, 3).map(t => safeString(t)).join(", ")}</span>
+                            <span className="text-xs text-muted-foreground/60 truncate block">{(Array.isArray(cite.queryTerms) ? cite.queryTerms : []).slice(0, 3).map(t => safeString(t)).join(", ")}</span>
                           </TableCell>
                           <TableCell className="text-right">
                             <span className="text-xs font-mono font-bold" style={{ color: scoreColor(cite.relevanceScore) }}>
@@ -481,7 +481,7 @@ export default function BehavioralResonance() {
                     </TableBody>
                   </Table>
                   {citations.length > 30 && (
-                    <div className="text-center text-xs font-mono text-zinc-600 pt-2">
+                    <div className="text-center text-xs text-muted-foreground/60 pt-2">
                       Showing 30 of {citations.length} citations
                     </div>
                   )}
@@ -492,23 +492,23 @@ export default function BehavioralResonance() {
         </TabsContent>
 
         <TabsContent value="emergence" className="space-y-4">
-          <Card className="bg-zinc-950 border-zinc-800">
+          <Card className="bg-card border">
             <CardHeader>
-              <CardTitle className="text-sm font-mono tracking-wider text-zinc-300 flex items-center gap-2">
+              <CardTitle className="text-sm tracking-wider text-foreground flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-amber-500/80" />
                 EMERGENCE TRACKER
               </CardTitle>
-              <CardDescription className="text-zinc-500 text-xs">
+              <CardDescription className="text-muted-foreground text-xs">
                 Cross-run behavioral patterns: symbol → save rate, tone → share rate, archetype → engagement chains
               </CardDescription>
             </CardHeader>
             <CardContent>
               {isPatternsLoading ? (
                 <div className="flex items-center justify-center py-12">
-                  <Loader2 className="w-5 h-5 animate-spin text-zinc-500" />
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
               ) : !patterns || patterns.length === 0 ? (
-                <div className="text-center py-12 text-zinc-500 text-sm font-mono">
+                <div className="text-center py-12 text-muted-foreground text-sm">
                   No behavioral patterns detected yet. Patterns emerge after multiple sessions with behavioral tracking.
                 </div>
               ) : (
@@ -517,7 +517,7 @@ export default function BehavioralResonance() {
                     <div className="space-y-3">
                       <div className="flex items-center gap-2">
                         <Zap className="w-3.5 h-3.5 text-amber-400" />
-                        <span className="text-xs font-mono uppercase tracking-wider text-amber-400/80">
+                        <span className="text-xs uppercase tracking-wider text-amber-400/80">
                           Emergent Patterns ({emergentPatterns.length})
                         </span>
                       </div>
@@ -529,8 +529,8 @@ export default function BehavioralResonance() {
                   {nonEmergentPatterns.length > 0 && (
                     <div className="space-y-3">
                       <div className="flex items-center gap-2">
-                        <Activity className="w-3.5 h-3.5 text-zinc-500" />
-                        <span className="text-xs font-mono uppercase tracking-wider text-zinc-500">
+                        <Activity className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span className="text-xs uppercase tracking-wider text-muted-foreground">
                           Developing Patterns ({nonEmergentPatterns.length})
                         </span>
                       </div>
@@ -545,9 +545,9 @@ export default function BehavioralResonance() {
           </Card>
 
           {correlations && correlations.length > 0 && (
-            <Card className="bg-zinc-950 border-zinc-800">
+            <Card className="bg-card border">
               <CardHeader>
-                <CardTitle className="text-sm font-mono tracking-wider text-zinc-300 flex items-center gap-2">
+                <CardTitle className="text-sm tracking-wider text-foreground flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-amber-500/80" />
                   SYMBOL–BEHAVIOR CORRELATIONS
                 </CardTitle>
@@ -555,34 +555,34 @@ export default function BehavioralResonance() {
               <CardContent>
                 <Table>
                   <TableHeader>
-                    <TableRow className="border-zinc-800">
-                      <TableHead className="text-xs font-mono text-zinc-500">Symbol</TableHead>
-                      <TableHead className="text-xs font-mono text-zinc-500">How Users Feel</TableHead>
-                      <TableHead className="text-xs font-mono text-zinc-500 text-right">Engagement</TableHead>
-                      <TableHead className="text-xs font-mono text-zinc-500 text-right">Conversion</TableHead>
-                      <TableHead className="text-xs font-mono text-zinc-500 text-right">Occurrences</TableHead>
-                      <TableHead className="text-xs font-mono text-zinc-500 text-right">Research</TableHead>
+                    <TableRow className="border">
+                      <TableHead className="text-xs text-muted-foreground">Symbol</TableHead>
+                      <TableHead className="text-xs text-muted-foreground">How Users Feel</TableHead>
+                      <TableHead className="text-xs text-muted-foreground text-right">Engagement</TableHead>
+                      <TableHead className="text-xs text-muted-foreground text-right">Conversion</TableHead>
+                      <TableHead className="text-xs text-muted-foreground text-right">Occurrences</TableHead>
+                      <TableHead className="text-xs text-muted-foreground text-right">Research</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {correlations.map((c, i) => (
-                      <TableRow key={i} className="border-zinc-800/50" data-testid={`correlation-row-${i}`}>
+                      <TableRow key={i} className="border-border/50" data-testid={`correlation-row-${i}`}>
                         <TableCell className="text-xs font-mono font-bold text-amber-400/90">{c.symbol}</TableCell>
-                        <TableCell className="text-xs text-zinc-400" title={c.dominantPsychState}>{friendlyPsychState(c.dominantPsychState)}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground" title={c.dominantPsychState}>{friendlyPsychState(c.dominantPsychState)}</TableCell>
                         <TableCell className="text-right">
                           <span className="text-xs font-mono font-bold" style={{ color: scoreColor(c.avgEngagement) }} title={`${c.avgEngagement}/10`}>
                             {scoreTier(c.avgEngagement)}
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
-                          <span className="text-xs font-mono text-zinc-400" title={`${c.avgConversion}/10`}>{scoreTier(c.avgConversion)}</span>
+                          <span className="text-xs font-mono text-muted-foreground" title={`${c.avgConversion}/10`}>{scoreTier(c.avgConversion)}</span>
                         </TableCell>
-                        <TableCell className="text-right text-xs font-mono text-zinc-500">{c.totalOccurrences}</TableCell>
+                        <TableCell className="text-right text-xs font-mono text-muted-foreground">{c.totalOccurrences}</TableCell>
                         <TableCell className="text-right">
                           {c.researchSupported ? (
                             <Badge className="text-xs bg-green-900/30 text-green-400 border-green-800/40">Supported</Badge>
                           ) : (
-                            <span className="text-xs text-zinc-600">-</span>
+                            <span className="text-xs text-muted-foreground/60">-</span>
                           )}
                         </TableCell>
                       </TableRow>
@@ -595,28 +595,28 @@ export default function BehavioralResonance() {
         </TabsContent>
 
         <TabsContent value="feedback-loop" className="space-y-4">
-          <Card className="bg-zinc-950 border-zinc-800">
+          <Card className="bg-card border">
             <CardHeader>
-              <CardTitle className="text-sm font-mono tracking-wider text-zinc-300 flex items-center gap-2">
+              <CardTitle className="text-sm tracking-wider text-foreground flex items-center gap-2">
                 <CircleDot className="w-4 h-4 text-amber-500/80" />
                 FEEDBACK LOOP STATUS
               </CardTitle>
-              <CardDescription className="text-zinc-500 text-xs">
+              <CardDescription className="text-muted-foreground text-xs">
                 Lifecycle state of the behavioral feedback loop per session. Tracks Phase XV completion, behavioral data collection, research integration, and scoring.
               </CardDescription>
             </CardHeader>
             <CardContent>
               {isLoopStatusLoading ? (
                 <div className="flex items-center justify-center py-12">
-                  <Loader2 className="w-5 h-5 animate-spin text-zinc-500" />
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
               ) : !feedbackLoopStatuses || feedbackLoopStatuses.length === 0 ? (
-                <div className="text-center py-12 text-zinc-500 text-sm font-mono">
+                <div className="text-center py-12 text-muted-foreground text-sm">
                   No sessions have entered the feedback loop yet.
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <div className="grid grid-cols-[80px_100px_80px_80px_80px_80px_1fr] gap-2 text-xs font-mono uppercase tracking-wider text-zinc-500 pb-2 border-b border-zinc-800">
+                  <div className="grid grid-cols-[80px_100px_80px_80px_80px_80px_1fr] gap-2 text-xs uppercase tracking-wider text-muted-foreground pb-2 border-b">
                     <div>Session</div>
                     <div>Stage</div>
                     <div className="text-center">Phase 15</div>
@@ -627,7 +627,7 @@ export default function BehavioralResonance() {
                   </div>
                   {feedbackLoopStatuses.map((ls) => {
                     const stageColors: Record<string, string> = {
-                      awaiting_phase15: "bg-zinc-700 text-zinc-300",
+                      awaiting_phase15: "bg-card text-muted-foreground",
                       awaiting_behavior: "bg-blue-900/60 text-blue-300",
                       awaiting_research: "bg-purple-900/60 text-purple-300",
                       scoring: "bg-amber-900/60 text-amber-300",
@@ -643,22 +643,22 @@ export default function BehavioralResonance() {
                       recomputing: "Recompute",
                     };
                     return (
-                      <div key={ls.sessionId} className="grid grid-cols-[80px_100px_80px_80px_80px_80px_1fr] gap-2 items-center py-1.5 border-b border-zinc-800/50" data-testid={`loop-status-${ls.sessionId}`}>
+                      <div key={ls.sessionId} className="grid grid-cols-[80px_100px_80px_80px_80px_80px_1fr] gap-2 items-center py-1.5 border-b border-border/50" data-testid={`loop-status-${ls.sessionId}`}>
                         <div className="text-xs font-mono font-bold text-amber-400/90">#{ls.sessionId}</div>
                         <div>
-                          <Badge variant="outline" className={`text-xs font-mono ${stageColors[ls.loopStage] || "bg-zinc-800 text-zinc-400"}`}>
+                          <Badge variant="outline" className={`text-xs font-mono ${stageColors[ls.loopStage] || "bg-card text-muted-foreground"}`}>
                             {stageLabels[ls.loopStage] || ls.loopStage}
                           </Badge>
                         </div>
                         <div className="text-center">
-                          {ls.phase15Completed ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">-</span>}
+                          {ls.phase15Completed ? <span className="text-green-400 text-xs">✓</span> : <span className="text-muted-foreground/60 text-xs">-</span>}
                         </div>
                         <div className="text-center">
-                          {ls.phase15bRecomputed ? <span className="text-cyan-400 text-xs">↻</span> : ls.phase15bExecuted ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">-</span>}
+                          {ls.phase15bRecomputed ? <span className="text-cyan-400 text-xs">↻</span> : ls.phase15bExecuted ? <span className="text-green-400 text-xs">✓</span> : <span className="text-muted-foreground/60 text-xs">-</span>}
                         </div>
-                        <div className="text-center text-xs font-mono text-zinc-300">{ls.behavioralEventCount}</div>
-                        <div className="text-center text-xs font-mono text-zinc-300">{ls.researchCitationCount}</div>
-                        <div className="text-xs font-mono text-zinc-500">
+                        <div className="text-center text-xs font-mono text-foreground">{ls.behavioralEventCount}</div>
+                        <div className="text-center text-xs font-mono text-foreground">{ls.researchCitationCount}</div>
+                        <div className="text-xs font-mono text-muted-foreground">
                           {ls.lastUpdated ? new Date(ls.lastUpdated).toLocaleString() : "-"}
                         </div>
                       </div>
@@ -671,20 +671,20 @@ export default function BehavioralResonance() {
         </TabsContent>
       </Tabs>
 
-      <Card className="bg-zinc-950/50 border-zinc-800/50">
+      <Card className="bg-card/50 border">
         <CardContent className="py-4">
           <div className="flex items-start gap-3">
             <div className="w-8 h-8 rounded-full bg-amber-900/20 border border-amber-800/30 flex items-center justify-center shrink-0 mt-0.5">
               <Radar className="w-4 h-4 text-amber-500/70" />
             </div>
-            <div className="space-y-1 text-xs text-zinc-500 leading-relaxed">
-              <div className="text-zinc-400 font-medium text-xs">Confidence-Weighted Scoring Model</div>
+            <div className="space-y-1 text-xs text-muted-foreground leading-relaxed">
+              <div className="text-foreground font-medium text-xs">Confidence-Weighted Scoring Model</div>
               <div>
                 Research carries more weight with low behavioral data (70–85% research at &lt;5 events).
                 As behavioral data accumulates (50+ events, saves, shares), observed behavior earns up to 85% weight.
                 Research always retains at least 15% influence as a reliability baseline.
               </div>
-              <div className="text-zinc-600 mt-1">
+              <div className="text-muted-foreground/60 mt-1">
                 Weights: Symbolic Strength 25% · Emotional Alignment 25% · Identity Resonance 20% · Behavioral Confirmation 30%
               </div>
             </div>
@@ -703,19 +703,19 @@ function SummaryCard({ icon: Icon, label, value, loading, highlight }: {
   highlight?: boolean;
 }) {
   return (
-    <Card className="bg-zinc-950 border-zinc-800" data-testid={`summary-${label.toLowerCase().replace(/\s/g, "-")}`}>
+    <Card className="bg-card border" data-testid={`summary-${label.toLowerCase().replace(/\s/g, "-")}`}>
       <CardContent className="pt-5 pb-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg flex items-center justify-center"
-            style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.2)" }}>
-            <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.7)" }} />
+            style={{ background: "rgba(45,212,216,0.1)", border: "1px solid rgba(45,212,216,0.2)" }}>
+            <Icon className="w-4 h-4" style={{ color: "rgba(45,212,216,0.7)" }} />
           </div>
           <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">{label}</div>
+            <div className="text-xs uppercase tracking-wider text-muted-foreground">{label}</div>
             {loading ? (
-              <Loader2 className="w-4 h-4 animate-spin text-zinc-600 mt-1" />
+              <Loader2 className="w-4 h-4 animate-spin text-muted-foreground/60 mt-1" />
             ) : (
-              <div className={`text-lg font-mono font-black ${highlight ? "text-amber-400" : "text-zinc-200"}`}>
+              <div className={`text-lg font-mono font-black ${highlight ? "text-amber-400" : "text-foreground"}`}>
                 {value}
               </div>
             )}
@@ -729,11 +729,11 @@ function SummaryCard({ icon: Icon, label, value, loading, highlight }: {
 function MiniBar({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex items-center gap-1.5">
-      <span className="text-xs font-mono text-zinc-600 w-6">{label}</span>
-      <div className="w-12 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+      <span className="text-xs font-mono text-muted-foreground/60 w-6">{label}</span>
+      <div className="w-12 h-1.5 rounded-full bg-card overflow-hidden">
         <div className="h-full rounded-full" style={{ width: `${(value / 10) * 100}%`, background: scoreColor(value) }} />
       </div>
-      <span className="text-xs font-mono text-zinc-500">{value}</span>
+      <span className="text-xs font-mono text-muted-foreground">{value}</span>
     </div>
   );
 }
@@ -760,7 +760,7 @@ function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEm
       className={`p-3 rounded-lg border transition-all ${
         isEmergent
           ? "bg-amber-950/10 border-amber-800/30"
-          : "bg-zinc-900/30 border-zinc-800/30"
+          : "bg-card/50 border"
       }`}
       data-testid={`pattern-${pattern.id}`}
     >
@@ -769,42 +769,42 @@ function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEm
           <span className="text-xs font-mono font-bold text-amber-400/90">{symbolLabel}</span>
           {toneCode && (
             <>
-              <span className="text-zinc-600">·</span>
-              <span className="text-xs text-zinc-500" title={toneCode}>{friendlyTone(toneCode)}</span>
+              <span className="text-muted-foreground/60">·</span>
+              <span className="text-xs text-muted-foreground" title={toneCode}>{friendlyTone(toneCode)}</span>
             </>
           )}
           {archetypePrediction && (
             <>
-              <span className="text-zinc-600">·</span>
-              <span className="text-xs text-zinc-500" title={archetypePrediction}>{friendlyArchetype(archetypePrediction)}</span>
+              <span className="text-muted-foreground/60">·</span>
+              <span className="text-xs text-muted-foreground" title={archetypePrediction}>{friendlyArchetype(archetypePrediction)}</span>
             </>
           )}
-          <span className="text-zinc-600">→</span>
-          <span className="text-xs text-zinc-400" title={`${pattern.engagementScore}/10`}>{scoreTier(pattern.engagementScore)} engagement</span>
+          <span className="text-muted-foreground/60">→</span>
+          <span className="text-xs text-muted-foreground" title={`${pattern.engagementScore}/10`}>{scoreTier(pattern.engagementScore)} engagement</span>
           {isEmergent && (
             <Badge className="text-xs bg-amber-900/30 text-amber-400 border-amber-800/40">EMERGENT</Badge>
           )}
         </div>
-        <div className="flex items-center gap-3 text-xs font-mono text-zinc-500">
+        <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground">
           <span>{pattern.occurrenceCount}x seen</span>
           <span>{pattern.confidence}% conf</span>
         </div>
       </div>
       <div className="mt-1.5 flex items-center gap-2 flex-wrap">
         {dominantStates.slice(0, 3).map((state, i) => (
-          <Badge key={i} variant="outline" className="text-xs border-zinc-700 text-zinc-500">
+          <Badge key={i} variant="outline" className="text-xs">
             {state.replace(/_/g, " ")}
           </Badge>
         ))}
         {citationIds.length > 0 && (
-          <span className="text-xs text-zinc-600 flex items-center gap-1">
+          <span className="text-xs text-muted-foreground/60 flex items-center gap-1">
             <BookOpen className="w-3 h-3" />
             {citationIds.length} citations
           </span>
         )}
       </div>
       {notes && (
-        <div className="mt-1.5 text-xs text-zinc-600 italic">{notes}</div>
+        <div className="mt-1.5 text-xs text-muted-foreground/60 italic">{notes}</div>
       )}
     </div>
   );
@@ -812,7 +812,7 @@ function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEm
 
 function scoreColor(value: number): string {
   if (value >= 8) return "#4ade80";
-  if (value >= 6) return "#00e5ff";
+  if (value >= 6) return "#2dd4d8";
   if (value >= 4) return "#f59e0b";
   return "#ef4444";
 }

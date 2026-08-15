@@ -689,10 +689,10 @@ function EvidenceIntakeSection({ evidenceList }: { evidenceList: EvidenceObject[
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-        <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
+        <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest flex items-center gap-2">
           <FileSearch className="w-3.5 h-3.5" /> Evidence Intake Log: All evidence objects submitted to the system ({evidenceList.length} items)
         </span>
-        {open ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+        {open ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="space-y-3">
@@ -710,10 +710,10 @@ function MemoryPatternsSection({ memoryPatterns }: { memoryPatterns: MemoryPatte
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-        <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
+        <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest flex items-center gap-2">
           <Shield className="w-3.5 h-3.5" /> Pattern Memory: Evidence patterns stored for long-term learning ({memoryPatterns.length} patterns)
         </span>
-        {open ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+        {open ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="space-y-3">

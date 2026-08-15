@@ -76,16 +76,16 @@ function SessionDownloadRow({ session }: { session: SessionSummary }) {
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm font-mono font-bold text-white/75">Session #{session.id}</span>
+          <span className="text-sm font-mono font-bold text-foreground/75">Session #{session.id}</span>
           <Badge
             className={`h-4 px-1.5 text-xs ${isCompleted ? "bg-green-500/20 text-green-400 border-green-500/30" : "bg-amber-500/20 text-amber-400 border-amber-500/30"}`}
             data-testid={`badge-status-${session.id}`}
           >
             {session.status}
           </Badge>
-          <span className="text-xs font-mono text-white/40">{session.provider}</span>
+          <span className="text-xs font-mono text-muted-foreground/60">{session.provider}</span>
         </div>
-        <div className="text-xs font-mono text-white/40 mt-0.5">
+        <div className="text-xs font-mono text-muted-foreground/60 mt-0.5">
           {formatDate(session.createdAt)} · Integrity: {session.integrityScore}%
         </div>
       </div>
@@ -95,7 +95,7 @@ function SessionDownloadRow({ session }: { session: SessionSummary }) {
             <Button
               size="sm"
               variant="outline"
-              className="gap-1.5 h-7 text-xs border-white/10"
+              className="gap-1.5 h-7 text-xs border"
               onClick={handleDownloadTxt}
               disabled={downloadingTxt}
               data-testid={`button-download-txt-${session.id}`}
@@ -106,7 +106,7 @@ function SessionDownloadRow({ session }: { session: SessionSummary }) {
             <Button
               size="sm"
               variant="outline"
-              className="gap-1.5 h-7 text-xs border-white/10"
+              className="gap-1.5 h-7 text-xs border"
               onClick={handleDownloadJson}
               disabled={downloadingJson}
               data-testid={`button-download-json-${session.id}`}
@@ -117,7 +117,7 @@ function SessionDownloadRow({ session }: { session: SessionSummary }) {
           </>
         )}
         <Link href={`/sessions/${session.id}/bundle`}>
-          <Button size="sm" variant="outline" className="gap-1.5 h-7 text-xs border-white/10" data-testid={`button-view-bundle-${session.id}`}>
+          <Button size="sm" variant="outline" className="gap-1.5 h-7 text-xs border" data-testid={`button-view-bundle-${session.id}`}>
             <Package className="w-3 h-3" />
             Output Bundle
           </Button>
@@ -155,7 +155,7 @@ function generateFinancialAnalysisHTML(): string {
     margin: 0 auto;
   }
   .header {
-    border-bottom: 1px solid rgba(0,229,255,0.2);
+    border-bottom: 1px solid rgba(45,212,216,0.2);
     padding-bottom: 24px;
     margin-bottom: 36px;
     display: flex;
@@ -166,14 +166,14 @@ function generateFinancialAnalysisHTML(): string {
     font-family: 'JetBrains Mono', monospace;
     font-size: 22px;
     font-weight: 700;
-    color: rgba(0,229,255,0.95);
+    color: rgba(45,212,216,0.95);
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
   .logo-block .tagline {
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px;
-    color: rgba(0,229,255,0.45);
+    color: rgba(45,212,216,0.45);
     margin-top: 4px;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -194,7 +194,7 @@ function generateFinancialAnalysisHTML(): string {
   }
   .doc-subtitle {
     font-size: 13px;
-    color: rgba(0,229,255,0.6);
+    color: rgba(45,212,216,0.6);
     font-family: 'JetBrains Mono', monospace;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -203,13 +203,13 @@ function generateFinancialAnalysisHTML(): string {
   h2 {
     font-size: 13px;
     font-weight: 700;
-    color: rgba(0,229,255,0.85);
+    color: rgba(45,212,216,0.85);
     font-family: 'JetBrains Mono', monospace;
     text-transform: uppercase;
     letter-spacing: 0.12em;
     margin-bottom: 14px;
     padding-bottom: 6px;
-    border-bottom: 1px solid rgba(0,229,255,0.12);
+    border-bottom: 1px solid rgba(45,212,216,0.12);
   }
   .section {
     margin-bottom: 40px;
@@ -221,7 +221,7 @@ function generateFinancialAnalysisHTML(): string {
     margin-bottom: 10px;
   }
   thead tr {
-    background: rgba(0,229,255,0.07);
+    background: rgba(45,212,216,0.07);
   }
   th {
     padding: 8px 12px;
@@ -229,10 +229,10 @@ function generateFinancialAnalysisHTML(): string {
     font-family: 'JetBrains Mono', monospace;
     font-size: 10px;
     font-weight: 700;
-    color: rgba(0,229,255,0.65);
+    color: rgba(45,212,216,0.65);
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    border-bottom: 1px solid rgba(0,229,255,0.12);
+    border-bottom: 1px solid rgba(45,212,216,0.12);
   }
   td {
     padding: 8px 12px;
@@ -242,11 +242,11 @@ function generateFinancialAnalysisHTML(): string {
   }
   tr:last-child td { border-bottom: none; }
   .number { font-family: 'JetBrains Mono', monospace; color: #e2eaf0; }
-  .highlight { color: rgba(0,229,255,0.9); font-weight: 600; }
-  .valuation-row td { background: rgba(0,229,255,0.04); }
+  .highlight { color: rgba(45,212,216,0.9); font-weight: 600; }
+  .valuation-row td { background: rgba(45,212,216,0.04); }
   .summary-box {
-    background: rgba(0,229,255,0.05);
-    border: 1px solid rgba(0,229,255,0.18);
+    background: rgba(45,212,216,0.05);
+    border: 1px solid rgba(45,212,216,0.18);
     border-radius: 6px;
     padding: 20px 24px;
     margin-top: 8px;
@@ -256,14 +256,14 @@ function generateFinancialAnalysisHTML(): string {
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    color: rgba(0,229,255,0.5);
+    color: rgba(45,212,216,0.5);
     margin-bottom: 4px;
   }
   .summary-box .range-value {
     font-family: 'JetBrains Mono', monospace;
     font-size: 20px;
     font-weight: 700;
-    color: rgba(0,229,255,0.95);
+    color: rgba(45,212,216,0.95);
   }
   .footer {
     margin-top: 56px;
@@ -294,7 +294,7 @@ function generateFinancialAnalysisHTML(): string {
     content: '›';
     position: absolute;
     left: 0;
-    color: rgba(0,229,255,0.5);
+    color: rgba(45,212,216,0.5);
     font-weight: 700;
   }
   @media print {
@@ -612,7 +612,7 @@ function generateFinancialAnalysisHTML(): string {
 
   <div class="summary-box">
     <div class="range-label">Recommended Strategic Acquisition Range</div>
-    <div class="range-value">$28M – $55M &nbsp;&nbsp;<span style="font-size:14px; color: rgba(0,229,255,0.5)">/ up to $80M competitive bid</span></div>
+    <div class="range-value">$28M – $55M &nbsp;&nbsp;<span style="font-size:14px; color: rgba(45,212,216,0.5)">/ up to $80M competitive bid</span></div>
     <p style="margin-top: 12px; font-size: 11.5px; color: rgba(255,255,255,0.45);">
       This range reflects the defensible IP position of the Resonance Protocol's governance architecture, the scarcity of audit-grade AI decision systems in the market, and the substantial build-to-replicate cost barrier for any alternative. A competitive bidding scenario driven by Microsoft, Palantir, or a defense prime could push total consideration above $80M.
     </p>
@@ -660,13 +660,13 @@ function generateOnePagePitchHTML(): string {
     align-items: flex-start;
     margin-bottom: 28px;
     padding-bottom: 20px;
-    border-bottom: 1px solid rgba(0,229,255,0.18);
+    border-bottom: 1px solid rgba(45,212,216,0.18);
   }
   .system-name {
     font-family: 'JetBrains Mono', monospace;
     font-size: 28px;
     font-weight: 700;
-    color: rgba(0,229,255,1);
+    color: rgba(45,212,216,1);
     letter-spacing: 0.03em;
     text-transform: uppercase;
     line-height: 1.1;
@@ -674,7 +674,7 @@ function generateOnePagePitchHTML(): string {
   .tagline {
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px;
-    color: rgba(0,229,255,0.5);
+    color: rgba(45,212,216,0.5);
     margin-top: 5px;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -698,7 +698,7 @@ function generateOnePagePitchHTML(): string {
   .col-right { display: flex; flex-direction: column; gap: 18px; }
   .card {
     background: rgba(255,255,255,0.025);
-    border: 1px solid rgba(0,229,255,0.1);
+    border: 1px solid rgba(45,212,216,0.1);
     border-radius: 8px;
     padding: 16px 18px;
   }
@@ -708,10 +708,10 @@ function generateOnePagePitchHTML(): string {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.12em;
-    color: rgba(0,229,255,0.55);
+    color: rgba(45,212,216,0.55);
     margin-bottom: 10px;
     padding-bottom: 6px;
-    border-bottom: 1px solid rgba(0,229,255,0.1);
+    border-bottom: 1px solid rgba(45,212,216,0.1);
   }
   .description { color: rgba(255,255,255,0.65); font-size: 12px; line-height: 1.65; }
   .asset-list { list-style: none; padding: 0; }
@@ -725,7 +725,7 @@ function generateOnePagePitchHTML(): string {
     content: '›';
     position: absolute;
     left: 0;
-    color: rgba(0,229,255,0.6);
+    color: rgba(45,212,216,0.6);
     font-weight: 700;
   }
   .asset-list li strong {
@@ -733,8 +733,8 @@ function generateOnePagePitchHTML(): string {
     font-weight: 600;
   }
   .valuation-hero {
-    background: rgba(0,229,255,0.06);
-    border: 1px solid rgba(0,229,255,0.22);
+    background: rgba(45,212,216,0.06);
+    border: 1px solid rgba(45,212,216,0.22);
     border-radius: 8px;
     padding: 16px 18px;
   }
@@ -743,14 +743,14 @@ function generateOnePagePitchHTML(): string {
     font-size: 9px;
     text-transform: uppercase;
     letter-spacing: 0.12em;
-    color: rgba(0,229,255,0.5);
+    color: rgba(45,212,216,0.5);
     margin-bottom: 6px;
   }
   .valuation-hero .range {
     font-family: 'JetBrains Mono', monospace;
     font-size: 24px;
     font-weight: 700;
-    color: rgba(0,229,255,0.95);
+    color: rgba(45,212,216,0.95);
     line-height: 1.1;
   }
   .valuation-hero .sub {
@@ -772,13 +772,13 @@ function generateOnePagePitchHTML(): string {
   .buyer-range {
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px;
-    color: rgba(0,229,255,0.8);
+    color: rgba(45,212,216,0.8);
     font-weight: 600;
   }
   .buyer-rationale { font-size: 10.5px; color: rgba(255,255,255,0.4); margin-top: 1px; }
   .cta-card {
-    background: rgba(0,229,255,0.04);
-    border: 1px solid rgba(0,229,255,0.15);
+    background: rgba(45,212,216,0.04);
+    border: 1px solid rgba(45,212,216,0.15);
     border-radius: 8px;
     padding: 16px 18px;
     grid-column: 1 / -1;
@@ -792,7 +792,7 @@ function generateOnePagePitchHTML(): string {
     flex-shrink: 0;
     font-family: 'JetBrains Mono', monospace;
     font-size: 10px;
-    color: rgba(0,229,255,0.7);
+    color: rgba(45,212,216,0.7);
     text-align: right;
     line-height: 1.9;
   }
@@ -895,11 +895,11 @@ function generateOnePagePitchHTML(): string {
       Resonance Protocol is available for strategic acquisition discussions, exclusive licensing partnerships, or co-development agreements. A full financial &amp; IP assessment, technical architecture overview, and live demonstration are available upon NDA. Response time within 48 hours.
     </div>
     <div class="cta-contact">
-      <div style="color: rgba(0,229,255,0.6); font-weight: 700; font-size: 11px; margin-bottom: 4px;">Request Full Package</div>
+      <div style="color: rgba(45,212,216,0.6); font-weight: 700; font-size: 11px; margin-bottom: 4px;">Request Full Package</div>
       <div>Strategic Acquisitions Team</div>
       <div>Resonance Protocol LLC</div>
-      <div style="margin-top: 4px; color: rgba(0,229,255,0.45);">Full diligence package available</div>
-      <div style="color: rgba(0,229,255,0.45);">upon executed NDA</div>
+      <div style="margin-top: 4px; color: rgba(45,212,216,0.45);">Full diligence package available</div>
+      <div style="color: rgba(45,212,216,0.45);">upon executed NDA</div>
     </div>
   </div>
 </div>
@@ -959,17 +959,17 @@ function StrategicDocumentsTab() {
 
   return (
     <div className="space-y-6" data-testid="section-strategic-documents">
-      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }}>
-        <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2">
-          <TrendingUp className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
-          <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-wider">Strategic Documents</span>
+      <div className="rounded-xl overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.10)" }}>
+        <div className="px-4 py-3 border-b border flex items-center gap-2">
+          <TrendingUp className="w-4 h-4" style={{ color: "rgba(45,212,216,0.55)" }} />
+          <span className="text-xs font-mono font-bold text-foreground/75 uppercase tracking-wider">Strategic Documents</span>
           <Badge className="h-4 px-1.5 text-xs bg-amber-500/20 text-amber-400 border-amber-500/30 ml-auto">
             Confidential
           </Badge>
         </div>
 
         <div className="p-6 space-y-5">
-          <p className="text-sm text-white/50 font-mono">
+          <p className="text-sm text-muted-foreground font-mono">
             Generate and download professionally formatted documents for strategic review, investor discussions, or M&amp;A conversations. Documents are dated, watermarked, and styled to Resonance Protocol brand standards.
           </p>
 
@@ -977,23 +977,23 @@ function StrategicDocumentsTab() {
             {/* Financial Analysis Card */}
             <div
               className="rounded-xl p-5 space-y-4"
-              style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.14)" }}
+              style={{ background: "rgba(45,212,216,0.04)", border: "1px solid rgba(45,212,216,0.14)" }}
               data-testid="card-financial-analysis"
             >
               <div className="flex items-start gap-3">
                 <div
                   className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-                  style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.2)" }}
+                  style={{ background: "rgba(45,212,216,0.1)", border: "1px solid rgba(45,212,216,0.2)" }}
                 >
-                  <TrendingUp className="w-4 h-4" style={{ color: "rgba(0,229,255,0.8)" }} />
+                  <TrendingUp className="w-4 h-4" style={{ color: "rgba(45,212,216,0.8)" }} />
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-white/90">Financial &amp; IP Assessment</div>
-                  <div className="text-xs text-white/40 font-mono mt-0.5">Full valuation report — 6 sections</div>
+                  <div className="text-xs text-muted-foreground/60 font-mono mt-0.5">Full valuation report — 6 sections</div>
                 </div>
               </div>
 
-              <div className="space-y-1.5 text-xs text-white/45 font-mono">
+              <div className="space-y-1.5 text-xs text-muted-foreground/60 font-mono">
                 <div className="flex items-center gap-2">
                   <span className="text-cyan-500/60">›</span> Proprietary IP breakdown by component
                 </div>
@@ -1017,9 +1017,9 @@ function StrategicDocumentsTab() {
               <Button
                 className="w-full gap-2"
                 style={{
-                  background: "rgba(0,229,255,0.12)",
-                  border: "1px solid rgba(0,229,255,0.25)",
-                  color: "rgba(0,229,255,0.9)",
+                  background: "rgba(45,212,216,0.12)",
+                  border: "1px solid rgba(45,212,216,0.25)",
+                  color: "rgba(45,212,216,0.9)",
                 }}
                 onClick={handleDownloadAnalysis}
                 disabled={downloadingAnalysis}
@@ -1045,11 +1045,11 @@ function StrategicDocumentsTab() {
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-white/90">One-Page Investor Pitch</div>
-                  <div className="text-xs text-white/40 font-mono mt-0.5">Executive summary — C-suite ready</div>
+                  <div className="text-xs text-muted-foreground/60 font-mono mt-0.5">Executive summary — C-suite ready</div>
                 </div>
               </div>
 
-              <div className="space-y-1.5 text-xs text-white/45 font-mono">
+              <div className="space-y-1.5 text-xs text-muted-foreground/60 font-mono">
                 <div className="flex items-center gap-2">
                   <span className="text-amber-500/60">›</span> System name, tagline &amp; 3-sentence description
                 </div>
@@ -1088,10 +1088,10 @@ function StrategicDocumentsTab() {
           </div>
 
           <div
-            className="px-4 py-3 rounded-lg text-xs font-mono text-white/35 flex items-center gap-2"
+            className="px-4 py-3 rounded-lg text-xs font-mono text-muted-foreground/60 flex items-center gap-2"
             style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}
           >
-            <FileText className="w-3.5 h-3.5 flex-shrink-0 text-white/20" />
+            <FileText className="w-3.5 h-3.5 flex-shrink-0 text-muted-foreground/40" />
             Documents download as HTML files. Open in any browser and use File → Print → Save as PDF to produce a print-quality PDF with full color fidelity.
           </div>
         </div>
@@ -1126,13 +1126,13 @@ export default function DownloadsHub() {
             className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
             style={{
               background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(0,229,255,0.12)",
+              border: "1px solid rgba(45,212,216,0.12)",
             }}
           >
             <TabsTrigger
               value="strategic"
               data-testid="tab-downloads-strategic"
-              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(45,212,216,0.12)] data-[state=active]:text-[rgba(45,212,216,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(45,212,216,0.08)]"
             >
               <TrendingUp className="w-4 h-4" />
               Strategic Documents
@@ -1140,7 +1140,7 @@ export default function DownloadsHub() {
             <TabsTrigger
               value="reports"
               data-testid="tab-downloads-reports"
-              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(45,212,216,0.12)] data-[state=active]:text-[rgba(45,212,216,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(45,212,216,0.08)]"
             >
               <FileText className="w-4 h-4" />
               Session Reports
@@ -1153,10 +1153,10 @@ export default function DownloadsHub() {
         </TabsContent>
 
         <TabsContent value="reports" className="mt-6">
-          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }}>
-            <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2">
-              <FileSearch className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
-              <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-wider">Available Reports</span>
+          <div className="rounded-xl overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.10)" }}>
+            <div className="px-4 py-3 border-b border flex items-center gap-2">
+              <FileSearch className="w-4 h-4" style={{ color: "rgba(45,212,216,0.55)" }} />
+              <span className="text-xs font-mono font-bold text-foreground/75 uppercase tracking-wider">Available Reports</span>
               {sessions && (
                 <Badge className="h-4 px-1.5 text-xs bg-cyan-500/20 text-cyan-400 border-cyan-500/30 ml-auto">
                   {sessions.length} sessions
@@ -1164,8 +1164,8 @@ export default function DownloadsHub() {
               )}
             </div>
 
-            <div className="px-4 py-2.5 border-b border-white/5 bg-white/[0.01]">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono text-white/40 uppercase tracking-wider">
+            <div className="px-4 py-2.5 border-b border bg-white/[0.01]">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono text-muted-foreground/60 uppercase tracking-wider">
                 <div className="flex items-center gap-1.5">
                   <FileText className="w-3 h-3" />
                   <span>HTML Report: Full formatted session report with all phases, symbols, and audit trail</span>
@@ -1189,8 +1189,8 @@ export default function DownloadsHub() {
               </div>
             ) : !sessions?.length ? (
               <div className="p-8 text-center">
-                <Download className="w-6 h-6 mx-auto text-white/30 mb-2" />
-                <p className="text-sm font-mono text-white/40">No completed sessions available for download.</p>
+                <Download className="w-6 h-6 mx-auto text-muted-foreground/60 mb-2" />
+                <p className="text-sm font-mono text-muted-foreground/60">No completed sessions available for download.</p>
               </div>
             ) : (
               <div className="divide-y divide-white/5">

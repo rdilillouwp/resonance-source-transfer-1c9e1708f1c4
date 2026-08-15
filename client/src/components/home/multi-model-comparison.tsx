@@ -232,7 +232,7 @@ export function MultiModelComparisonView({
       )}
 
       {crossModelSummary && (
-        <div className="glass-panel rounded-xl overflow-hidden border border-[#2DD4D8]/15" data-testid="panel-cross-model-summary" style={{ background: "rgba(45,212,216,0.03)" }}>
+        <div className="rounded-xl overflow-hidden border border-[#2DD4D8]/15" data-testid="panel-cross-model-summary" style={{ background: "rgba(45,212,216,0.03)" }}>
           <div className="px-4 py-2.5 border-b border-[#2DD4D8]/10 flex items-center gap-2" style={{ background: "rgba(45,212,216,0.04)" }}>
             <Zap className="w-3.5 h-3.5" style={{ color: "#2DD4D8" }} />
             <span className="text-sm uppercase tracking-widest" style={{ color: "rgba(45,212,216,0.7)" }}>Cross-Model Analysis</span>

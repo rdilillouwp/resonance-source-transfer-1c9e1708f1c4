@@ -207,16 +207,16 @@ function HeroMetric({ metric }: {
     <div
       data-testid="card-hero-metric"
       style={{
-        background: "linear-gradient(135deg, rgba(0,229,255,0.06) 0%, rgba(10,14,20,0.90) 60%)",
-        border: "1px solid rgba(0,229,255,0.22)",
+        background: "linear-gradient(135deg, rgba(45,212,216,0.06) 0%, rgba(10,14,20,0.90) 60%)",
+        border: "1px solid rgba(45,212,216,0.22)",
         borderRadius: 16,
         padding: "28px 32px",
-        boxShadow: "0 0 60px rgba(0,229,255,0.06)",
+        boxShadow: "0 0 60px rgba(45,212,216,0.06)",
       }}
     >
       <div className="flex items-center gap-2 mb-4">
         <Shield className="w-4 h-4" style={{ color: "rgba(45,212,216,0.70)" }} />
-        <span className="text-xs tracking-widest uppercase" style={{ color: "rgba(0,229,255,0.55)" }}>
+        <span className="text-xs tracking-widest uppercase" style={{ color: "rgba(45,212,216,0.55)" }}>
           Headline Proof Point
         </span>
       </div>
@@ -234,7 +234,7 @@ function HeroMetric({ metric }: {
           <div className="text-5xl font-bold" style={{ color: "rgba(45,212,216,0.90)" }} data-testid="text-hero-score">
             {pct}%
           </div>
-          <div className="text-xs mt-1" style={{ color: "rgba(0,229,255,0.45)" }}>
+          <div className="text-xs mt-1" style={{ color: "rgba(45,212,216,0.45)" }}>
             {scoreLabel(metric.score)} · {lastUpdated}
           </div>
         </div>
@@ -248,7 +248,7 @@ function HeroMetric({ metric }: {
         data-testid="button-hero-accordion"
         onClick={() => setOpen(v => !v)}
         className="flex items-center gap-1.5 text-[11px] transition-colors"
-        style={{ color: open ? "rgba(0,229,255,0.80)" : "rgba(229,233,240,0.35)" }}
+        style={{ color: open ? "rgba(45,212,216,0.80)" : "rgba(229,233,240,0.35)" }}
       >
         How we measure this
         {open ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -257,7 +257,7 @@ function HeroMetric({ metric }: {
       {open && (
         <div
           className="mt-3 pt-3 text-[11px] leading-relaxed"
-          style={{ borderTop: "1px solid rgba(0,229,255,0.12)", color: "rgba(169,176,184,0.70)" }}
+          style={{ borderTop: "1px solid rgba(45,212,216,0.12)", color: "rgba(169,176,184,0.70)" }}
           data-testid="text-hero-methodology"
         >
           {metric.methodologySummary}
@@ -273,7 +273,7 @@ function EmptyState() {
     <div className="flex flex-col items-center justify-center py-24 text-center space-y-6">
       <div
         className="w-14 h-14 rounded-xl flex items-center justify-center"
-        style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.18)", boxShadow: "0 0 28px rgba(0,229,255,0.06)" }}
+        style={{ background: "rgba(45,212,216,0.06)", border: "1px solid rgba(45,212,216,0.18)", boxShadow: "0 0 28px rgba(45,212,216,0.06)" }}
       >
         <FlaskConical className="w-6 h-6" style={{ color: "rgba(45,212,216,0.70)" }} />
       </div>
@@ -290,7 +290,7 @@ function EmptyState() {
         onClick={() => setLocation("/")}
         data-testid="link-analyze-from-benchmarks"
         className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg text-[13px] font-semibold tracking-wide transition-all duration-200 hover:scale-[1.02]"
-        style={{ background: "rgba(45,212,216,0.09)", border: "1px solid rgba(0,229,255,0.25)", color: "rgba(45,212,216,0.90)", boxShadow: "0 0 16px rgba(0,229,255,0.06)" }}
+        style={{ background: "rgba(45,212,216,0.09)", border: "1px solid rgba(45,212,216,0.25)", color: "rgba(45,212,216,0.90)", boxShadow: "0 0 16px rgba(45,212,216,0.06)" }}
       >
         Analyze with RESONANCE
         <ArrowRight className="w-3.5 h-3.5" />

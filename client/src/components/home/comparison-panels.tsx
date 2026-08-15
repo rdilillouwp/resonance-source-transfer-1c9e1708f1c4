@@ -1674,7 +1674,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       )}
 
       {isAdmin && runState === "completed" && sessionId && (
-        <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(255,165,0,0.12)" }}>
+        <div className="rounded-xl overflow-hidden" style={{ border: "1px solid rgba(255,165,0,0.12)" }}>
           <button
             onClick={async () => {
               const next = !innerWorkingsOpen;
@@ -1745,7 +1745,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 if (!generatedImage) generateVisualMutation.mutate(false);
               }}
               disabled={generateVisualMutation.isPending}
-              className="flex-1 flex items-center justify-between px-5 py-3 rounded-xl glass-panel border-white/5 hover:border-violet-400/20 text-white/55 hover:text-white/75 transition-all duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex-1 flex items-center justify-between px-5 py-3 rounded-xl border-white/5 hover:border-violet-400/20 text-white/55 hover:text-white/75 transition-all duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <div className="flex items-center gap-2.5">
                 {generateVisualMutation.isPending
@@ -1772,7 +1772,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           </div>
 
           {generatedImage && (
-            <div className="glass-panel rounded-xl overflow-hidden border border-violet-500/10">
+            <div className="rounded-xl overflow-hidden border border-violet-500/10">
               <img
                 src={generatedImage.imageBase64}
                 alt="Generated symbolic visual"
@@ -1812,7 +1812,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               }
             }}
             disabled={ipProtectionMutation.isPending}
-            className="w-full flex items-center justify-between px-5 py-3 rounded-xl glass-panel border-white/5 hover:border-amber-400/20 text-white/55 hover:text-white/75 transition-all duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full flex items-center justify-between px-5 py-3 rounded-xl border-white/5 hover:border-amber-400/20 text-white/55 hover:text-white/75 transition-all duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <div className="flex items-center gap-2.5">
               {ipProtectionMutation.isPending
@@ -1837,7 +1837,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           data-testid="modal-ip-protection"
         >
-          <div className="relative w-full max-w-[min(42rem,calc(100vw-2rem))] max-h-[85vh] flex flex-col rounded-2xl glass-panel border border-amber-400/20 overflow-hidden">
+          <div className="relative w-full max-w-[min(42rem,calc(100vw-2rem))] max-h-[85vh] flex flex-col rounded-2xl border border-amber-400/20 overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-white/5 shrink-0">
               <div className="flex items-center gap-2.5">
                 <ScrollText className="w-4 h-4 text-amber-400" />

@@ -593,7 +593,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
         </div>
       )}
 
-      <Card className="glass-panel">
+      <Card className="">
         <CardContent className="p-0">
           {isLoadingSessions || isLoadingProtocols ? (
             <div className="p-4 space-y-3 overflow-x-auto" data-testid="skeleton-sessions">
@@ -883,7 +883,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                className="text-xs font-mono text-white/30 hover:text-white/60 hover:bg-white/5 border border-white/8 hover:border-white/15 h-7 px-2"
+                                className="text-xs font-mono text-muted-foreground/60 hover:text-muted-foreground hover:bg-white/5 border border-white/8 hover:border-white/15 h-7 px-2"
                                 data-testid={`button-bundle-session-${session.id}`}
                               >
                                 Bundle
@@ -1054,7 +1054,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                         </div>
                         {!gate.pass && Array.isArray(gate.failedAssertions) && gate.failedAssertions.length > 0 && (
                           <div className="flex flex-col gap-1" data-testid="field-gate-failed-assertions">
-                            <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Failed assertions</span>
+                            <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">Failed assertions</span>
                             <div className="flex flex-wrap gap-1">
                               {(gate.failedAssertions as string[]).map((a) => (
                                 <Badge key={a} variant="outline" className="text-[10px] font-mono border-red-500/30 text-red-300/80 bg-red-950/20" data-testid={`badge-failed-assertion-${a}`}>
@@ -1069,7 +1069,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                         )}
                         {gate.repaired === false && Array.isArray(gate.repairFailedAssertions) && gate.repairFailedAssertions.length > 0 && (
                           <div className="flex flex-col gap-1" data-testid="field-gate-repair-failures">
-                            <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Repair also failed</span>
+                            <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">Repair also failed</span>
                             <div className="flex flex-wrap gap-1">
                               {(gate.repairFailedAssertions as string[]).map((a) => (
                                 <Badge key={a} variant="outline" className="text-[10px] font-mono border-orange-500/30 text-orange-300/80 bg-orange-950/20" data-testid={`badge-repair-assertion-${a}`}>
@@ -1086,18 +1086,18 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
               })()}
               <div className="pt-2 space-y-2">
                 <Link href={`/sessions/${selectedRow.id}`}>
-                  <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-open-run">
+                  <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-muted-foreground hover:text-foreground/80 hover:border-white/20 transition-colors" data-testid="button-open-run">
                     Open full run view
                   </button>
                 </Link>
                 <Link href={`/sessions/${selectedRow.id}`}>
-                  <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-view-run-activity">
+                  <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-muted-foreground hover:text-foreground/80 hover:border-white/20 transition-colors" data-testid="button-view-run-activity">
                     View activity log
                   </button>
                 </Link>
                 {selectedRow.status === "completed" && (
                   <button
-                    className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors flex items-center gap-2"
+                    className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-muted-foreground hover:text-foreground/80 hover:border-white/20 transition-colors flex items-center gap-2"
                     data-testid={`button-download-certificate-${selectedRow.id}`}
                     onClick={async () => {
                       try {

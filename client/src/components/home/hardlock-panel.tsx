@@ -6,7 +6,7 @@ export function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: str
 
   if (isAdmin) {
     return (
-      <div className="glass-panel rounded-xl p-4 space-y-3 border-destructive/20 bg-red-950/10 animate-fade-up" data-testid="panel-hardlock">
+      <div className="rounded-xl p-4 space-y-3 border-destructive/20 bg-red-950/10 animate-fade-up" data-testid="panel-hardlock">
         <div className="flex items-start gap-3">
           <Lock className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">

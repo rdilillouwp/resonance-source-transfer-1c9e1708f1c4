@@ -35,8 +35,8 @@ export function GearRing({ runState, cogRotation, energyLevel, dataFlowParticles
         const size = p.size * (periodicPulse ? 1.4 : 1.0);
         return (
           <circle key={`dfp-out-${i}`} cx={px} cy={py} r={size}
-            fill="#00e5ff" fillOpacity={baseFillOp}
-            style={{ filter: `drop-shadow(0 0 ${periodicPulse ? 4 : 2}px rgba(0,229,255,0.85))` }} />
+            fill="#2DD4D8" fillOpacity={baseFillOp}
+            style={{ filter: `drop-shadow(0 0 ${periodicPulse ? 4 : 2}px rgba(45,212,216,0.85))` }} />
         );
       })}
 
@@ -49,8 +49,8 @@ export function GearRing({ runState, cogRotation, energyLevel, dataFlowParticles
         const py = CY + r * Math.sin(a);
         return (
           <circle key={`dfp-in-${i}`} cx={px} cy={py} r={p.size * 0.75}
-            fill="#00e5ff" fillOpacity={(baseFillOp - 0.08)}
-            style={{ filter: "drop-shadow(0 0 2px rgba(0,229,255,0.6))" }} />
+            fill="#2DD4D8" fillOpacity={(baseFillOp - 0.08)}
+            style={{ filter: "drop-shadow(0 0 2px rgba(45,212,216,0.6))" }} />
         );
       })}
     </g>

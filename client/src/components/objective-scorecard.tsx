@@ -40,7 +40,7 @@ interface ObjectiveScoreResult {
 }
 
 const VERDICT_CONFIG: Record<VerdictClass, { label: string; color: string; icon: "trophy" | "minus" | "zap" | "alert"; summary: string }> = {
-  PROTOCOL_WIN: { label: "PROTOCOL WINS", color: "rgba(0,229,255,0.9)", icon: "trophy", summary: "The protocol produced more rigorous and structured reasoning than a standard AI response." },
+  PROTOCOL_WIN: { label: "PROTOCOL WINS", color: "rgba(45,212,216,0.9)", icon: "trophy", summary: "The protocol produced more rigorous and structured reasoning than a standard AI response." },
   BASELINE_WIN: { label: "BASELINE WINS", color: "rgba(239,68,68,0.8)", icon: "trophy", summary: "The standard AI response scored higher overall on this input." },
   TIE_OUTCOME_PROTOCOL_WIN_PROCESS: { label: "TIE \u00b7 PROTOCOL PROCESS WIN", color: "rgba(139,92,246,0.9)", icon: "zap", summary: "Both reached similar conclusions, but the protocol showed stronger analytical process." },
   TRUE_TIE: { label: "TRUE TIE", color: "rgba(255,255,255,0.5)", icon: "minus", summary: "Both approaches performed equally across outcome and process quality." },
@@ -104,7 +104,7 @@ function CompositeGauge({ score, label, color, sublabel }: { score: number; labe
 }
 
 function ProcessMetricRow({ metric }: { metric: ProcessMetricScore }) {
-  const winnerColor = metric.winner === "protocol" ? "rgba(0,229,255,0.9)"
+  const winnerColor = metric.winner === "protocol" ? "rgba(45,212,216,0.9)"
     : metric.winner === "baseline" ? "rgba(239,68,68,0.8)"
     : "rgba(255,255,255,0.35)";
   const description = METRIC_DESCRIPTIONS[metric.key];
@@ -123,7 +123,7 @@ function ProcessMetricRow({ metric }: { metric: ProcessMetricScore }) {
         </span>
       </td>
       <td className="py-1.5 px-2 text-center">
-        <span className="text-xs font-mono tabular-nums" style={{ color: metric.winner === "protocol" ? "rgba(0,229,255,0.9)" : "rgba(255,255,255,0.4)" }}>
+        <span className="text-xs font-mono tabular-nums" style={{ color: metric.winner === "protocol" ? "rgba(45,212,216,0.9)" : "rgba(255,255,255,0.4)" }}>
           {metric.protocolScore}
         </span>
       </td>
@@ -163,7 +163,7 @@ function ScoringExplainer() {
             Every run is scored by comparing two responses to your input side by side.
           </p>
           <p>
-            <span style={{ color: "rgba(0,229,255,0.7)" }}>Protocol</span>{" "}
+            <span style={{ color: "rgba(45,212,216,0.7)" }}>Protocol</span>{" "}
             is the structured, multi-phase analysis produced by the RESONANCE engine. It applies formal reasoning frameworks, surfaces hidden assumptions, and traces every conclusion back to evidence.
           </p>
           <p>
@@ -258,14 +258,14 @@ export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number 
 
   if (isLoading) {
     return (
-      <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-objective-scorecard">
+      <div className="rounded-xl overflow-hidden animate-fade-up" data-testid="panel-objective-scorecard">
         <div className="px-4 py-3 border-b border-white/5">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-3.5 h-3.5 text-white/55" />
             <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-widest">Objective Scorecard</span>
           </div>
         </div>
-        <div className="px-4 py-6 flex items-center justify-center gap-2 text-xs font-mono" style={{ color: "rgba(0,229,255,0.50)" }}>
+        <div className="px-4 py-6 flex items-center justify-center gap-2 text-xs font-mono" style={{ color: "rgba(45,212,216,0.50)" }}>
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
           Evaluating reasoning quality…
         </div>
@@ -275,7 +275,7 @@ export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number 
 
   if (isError) {
     return (
-      <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-objective-scorecard">
+      <div className="rounded-xl overflow-hidden animate-fade-up" data-testid="panel-objective-scorecard">
         <div className="px-4 py-3 border-b border-white/5">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-3.5 h-3.5 text-white/55" />
@@ -294,7 +294,7 @@ export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number 
   const vc = VERDICT_CONFIG[scores.verdict] || VERDICT_CONFIG.INCONCLUSIVE;
 
   return (
-    <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-objective-scorecard">
+    <div className="rounded-xl overflow-hidden animate-fade-up" data-testid="panel-objective-scorecard">
       <div className="px-4 py-3 border-b border-white/5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -313,9 +313,9 @@ export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number 
               disabled={exporting}
               className="flex items-center gap-1 text-[10px] font-mono px-2 py-1 rounded transition-colors"
               style={{
-                color: "rgba(0,229,255,0.7)",
-                background: "rgba(0,229,255,0.05)",
-                border: "1px solid rgba(0,229,255,0.2)",
+                color: "rgba(45,212,216,0.7)",
+                background: "rgba(45,212,216,0.05)",
+                border: "1px solid rgba(45,212,216,0.2)",
                 cursor: exporting ? "wait" : "pointer",
               }}
               data-testid="button-export-scorecard-pdf"
@@ -338,26 +338,26 @@ export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number 
           <div className="flex flex-col items-center gap-1 px-2">
             <span className="text-xs font-mono uppercase tracking-widest text-white/55">VS</span>
           </div>
-          <CompositeGauge score={scores.protocol.outcome.composite} label="Protocol" color="rgba(0,229,255,0.85)" sublabel="Outcome" />
-          <CompositeGauge score={scores.protocol.process.composite} label="Protocol" color="rgba(0,229,255,0.55)" sublabel="Process" />
+          <CompositeGauge score={scores.protocol.outcome.composite} label="Protocol" color="rgba(45,212,216,0.85)" sublabel="Outcome" />
+          <CompositeGauge score={scores.protocol.process.composite} label="Protocol" color="rgba(45,212,216,0.55)" sublabel="Process" />
         </div>
 
         <div className="grid grid-cols-3 gap-2 mt-3 text-center">
           <div>
             <span className="text-[10px] font-mono uppercase text-white/35" title="Difference in conclusion quality between Protocol and Standard AI">Outcome \u0394</span>
-            <div className="text-xs font-mono font-bold" style={{ color: scores.outcomeMargin > 0 ? "rgba(0,229,255,0.8)" : scores.outcomeMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
+            <div className="text-xs font-mono font-bold" style={{ color: scores.outcomeMargin > 0 ? "rgba(45,212,216,0.8)" : scores.outcomeMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
               {scores.outcomeMargin > 0 ? "+" : ""}{scores.outcomeMargin}
             </div>
           </div>
           <div>
             <span className="text-[10px] font-mono uppercase text-white/35" title="Difference in reasoning rigor between Protocol and Standard AI">Process \u0394</span>
-            <div className="text-xs font-mono font-bold" style={{ color: scores.processMargin > 0 ? "rgba(0,229,255,0.8)" : scores.processMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
+            <div className="text-xs font-mono font-bold" style={{ color: scores.processMargin > 0 ? "rgba(45,212,216,0.8)" : scores.processMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
               {scores.processMargin > 0 ? "+" : ""}{scores.processMargin}
             </div>
           </div>
           <div>
             <span className="text-[10px] font-mono uppercase text-white/35" title="Weighted overall difference (40% outcome + 60% process)">Overall \u0394</span>
-            <div className="text-xs font-mono font-bold" style={{ color: scores.compositeMargin > 0 ? "rgba(0,229,255,0.8)" : scores.compositeMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
+            <div className="text-xs font-mono font-bold" style={{ color: scores.compositeMargin > 0 ? "rgba(45,212,216,0.8)" : scores.compositeMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
               {scores.compositeMargin > 0 ? "+" : ""}{scores.compositeMargin}
             </div>
           </div>
@@ -375,7 +375,7 @@ export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number 
               <tr className="border-b border-white/8">
                 <th className="text-left text-[10px] font-mono uppercase text-white/35 py-1 pr-2">Metric</th>
                 <th className="text-center text-[10px] font-mono uppercase text-red-400/40 py-1 px-2" title="Standard AI score">Std</th>
-                <th className="text-center text-[10px] font-mono uppercase py-1 px-2" style={{ color: "rgba(0,229,255,0.40)" }} title="Protocol score">Proto</th>
+                <th className="text-center text-[10px] font-mono uppercase py-1 px-2" style={{ color: "rgba(45,212,216,0.40)" }} title="Protocol score">Proto</th>
                 <th className="text-center text-[10px] font-mono uppercase text-white/35 py-1 px-2">Win</th>
                 <th className="text-left text-[10px] font-mono uppercase text-white/25 py-1 pl-2">Reason</th>
               </tr>

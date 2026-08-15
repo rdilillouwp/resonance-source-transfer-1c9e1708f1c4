@@ -77,7 +77,7 @@ const FAILURE_CODE_LABELS: Record<string, string> = {
 };
 
 function SeverityBadge({ score }: { score: number }) {
-  const color = SEVERITY_COLORS[score] || "text-white/50";
+  const color = SEVERITY_COLORS[score] || "text-muted-foreground";
   return (
     <span className={`font-mono font-bold ${color}`} data-testid={`severity-score-${score}`}>
       S{score}
@@ -136,12 +136,12 @@ export default function HardeningDashboard() {
           ADES + SLFL
         </Badge>
       </div>
-      <p className="text-sm text-white/40 -mt-4">
+      <p className="text-sm text-muted-foreground/60 -mt-4">
         Task #582 — Layer 1: ADES 7-point validity gate. Layer 2: SLFL failure tracking, corrective rules, drift guard.
       </p>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="bg-white/5 border border-white/10">
+        <TabsList className="bg-card/50 border border">
           <TabsTrigger value="overview" data-testid="tab-overview">Overview</TabsTrigger>
           <TabsTrigger value="logs" data-testid="tab-logs">Run Logs</TabsTrigger>
           <TabsTrigger value="memory" data-testid="tab-memory">Memory Entries</TabsTrigger>
@@ -154,7 +154,7 @@ export default function HardeningDashboard() {
 
         <TabsContent value="overview" className="mt-4 space-y-6">
           {statsQuery.isLoading ? (
-            <div className="text-sm text-white/40" data-testid="stats-loading">Loading stats...</div>
+            <div className="text-sm text-muted-foreground/60" data-testid="stats-loading">Loading stats...</div>
           ) : stats ? (
             <>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -189,15 +189,15 @@ export default function HardeningDashboard() {
                   label="Drift Guard Warnings"
                   value={stats.driftWarnings.toString()}
                   testId="stat-drift-warnings"
-                  valueClass={stats.driftWarnings > 0 ? "text-red-400" : "text-white/70"}
+                  valueClass={stats.driftWarnings > 0 ? "text-red-400" : "text-foreground/70"}
                 />
               </div>
 
               {Object.keys(stats.failureCodes).length > 0 && (
-                <div className="bg-white/3 border border-white/10 rounded-lg p-4">
+                <div className="bg-card/30 border border rounded-lg p-4">
                   <div className="flex items-center gap-2 mb-3">
-                    <BookOpen className="w-4 h-4 text-white/40" />
-                    <span className="text-sm font-semibold text-white/70">Failure Code Distribution</span>
+                    <BookOpen className="w-4 h-4 text-muted-foreground/60" />
+                    <span className="text-sm font-semibold text-foreground/70">Failure Code Distribution</span>
                   </div>
                   <div className="space-y-2">
                     {Object.entries(stats.failureCodes)
@@ -205,8 +205,8 @@ export default function HardeningDashboard() {
                       .map(([code, count]) => (
                         <div key={code} className="flex items-center gap-3" data-testid={`failure-dist-${code}`}>
                           <FailureCodeBadge code={code} />
-                          <span className="text-xs text-white/50 flex-1">{FAILURE_CODE_LABELS[code] || code}</span>
-                          <span className="text-xs font-mono text-white/70">{count}×</span>
+                          <span className="text-xs text-muted-foreground flex-1">{FAILURE_CODE_LABELS[code] || code}</span>
+                          <span className="text-xs font-mono text-foreground/70">{count}×</span>
                         </div>
                       ))}
                   </div>
@@ -214,7 +214,7 @@ export default function HardeningDashboard() {
               )}
 
               {Object.keys(stats.failureCodes).length === 0 && stats.totalLogs === 0 && (
-                <div className="text-center py-8 text-white/30 text-sm" data-testid="no-logs-message">
+                <div className="text-center py-8 text-muted-foreground/60 text-sm" data-testid="no-logs-message">
                   No ADES enforcement runs recorded yet. Runs will appear here once high-stakes decision sessions complete.
                 </div>
               )}
@@ -226,9 +226,9 @@ export default function HardeningDashboard() {
 
         <TabsContent value="logs" className="mt-4 space-y-3">
           {logsQuery.isLoading ? (
-            <div className="text-sm text-white/40" data-testid="logs-loading">Loading run logs...</div>
+            <div className="text-sm text-muted-foreground/60" data-testid="logs-loading">Loading run logs...</div>
           ) : logsQuery.data?.logs.length === 0 ? (
-            <div className="text-sm text-white/30 text-center py-8" data-testid="no-run-logs">
+            <div className="text-sm text-muted-foreground/60 text-center py-8" data-testid="no-run-logs">
               No enforcement run logs yet.
             </div>
           ) : (
@@ -236,7 +236,7 @@ export default function HardeningDashboard() {
               {logsQuery.data?.logs.map(log => (
                 <div
                   key={log.id}
-                  className="bg-white/3 border border-white/10 rounded-lg p-4"
+                  className="bg-card/30 border border rounded-lg p-4"
                   data-testid={`run-log-${log.id}`}
                 >
                   <div className="flex items-center gap-3 mb-2">
@@ -245,7 +245,7 @@ export default function HardeningDashboard() {
                     ) : (
                       <XCircle className="w-4 h-4 text-red-400 flex-shrink-0" />
                     )}
-                    <span className="text-xs font-semibold text-white/80">
+                    <span className="text-xs font-semibold text-foreground/80">
                       Session #{log.sessionId || "—"}
                     </span>
                     {log.primaryFailureCode && <FailureCodeBadge code={log.primaryFailureCode} />}
@@ -258,14 +258,14 @@ export default function HardeningDashboard() {
                         HARD FAIL
                       </Badge>
                     )}
-                    <span className="text-xs text-white/30 ml-auto">{log.adesAttempts} attempt(s)</span>
+                    <span className="text-xs text-muted-foreground/60 ml-auto">{log.adesAttempts} attempt(s)</span>
                   </div>
                   {log.exactFailureTrigger && (
-                    <div className="text-xs text-white/50 mt-1 ml-7 line-clamp-2">
+                    <div className="text-xs text-muted-foreground mt-1 ml-7 line-clamp-2">
                       {log.exactFailureTrigger}
                     </div>
                   )}
-                  <div className="text-xs text-white/20 mt-1 ml-7">
+                  <div className="text-xs text-muted-foreground/40 mt-1 ml-7">
                     {new Date(log.createdAt).toLocaleString()}
                   </div>
                 </div>
@@ -276,9 +276,9 @@ export default function HardeningDashboard() {
 
         <TabsContent value="memory" className="mt-4 space-y-3">
           {memoryQuery.isLoading ? (
-            <div className="text-sm text-white/40" data-testid="memory-loading">Loading memory entries...</div>
+            <div className="text-sm text-muted-foreground/60" data-testid="memory-loading">Loading memory entries...</div>
           ) : memoryQuery.data?.entries.length === 0 ? (
-            <div className="text-sm text-white/30 text-center py-8" data-testid="no-memory-entries">
+            <div className="text-sm text-muted-foreground/60 text-center py-8" data-testid="no-memory-entries">
               No memory entries yet. Entries are created when failures recur across sessions.
             </div>
           ) : (
@@ -286,20 +286,20 @@ export default function HardeningDashboard() {
               {memoryQuery.data?.entries.map(entry => (
                 <div
                   key={entry.id}
-                  className="bg-white/3 border border-white/10 rounded-lg p-4"
+                  className="bg-card/30 border border rounded-lg p-4"
                   data-testid={`memory-entry-${entry.id}`}
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <FailureCodeBadge code={entry.failureCode} />
-                    <span className="text-xs text-white/70">
+                    <span className="text-xs text-foreground/70">
                       {FAILURE_CODE_LABELS[entry.failureCode] || entry.failureCode}
                     </span>
-                    <span className="ml-auto text-xs font-mono text-white/50">
+                    <span className="ml-auto text-xs font-mono text-muted-foreground">
                       {entry.recurrenceCount}× recurrence
                     </span>
                   </div>
-                  <div className="flex items-center gap-4 text-xs text-white/40 ml-0">
-                    <span>Avg severity: <span className={SEVERITY_COLORS[Math.round(entry.severityAverage)] || "text-white/50"}>{entry.severityAverage.toFixed(1)}</span></span>
+                  <div className="flex items-center gap-4 text-xs text-muted-foreground/60 ml-0">
+                    <span>Avg severity: <span className={SEVERITY_COLORS[Math.round(entry.severityAverage)] || "text-muted-foreground"}>{entry.severityAverage.toFixed(1)}</span></span>
                     <span>Reinforcements: {entry.successReinforcements}</span>
                     {entry.ruleActivated && (
                       <Badge variant="outline" className="border-green-500/50 text-green-400 text-xs">
@@ -308,7 +308,7 @@ export default function HardeningDashboard() {
                     )}
                   </div>
                   {entry.correctiveRule && (
-                    <div className="mt-2 text-xs text-white/40 font-mono bg-white/5 rounded p-2 line-clamp-3">
+                    <div className="mt-2 text-xs text-muted-foreground/60 font-mono bg-card/50 rounded p-2 line-clamp-3">
                       {entry.correctiveRule}
                     </div>
                   )}
@@ -326,9 +326,9 @@ export default function HardeningDashboard() {
 
         <TabsContent value="rules" className="mt-4 space-y-3">
           {rulesQuery.isLoading ? (
-            <div className="text-sm text-white/40" data-testid="rules-loading">Loading active rules...</div>
+            <div className="text-sm text-muted-foreground/60" data-testid="rules-loading">Loading active rules...</div>
           ) : rulesQuery.data?.rules.length === 0 ? (
-            <div className="text-sm text-white/30 text-center py-8" data-testid="no-active-rules">
+            <div className="text-sm text-muted-foreground/60 text-center py-8" data-testid="no-active-rules">
               No corrective rules active yet. Rules auto-activate after 3 occurrences of the same failure pattern.
             </div>
           ) : (
@@ -336,23 +336,23 @@ export default function HardeningDashboard() {
               {rulesQuery.data?.rules.map(entry => (
                 <div
                   key={entry.id}
-                  className="bg-white/3 border border-green-500/20 rounded-lg p-4"
+                  className="bg-card/30 border border-green-500/20 rounded-lg p-4"
                   data-testid={`active-rule-${entry.id}`}
                 >
                   <div className="flex items-center gap-3 mb-3">
                     <Zap className="w-4 h-4 text-yellow-400 flex-shrink-0" />
                     <FailureCodeBadge code={entry.failureCode} />
-                    <span className="text-xs text-white/70">
+                    <span className="text-xs text-foreground/70">
                       {FAILURE_CODE_LABELS[entry.failureCode] || entry.failureCode}
                     </span>
                     <Badge variant="outline" className="border-green-500/50 text-green-400 text-xs ml-auto">
                       ACTIVE
                     </Badge>
                   </div>
-                  <div className="text-xs text-white/60 font-mono bg-white/5 rounded p-3 leading-relaxed">
+                  <div className="text-xs text-muted-foreground font-mono bg-card/50 rounded p-3 leading-relaxed">
                     {entry.correctiveRule}
                   </div>
-                  <div className="flex items-center gap-4 mt-2 text-xs text-white/30">
+                  <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground/60">
                     <span>Triggered {entry.recurrenceCount}× recurrences</span>
                     <span>{entry.successReinforcements} successful reinforcements</span>
                     {entry.ruleActivatedAt && (
@@ -370,15 +370,15 @@ export default function HardeningDashboard() {
             <Siren className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
             <div>
               <div className="text-xs font-semibold text-red-400">Threshold-D Root-Pattern Escalations</div>
-              <div className="text-xs text-white/40 mt-1">
+              <div className="text-xs text-muted-foreground/60 mt-1">
                 These failures have reached threshold D (recurrence count ≥ 5) and represent systemic patterns requiring human review. They have been flagged in the audit log as root-pattern escalations.
               </div>
             </div>
           </div>
           {escalationsQuery.isLoading ? (
-            <div className="text-sm text-white/40" data-testid="escalations-loading">Loading escalations...</div>
+            <div className="text-sm text-muted-foreground/60" data-testid="escalations-loading">Loading escalations...</div>
           ) : escalationsQuery.data?.escalations.length === 0 ? (
-            <div className="text-sm text-white/30 text-center py-8" data-testid="no-escalations">
+            <div className="text-sm text-muted-foreground/60 text-center py-8" data-testid="no-escalations">
               No root-pattern escalations yet. These appear when a failure code exceeds threshold D (5+ recurrences).
             </div>
           ) : (
@@ -398,19 +398,19 @@ export default function HardeningDashboard() {
                     <div className="flex items-center gap-3 mb-2">
                       <Siren className="w-4 h-4 text-red-500 flex-shrink-0" />
                       <FailureCodeBadge code={failureCode} />
-                      <span className="text-xs text-white/60">
+                      <span className="text-xs text-muted-foreground">
                         {FAILURE_CODE_LABELS[failureCode] || failureCode}
                       </span>
                       <Badge variant="outline" className="border-red-600 text-red-400 text-xs ml-auto">
                         THRESHOLD D
                       </Badge>
                     </div>
-                    <div className="flex items-center gap-6 text-xs text-white/40 ml-7">
+                    <div className="flex items-center gap-6 text-xs text-muted-foreground/60 ml-7">
                       {recurrenceCount !== null && <span>Recurrences: <span className="text-red-400 font-mono">{recurrenceCount}×</span></span>}
                       {severityAverage !== null && <span>Avg severity: <span className="font-mono">{severityAverage.toFixed(1)}</span></span>}
                       {sessionId && <span>Session #{sessionId}</span>}
                     </div>
-                    <div className="text-xs text-white/20 mt-1 ml-7">
+                    <div className="text-xs text-muted-foreground/40 mt-1 ml-7">
                       {new Date(esc.createdAt).toLocaleString()}
                     </div>
                   </div>
@@ -438,10 +438,10 @@ function StatCard({
   valueClass?: string;
 }) {
   return (
-    <div className="bg-white/3 border border-white/10 rounded-lg p-4" data-testid={testId}>
+    <div className="bg-card/30 border border rounded-lg p-4" data-testid={testId}>
       <div className="flex items-center gap-2 mb-2">
         {icon}
-        <span className="text-xs text-white/40">{label}</span>
+        <span className="text-xs text-muted-foreground/60">{label}</span>
       </div>
       <div className={`text-2xl font-bold font-mono ${valueClass}`}>{value}</div>
     </div>

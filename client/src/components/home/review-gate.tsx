@@ -60,7 +60,7 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
 
   if (submitted) {
     return (
-      <div className="glass-panel rounded-xl p-5 flex items-center gap-3 animate-fade-up" style={{ borderColor: "rgba(45,212,216,0.20)" }} data-testid="widget-review-thanks">
+      <div className="rounded-xl p-5 flex items-center gap-3 animate-fade-up" style={{ borderColor: "rgba(45,212,216,0.20)" }} data-testid="widget-review-thanks">
         <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: "rgba(45,212,216,0.92)" }} />
         <div>
           <div className="text-sm font-semibold" style={{ color: "rgba(45,212,216,0.92)" }}>Review submitted. Thank you.</div>
@@ -74,7 +74,7 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
   const selectClass = `${fieldClass} appearance-none cursor-pointer`;
 
   return (
-    <div className="glass-panel rounded-xl p-5 space-y-4 animate-fade-up" style={{ borderColor: "rgba(45,212,216,0.10)" }} data-testid="widget-review">
+    <div className="rounded-xl p-5 space-y-4 animate-fade-up" style={{ borderColor: "rgba(45,212,216,0.10)" }} data-testid="widget-review">
       <div className="flex items-start gap-3">
         <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5"
           style={{ border: "1px solid rgba(45,212,216,0.92)", background: "rgba(45,212,216,0.08)" }}>

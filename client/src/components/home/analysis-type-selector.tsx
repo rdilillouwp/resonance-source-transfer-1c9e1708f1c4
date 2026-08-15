@@ -46,7 +46,7 @@ export function AnalysisTypeSelector({
             disabled={disabled}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all min-w-0 flex-1 cursor-pointer ${
               analysisType
-                ? "border-[#00e5ff]/25 bg-[#00e5ff]/[0.06] text-white/80 hover:border-[#00e5ff]/40 hover:bg-[#00e5ff]/[0.09]"
+                ? "border-[#2DD4D8]/25 bg-[#2DD4D8]/[0.06] text-white/80 hover:border-[#2DD4D8]/40 hover:bg-[#2DD4D8]/[0.09]"
                 : "border-white/15 bg-white/[0.05] text-white/70 hover:border-white/25 hover:bg-white/[0.08] hover:text-white/80"
             } disabled:opacity-40 disabled:cursor-not-allowed`}
           >
@@ -121,10 +121,10 @@ export function AnalysisTypeSelector({
                   }}
                   className={`relative text-left px-3 py-2.5 rounded-lg border transition-all group ${
                     cat.isFullProtocol
-                      ? "border-[#00e5ff]/35 hover:border-[#00e5ff]/55 shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+                      ? "border-[#2DD4D8]/35 hover:border-[#2DD4D8]/55 shadow-[0_0_12px_rgba(45,212,216,0.08)]"
                       : "border-white/8 bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/15"
                   }`}
-                  style={cat.isFullProtocol ? { background: "rgba(0,229,255,0.04)" } : undefined}
+                  style={cat.isFullProtocol ? { background: "rgba(45,212,216,0.04)" } : undefined}
                 >
                   <div className="text-sm text-white/75 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
                   <div className="text-sm text-white/55 leading-relaxed line-clamp-2">{cat.description}</div>

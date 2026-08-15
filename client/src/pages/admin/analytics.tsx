@@ -75,9 +75,9 @@ interface AnalyticsData {
 
 type DatePreset = "7d" | "30d" | "90d" | "all";
 
-const CYAN = "rgba(0,229,255,";
+const CYAN = "rgba(45,212,216,";
 const CHART_COLORS = {
-  completed: "#00e5ff",
+  completed: "rgba(45,212,216,1)",
   hardlocked: "#ef4444",
   failed: "#6b7280",
   total: "#0097a7",
@@ -86,14 +86,14 @@ const CHART_COLORS = {
 const RISK_BUCKET_COLORS = [
   "#ef4444", "#e11d48", "#f59e0b", "#eab308",
   "#84cc16", "#22c55e", "#14b8a6", "#06b6d4",
-  "#3b82f6", "#00e5ff",
+  "#3b82f6", "rgba(45,212,216,1)",
 ];
 
 function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ name: string; value: number; color: string }>; label?: string }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-lg px-3 py-2 text-xs font-mono shadow-xl" style={{ background: "#1a1a2e", border: `1px solid ${CYAN}0.2)` }}>
-      <div className="text-white/65 mb-1">{label}</div>
+      <div className="text-muted-foreground mb-1">{label}</div>
       {payload.map((p, i) => (
         <div key={i} className="flex items-center gap-2">
           <div className="w-2 h-2 rounded-full" style={{ background: p.color }} />
@@ -165,7 +165,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                 className="px-3 py-1.5 rounded-md text-xs font-mono font-bold tracking-wider transition-all duration-200"
                 style={{
                   background: preset === key && !customFrom ? `${CYAN}0.15)` : "transparent",
-                  color: preset === key && !customFrom ? "#00e5ff" : "rgba(255,255,255,0.3)",
+                  color: preset === key && !customFrom ? "rgba(45,212,216,1)" : "rgba(255,255,255,0.3)",
                   border: preset === key && !customFrom ? `1px solid ${CYAN}0.25)` : "1px solid transparent",
                 }}
               >
@@ -183,7 +183,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                 className="px-3 py-1.5 rounded-md text-xs font-mono font-bold tracking-wider transition-all duration-200"
                 style={{
                   background: bucketMode === m ? `${CYAN}0.15)` : "transparent",
-                  color: bucketMode === m ? "#00e5ff" : "rgba(255,255,255,0.3)",
+                  color: bucketMode === m ? "rgba(45,212,216,1)" : "rgba(255,255,255,0.3)",
                   border: bucketMode === m ? `1px solid ${CYAN}0.25)` : "1px solid transparent",
                 }}
               >
@@ -198,16 +198,16 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
               onChange={(e) => setCustomFrom(e.target.value)}
               data-testid="input-date-from"
               className="px-2 py-1 rounded text-xs font-mono bg-transparent border"
-              style={{ color: "#00e5ff", borderColor: `${CYAN}0.15)` }}
+              style={{ color: "rgba(45,212,216,1)", borderColor: `${CYAN}0.15)` }}
             />
-            <span className="text-white/55 text-xs">to</span>
+            <span className="text-muted-foreground text-xs">to</span>
             <input
               type="date"
               value={customTo}
               onChange={(e) => setCustomTo(e.target.value)}
               data-testid="input-date-to"
               className="px-2 py-1 rounded text-xs font-mono bg-transparent border"
-              style={{ color: "#00e5ff", borderColor: `${CYAN}0.15)` }}
+              style={{ color: "rgba(45,212,216,1)", borderColor: `${CYAN}0.15)` }}
             />
           </div>
         </div>
@@ -240,7 +240,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
           </div>
         </div>
       ) : error ? (
-        <Card className="glass-panel border-red-900/30">
+        <Card className="border-red-900/30">
           <CardContent className="p-6 text-center text-sm text-red-400" data-testid="error-analytics">
             Failed to load analytics. Ensure you are authenticated as admin.
           </CardContent>
@@ -256,11 +256,11 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
 
           <Collapsible open={chartsOpen} onOpenChange={setChartsOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Charts & Trends ({data.timeSeries.length} data points)</span>
-              {chartsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+              <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">Charts &amp; Trends ({data.timeSeries.length} data points)</span>
+              {chartsOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
-          <Card className="glass-panel overflow-hidden" data-testid="chart-time-series">
+          <Card className="overflow-hidden" data-testid="chart-time-series">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-4">
                 <TrendingUp className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
@@ -269,7 +269,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                 </span>
               </div>
               {data.timeSeries.length === 0 ? (
-                <div className="flex items-center justify-center py-12 text-white/50 text-sm font-mono">No data for this period</div>
+                <div className="flex items-center justify-center py-12 text-muted-foreground text-sm font-mono">No data for this period</div>
               ) : (
                 <ResponsiveContainer width="100%" height={280}>
                   <AreaChart data={data.timeSeries} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
@@ -297,7 +297,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
           </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card className="glass-panel overflow-hidden" data-testid="chart-model-performance">
+            <Card className="overflow-hidden" data-testid="chart-model-performance">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-4">
                   <BarChart3 className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
@@ -306,7 +306,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                   </span>
                 </div>
                 {data.modelPerformance.length === 0 ? (
-                  <div className="flex items-center justify-center py-12 text-white/50 text-sm font-mono">No model data</div>
+                  <div className="flex items-center justify-center py-12 text-muted-foreground text-sm font-mono">No model data</div>
                 ) : (
                   <>
                     <ResponsiveContainer width="100%" height={220}>
@@ -325,12 +325,12 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                         <div key={m.provider} className="flex items-center justify-between px-2 py-1.5 rounded-lg"
                           style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}
                           data-testid={`model-stat-${m.provider}`}>
-                          <span className="text-xs font-mono font-bold text-white/75">{m.provider}</span>
-                          <div className="flex items-center gap-4 text-xs font-mono text-white/55">
+                          <span className="text-xs font-mono font-bold text-foreground">{m.provider}</span>
+                          <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground">
                             <span>Success: <strong className="text-green-400/80">{m.successRate}%</strong></span>
                             <span>Avg Retries: <strong className="text-amber-400/80">{m.avgRetries}</strong></span>
                             <span>Avg Time: <strong className="text-blue-400/80">{m.avgExecutionTimeSec > 0 ? `${m.avgExecutionTimeSec}s` : "-"}</strong></span>
-                            <span>Tokens: <strong className="text-white/65">{m.totalTokens.toLocaleString()}</strong></span>
+                            <span>Tokens: <strong className="text-foreground">{m.totalTokens.toLocaleString()}</strong></span>
                           </div>
                         </div>
                       ))}
@@ -340,7 +340,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
               </CardContent>
             </Card>
 
-            <Card className="glass-panel overflow-hidden" data-testid="chart-risk-distribution">
+            <Card className="overflow-hidden" data-testid="chart-risk-distribution">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-4">
                   <Shield className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
@@ -349,7 +349,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                   </span>
                 </div>
                 {data.riskDistribution.every(b => b.count === 0) ? (
-                  <div className="flex items-center justify-center py-12 text-white/50 text-sm font-mono">No data</div>
+                  <div className="flex items-center justify-center py-12 text-muted-foreground text-sm font-mono">No data</div>
                 ) : (
                   <ResponsiveContainer width="100%" height={220}>
                     <BarChart data={data.riskDistribution} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
@@ -373,55 +373,55 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
 
           <Collapsible open={usersOpen} onOpenChange={setUsersOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Top Users ({data.topUsers.length} entries)</span>
-              {usersOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+              <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">Top Users ({data.topUsers.length} entries)</span>
+              {usersOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
-          <Card className="glass-panel overflow-hidden" data-testid="table-top-users">
+          <Card className="overflow-hidden" data-testid="table-top-users">
             <CardContent className="p-0">
-              <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-                <Users className="w-4 h-4 text-white/50" />
-                <span className="text-sm font-mono text-white/75">Top Users</span>
-                <span className="text-xs font-mono text-white/50 ml-auto">{data.topUsers.length} entries</span>
+              <div className="px-4 py-3 border-b flex items-center gap-2">
+                <Users className="w-4 h-4 text-muted-foreground" />
+                <span className="text-sm text-foreground">Top Users</span>
+                <span className="text-xs font-mono text-muted-foreground ml-auto">{data.topUsers.length} entries</span>
               </div>
               <div className="overflow-x-auto">
                 <div className="min-w-[600px]">
-                  <div className="grid grid-cols-6 px-4 py-2 bg-black/30 border-b border-white/5">
-                    <span className="text-xs font-mono text-white/55 uppercase">Identity</span>
-                    <span className="text-xs font-mono text-white/55 uppercase">IP Address</span>
-                    <span className="text-xs font-mono text-white/55 uppercase text-right">Runs</span>
-                    <span className="text-xs font-mono text-white/55 uppercase text-right">Blocked</span>
-                    <span className="text-xs font-mono text-white/55 uppercase text-right">Retries</span>
-                    <span className="text-xs font-mono text-white/55 uppercase text-right">Status</span>
+                  <div className="grid grid-cols-6 px-4 py-2 bg-card border-b">
+                    <span className="text-xs font-mono text-muted-foreground uppercase">Identity</span>
+                    <span className="text-xs font-mono text-muted-foreground uppercase">IP Address</span>
+                    <span className="text-xs font-mono text-muted-foreground uppercase text-right">Runs</span>
+                    <span className="text-xs font-mono text-muted-foreground uppercase text-right">Blocked</span>
+                    <span className="text-xs font-mono text-muted-foreground uppercase text-right">Retries</span>
+                    <span className="text-xs font-mono text-muted-foreground uppercase text-right">Status</span>
                   </div>
                   {data.topUsers.length === 0 ? (
-                    <div className="flex items-center justify-center py-10 text-white/50 text-sm font-mono">No user data</div>
+                    <div className="flex items-center justify-center py-10 text-muted-foreground text-sm font-mono">No user data</div>
                   ) : (
                     (showAllUsers ? data.topUsers : data.topUsers.slice(0, TOP_USER_LIMIT)).map((user, i) => (
                       <div
                         key={user.ip}
-                        className={`grid grid-cols-6 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors cursor-pointer ${
+                        className={`grid grid-cols-6 px-4 py-2.5 border-b text-xs font-mono transition-colors cursor-pointer ${
                           i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                         } hover:bg-white/[0.04]`}
                         data-testid={`row-top-user-${i}`}
                         onClick={() => { setSelectedUserIp(user.ip); setSelectedUserName(user.accessLabel || user.accessCode || undefined); }}
                       >
-                        <span className="text-white/75 truncate">
+                        <span className="text-foreground truncate">
                           {user.accessCode ? (
                             <span className="text-cyan-400/80">{user.accessLabel || user.accessCode}</span>
                           ) : (
-                            <span className="text-white/55 italic">No code</span>
+                            <span className="text-muted-foreground italic">No code</span>
                           )}
                           {user.city && (
-                            <span className="text-xs text-white/55 ml-1.5">{user.city}, {user.countryCode || user.country}</span>
+                            <span className="text-xs text-muted-foreground ml-1.5">{user.city}, {user.countryCode || user.country}</span>
                           )}
                         </span>
-                        <span className="text-white/55 truncate font-mono text-xs">
+                        <span className="text-muted-foreground truncate font-mono text-xs">
                           {user.ip}
                           {user.isVpn && <span className="text-amber-400/60 ml-1 text-xs">VPN</span>}
                         </span>
-                        <span className="text-white/55 text-right">{user.sessionCount}</span>
-                        <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-white/55"}`}>
+                        <span className="text-muted-foreground text-right">{user.sessionCount}</span>
+                        <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-muted-foreground"}`}>
                           {user.hardlocks > 0 ? (
                             <Link
                               href={`/usage?ip=${encodeURIComponent(user.ip)}`}
@@ -433,7 +433,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                             </Link>
                           ) : user.hardlocks}
                         </span>
-                        <span className={`text-right ${user.totalRetries > 5 ? "text-amber-400/80" : "text-white/55"}`}>{user.totalRetries}</span>
+                        <span className={`text-right ${user.totalRetries > 5 ? "text-amber-400/80" : "text-muted-foreground"}`}>{user.totalRetries}</span>
                         <span className="text-right">
                           {user.riskFlag ? (
                             <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-red-400 border-red-500/25 bg-red-500/10">
@@ -449,15 +449,15 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                     ))
                   )}
                   {data.topUsers.length > TOP_USER_LIMIT && !showAllUsers && (
-                    <div className="flex justify-center py-3 border-t border-white/5">
-                      <button className="text-xs font-mono text-white/55 hover:text-white/75 transition-colors" onClick={() => setShowAllUsers(true)} data-testid="button-show-all-users">
+                    <div className="flex justify-center py-3 border-t border-border">
+                      <button className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors" onClick={() => setShowAllUsers(true)} data-testid="button-show-all-users">
                         Show all {data.topUsers.length} users
                       </button>
                     </div>
                   )}
                   {showAllUsers && data.topUsers.length > TOP_USER_LIMIT && (
-                    <div className="flex justify-center py-3 border-t border-white/5">
-                      <button className="text-xs font-mono text-white/55 hover:text-white/75 transition-colors" onClick={() => setShowAllUsers(false)} data-testid="button-collapse-users">
+                    <div className="flex justify-center py-3 border-t border-border">
+                      <button className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors" onClick={() => setShowAllUsers(false)} data-testid="button-collapse-users">
                         Show fewer
                       </button>
                     </div>
@@ -485,22 +485,22 @@ function StatCard({ icon: Icon, label, value, sub, color }: {
   color: "violet" | "green" | "red" | "blue";
 }) {
   const colorMap = {
-    violet: { from: "from-violet-500/10", iconBg: "bg-violet-500/10", iconBorder: "border-violet-500/20", iconColor: "text-violet-400", valueColor: "text-white/90" },
-    green: { from: "from-green-500/10", iconBg: "bg-green-500/10", iconBorder: "border-green-500/20", iconColor: "text-green-400", valueColor: "text-green-400" },
-    red: { from: "from-red-500/10", iconBg: "bg-red-500/10", iconBorder: "border-red-500/20", iconColor: "text-red-400", valueColor: "text-red-400" },
-    blue: { from: "from-blue-500/10", iconBg: "bg-blue-500/10", iconBorder: "border-blue-500/20", iconColor: "text-blue-400", valueColor: "text-white/90" },
+    violet: { iconBg: "bg-violet-500/10", iconBorder: "border-violet-500/20", iconColor: "text-violet-400", valueColor: "text-foreground" },
+    green: { iconBg: "bg-green-500/10", iconBorder: "border-green-500/20", iconColor: "text-green-400", valueColor: "text-green-400" },
+    red: { iconBg: "bg-red-500/10", iconBorder: "border-red-500/20", iconColor: "text-red-400", valueColor: "text-red-400" },
+    blue: { iconBg: "bg-blue-500/10", iconBorder: "border-blue-500/20", iconColor: "text-blue-400", valueColor: "text-foreground" },
   };
   const c = colorMap[color];
   return (
-    <Card className={`glass-panel bg-gradient-to-br ${c.from} to-transparent`} data-testid={`stat-${label.toLowerCase().replace(/\s+/g, "-")}`}>
+    <Card className="bg-card" data-testid={`stat-${label.toLowerCase().replace(/\s+/g, "-")}`}>
       <CardContent className="p-4 flex items-start gap-3">
         <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${c.iconBg} border ${c.iconBorder}`}>
           <Icon className={`w-4 h-4 ${c.iconColor}`} />
         </div>
         <div>
-          <p className="text-xs font-mono text-white/55 uppercase tracking-wider">{label}</p>
+          <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">{label}</p>
           <p className={`text-2xl font-mono font-bold mt-0.5 ${c.valueColor}`}>{value.toLocaleString()}</p>
-          {sub && <p className="text-xs font-mono text-white/55 mt-1">{sub}</p>}
+          {sub && <p className="text-xs font-mono text-muted-foreground mt-1">{sub}</p>}
         </div>
       </CardContent>
     </Card>

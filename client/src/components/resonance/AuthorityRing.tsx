@@ -96,10 +96,10 @@ export function AuthorityRing({
                 <path key={`tr${i}`}
                   d={`M ${CX + trR * Math.cos(a1)} ${CY + trR * Math.sin(a1)} A ${trR} ${trR} 0 0 1 ${CX + trR * Math.cos(a2)} ${CY + trR * Math.sin(a2)}`}
                   fill="none"
-                  stroke={hardlockSeize ? "#8B0000" : retryStutter ? VALIDATION_RING_COLOR.color : "#00e5ff"}
+                  stroke={hardlockSeize ? "#8B0000" : retryStutter ? VALIDATION_RING_COLOR.color : "#2DD4D8"}
                   strokeWidth={active ? 2 : 1}
                   strokeOpacity={active ? 0.6 : 0.2}
-                  style={active ? { filter: hardlockSeize ? "drop-shadow(0 0 4px rgba(139,0,0,0.6))" : retryStutter ? "drop-shadow(0 0 4px rgba(245,158,11,0.6))" : "drop-shadow(0 0 4px rgba(0,229,255,0.6))" } : undefined} />
+                  style={active ? { filter: hardlockSeize ? "drop-shadow(0 0 4px rgba(139,0,0,0.6))" : retryStutter ? "drop-shadow(0 0 4px rgba(245,158,11,0.6))" : "drop-shadow(0 0 4px rgba(45,212,216,0.6))" } : undefined} />
               );
             })}
           </g>

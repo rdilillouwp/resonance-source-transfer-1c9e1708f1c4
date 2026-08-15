@@ -69,7 +69,7 @@ export function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number;
 
   if (isLoading) {
     return (
-      <div className="glass-panel rounded-xl p-4 flex items-center gap-3 animate-fade-up" data-testid="panel-raw-phases-loading">
+      <div className="rounded-xl p-4 flex items-center gap-3 animate-fade-up" data-testid="panel-raw-phases-loading">
         <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(45,212,216,0.92)" }} />
         <span className="text-xs" style={{ color: "rgba(45,212,216,0.95)" }}>Loading raw phase outputs…</span>
       </div>
@@ -89,7 +89,7 @@ export function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number;
       </div>
       <div className="space-y-3">
         {outputs.map((phase, i) => (
-          <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
+          <div key={i} className="rounded-xl border border-white/5 overflow-hidden">
             <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02] flex items-center justify-between">
               <span className="text-sm text-white/55 tracking-widest uppercase">
                 {`Step ${i + 1}`}
@@ -126,7 +126,7 @@ export function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: num
 
   if (isLoading) {
     return (
-      <div className="glass-panel rounded-xl p-6 flex items-center justify-center gap-3 animate-fade-up" data-testid="panel-system-artifacts-loading">
+      <div className="rounded-xl p-6 flex items-center justify-center gap-3 animate-fade-up" data-testid="panel-system-artifacts-loading">
         <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(45,212,216,0.92)" }} />
         <span className="text-xs" style={{ color: "rgba(45,212,216,0.95)" }}>Assembling system artifacts…</span>
       </div>
@@ -135,7 +135,7 @@ export function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: num
 
   if (isError || !bundle) {
     return (
-      <div className="glass-panel rounded-xl p-4 flex items-center gap-3 animate-fade-up" style={{ borderColor: "rgba(255,92,92,0.15)" }} data-testid="panel-system-artifacts-error">
+      <div className="rounded-xl p-4 flex items-center gap-3 animate-fade-up" style={{ borderColor: "rgba(255,92,92,0.15)" }} data-testid="panel-system-artifacts-error">
         <AlertCircle className="w-4 h-4 shrink-0" style={{ color: "rgba(255,92,92,0.50)" }} />
         <span className="text-xs" style={{ color: "rgba(169,176,184,0.80)" }}>System artifacts not available for this session.</span>
       </div>

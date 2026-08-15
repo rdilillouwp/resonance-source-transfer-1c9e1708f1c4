@@ -68,7 +68,7 @@ export function ActiveRadialTicks({ activePhaseNum, activeRadialTicks, midAngle 
           <line key={`rt${i}`}
             x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
             x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
-            stroke="#00e5ff" strokeOpacity={0.4 - i * 0.06} strokeWidth="0.6"
+            stroke="#2DD4D8" strokeOpacity={0.4 - i * 0.06} strokeWidth="0.6"
             className="cog-radial-tick"
             style={{ animationDelay: `${i * 40}ms` }} />
         );

@@ -27,7 +27,7 @@ function PhaseCard({ phase, index }: { phase: any; index: number }) {
               <div className="flex items-center gap-2">
                 <span className="font-medium text-sm truncate">{phase.name}</span>
                 {FRONT_FACING_PHASE_LABELS[index + 1] && (
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0" style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0" style={{ background: "rgba(45,212,216,0.08)", color: "rgba(45,212,216,0.55)", border: "1px solid rgba(45,212,216,0.15)" }}>
                     {FRONT_FACING_PHASE_LABELS[index + 1]}
                   </span>
                 )}
@@ -113,7 +113,7 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
   return (
     <div className="space-y-6">
       {/* Protocol Header */}
-      <Card className="glass-panel border-t-4 border-t-primary">
+      <Card className="border-t-4 border-t-primary">
         <CardHeader>
           <div className="flex items-start justify-between">
             <div>
@@ -204,7 +204,7 @@ export default function Protocols({ embedded }: { embedded?: boolean } = {}) {
       <SectionHelper text="Run rules define the step-by-step process each analysis follows. Each rule set contains phases with specific checks and retry limits." />
 
       {!protocols?.length ? (
-        <Card className="glass-panel">
+        <Card className="">
           <CardContent className="flex flex-col items-center justify-center p-12 text-center">
             <Shield className="w-12 h-12 text-muted-foreground/50 mb-4" />
             <h3 className="text-lg font-medium">No protocols found</h3>
@@ -217,7 +217,7 @@ export default function Protocols({ embedded }: { embedded?: boolean } = {}) {
             const def = (protocol.definition as ProtocolDefinition);
             const phases = def?.phases || [];
             return (
-              <Card key={protocol.id} className="glass-panel hover:border-primary/30 transition-colors cursor-pointer" data-testid={`card-protocol-${protocol.id}`} onClick={() => setSelectedId(protocol.id)}>
+              <Card key={protocol.id} className="hover:border-primary/30 transition-colors cursor-pointer" data-testid={`card-protocol-${protocol.id}`} onClick={() => setSelectedId(protocol.id)}>
                 <CardContent className="p-5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">

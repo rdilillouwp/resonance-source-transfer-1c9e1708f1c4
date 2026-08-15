@@ -34,7 +34,7 @@ interface AggregateData {
   categoryBreakdown: Record<string, { pipelineWins: number; singlePassWins: number; ties: number; total: number }>;
 }
 
-const CYAN = "rgba(0,229,255,";
+const CYAN = "rgba(45,212,216,";
 
 export default function AdminEvaluations({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
@@ -106,14 +106,14 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-white/90">Human Evaluations</h2>
-            <p className="text-xs text-white/50 font-mono">Blind A/B comparison interface for human reviewers</p>
+            <p className="text-xs text-muted-foreground font-mono">Blind A/B comparison interface for human reviewers</p>
           </div>
           <Button
             onClick={() => setShowCreate(!showCreate)}
             data-testid="button-create-evaluation"
             size="sm"
             className="gap-1.5"
-            style={{ background: `${CYAN}0.15)`, color: "#00e5ff", border: `1px solid ${CYAN}0.25)` }}
+            style={{ background: `${CYAN}0.15)`, color: "#2DD4D8", border: `1px solid ${CYAN}0.25)` }}
           >
             <Plus className="w-3.5 h-3.5" />
             New Evaluation
@@ -123,13 +123,13 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
 
       {embedded && (
         <div className="flex items-center justify-between">
-          <p className="text-xs text-white/50 font-mono">Blind A/B comparison: human reviewers rate outputs without knowing which system produced them</p>
+          <p className="text-xs text-muted-foreground font-mono">Blind A/B comparison: human reviewers rate outputs without knowing which system produced them</p>
           <Button
             onClick={() => setShowCreate(!showCreate)}
             data-testid="button-create-evaluation"
             size="sm"
             className="gap-1.5"
-            style={{ background: `${CYAN}0.15)`, color: "#00e5ff", border: `1px solid ${CYAN}0.25)` }}
+            style={{ background: `${CYAN}0.15)`, color: "#2DD4D8", border: `1px solid ${CYAN}0.25)` }}
           >
             <Plus className="w-3.5 h-3.5" />
             New Evaluation
@@ -138,29 +138,29 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
       )}
 
       {showCreate && (
-        <Card className="glass-panel" data-testid="form-create-evaluation">
+        <Card className="" data-testid="form-create-evaluation">
           <CardContent className="p-4 space-y-4">
             <div className="grid grid-cols-1 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-mono text-white/55 uppercase">Input Text</label>
+                <label className="text-xs font-mono text-muted-foreground uppercase">Input Text</label>
                 <textarea
                   value={createForm.inputText}
                   onChange={(e) => setCreateForm(f => ({ ...f, inputText: e.target.value }))}
                   data-testid="input-eval-input-text"
                   rows={3}
-                  className="w-full px-3 py-2 rounded-lg text-sm font-mono bg-black/30 border border-white/10 text-white/80 resize-none focus:outline-none focus:ring-1 focus:ring-cyan-500/30"
+                  className="w-full px-3 py-2 rounded-lg text-sm font-mono bg-card/60 border border text-foreground/80 resize-none focus:outline-none focus:ring-1 focus:ring-cyan-500/30"
                   placeholder="The original input/prompt to evaluate..."
                 />
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <label className="text-xs font-mono text-white/55 uppercase">Single-Pass Output</label>
+                    <label className="text-xs font-mono text-muted-foreground uppercase">Single-Pass Output</label>
                     <select
                       value={createForm.outputASource}
                       onChange={(e) => setCreateForm(f => ({ ...f, outputASource: e.target.value }))}
                       data-testid="select-output-a-source"
-                      className="text-xs font-mono bg-black/30 border border-white/10 rounded px-2 py-0.5 text-white/60"
+                      className="text-xs font-mono bg-card/60 border border rounded px-2 py-0.5 text-muted-foreground"
                     >
                       <option value="single_pass">single_pass</option>
                       <option value="pipeline">pipeline</option>
@@ -171,18 +171,18 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
                     onChange={(e) => setCreateForm(f => ({ ...f, outputA: e.target.value }))}
                     data-testid="input-eval-output-a"
                     rows={4}
-                    className="w-full px-3 py-2 rounded-lg text-sm font-mono bg-black/30 border border-white/10 text-white/80 resize-none focus:outline-none focus:ring-1 focus:ring-cyan-500/30"
+                    className="w-full px-3 py-2 rounded-lg text-sm font-mono bg-card/60 border border text-foreground/80 resize-none focus:outline-none focus:ring-1 focus:ring-cyan-500/30"
                     placeholder="First output..."
                   />
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <label className="text-xs font-mono text-white/55 uppercase">Pipeline Output</label>
+                    <label className="text-xs font-mono text-muted-foreground uppercase">Pipeline Output</label>
                     <select
                       value={createForm.outputBSource}
                       onChange={(e) => setCreateForm(f => ({ ...f, outputBSource: e.target.value }))}
                       data-testid="select-output-b-source"
-                      className="text-xs font-mono bg-black/30 border border-white/10 rounded px-2 py-0.5 text-white/60"
+                      className="text-xs font-mono bg-card/60 border border rounded px-2 py-0.5 text-muted-foreground"
                     >
                       <option value="pipeline">pipeline</option>
                       <option value="single_pass">single_pass</option>
@@ -193,19 +193,19 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
                     onChange={(e) => setCreateForm(f => ({ ...f, outputB: e.target.value }))}
                     data-testid="input-eval-output-b"
                     rows={4}
-                    className="w-full px-3 py-2 rounded-lg text-sm font-mono bg-black/30 border border-white/10 text-white/80 resize-none focus:outline-none focus:ring-1 focus:ring-cyan-500/30"
+                    className="w-full px-3 py-2 rounded-lg text-sm font-mono bg-card/60 border border text-foreground/80 resize-none focus:outline-none focus:ring-1 focus:ring-cyan-500/30"
                     placeholder="Second output..."
                   />
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-mono text-white/55 uppercase">Category (optional)</label>
+                <label className="text-xs font-mono text-muted-foreground uppercase">Category (optional)</label>
                 <input
                   type="text"
                   value={createForm.category}
                   onChange={(e) => setCreateForm(f => ({ ...f, category: e.target.value }))}
                   data-testid="input-eval-category"
-                  className="w-full px-3 py-2 rounded-lg text-sm font-mono bg-black/30 border border-white/10 text-white/80 focus:outline-none focus:ring-1 focus:ring-cyan-500/30"
+                  className="w-full px-3 py-2 rounded-lg text-sm font-mono bg-card/60 border border text-foreground/80 focus:outline-none focus:ring-1 focus:ring-cyan-500/30"
                   placeholder="e.g., technical, creative, analytical..."
                 />
               </div>
@@ -246,31 +246,31 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card className="glass-panel" data-testid="card-win-rates">
+            <Card className="" data-testid="card-win-rates">
               <CardContent className="p-4 space-y-3">
-                <h4 className="text-xs font-mono text-white/55 uppercase tracking-wider">Unblinded Win Rates</h4>
+                <h4 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Unblinded Win Rates</h4>
                 <div className="space-y-2">
-                  <WinBar label="Pipeline (RESONANCE)" pct={aggregate.unblindedWinRates.pipeline} color="#00e5ff" />
+                  <WinBar label="Pipeline (RESONANCE)" pct={aggregate.unblindedWinRates.pipeline} color="#2DD4D8" />
                   <WinBar label="Single Pass" pct={aggregate.unblindedWinRates.singlePass} color="#6b7280" />
                   <WinBar label="Tie" pct={aggregate.unblindedWinRates.tie} color="#eab308" />
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="glass-panel" data-testid="card-metric-comparison">
+            <Card className="" data-testid="card-metric-comparison">
               <CardContent className="p-4 space-y-3">
-                <h4 className="text-xs font-mono text-white/55 uppercase tracking-wider">Per-Metric Averages (unblinded)</h4>
+                <h4 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Per-Metric Averages (unblinded)</h4>
                 {aggregate.pipelineMetrics && aggregate.singlePassMetrics ? (
                   <div className="space-y-2">
                     {(["depth", "accuracy", "specificity", "actionability"] as const).map((metric) => (
                       <div key={metric} className="flex items-center justify-between text-xs font-mono">
-                        <span className="text-white/55 capitalize w-24">{metric}</span>
+                        <span className="text-muted-foreground capitalize w-24">{metric}</span>
                         <div className="flex items-center gap-3">
                           <span className="text-cyan-400" data-testid={`text-pipeline-${metric}`}>
                             Pipeline: {aggregate.pipelineMetrics![metric].toFixed(1)}
                           </span>
-                          <span className="text-white/40">vs</span>
-                          <span className="text-white/60" data-testid={`text-singlepass-${metric}`}>
+                          <span className="text-muted-foreground/60">vs</span>
+                          <span className="text-muted-foreground" data-testid={`text-singlepass-${metric}`}>
                             Single: {aggregate.singlePassMetrics![metric].toFixed(1)}
                           </span>
                           {aggregate.pipelineMetrics![metric] > aggregate.singlePassMetrics![metric] && (
@@ -281,26 +281,26 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-white/40 font-mono">No metric data yet</p>
+                  <p className="text-xs text-muted-foreground/60 font-mono">No metric data yet</p>
                 )}
               </CardContent>
             </Card>
           </div>
 
           {Object.keys(aggregate.categoryBreakdown).length > 0 && (
-            <Card className="glass-panel" data-testid="card-category-breakdown">
+            <Card className="" data-testid="card-category-breakdown">
               <CardContent className="p-4 space-y-3">
-                <h4 className="text-xs font-mono text-white/55 uppercase tracking-wider">Per-Category Breakdown</h4>
+                <h4 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Per-Category Breakdown</h4>
                 <div className="space-y-1.5">
                   {Object.entries(aggregate.categoryBreakdown).map(([cat, data]) => (
                     <div key={cat} className="flex items-center justify-between px-2 py-1.5 rounded-lg text-xs font-mono"
                       style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}
                       data-testid={`row-category-${cat}`}
                     >
-                      <span className="text-white/70 capitalize">{cat}</span>
-                      <div className="flex items-center gap-4 text-white/55">
+                      <span className="text-foreground/70 capitalize">{cat}</span>
+                      <div className="flex items-center gap-4 text-muted-foreground">
                         <span>Pipeline: <strong className="text-cyan-400">{data.pipelineWins}</strong></span>
-                        <span>Single: <strong className="text-white/70">{data.singlePassWins}</strong></span>
+                        <span>Single: <strong className="text-foreground/70">{data.singlePassWins}</strong></span>
                         <span>Ties: <strong className="text-yellow-400/70">{data.ties}</strong></span>
                         <span>Total: {data.total}</span>
                       </div>
@@ -312,8 +312,8 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
           )}
         </>
       ) : aggregate ? (
-        <Card className="glass-panel">
-          <CardContent className="p-6 text-center text-sm text-white/50 font-mono" data-testid="text-no-responses">
+        <Card className="">
+          <CardContent className="p-6 text-center text-sm text-muted-foreground font-mono" data-testid="text-no-responses">
             No evaluation responses yet. Create evaluation sets and share the links with reviewers.
           </CardContent>
         </Card>
@@ -321,10 +321,10 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
 
       <Collapsible open={setsOpen} onOpenChange={setSetsOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-          <span className="text-xs font-mono text-white/55 uppercase tracking-widest">
+          <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">
             Evaluation Sets ({sets?.length ?? 0})
           </span>
-          {setsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+          {setsOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
         </CollapsibleTrigger>
         <CollapsibleContent>
           {setsLoading ? (
@@ -336,28 +336,28 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
           ) : sets && sets.length > 0 ? (
             <div className="space-y-3">
               {sets.map((s) => (
-                <Card key={s.id} className="glass-panel" data-testid={`card-eval-set-${s.id}`}>
+                <Card key={s.id} className="" data-testid={`card-eval-set-${s.id}`}>
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1 min-w-0 space-y-2">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-mono text-white/55">#{s.id}</span>
+                          <span className="text-xs font-mono text-muted-foreground">#{s.id}</span>
                           {s.category && (
                             <Badge variant="outline" className="h-4 px-1.5 text-[10px] text-cyan-400/70 border-cyan-500/20 bg-cyan-500/5">
                               {s.category}
                             </Badge>
                           )}
-                          <Badge variant="outline" className={`h-4 px-1.5 text-[10px] ${s.responseCount > 0 ? "text-green-400/70 border-green-500/20 bg-green-500/5" : "text-white/40 border-white/10"}`}>
+                          <Badge variant="outline" className={`h-4 px-1.5 text-[10px] ${s.responseCount > 0 ? "text-green-400/70 border-green-500/20 bg-green-500/5" : "text-muted-foreground/60 border"}`}>
                             {s.responseCount} response{s.responseCount !== 1 ? "s" : ""}
                           </Badge>
-                          <span className="text-[10px] text-white/30 font-mono">
+                          <span className="text-[10px] text-muted-foreground/60 font-mono">
                             {new Date(s.createdAt).toLocaleDateString()}
                           </span>
                         </div>
-                        <p className="text-xs text-white/60 font-mono truncate max-w-lg" data-testid={`text-eval-input-${s.id}`}>
+                        <p className="text-xs text-muted-foreground font-mono truncate max-w-lg" data-testid={`text-eval-input-${s.id}`}>
                           {s.inputText.slice(0, 120)}{s.inputText.length > 120 ? "..." : ""}
                         </p>
-                        <div className="flex items-center gap-2 text-[10px] font-mono text-white/40">
+                        <div className="flex items-center gap-2 text-[10px] font-mono text-muted-foreground/60">
                           <span>A={s.outputASource}</span>
                           <span>B={s.outputBSource}</span>
                         </div>
@@ -395,8 +395,8 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
               ))}
             </div>
           ) : (
-            <Card className="glass-panel">
-              <CardContent className="p-6 text-center text-sm text-white/50 font-mono" data-testid="text-no-eval-sets">
+            <Card className="">
+              <CardContent className="p-6 text-center text-sm text-muted-foreground font-mono" data-testid="text-no-eval-sets">
                 No evaluation sets created yet.
               </CardContent>
             </Card>
@@ -409,13 +409,13 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
 
 function StatCard({ icon: Icon, label, value, highlight }: { icon: any; label: string; value: string | number; highlight?: boolean }) {
   return (
-    <Card className="glass-panel" data-testid={`stat-${label.toLowerCase().replace(/\s+/g, "-")}`}>
+    <Card className="" data-testid={`stat-${label.toLowerCase().replace(/\s+/g, "-")}`}>
       <CardContent className="p-4 space-y-1">
         <div className="flex items-center gap-1.5">
-          <Icon className="w-3.5 h-3.5" style={{ color: highlight ? "#00e5ff" : "rgba(255,255,255,0.35)" }} />
-          <span className="text-[10px] font-mono text-white/45 uppercase tracking-wider">{label}</span>
+          <Icon className="w-3.5 h-3.5" style={{ color: highlight ? "#2DD4D8" : "rgba(255,255,255,0.35)" }} />
+          <span className="text-[10px] font-mono text-muted-foreground/60 uppercase tracking-wider">{label}</span>
         </div>
-        <div className={`text-2xl font-bold font-mono ${highlight ? "text-cyan-400" : "text-white/80"}`}>
+        <div className={`text-2xl font-bold font-mono ${highlight ? "text-cyan-400" : "text-foreground/80"}`}>
           {value}
         </div>
       </CardContent>
@@ -427,10 +427,10 @@ function WinBar({ label, pct, color }: { label: string; pct: number; color: stri
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-xs font-mono">
-        <span className="text-white/55">{label}</span>
+        <span className="text-muted-foreground">{label}</span>
         <span style={{ color }} className="font-bold">{pct}%</span>
       </div>
-      <div className="h-2 rounded-full bg-white/5 overflow-hidden">
+      <div className="h-2 rounded-full bg-card/50 overflow-hidden">
         <div
           className="h-full rounded-full transition-all duration-500"
           style={{ width: `${pct}%`, background: color }}

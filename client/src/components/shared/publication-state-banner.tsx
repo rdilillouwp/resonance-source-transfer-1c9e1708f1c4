@@ -72,13 +72,13 @@ interface VisualConfig {
 
 const VISUAL: Record<VisualKey, VisualConfig> = {
   certified: {
-    bg: "rgba(0,229,255,0.06)",
-    border: "rgba(0,229,255,0.28)",
-    fg: "#00e5ff",
-    captionFg: "rgba(0,229,255,0.75)",
-    headerFg: "rgba(0,229,255,0.88)",
+    bg: "rgba(45,212,216,0.06)",
+    border: "rgba(45,212,216,0.28)",
+    fg: "#2DD4D8",
+    captionFg: "rgba(45,212,216,0.75)",
+    headerFg: "rgba(45,212,216,0.88)",
     Icon: CheckCircle2,
-    strengthBarColor: "rgba(0,229,255,0.70)",
+    strengthBarColor: "rgba(45,212,216,0.70)",
   },
   advisory: {
     bg: "rgba(99,102,241,0.07)",

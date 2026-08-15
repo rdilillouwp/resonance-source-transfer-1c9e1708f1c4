@@ -39,9 +39,9 @@ export default function PublicResponsePreviewPage() {
             onClick={() => setSelectedId("all")}
             className="px-3 py-1.5 rounded-md text-xs"
             style={{
-              background: selectedId === "all" ? "rgba(0,229,255,0.18)" : "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(0,229,255,0.25)",
-              color: "rgba(0,229,255,0.85)",
+              background: selectedId === "all" ? "rgba(45,212,216,0.18)" : "rgba(255,255,255,0.04)",
+              border: "1px solid rgba(45,212,216,0.25)",
+              color: "rgba(45,212,216,0.85)",
             }}
             data-testid="button-preview-all"
           >
@@ -53,9 +53,9 @@ export default function PublicResponsePreviewPage() {
               onClick={() => setSelectedId(f.id)}
               className="px-3 py-1.5 rounded-md text-xs"
               style={{
-                background: selectedId === f.id ? "rgba(0,229,255,0.18)" : "rgba(255,255,255,0.04)",
-                border: "1px solid rgba(0,229,255,0.25)",
-                color: "rgba(0,229,255,0.85)",
+                background: selectedId === f.id ? "rgba(45,212,216,0.18)" : "rgba(255,255,255,0.04)",
+                border: "1px solid rgba(45,212,216,0.25)",
+                color: "rgba(45,212,216,0.85)",
               }}
               data-testid={`button-preview-${f.id}`}
             >
@@ -70,7 +70,7 @@ export default function PublicResponsePreviewPage() {
               <div className="mb-3">
                 <div
                   className="font-orbitron text-[10px] tracking-[0.2em] uppercase mb-1"
-                  style={{ color: "rgba(0,229,255,0.55)" }}
+                  style={{ color: "rgba(45,212,216,0.55)" }}
                 >
                   {f.category}
                 </div>

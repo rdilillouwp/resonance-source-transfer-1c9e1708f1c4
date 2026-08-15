@@ -146,14 +146,14 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
 
   return (
     <Card
-      className="glass-panel mb-8 overflow-hidden"
+      className="mb-8 overflow-hidden"
       style={{ border: "1px solid rgba(45,212,216,0.15)" }}
       data-testid="card-current-plan"
     >
       <CardContent className="p-6">
         <div className="flex items-center gap-2 mb-4">
-          <CreditCard className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>
+          <CreditCard className="w-4 h-4" style={{ color: "rgba(45,212,216,0.6)" }} />
+          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.6)" }}>
             Your Current Plan
           </span>
         </div>
@@ -184,7 +184,7 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
                 className="h-1.5 rounded-full transition-all"
                 style={{
                   width: `${usagePercent}%`,
-                  background: usagePercent > 90 ? "rgba(239,68,68,0.7)" : usagePercent > 70 ? "rgba(234,179,8,0.7)" : "rgba(0,229,255,0.5)",
+                  background: usagePercent > 90 ? "rgba(239,68,68,0.7)" : usagePercent > 70 ? "rgba(234,179,8,0.7)" : "rgba(45,212,216,0.5)",
                 }}
                 data-testid="bar-credits-usage"
               />
@@ -235,7 +235,7 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
                   ) : (
                     <ToggleLeft className="w-4 h-4 text-white/30 flex-shrink-0" />
                   )}
-                  <span className="text-sm font-bold text-white/70">
+                  <span className="text-sm font-bold text-foreground/70">
                     Automatic Overage
                   </span>
                   {autoOverageEnabled && (
@@ -262,7 +262,7 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
                 disabled={overageConsentMutation.isPending}
                 onClick={() => overageConsentMutation.mutate(!autoOverageEnabled)}
                 data-testid="button-overage-consent-toggle"
-                className="flex-shrink-0 text-xs border-white/10 hover:border-white/20 bg-transparent text-white/60 hover:text-white/80"
+                className="flex-shrink-0 text-xs border-white/10 hover:border-white/20 bg-transparent text-muted-foreground hover:text-foreground/80"
               >
                 {overageConsentMutation.isPending ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -315,20 +315,20 @@ function CreditsExplainer({ plans }: { plans: SubscriptionPlan[] }) {
         <div className="flex gap-3">
           <div className="w-6 h-6 rounded flex items-center justify-center shrink-0 mt-0.5"
             style={{ background: "rgba(45,212,216,0.09)", border: "1px solid rgba(45,212,216,0.12)" }}>
-            <span className="text-xs font-bold" style={{ color: "rgba(0,229,255,0.7)" }}>2</span>
+            <span className="text-xs font-bold" style={{ color: "rgba(45,212,216,0.7)" }}>2</span>
           </div>
           <div>
-            <p className="text-sm font-semibold text-white/80">{focused.publicLabel}</p>
+            <p className="text-sm font-semibold text-foreground/80">{focused.publicLabel}</p>
             <p className="text-sm text-white/40 mt-0.5">{focused.description}</p>
           </div>
         </div>
         <div className="flex gap-3">
           <div className="w-6 h-6 rounded flex items-center justify-center shrink-0 mt-0.5"
             style={{ background: "rgba(45,212,216,0.09)", border: "1px solid rgba(45,212,216,0.12)" }}>
-            <span className="text-xs font-bold" style={{ color: "rgba(0,229,255,0.7)" }}>6</span>
+            <span className="text-xs font-bold" style={{ color: "rgba(45,212,216,0.7)" }}>6</span>
           </div>
           <div>
-            <p className="text-sm font-semibold text-white/80">{fullProtocol.publicLabel}</p>
+            <p className="text-sm font-semibold text-foreground/80">{fullProtocol.publicLabel}</p>
             <p className="text-sm text-white/40 mt-0.5">{fullProtocol.description}</p>
           </div>
         </div>
@@ -341,11 +341,11 @@ function CreditsExplainer({ plans }: { plans: SubscriptionPlan[] }) {
               const fullCount = Math.floor(plan.monthlyCredits / fullProtocol.creditCost);
               return (
                 <div key={plan.slug} className="text-sm text-white/45">
-                  <span className="text-white/60 font-semibold">{plan.name}</span>
+                  <span className="text-muted-foreground font-semibold">{plan.name}</span>
                   {" — "}up to{" "}
-                  <span className="text-white/70">{focusedCount} Focused</span>
+                  <span className="text-foreground/70">{focusedCount} Focused</span>
                   {" or "}
-                  <span className="text-white/70">{fullCount} Full Protocol</span>
+                  <span className="text-foreground/70">{fullCount} Full Protocol</span>
                   {" "}analyses/month
                 </div>
               );
@@ -376,15 +376,15 @@ function TechLimitsAccordion({ plan, accentClass }: { plan: SubscriptionPlan; ac
         <div className="mt-2 space-y-1.5 bg-black/20 rounded-lg border border-white/5 p-3">
           <div className="flex items-center justify-between">
             <span className="text-xs text-white/35">Rate limit</span>
-            <span className="text-xs text-white/55" data-testid={`text-plan-rate-${plan.slug}`}>{plan.rateLimitPerMinute} req/min</span>
+            <span className="text-xs text-muted-foreground" data-testid={`text-plan-rate-${plan.slug}`}>{plan.rateLimitPerMinute} req/min</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-xs text-white/35">Concurrency</span>
-            <span className="text-xs text-white/55" data-testid={`text-plan-concurrency-${plan.slug}`}>{plan.maxConcurrency}</span>
+            <span className="text-xs text-muted-foreground" data-testid={`text-plan-concurrency-${plan.slug}`}>{plan.maxConcurrency}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-xs text-white/35">Overage rate</span>
-            <span className="text-xs text-white/55" data-testid={`text-plan-overage-${plan.slug}`}>${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
+            <span className="text-xs text-muted-foreground" data-testid={`text-plan-overage-${plan.slug}`}>${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
           </div>
         </div>
       )}
@@ -419,8 +419,8 @@ function PlanCard({
 
   return (
     <Card
-      className={`glass-panel bg-gradient-to-br ${style.gradient} relative overflow-hidden transition-all hover:scale-[1.02] hover:shadow-lg`}
-      style={{ border: isCurrentPlan ? "2px solid rgba(0,229,255,0.4)" : "1px solid rgba(255,255,255,0.08)" }}
+      className={`bg-gradient-to-br ${style.gradient} relative overflow-hidden transition-all hover:scale-[1.02] hover:shadow-lg`}
+      style={{ border: isCurrentPlan ? "2px solid rgba(45,212,216,0.4)" : "1px solid rgba(255,255,255,0.08)" }}
       data-testid={`card-plan-${plan.slug}`}
     >
       {isCurrentPlan && (
@@ -494,7 +494,7 @@ function PlanCard({
           <div className="bg-black/20 rounded-lg border border-white/5 p-3">
             <div className="flex items-center justify-between">
               <span className="text-sm text-white/40 uppercase tracking-wider">Monthly Credits</span>
-              <span className="text-sm font-semibold text-white/80" data-testid={`text-plan-credits-${plan.slug}`}>{plan.monthlyCredits}</span>
+              <span className="text-sm font-semibold text-foreground/80" data-testid={`text-plan-credits-${plan.slug}`}>{plan.monthlyCredits}</span>
             </div>
             {(focusedCount > 0 || fullCount > 0) && (
               <p className="text-xs text-white/30 mt-1" data-testid={`text-plan-analyses-${plan.slug}`}>
@@ -518,7 +518,7 @@ function PlanCard({
                         <Check className={`w-3.5 h-3.5 ${style.accent}`} />
                       </div>
                       <div>
-                        <span className="text-sm text-white/65">
+                        <span className="text-sm text-muted-foreground">
                           {label}
                           {cost !== undefined && (
                             <span className="text-white/35 ml-1">
@@ -542,7 +542,7 @@ function PlanCard({
               {plan.features.map((feature, i) => (
                 <div key={i} className="flex items-start gap-2">
                   <Check className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${style.accent}`} />
-                  <span className="text-sm text-white/55">{feature}</span>
+                  <span className="text-sm text-muted-foreground">{feature}</span>
                 </div>
               ))}
             </div>
@@ -550,8 +550,8 @@ function PlanCard({
 
           {plan.slug === "resonance" && (
             <div className="rounded-lg p-2.5" style={{ background: "rgba(45,212,216,0.06)", border: "1px solid rgba(45,212,216,0.10)" }}>
-              <p className="text-xs text-white/50">
-                Includes <span className="text-white/70 font-semibold">Extended Verification Bundle</span> — structured export of execution proof, confidence state, and audit summary for every certified analysis.
+              <p className="text-xs text-muted-foreground">
+                Includes <span className="text-foreground/70 font-semibold">Extended Verification Bundle</span> — structured export of execution proof, confidence state, and audit summary for every certified analysis.
               </p>
             </div>
           )}
@@ -611,13 +611,13 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
 
   return (
     <Card
-      className="glass-panel overflow-hidden"
+      className="overflow-hidden"
       style={{ border: "1px solid rgba(255,255,255,0.06)" }}
       data-testid="table-plan-comparison"
     >
       <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
         <Layers className="w-4 h-4 text-white/35" />
-        <span className="text-sm text-white/75">Plan Comparison</span>
+        <span className="text-sm text-foreground/75">Plan Comparison</span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[600px]">
@@ -625,7 +625,7 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
             <tr className="border-b border-white/5 bg-black/20">
               <th className="text-left px-4 py-3 text-sm text-white/40 uppercase tracking-wider">Feature</th>
               {plans.map(plan => (
-                <th key={plan.slug} className="text-center px-4 py-3 text-sm text-white/60 uppercase tracking-wider">
+                <th key={plan.slug} className="text-center px-4 py-3 text-sm text-muted-foreground uppercase tracking-wider">
                   {plan.name}
                 </th>
               ))}
@@ -633,15 +633,15 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
           </thead>
           <tbody className="divide-y divide-white/5">
             <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs text-white/55">Monthly Price</td>
+              <td className="px-4 py-2.5 text-xs text-muted-foreground">Monthly Price</td>
               {plans.map(plan => (
-                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-semibold text-white/75">
+                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-semibold text-foreground/75">
                   ${parseFloat(plan.monthlyPrice).toFixed(2)}
                 </td>
               ))}
             </tr>
             <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs text-white/55">Monthly Credits</td>
+              <td className="px-4 py-2.5 text-xs text-muted-foreground">Monthly Credits</td>
               {plans.map(plan => (
                 <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-semibold text-green-400/80">
                   {plan.monthlyCredits}
@@ -650,14 +650,14 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
             </tr>
             {focused && (
               <tr className="hover:bg-white/[0.02]">
-                <td className="px-4 py-2.5 text-xs text-white/55">
+                <td className="px-4 py-2.5 text-xs text-muted-foreground">
                   Approx. Focused Analyses<br />
                   <span className="text-white/30 text-[11px]">({focused.creditCost} cr each)</span>
                 </td>
                 {plans.map(plan => {
                   const count = Math.floor(plan.monthlyCredits / focused.creditCost);
                   return (
-                    <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-white/60">
+                    <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-muted-foreground">
                       {count > 0 ? `up to ${count}` : "—"}
                     </td>
                   );
@@ -666,14 +666,14 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
             )}
             {fullProtocol && (
               <tr className="hover:bg-white/[0.02]">
-                <td className="px-4 py-2.5 text-xs text-white/55">
+                <td className="px-4 py-2.5 text-xs text-muted-foreground">
                   Approx. Full Protocol Analyses<br />
                   <span className="text-white/30 text-[11px]">({fullProtocol.creditCost} cr each)</span>
                 </td>
                 {plans.map(plan => {
                   const count = Math.floor(plan.monthlyCredits / fullProtocol.creditCost);
                   return (
-                    <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-white/60">
+                    <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-muted-foreground">
                       {count > 0 ? `up to ${count}` : "—"}
                     </td>
                   );
@@ -682,7 +682,7 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
             )}
             {PROTOCOL_TIERS.map(tier => (
               <tr key={tier.slug} className="hover:bg-white/[0.02]">
-                <td className="px-4 py-2.5 text-xs text-white/55">
+                <td className="px-4 py-2.5 text-xs text-muted-foreground">
                   {tier.publicLabel}
                   <span className="ml-1 text-white/30">({tier.creditCost} cr)</span>
                 </td>
@@ -698,7 +698,7 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
               </tr>
             ))}
             <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs text-white/55">Standard Verification Record</td>
+              <td className="px-4 py-2.5 text-xs text-muted-foreground">Standard Verification Record</td>
               {plans.map(plan => (
                 <td key={plan.slug} className="px-4 py-2.5 text-center">
                   <Check className="w-4 h-4 text-green-400/70 mx-auto" />
@@ -706,7 +706,7 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
               ))}
             </tr>
             <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs text-white/55">
+              <td className="px-4 py-2.5 text-xs text-muted-foreground">
                 Extended Verification Bundle
                 <p className="text-[11px] text-white/30">Full proof export + audit summary</p>
               </td>
@@ -721,17 +721,17 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
               ))}
             </tr>
             <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs text-white/55">Support</td>
+              <td className="px-4 py-2.5 text-xs text-muted-foreground">Support</td>
               {plans.map(plan => (
-                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-white/55">
+                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-muted-foreground">
                   {plan.slug === "resonance" ? "Priority" : plan.slug === "arc" ? "Standard" : "Email"}
                 </td>
               ))}
             </tr>
             <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs text-white/55">Overage Eligible</td>
+              <td className="px-4 py-2.5 text-xs text-muted-foreground">Overage Eligible</td>
               {plans.map(plan => (
-                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-white/55">
+                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-muted-foreground">
                   {plan.slug === "spark" ? "—" : `$${parseFloat(plan.overageRate).toFixed(2)}/cr`}
                 </td>
               ))}
@@ -942,8 +942,8 @@ export default function PricingPage() {
         data-testid="page-pricing-capturing"
       >
         <div className="text-center space-y-4">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto" style={{ color: "rgba(0,229,255,0.7)" }} />
-          <p className="text-white/70 text-sm">Processing your PayPal payment...</p>
+          <Loader2 className="w-8 h-8 animate-spin mx-auto" style={{ color: "rgba(45,212,216,0.7)" }} />
+          <p className="text-foreground/70 text-sm">Processing your PayPal payment...</p>
           <p className="text-white/40 text-xs">Please do not close this page.</p>
         </div>
       </div>
@@ -956,8 +956,8 @@ export default function PricingPage() {
             <div className="max-w-6xl mx-auto px-4 py-12">
               <div className="text-center mb-12">
                 <div className="flex items-center justify-center gap-2 mb-3">
-                  <Shield className="w-5 h-5" style={{ color: "rgba(0,229,255,0.6)" }} />
-                  <span className="text-sm uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.5)" }}>
+                  <Shield className="w-5 h-5" style={{ color: "rgba(45,212,216,0.6)" }} />
+                  <span className="text-sm uppercase tracking-[0.2em]" style={{ color: "rgba(45,212,216,0.5)" }}>
                     Pricing Plans
                   </span>
                 </div>
@@ -969,11 +969,11 @@ export default function PricingPage() {
                   Use this when getting it wrong would cost you.
                 </h1>
                 <div className="text-sm text-white/45 max-w-lg mx-auto text-left mt-4 space-y-1">
-                  <p className="text-white/55 mb-2">Use this before decisions like:</p>
+                  <p className="text-muted-foreground mb-2">Use this before decisions like:</p>
                   <ul className="space-y-1 ml-4">
-                    <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>moving forward with a deal</span></li>
-                    <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>taking a role or walking away</span></li>
-                    <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>handling a situation with no obvious right answer</span></li>
+                    <li className="flex items-start gap-2"><span style={{ color: "rgba(45,212,216,0.6)" }}>—</span><span>moving forward with a deal</span></li>
+                    <li className="flex items-start gap-2"><span style={{ color: "rgba(45,212,216,0.6)" }}>—</span><span>taking a role or walking away</span></li>
+                    <li className="flex items-start gap-2"><span style={{ color: "rgba(45,212,216,0.6)" }}>—</span><span>handling a situation with no obvious right answer</span></li>
                   </ul>
                   <p className="mt-3">If the outcome matters, this is where you check your thinking before you commit.</p>
                 </div>
@@ -985,7 +985,7 @@ export default function PricingPage() {
 
               {isLoading ? (
                 <div className="flex justify-center py-20">
-                  <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(0,229,255,0.5)" }} data-testid="loader-pricing" />
+                  <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(45,212,216,0.5)" }} data-testid="loader-pricing" />
                 </div>
               ) : plans.length === 0 ? (
                 <div className="text-center py-20">
@@ -995,7 +995,7 @@ export default function PricingPage() {
                 <>
                   {paypalUnavailable && (
                     <Card
-                      className="glass-panel mb-8 overflow-hidden"
+                      className="mb-8 overflow-hidden"
                       style={{ border: "1px solid rgba(239,68,68,0.25)" }}
                       data-testid="card-paypal-unavailable"
                     >
@@ -1090,7 +1090,7 @@ export default function PricingPage() {
                       <button
                         onClick={() => setLocation("/terms")}
                         className="text-sm hover:underline transition-colors"
-                        style={{ color: "rgba(0,229,255,0.5)" }}
+                        style={{ color: "rgba(45,212,216,0.5)" }}
                         data-testid="link-terms"
                       >
                         View Terms of Use

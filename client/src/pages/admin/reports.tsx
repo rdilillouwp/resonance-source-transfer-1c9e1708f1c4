@@ -61,7 +61,7 @@ interface CountsResponse {
 
 function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <Card className="glass-panel">
+    <Card className="">
       <CardContent className="p-4">
         <div className={`text-2xl font-mono font-bold ${color}`}>{value}</div>
         <div className="text-xs text-muted-foreground mt-0.5 uppercase tracking-wider font-mono">{label}</div>
@@ -119,7 +119,7 @@ function ReportRow({
   return (
     <>
       <tr
-        className={`border-b border-white/5 hover:bg-white/[0.02] transition-colors cursor-pointer ${selected ? "bg-primary/5" : ""}`}
+        className={`border-b border hover:bg-white/[0.02] transition-colors cursor-pointer ${selected ? "bg-primary/5" : ""}`}
         onClick={() => setExpanded(e => !e)}
       >
         <td className="p-3 w-10" onClick={e => { e.stopPropagation(); onToggleSelect(); }}>
@@ -130,7 +130,7 @@ function ReportRow({
             {report.priority === "high" && (
               <Badge className="bg-red-500/10 text-red-400 border-red-500/20 text-xs px-1.5 py-0.5">HIGH</Badge>
             )}
-            <span className="text-xs font-mono text-white/80">{CATEGORIES[report.category] ?? report.category}</span>
+            <span className="text-xs font-mono text-foreground/80">{CATEGORIES[report.category] ?? report.category}</span>
           </div>
         </td>
         <td className="p-3 max-w-xs">
@@ -168,27 +168,27 @@ function ReportRow({
         </td>
       </tr>
       {expanded && (
-        <tr className="border-b border-white/5 bg-white/[0.015]">
+        <tr className="border-b border bg-white/[0.015]">
           <td colSpan={7} className="p-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-3">
                 <div>
                   <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Description</p>
-                  <p className="text-sm text-white/80">{report.description ?? <span className="italic text-muted-foreground">None provided</span>}</p>
+                  <p className="text-sm text-foreground/80">{report.description ?? <span className="italic text-muted-foreground">None provided</span>}</p>
                 </div>
                 {(report.sessionStatus || report.phaseIndex != null || report.lastError) && (
                   <div>
                     <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1.5">Session Context at Report Time</p>
-                    <div className="space-y-1 font-mono text-xs text-white/60">
-                      {report.sessionStatus && <p>Status: <span className="text-white/80">{report.sessionStatus}</span></p>}
-                      {report.phaseIndex != null && <p>Phase: <span className="text-white/80">{report.phaseIndex + 1}</span></p>}
-                      {report.lastError && <p>Last error: <span className="text-white/80">{report.lastError}</span></p>}
+                    <div className="space-y-1 font-mono text-xs text-muted-foreground">
+                      {report.sessionStatus && <p>Status: <span className="text-foreground/80">{report.sessionStatus}</span></p>}
+                      {report.phaseIndex != null && <p>Phase: <span className="text-foreground/80">{report.phaseIndex + 1}</span></p>}
+                      {report.lastError && <p>Last error: <span className="text-foreground/80">{report.lastError}</span></p>}
                     </div>
                   </div>
                 )}
                 <div>
                   <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Reported</p>
-                  <p className="text-xs text-white/60 font-mono">{format(new Date(report.createdAt), "MMM d, yyyy 'at' h:mm a")}</p>
+                  <p className="text-xs text-muted-foreground font-mono">{format(new Date(report.createdAt), "MMM d, yyyy 'at' h:mm a")}</p>
                 </div>
               </div>
               <div className="space-y-3">
@@ -198,13 +198,13 @@ function ReportRow({
                     value={note}
                     onChange={e => setNote(e.target.value)}
                     placeholder="Add investigation notes…"
-                    className="text-xs font-mono h-20 resize-none bg-white/5 border-white/10"
+                    className="text-xs font-mono h-20 resize-none bg-card/50 border"
                     data-testid={`textarea-admin-note-${report.id}`}
                   />
                   <Button
                     size="sm"
                     variant="outline"
-                    className="mt-2 text-xs h-7 border-white/10"
+                    className="mt-2 text-xs h-7 border"
                     onClick={handleSaveNote}
                     disabled={savingNote}
                     data-testid={`button-save-note-${report.id}`}
@@ -220,7 +220,7 @@ function ReportRow({
                         key={s}
                         size="sm"
                         variant="outline"
-                        className={`text-xs h-7 border-white/10 ${s === "resolved" ? "border-green-500/30 text-green-400 hover:bg-green-500/10" : s === "investigating" ? "border-amber-500/30 text-amber-400 hover:bg-amber-500/10" : "border-zinc-500/30 text-zinc-400"}`}
+                        className={`text-xs h-7 border ${s === "resolved" ? "border-green-500/30 text-green-400 hover:bg-green-500/10" : s === "investigating" ? "border-amber-500/30 text-amber-400 hover:bg-amber-500/10" : "border-zinc-500/30 text-zinc-400"}`}
                         onClick={() => updateMutation.mutate({ status: s })}
                         disabled={updateMutation.isPending}
                         data-testid={`button-status-${s}-${report.id}`}
@@ -232,7 +232,7 @@ function ReportRow({
                       <Button
                         size="sm"
                         variant="outline"
-                        className="text-xs h-7 border-white/10 border-red-500/20 text-red-400 hover:bg-red-500/10"
+                        className="text-xs h-7 border border-red-500/20 text-red-400 hover:bg-red-500/10"
                         onClick={() => updateMutation.mutate({ status: "open" })}
                         disabled={updateMutation.isPending}
                         data-testid={`button-status-reopen-${report.id}`}
@@ -345,12 +345,12 @@ export default function AdminReports() {
       </div>
 
       {Object.keys(categoryBreakdown).length > 0 && (
-        <Card className="glass-panel">
+        <Card className="">
           <CardContent className="p-4">
             <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-3">Pattern Breakdown (current filter)</p>
             <div className="flex flex-wrap gap-2">
               {Object.entries(categoryBreakdown).map(([cat, count]) => (
-                <Badge key={cat} className="bg-white/5 text-white/60 border-white/10 font-mono text-xs">
+                <Badge key={cat} className="bg-card/50 text-muted-foreground border font-mono text-xs">
                   {CATEGORIES[cat] ?? cat}: {count}
                 </Badge>
               ))}
@@ -361,7 +361,7 @@ export default function AdminReports() {
 
       <div className="flex flex-wrap items-center gap-3">
         <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(0); setSelectedIds(new Set()); }}>
-          <SelectTrigger className="w-40 text-xs bg-white/5 border-white/10" data-testid="select-status-filter">
+          <SelectTrigger className="w-40 text-xs bg-card/50 border" data-testid="select-status-filter">
             <SelectValue placeholder="All statuses" />
           </SelectTrigger>
           <SelectContent>
@@ -374,7 +374,7 @@ export default function AdminReports() {
         </Select>
 
         <Select value={categoryFilter} onValueChange={v => { setCategoryFilter(v); setPage(0); setSelectedIds(new Set()); }}>
-          <SelectTrigger className="w-52 text-xs bg-white/5 border-white/10" data-testid="select-category-filter">
+          <SelectTrigger className="w-52 text-xs bg-card/50 border" data-testid="select-category-filter">
             <SelectValue placeholder="All categories" />
           </SelectTrigger>
           <SelectContent>
@@ -404,7 +404,7 @@ export default function AdminReports() {
 
       {selectedIds.size > 0 && (
         <div className="flex items-center gap-3 p-3 rounded-lg bg-primary/5 border border-primary/20" data-testid="bulk-actions-bar">
-          <span className="text-xs font-mono text-white/60">{selectedIds.size} selected</span>
+          <span className="text-xs font-mono text-muted-foreground">{selectedIds.size} selected</span>
           <Button size="sm" variant="outline" className="text-xs h-7 border-amber-500/30 text-amber-400 hover:bg-amber-500/10"
             onClick={() => bulkMutation.mutate({ ids: Array.from(selectedIds), status: "investigating" })}
             disabled={bulkMutation.isPending}
@@ -435,7 +435,7 @@ export default function AdminReports() {
         </div>
       )}
 
-      <Card className="glass-panel overflow-hidden">
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
           {isLoading ? (
             <div className="flex items-center justify-center p-12">
@@ -453,7 +453,7 @@ export default function AdminReports() {
             <div className="overflow-x-auto">
               <table className="w-full text-left" data-testid="table-reports">
                 <thead>
-                  <tr className="border-b border-white/5 bg-white/[0.02]">
+                  <tr className="border-b border bg-white/[0.02]">
                     <th className="p-3 w-10">
                       <Checkbox
                         checked={selectedIds.size === reports.length && reports.length > 0}
@@ -490,11 +490,11 @@ export default function AdminReports() {
         <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
           <span>{total} total reports</span>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" className="h-7 text-xs border-white/10" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} data-testid="button-prev-page">
+            <Button variant="outline" size="sm" className="h-7 text-xs border" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} data-testid="button-prev-page">
               Previous
             </Button>
             <span>Page {page + 1} of {totalPages}</span>
-            <Button variant="outline" size="sm" className="h-7 text-xs border-white/10" onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} data-testid="button-next-page">
+            <Button variant="outline" size="sm" className="h-7 text-xs border" onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} data-testid="button-next-page">
               Next
             </Button>
           </div>

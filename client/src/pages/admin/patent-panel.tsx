@@ -77,7 +77,7 @@ const SYSTEM_COMPONENTS = [
 ];
 
 const IMPACT_CONFIG: Record<ImpactLevel, { label: string; color: string; bg: string; border: string }> = {
-  none:     { label: "No Impact",   color: "text-white/40",    bg: "bg-white/5",       border: "border-white/10" },
+  none:     { label: "No Impact",   color: "text-muted-foreground/60",    bg: "bg-card/50",       border: "border" },
   low:      { label: "Low",         color: "text-emerald-400", bg: "bg-emerald-500/10", border: "border-emerald-500/25" },
   moderate: { label: "Moderate",    color: "text-amber-400",   bg: "bg-amber-500/10",  border: "border-amber-500/25" },
   high:     { label: "High",        color: "text-orange-400",  bg: "bg-orange-500/10", border: "border-orange-500/25" },
@@ -88,7 +88,7 @@ const CATEGORY_CONFIG: Record<string, { color: string; icon: typeof FileText }> 
   Application:   { color: "text-emerald-400", icon: FileBadge },
   Provisional:   { color: "text-amber-400",   icon: FileText },
   Claims:        { color: "text-violet-400",  icon: FileSearch },
-  Reference:     { color: "text-white/60",    icon: BookOpen },
+  Reference:     { color: "text-muted-foreground",    icon: BookOpen },
 };
 
 function formatBytes(bytes: number) {
@@ -211,22 +211,22 @@ function FileCard({ file }: { file: PatentFile }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-semibold text-white/90 truncate">{file.label}</span>
-            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border-white/10 ${catCfg.color}`}>
+            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${catCfg.color}`}>
               {file.category}
             </Badge>
           </div>
-          <p className="text-xs text-white/45 mt-0.5 leading-snug">{file.desc}</p>
+          <p className="text-xs text-muted-foreground/60 mt-0.5 leading-snug">{file.desc}</p>
         </div>
       </div>
       <div className="flex items-center justify-between gap-2 mt-1">
-        <div className="flex items-center gap-3 text-[11px] text-white/35">
+        <div className="flex items-center gap-3 text-[11px] text-muted-foreground/60">
           <span>{formatBytes(file.size)}</span>
           {file.modifiedAt && <span>{formatDate(file.modifiedAt)}</span>}
         </div>
         <Button
           variant="outline"
           size="sm"
-          className="h-7 text-xs border-white/15 bg-white/5 hover:bg-amber-500/10 hover:border-amber-500/30 hover:text-amber-400 gap-1.5"
+          className="h-7 text-xs border-white/15 bg-card/50 hover:bg-amber-500/10 hover:border-amber-500/30 hover:text-amber-400 gap-1.5"
           onClick={handleDownload}
           disabled={downloading}
           data-testid={`btn-download-patent-${file.label.replace(/\s+/g, "-").toLowerCase()}`}
@@ -265,17 +265,17 @@ function ChangeLogRow({
         <div className="flex-1 min-w-0">
           <p className="text-sm text-white/85 leading-snug line-clamp-2">{entry.changeDescription}</p>
           <div className="flex items-center gap-3 mt-1 flex-wrap">
-            <span className="text-[11px] text-white/35">{formatDate(entry.loggedAt)}</span>
+            <span className="text-[11px] text-muted-foreground/60">{formatDate(entry.loggedAt)}</span>
             {entry.commitRef && (
               <span className="text-[11px] font-mono text-cyan-400/70 bg-cyan-500/10 px-1.5 py-0.5 rounded">{entry.commitRef}</span>
             )}
             {entry.systemComponents.length > 0 && (
               <div className="flex gap-1 flex-wrap">
                 {entry.systemComponents.slice(0, 3).map(c => (
-                  <span key={c} className="text-[10px] text-white/45 bg-white/5 px-1.5 py-0.5 rounded border border-white/8">{c}</span>
+                  <span key={c} className="text-[10px] text-muted-foreground/60 bg-card/50 px-1.5 py-0.5 rounded border border-white/8">{c}</span>
                 ))}
                 {entry.systemComponents.length > 3 && (
-                  <span className="text-[10px] text-white/30 px-1">+{entry.systemComponents.length - 3}</span>
+                  <span className="text-[10px] text-muted-foreground/60 px-1">+{entry.systemComponents.length - 3}</span>
                 )}
               </div>
             )}
@@ -286,31 +286,31 @@ function ChangeLogRow({
             )}
           </div>
         </div>
-        <div className="shrink-0 text-white/30 mt-0.5">
+        <div className="shrink-0 text-muted-foreground/60 mt-0.5">
           {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </div>
       </div>
 
       {expanded && (
-        <div className="px-4 pb-4 pt-0 border-t border-white/5 bg-white/[0.015] space-y-3">
+        <div className="px-4 pb-4 pt-0 border-t border bg-white/[0.015] space-y-3">
           {entry.affectedClaims && (
             <div>
-              <p className="text-[11px] text-white/40 uppercase tracking-wider mb-1">Affected Claims</p>
+              <p className="text-[11px] text-muted-foreground/60 uppercase tracking-wider mb-1">Affected Claims</p>
               <p className="text-sm text-amber-400/80">{entry.affectedClaims}</p>
             </div>
           )}
           {entry.notes && (
             <div>
-              <p className="text-[11px] text-white/40 uppercase tracking-wider mb-1">Notes</p>
-              <p className="text-sm text-white/65 whitespace-pre-wrap">{entry.notes}</p>
+              <p className="text-[11px] text-muted-foreground/60 uppercase tracking-wider mb-1">Notes</p>
+              <p className="text-sm text-muted-foreground whitespace-pre-wrap">{entry.notes}</p>
             </div>
           )}
           {entry.systemComponents.length > 0 && (
             <div>
-              <p className="text-[11px] text-white/40 uppercase tracking-wider mb-1">System Components</p>
+              <p className="text-[11px] text-muted-foreground/60 uppercase tracking-wider mb-1">System Components</p>
               <div className="flex gap-1.5 flex-wrap">
                 {entry.systemComponents.map(c => (
-                  <span key={c} className="text-xs text-white/60 bg-white/8 px-2 py-0.5 rounded-full border border-white/10">{c}</span>
+                  <span key={c} className="text-xs text-muted-foreground bg-white/8 px-2 py-0.5 rounded-full border border">{c}</span>
                 ))}
               </div>
             </div>
@@ -328,14 +328,14 @@ function ChangeLogRow({
               </Button>
             )}
             {entry.reviewed && entry.reviewedAt && (
-              <span className="text-[11px] text-white/35">
+              <span className="text-[11px] text-muted-foreground/60">
                 Reviewed {formatDate(entry.reviewedAt)}{entry.reviewedBy ? ` by ${entry.reviewedBy}` : ""}
               </span>
             )}
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 text-xs text-white/30 hover:text-red-400 hover:bg-red-500/10 ml-auto gap-1.5"
+              className="h-7 text-xs text-muted-foreground/60 hover:text-red-400 hover:bg-red-500/10 ml-auto gap-1.5"
               onClick={() => onDelete(entry.id)}
               data-testid={`btn-delete-change-log-${entry.id}`}
             >
@@ -454,21 +454,21 @@ export default function PatentPanel() {
         {[
           { label: "Application #",       value: "19/675,458",              sub: "Filed May 12, 2026",     color: "text-emerald-400" },
           { label: "Status",              value: "Pending",                 sub: "Conf. #8878 — USPTO",    color: "text-cyan-400" },
-          { label: "Unreviewed Changes",  value: String(unreviewed.length), sub: "Pending review",         color: unreviewed.length > 0 ? "text-orange-400" : "text-white/50" },
-          { label: "High/Critical Items", value: String(critical.length),   sub: "Require attention",      color: critical.length > 0 ? "text-red-400" : "text-white/50" },
+          { label: "Unreviewed Changes",  value: String(unreviewed.length), sub: "Pending review",         color: unreviewed.length > 0 ? "text-orange-400" : "text-muted-foreground" },
+          { label: "High/Critical Items", value: String(critical.length),   sub: "Require attention",      color: critical.length > 0 ? "text-red-400" : "text-muted-foreground" },
         ].map(stat => (
           <Card key={stat.label} className="border-white/8 bg-white/[0.03] rounded-xl">
             <CardContent className="p-4">
-              <p className="text-[11px] text-white/40 uppercase tracking-wider mb-1">{stat.label}</p>
+              <p className="text-[11px] text-muted-foreground/60 uppercase tracking-wider mb-1">{stat.label}</p>
               <p className={`text-xl font-bold font-mono ${stat.color}`}>{stat.value}</p>
-              <p className="text-[11px] text-white/30 mt-0.5">{stat.sub}</p>
+              <p className="text-[11px] text-muted-foreground/60 mt-0.5">{stat.sub}</p>
             </CardContent>
           </Card>
         ))}
       </div>
 
       <Tabs defaultValue="documents" data-testid="patent-tabs">
-        <TabsList className="bg-white/5 border border-white/10">
+        <TabsList className="bg-card/50 border border">
           <TabsTrigger value="documents" data-testid="tab-patent-documents">Documents</TabsTrigger>
           <TabsTrigger value="changelog" data-testid="tab-patent-changelog">
             Change Log
@@ -485,7 +485,7 @@ export default function PatentPanel() {
           {filesQuery.isLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-24 rounded-xl bg-white/5" />
+                <Skeleton key={i} className="h-24 rounded-xl bg-card/50" />
               ))}
             </div>
           ) : (
@@ -504,9 +504,9 @@ export default function PatentPanel() {
                 );
               })}
               {files.length === 0 && (
-                <div className="text-center py-12 text-white/35">
+                <div className="text-center py-12 text-muted-foreground/60">
                   <Shield className="h-8 w-8 mx-auto mb-3 opacity-30" />
-                  <p className="text-sm">No patent files found in <code className="text-xs bg-white/5 px-1 rounded">patent/</code></p>
+                  <p className="text-sm">No patent files found in <code className="text-xs bg-card/50 px-1 rounded">patent/</code></p>
                 </div>
               )}
             </>
@@ -518,7 +518,7 @@ export default function PatentPanel() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 justify-between">
             <div className="flex items-center gap-2 flex-wrap">
               <Select value={filterImpact} onValueChange={setFilterImpact}>
-                <SelectTrigger className="h-8 w-36 text-xs bg-white/5 border-white/10" data-testid="filter-impact-level">
+                <SelectTrigger className="h-8 w-36 text-xs bg-card/50 border" data-testid="filter-impact-level">
                   <SelectValue placeholder="Impact" />
                 </SelectTrigger>
                 <SelectContent>
@@ -529,7 +529,7 @@ export default function PatentPanel() {
                 </SelectContent>
               </Select>
               <Select value={filterReviewed} onValueChange={setFilterReviewed}>
-                <SelectTrigger className="h-8 w-36 text-xs bg-white/5 border-white/10" data-testid="filter-reviewed-status">
+                <SelectTrigger className="h-8 w-36 text-xs bg-card/50 border" data-testid="filter-reviewed-status">
                   <SelectValue placeholder="Review status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -552,14 +552,14 @@ export default function PatentPanel() {
           {logsQuery.isLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-16 rounded-xl bg-white/5" />
+                <Skeleton key={i} className="h-16 rounded-xl bg-card/50" />
               ))}
             </div>
           ) : logs.length === 0 ? (
-            <div className="text-center py-16 text-white/35 border border-white/8 rounded-xl bg-white/[0.02]">
+            <div className="text-center py-16 text-muted-foreground/60 border border-white/8 rounded-xl bg-white/[0.02]">
               <Clock className="h-8 w-8 mx-auto mb-3 opacity-30" />
               <p className="text-sm font-medium">No change log entries yet</p>
-              <p className="text-xs mt-1 text-white/25">
+              <p className="text-xs mt-1 text-muted-foreground/40">
                 {filterImpact !== "all" || filterReviewed !== "all"
                   ? "No entries match the current filters."
                   : "When you make code changes that may affect the patent, log them here."}
@@ -593,7 +593,7 @@ export default function PatentPanel() {
 
       {/* ── ADD ENTRY DIALOG ── */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-lg bg-[#0e0e14] border-white/10 text-white" data-testid="dialog-add-patent-change">
+        <DialogContent className="max-w-lg bg-[#0e0e14] border text-white" data-testid="dialog-add-patent-change">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-amber-400">
               <Shield className="h-4 w-4" /> Log Patent-Relevant Change
@@ -602,9 +602,9 @@ export default function PatentPanel() {
 
           <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
             <div>
-              <Label className="text-xs text-white/60 mb-1.5 block">Description of Change <span className="text-red-400">*</span></Label>
+              <Label className="text-xs text-muted-foreground mb-1.5 block">Description of Change <span className="text-red-400">*</span></Label>
               <Textarea
-                className="bg-white/5 border-white/15 text-white placeholder:text-white/25 resize-none"
+                className="bg-card/50 border-white/15 text-white placeholder:text-muted-foreground/40 resize-none"
                 rows={3}
                 placeholder="Describe what changed and why it may be relevant to the patent…"
                 value={form.changeDescription}
@@ -614,9 +614,9 @@ export default function PatentPanel() {
             </div>
 
             <div>
-              <Label className="text-xs text-white/60 mb-1.5 block">Patent Impact Level</Label>
+              <Label className="text-xs text-muted-foreground mb-1.5 block">Patent Impact Level</Label>
               <Select value={form.impactLevel} onValueChange={v => setForm(f => ({ ...f, impactLevel: v as ImpactLevel }))}>
-                <SelectTrigger className="bg-white/5 border-white/15 text-white" data-testid="select-impact-level">
+                <SelectTrigger className="bg-card/50 border-white/15 text-white" data-testid="select-impact-level">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -627,13 +627,13 @@ export default function PatentPanel() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-[11px] text-white/30 mt-1">
+              <p className="text-[11px] text-muted-foreground/60 mt-1">
                 How significantly does this change affect the patented inventions?
               </p>
             </div>
 
             <div>
-              <Label className="text-xs text-white/60 mb-1.5 block">System Components Affected</Label>
+              <Label className="text-xs text-muted-foreground mb-1.5 block">System Components Affected</Label>
               <div className="grid grid-cols-2 gap-1.5">
                 {SYSTEM_COMPONENTS.map(({ id, label }) => (
                   <button
@@ -643,7 +643,7 @@ export default function PatentPanel() {
                     className={`text-left px-3 py-1.5 rounded-lg text-xs border transition-colors ${
                       form.systemComponents.includes(id)
                         ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                        : "bg-white/3 border-white/8 text-white/50 hover:bg-white/6 hover:text-white/70"
+                        : "bg-card/30 border-white/8 text-muted-foreground hover:bg-white/6 hover:text-foreground/70"
                     }`}
                     data-testid={`toggle-component-${id}`}
                   >
@@ -654,9 +654,9 @@ export default function PatentPanel() {
             </div>
 
             <div>
-              <Label className="text-xs text-white/60 mb-1.5 block">Affected Claims (optional)</Label>
+              <Label className="text-xs text-muted-foreground mb-1.5 block">Affected Claims (optional)</Label>
               <Input
-                className="bg-white/5 border-white/15 text-white placeholder:text-white/25"
+                className="bg-card/50 border-white/15 text-white placeholder:text-muted-foreground/40"
                 placeholder="e.g. Claims 1, 3, 7–9 or 'Independent claims'"
                 value={form.affectedClaims}
                 onChange={e => setForm(f => ({ ...f, affectedClaims: e.target.value }))}
@@ -666,9 +666,9 @@ export default function PatentPanel() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs text-white/60 mb-1.5 block">Commit / PR Reference</Label>
+                <Label className="text-xs text-muted-foreground mb-1.5 block">Commit / PR Reference</Label>
                 <Input
-                  className="bg-white/5 border-white/15 text-white placeholder:text-white/25 font-mono text-xs"
+                  className="bg-card/50 border-white/15 text-white placeholder:text-muted-foreground/40 font-mono text-xs"
                   placeholder="e.g. abc1234 or PR #42"
                   value={form.commitRef}
                   onChange={e => setForm(f => ({ ...f, commitRef: e.target.value }))}
@@ -676,9 +676,9 @@ export default function PatentPanel() {
                 />
               </div>
               <div>
-                <Label className="text-xs text-white/60 mb-1.5 block">Logged By</Label>
+                <Label className="text-xs text-muted-foreground mb-1.5 block">Logged By</Label>
                 <Input
-                  className="bg-white/5 border-white/15 text-white placeholder:text-white/25"
+                  className="bg-card/50 border-white/15 text-white placeholder:text-muted-foreground/40"
                   placeholder="admin"
                   value={form.loggedBy}
                   onChange={e => setForm(f => ({ ...f, loggedBy: e.target.value }))}
@@ -688,9 +688,9 @@ export default function PatentPanel() {
             </div>
 
             <div>
-              <Label className="text-xs text-white/60 mb-1.5 block">Notes (optional)</Label>
+              <Label className="text-xs text-muted-foreground mb-1.5 block">Notes (optional)</Label>
               <Textarea
-                className="bg-white/5 border-white/15 text-white placeholder:text-white/25 resize-none"
+                className="bg-card/50 border-white/15 text-white placeholder:text-muted-foreground/40 resize-none"
                 rows={2}
                 placeholder="Any additional context, attorney notes, or action items…"
                 value={form.notes}
@@ -704,7 +704,7 @@ export default function PatentPanel() {
             <Button
               variant="ghost"
               onClick={() => { setAddOpen(false); setForm(DEFAULT_FORM); }}
-              className="text-white/50 hover:text-white/80"
+              className="text-muted-foreground hover:text-foreground/80"
               data-testid="btn-cancel-add-patent-change"
             >
               Cancel
@@ -724,15 +724,15 @@ export default function PatentPanel() {
 
       {/* ── DELETE CONFIRM ── */}
       <AlertDialog open={deleteTarget !== null} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
-        <AlertDialogContent className="bg-[#0e0e14] border-white/10 text-white">
+        <AlertDialogContent className="bg-[#0e0e14] border text-white">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete change log entry?</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/50">
+            <AlertDialogDescription className="text-muted-foreground">
               This entry will be permanently removed from the patent change log.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-white/15 text-white/60 hover:text-white hover:bg-white/5" data-testid="btn-cancel-delete-patent">
+            <AlertDialogCancel className="border-white/15 text-muted-foreground hover:text-white hover:bg-card/50" data-testid="btn-cancel-delete-patent">
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction

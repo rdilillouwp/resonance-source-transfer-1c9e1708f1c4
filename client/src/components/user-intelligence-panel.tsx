@@ -105,7 +105,7 @@ export function UserIntelligencePanel({ sessionId }: { sessionId: number }) {
   const behavior = data?.behavioralSummary;
 
   return (
-    <Card className="glass-panel border-indigo-500/20" data-testid="card-user-intelligence">
+    <Card className="border-indigo-500/20" data-testid="card-user-intelligence">
       <Collapsible open={isOpen} onOpenChange={setIsOpen}>
         <CollapsibleTrigger asChild>
           <CardHeader className="py-3 px-4 cursor-pointer hover:bg-white/[0.02] transition-colors">

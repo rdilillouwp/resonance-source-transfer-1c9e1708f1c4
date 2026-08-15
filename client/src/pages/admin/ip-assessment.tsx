@@ -327,7 +327,7 @@ function IPComponentRow({ component }: { component: IPComponent }) {
   return (
     <div
       className="border rounded-lg overflow-hidden"
-      style={{ borderColor: "rgba(0,229,255,0.08)" }}
+      style={{ borderColor: "rgba(45,212,216,0.08)" }}
       data-testid={`component-${component.name.toLowerCase().replace(/\s+/g, "-")}`}
     >
       <button
@@ -341,9 +341,9 @@ function IPComponentRow({ component }: { component: IPComponent }) {
           <ClassificationBadge c={component.classification} />
           {component.defensibility !== "none" && <DefensibilityBadge d={component.defensibility} />}
           {expanded ? (
-            <ChevronDown className="w-4 h-4 text-white/40" />
+            <ChevronDown className="w-4 h-4 text-muted-foreground/60" />
           ) : (
-            <ChevronRight className="w-4 h-4 text-white/40" />
+            <ChevronRight className="w-4 h-4 text-muted-foreground/60" />
           )}
         </div>
       </button>
@@ -351,26 +351,26 @@ function IPComponentRow({ component }: { component: IPComponent }) {
       {expanded && (
         <div
           className="px-4 pb-4 space-y-3 text-sm"
-          style={{ borderTop: "1px solid rgba(0,229,255,0.06)", paddingTop: "12px" }}
+          style={{ borderTop: "1px solid rgba(45,212,216,0.06)", paddingTop: "12px" }}
         >
-          <p className="text-white/70 leading-relaxed">{component.description}</p>
+          <p className="text-foreground/70 leading-relaxed">{component.description}</p>
           {component.noveltyBasis !== "N/A — commodity infrastructure." &&
             component.noveltyBasis !== "N/A — commodity open-source infrastructure." &&
             component.noveltyBasis !== "N/A — derivative of standard patterns." && (
               <div>
-                <div className="text-xs text-white/40 uppercase tracking-widest mb-1">Novelty Basis</div>
-                <p className="text-white/60 leading-relaxed">{component.noveltyBasis}</p>
+                <div className="text-xs text-muted-foreground/60 uppercase tracking-widest mb-1">Novelty Basis</div>
+                <p className="text-muted-foreground leading-relaxed">{component.noveltyBasis}</p>
               </div>
             )}
           {component.files.length > 0 && (
             <div>
-              <div className="text-xs text-white/40 uppercase tracking-widest mb-1">Key Files</div>
+              <div className="text-xs text-muted-foreground/60 uppercase tracking-widest mb-1">Key Files</div>
               <div className="flex flex-wrap gap-2">
                 {component.files.map(f => (
                   <code
                     key={f}
                     className="text-xs px-2 py-0.5 rounded font-mono"
-                    style={{ background: "rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.7)" }}
+                    style={{ background: "rgba(45,212,216,0.06)", color: "rgba(45,212,216,0.7)" }}
                   >
                     {f}
                   </code>
@@ -399,13 +399,13 @@ function SectionHeader({
     <div className="flex items-start gap-3 mb-4" id={id}>
       <div
         className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center"
-        style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.15)" }}
+        style={{ background: "rgba(45,212,216,0.08)", border: "1px solid rgba(45,212,216,0.15)" }}
       >
         <Icon className="w-4 h-4 text-cyan-400" />
       </div>
       <div>
         <h2 className="text-base font-semibold text-white/90">{title}</h2>
-        {subtitle && <p className="text-xs text-white/45 mt-0.5">{subtitle}</p>}
+        {subtitle && <p className="text-xs text-muted-foreground/60 mt-0.5">{subtitle}</p>}
       </div>
     </div>
   );
@@ -522,8 +522,8 @@ function SelfAssessmentPanel() {
   return (
     <div className="space-y-4">
       <div
-        className="rounded-lg p-4 text-sm text-white/60 leading-relaxed"
-        style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.10)" }}
+        className="rounded-lg p-4 text-sm text-muted-foreground leading-relaxed"
+        style={{ background: "rgba(45,212,216,0.04)", border: "1px solid rgba(45,212,216,0.10)" }}
         data-testid="panel-self-assessment-description"
       >
         This section demonstrates the Resonance Protocol evaluating itself. A structured acquisition-grade prompt describing the system's architecture is submitted through the live execution pipeline. The resulting output — including phase breakdown, confidence posture, and decision analysis — serves as both an assessment artifact and a demonstration of the system's capabilities.
@@ -532,7 +532,7 @@ function SelfAssessmentPanel() {
       {sessionId && (
         <div
           className="rounded px-3 py-2 text-xs font-mono"
-          style={{ background: "rgba(0,0,0,0.3)", color: "rgba(0,229,255,0.6)" }}
+          style={{ background: "rgba(0,0,0,0.3)", color: "rgba(45,212,216,0.6)" }}
           data-testid="text-session-id"
         >
           Session ID: {sessionId}
@@ -547,9 +547,9 @@ function SelfAssessmentPanel() {
           onClick={runSelfAssessment}
           className="gap-2"
           style={{
-            background: "rgba(0,229,255,0.12)",
-            border: "1px solid rgba(0,229,255,0.25)",
-            color: "rgba(0,229,255,0.9)",
+            background: "rgba(45,212,216,0.12)",
+            border: "1px solid rgba(45,212,216,0.25)",
+            color: "rgba(45,212,216,0.9)",
           }}
           data-testid="button-run-self-assessment"
         >
@@ -559,7 +559,7 @@ function SelfAssessmentPanel() {
       )}
 
       {status === "running" && (
-        <div className="flex items-center gap-3 text-sm text-white/60">
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
           <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
           Running acquisition-grade prompt through the full execution pipeline…
         </div>
@@ -587,8 +587,8 @@ function SelfAssessmentPanel() {
             Protocol self-assessment complete
           </div>
           <div
-            className="rounded-lg p-4 text-sm text-white/75 leading-relaxed whitespace-pre-wrap font-mono overflow-auto max-h-[600px]"
-            style={{ background: "rgba(0,0,0,0.35)", border: "1px solid rgba(0,229,255,0.10)" }}
+            className="rounded-lg p-4 text-sm text-foreground/75 leading-relaxed whitespace-pre-wrap font-mono overflow-auto max-h-[600px]"
+            style={{ background: "rgba(0,0,0,0.35)", border: "1px solid rgba(45,212,216,0.10)" }}
             data-testid="text-self-assessment-output"
           >
             {stripMarkdownHtml(output)}
@@ -609,7 +609,7 @@ function SelfAssessmentPanel() {
       )}
 
       {status === "complete" && !output && (
-        <div className="text-sm text-white/50">
+        <div className="text-sm text-muted-foreground">
           Session completed but no output was produced. Check the session runner for details.
           {sessionId && (
             <a
@@ -694,15 +694,15 @@ export default function IPAssessment() {
       <div
         className="rounded-xl p-5 flex items-start justify-between gap-4"
         style={{
-          background: "linear-gradient(135deg, rgba(0,229,255,0.06) 0%, rgba(0,0,0,0.2) 100%)",
-          border: "1px solid rgba(0,229,255,0.14)",
+          background: "linear-gradient(135deg, rgba(45,212,216,0.06) 0%, rgba(0,0,0,0.2) 100%)",
+          border: "1px solid rgba(45,212,216,0.14)",
         }}
         data-testid="panel-document-header"
       >
         <div className="space-y-1">
-          <div className="text-xs uppercase tracking-widest text-white/40">Internal Document</div>
+          <div className="text-xs uppercase tracking-widest text-muted-foreground/60">Internal Document</div>
           <h1 className="text-xl font-bold text-white/90">Resonance Protocol — IP Valuation & Acquisition Assessment</h1>
-          <p className="text-sm text-white/55">
+          <p className="text-sm text-muted-foreground">
             This is an internal, honest assessment for use in acquisition conversations, investor discussions, and IP protection planning.
             It is not a marketing document.
           </p>
@@ -721,28 +721,28 @@ export default function IPAssessment() {
 
       {/* Summary stats */}
       <div className="grid grid-cols-3 gap-4">
-        <Card style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }} data-testid="stat-proprietary">
+        <Card style={{ background: "rgba(45,212,216,0.04)", border: "1px solid rgba(45,212,216,0.12)" }} data-testid="stat-proprietary">
           <CardContent className="p-4 text-center">
             <div className="text-3xl font-bold text-cyan-400">{proprietaryCount}</div>
-            <div className="text-xs text-white/50 mt-1">Proprietary / Novel components</div>
+            <div className="text-xs text-muted-foreground mt-1">Proprietary / Novel components</div>
           </CardContent>
         </Card>
         <Card style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.12)" }} data-testid="stat-derivative">
           <CardContent className="p-4 text-center">
             <div className="text-3xl font-bold text-amber-400">{derivativeCount}</div>
-            <div className="text-xs text-white/50 mt-1">Derivative / Adapted components</div>
+            <div className="text-xs text-muted-foreground mt-1">Derivative / Adapted components</div>
           </CardContent>
         </Card>
         <Card style={{ background: "rgba(113,113,122,0.04)", border: "1px solid rgba(113,113,122,0.15)" }} data-testid="stat-commodity">
           <CardContent className="p-4 text-center">
             <div className="text-3xl font-bold text-zinc-400">{commodityCount}</div>
-            <div className="text-xs text-white/50 mt-1">Commodity / Open-source components</div>
+            <div className="text-xs text-muted-foreground mt-1">Commodity / Open-source components</div>
           </CardContent>
         </Card>
       </div>
 
       {/* Section 1: IP Inventory */}
-      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(0,229,255,0.10)" }}>
+      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(45,212,216,0.10)" }}>
         <CardContent className="p-6">
           <SectionHeader icon={Lock} title="IP Inventory" subtitle="Classification of all major system components by IP status" id="ip-inventory" />
 
@@ -755,7 +755,7 @@ export default function IPAssessment() {
       </Card>
 
       {/* Section 2: Value Drivers */}
-      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(0,229,255,0.10)" }}>
+      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(45,212,216,0.10)" }}>
         <CardContent className="p-6">
           <SectionHeader icon={TrendingUp} title="Value Drivers" subtitle="What an acquirer is actually buying" id="value-drivers" />
 
@@ -795,14 +795,14 @@ export default function IPAssessment() {
               <div
                 key={vd.title}
                 className="rounded-lg p-4 space-y-2"
-                style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.08)" }}
+                style={{ background: "rgba(45,212,216,0.03)", border: "1px solid rgba(45,212,216,0.08)" }}
                 data-testid={`card-value-driver-${vd.title.toLowerCase().replace(/\s+/g, "-")}`}
               >
                 <div className="flex items-center gap-2">
                   <vd.icon className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span className="font-medium text-white/80 text-sm">{vd.title}</span>
+                  <span className="font-medium text-foreground/80 text-sm">{vd.title}</span>
                 </div>
-                <p className="text-white/55 leading-relaxed text-xs">{vd.body}</p>
+                <p className="text-muted-foreground leading-relaxed text-xs">{vd.body}</p>
               </div>
             ))}
           </div>
@@ -810,7 +810,7 @@ export default function IPAssessment() {
       </Card>
 
       {/* Section 3: Risk Factors */}
-      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(0,229,255,0.10)" }}>
+      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(45,212,216,0.10)" }}>
         <CardContent className="p-6">
           <SectionHeader icon={AlertTriangle} title="Risk Factors" subtitle="Honest assessment of factors that would reduce or complicate valuation" id="risk-factors" />
 
@@ -875,7 +875,7 @@ export default function IPAssessment() {
                       {risk.severity.charAt(0).toUpperCase() + risk.severity.slice(1)} impact
                     </Badge>
                   </div>
-                  <p className="text-white/55 leading-relaxed text-xs">{risk.body}</p>
+                  <p className="text-muted-foreground leading-relaxed text-xs">{risk.body}</p>
                 </div>
               );
             })}
@@ -884,7 +884,7 @@ export default function IPAssessment() {
       </Card>
 
       {/* Section 4: Comparable Acquisitions */}
-      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(0,229,255,0.10)" }}>
+      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(45,212,216,0.10)" }}>
         <CardContent className="p-6">
           <SectionHeader
             icon={BarChart3}
@@ -892,19 +892,19 @@ export default function IPAssessment() {
             subtitle="Known acquisitions in AI governance, decision intelligence, and enterprise AI tooling"
             id="comparables"
           />
-          <p className="text-xs text-white/45 mb-4 leading-relaxed">
+          <p className="text-xs text-muted-foreground/60 mb-4 leading-relaxed">
             Note: These comparables span different stages and sectors. They are used as valuation anchors, not direct precedents. Resonance Protocol is pre-revenue; comparables that include commercial traction require a discount to apply to this stage.
           </p>
 
           <div className="overflow-x-auto">
             <table className="w-full text-sm" data-testid="table-comparables">
               <thead>
-                <tr style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
-                  <th className="text-left py-2 px-3 text-xs text-white/40 font-medium uppercase tracking-wider">Company</th>
-                  <th className="text-left py-2 px-3 text-xs text-white/40 font-medium uppercase tracking-wider">Acquirer / Context</th>
-                  <th className="text-left py-2 px-3 text-xs text-white/40 font-medium uppercase tracking-wider">Year</th>
-                  <th className="text-left py-2 px-3 text-xs text-white/40 font-medium uppercase tracking-wider">Value / Range</th>
-                  <th className="text-left py-2 px-3 text-xs text-white/40 font-medium uppercase tracking-wider">Relevance to This Assessment</th>
+                <tr style={{ borderBottom: "1px solid rgba(45,212,216,0.10)" }}>
+                  <th className="text-left py-2 px-3 text-xs text-muted-foreground/60 font-medium uppercase tracking-wider">Company</th>
+                  <th className="text-left py-2 px-3 text-xs text-muted-foreground/60 font-medium uppercase tracking-wider">Acquirer / Context</th>
+                  <th className="text-left py-2 px-3 text-xs text-muted-foreground/60 font-medium uppercase tracking-wider">Year</th>
+                  <th className="text-left py-2 px-3 text-xs text-muted-foreground/60 font-medium uppercase tracking-wider">Value / Range</th>
+                  <th className="text-left py-2 px-3 text-xs text-muted-foreground/60 font-medium uppercase tracking-wider">Relevance to This Assessment</th>
                 </tr>
               </thead>
               <tbody>
@@ -915,11 +915,11 @@ export default function IPAssessment() {
                     className="hover:bg-white/[0.01]"
                     data-testid={`row-comparable-${i}`}
                   >
-                    <td className="py-3 px-3 font-medium text-white/80">{comp.company}</td>
-                    <td className="py-3 px-3 text-white/55 text-xs">{comp.acquirer}</td>
-                    <td className="py-3 px-3 text-white/55 text-xs">{comp.year}</td>
+                    <td className="py-3 px-3 font-medium text-foreground/80">{comp.company}</td>
+                    <td className="py-3 px-3 text-muted-foreground text-xs">{comp.acquirer}</td>
+                    <td className="py-3 px-3 text-muted-foreground text-xs">{comp.year}</td>
                     <td className="py-3 px-3 text-cyan-400 font-mono text-xs">{comp.value}</td>
-                    <td className="py-3 px-3 text-white/50 text-xs leading-relaxed">{comp.relevance}</td>
+                    <td className="py-3 px-3 text-muted-foreground text-xs leading-relaxed">{comp.relevance}</td>
                   </tr>
                 ))}
               </tbody>
@@ -929,7 +929,7 @@ export default function IPAssessment() {
       </Card>
 
       {/* Section 5: Valuation Range */}
-      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(0,229,255,0.10)" }}>
+      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(45,212,216,0.10)" }}>
         <CardContent className="p-6">
           <SectionHeader icon={DollarSign} title="Defensible Valuation Range" subtitle="Three acquisition scenarios with stated assumptions" id="valuation" />
 
@@ -954,8 +954,8 @@ export default function IPAssessment() {
                 scenario: "Product + Team",
                 range: "$8M – $28M",
                 color: "text-cyan-400",
-                border: "rgba(0,229,255,0.25)",
-                bg: "rgba(0,229,255,0.05)",
+                border: "rgba(45,212,216,0.25)",
+                bg: "rgba(45,212,216,0.05)",
                 description:
                   "Acquirer purchases the system and retains the founding team for at least 18 months. The team's ability to extend, explain, and evolve the protocol is the primary value multiplier. Comparable to Contextual AI's Series A range, discounted for stage.",
                 assumptions: [
@@ -988,15 +988,15 @@ export default function IPAssessment() {
                 data-testid={`card-valuation-${scenario.scenario.toLowerCase().replace(/\s+/g, "-")}`}
               >
                 <div>
-                  <div className="text-xs text-white/40 uppercase tracking-widest mb-1">{scenario.scenario}</div>
+                  <div className="text-xs text-muted-foreground/60 uppercase tracking-widest mb-1">{scenario.scenario}</div>
                   <div className={`text-2xl font-bold ${scenario.color}`}>{scenario.range}</div>
                 </div>
-                <p className="text-xs text-white/55 leading-relaxed">{scenario.description}</p>
+                <p className="text-xs text-muted-foreground leading-relaxed">{scenario.description}</p>
                 <div>
-                  <div className="text-xs text-white/35 uppercase tracking-widest mb-1.5">Assumptions</div>
+                  <div className="text-xs text-muted-foreground/60 uppercase tracking-widest mb-1.5">Assumptions</div>
                   <ul className="space-y-1">
                     {scenario.assumptions.map(a => (
-                      <li key={a} className="text-xs text-white/45 flex items-start gap-1.5">
+                      <li key={a} className="text-xs text-muted-foreground/60 flex items-start gap-1.5">
                         <span className={`${scenario.color} mt-0.5`}>·</span>
                         {a}
                       </li>
@@ -1008,17 +1008,17 @@ export default function IPAssessment() {
           </div>
 
           <div
-            className="rounded-lg p-4 text-xs text-white/50 leading-relaxed"
+            className="rounded-lg p-4 text-xs text-muted-foreground leading-relaxed"
             style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(255,255,255,0.05)" }}
             data-testid="panel-valuation-disclaimer"
           >
-            <strong className="text-white/65">Methodology note:</strong> Ranges are based on comparable acquisition data, IP replacement cost estimates, and stage-adjusted multiples. They do not incorporate DCF analysis (no revenue basis exists), external legal counsel opinions, or formal patent valuation methodology. These ranges are for internal planning use only and would require formal independent valuation for binding acquisition discussions.
+            <strong className="text-muted-foreground">Methodology note:</strong> Ranges are based on comparable acquisition data, IP replacement cost estimates, and stage-adjusted multiples. They do not incorporate DCF analysis (no revenue basis exists), external legal counsel opinions, or formal patent valuation methodology. These ranges are for internal planning use only and would require formal independent valuation for binding acquisition discussions.
           </div>
         </CardContent>
       </Card>
 
       {/* Section 6: Protocol Self-Assessment */}
-      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(0,229,255,0.10)" }}>
+      <Card style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(45,212,216,0.10)" }}>
         <CardContent className="p-6">
           <SectionHeader
             icon={Brain}

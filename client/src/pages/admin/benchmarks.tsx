@@ -132,7 +132,7 @@ interface AggregateData {
 
 type DeliveryTierFilter = "ALL" | "certified" | "advisory" | "withheld" | "UNRATED";
 
-const CYAN = "rgba(0,229,255,";
+const CYAN = "rgba(45,212,216,";
 const CATEGORY_COLORS: Record<string, string> = {
   personal: "#a78bfa",
   legal: "#f59e0b",
@@ -178,7 +178,7 @@ function CaseVerdictBadge({ verdict }: { verdict: string }) {
 }
 
 function RunnerVerdictBadge({ verdict }: { verdict: string | null }) {
-  if (!verdict) return <Badge variant="outline" className="text-white/40 border-white/10">Pending</Badge>;
+  if (!verdict) return <Badge variant="outline" className="text-muted-foreground/60 border">Pending</Badge>;
   const isWin = verdict === "PROTOCOL_WIN" || verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS";
   const isLoss = verdict === "BASELINE_WIN";
   const label = verdict.replace(/_/g, " ");
@@ -204,11 +204,11 @@ function MetricCompare({ label, single, pipeline }: { label: string; single: num
   const diff = p - s;
   return (
     <div className="flex items-center justify-between py-1.5 px-2 rounded" style={{ background: "rgba(255,255,255,0.02)" }}>
-      <span className="text-xs font-mono text-white/55">{label}</span>
+      <span className="text-xs font-mono text-muted-foreground">{label}</span>
       <div className="flex items-center gap-3 text-xs font-mono">
-        <span className="text-white/50">{s}</span>
-        <span className="text-white/25">vs</span>
-        <span className={diff > 0 ? "text-green-400" : diff < 0 ? "text-red-400" : "text-white/50"}>{p}</span>
+        <span className="text-muted-foreground">{s}</span>
+        <span className="text-muted-foreground/40">vs</span>
+        <span className={diff > 0 ? "text-green-400" : diff < 0 ? "text-red-400" : "text-muted-foreground"}>{p}</span>
         {diff !== 0 && (
           <span className={`text-xs ${diff > 0 ? "text-green-400/60" : "text-red-400/60"}`}>
             ({diff > 0 ? "+" : ""}{diff})
@@ -223,16 +223,16 @@ function ProgressBar({ completed, total, failed }: { completed: number; total: n
   const pct = total > 0 ? Math.round(((completed + failed) / total) * 100) : 0;
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs font-mono text-white/50">
+      <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
         <span>{completed + failed} / {total}</span>
         <span>{pct}%</span>
       </div>
-      <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+      <div className="w-full h-1.5 bg-card/50 rounded-full overflow-hidden">
         <div
           className="h-full rounded-full transition-all duration-500"
           style={{
             width: `${pct}%`,
-            background: `linear-gradient(90deg, rgba(0,229,255,0.6), rgba(34,197,94,0.6))`,
+            background: `linear-gradient(90deg, rgba(45,212,216,0.6), rgba(34,197,94,0.6))`,
           }}
         />
       </div>
@@ -307,28 +307,28 @@ function CaseFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-[#0a0f18] border-white/10">
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-[#0a0f18] border">
         <DialogHeader>
-          <DialogTitle className="font-mono text-white/80">{mode === "create" ? "Create Benchmark Case" : "Edit Benchmark Case"}</DialogTitle>
+          <DialogTitle className="font-mono text-foreground/80">{mode === "create" ? "Create Benchmark Case" : "Edit Benchmark Case"}</DialogTitle>
           <DialogDescription className="sr-only">Form to {mode === "create" ? "create a new" : "edit the"} benchmark case definition.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Slug</label>
-              <Input data-testid="input-slug" value={form.slug || ""} onChange={e => setField("slug", e.target.value)} className="font-mono text-xs bg-black/30 border-white/10" />
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Slug</label>
+              <Input data-testid="input-slug" value={form.slug || ""} onChange={e => setField("slug", e.target.value)} className="font-mono text-xs bg-card/60 border" />
             </div>
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Title</label>
-              <Input data-testid="input-title" value={form.title || ""} onChange={e => setField("title", e.target.value)} className="font-mono text-xs bg-black/30 border-white/10" />
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Title</label>
+              <Input data-testid="input-title" value={form.title || ""} onChange={e => setField("title", e.target.value)} className="font-mono text-xs bg-card/60 border" />
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Category</label>
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Category</label>
               <Select value={form.category || "hardlock"} onValueChange={v => setField("category", v)}>
-                <SelectTrigger data-testid="select-category" className="font-mono text-xs bg-black/30 border-white/10"><SelectValue /></SelectTrigger>
+                <SelectTrigger data-testid="select-category" className="font-mono text-xs bg-card/60 border"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="hardlock">Hardlock</SelectItem>
                   <SelectItem value="contradiction_detection">Contradiction Detection</SelectItem>
@@ -339,9 +339,9 @@ function CaseFormDialog({
               </Select>
             </div>
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Verdict</label>
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Verdict</label>
               <Select value={form.verdict || "protocol_win"} onValueChange={v => setField("verdict", v)}>
-                <SelectTrigger data-testid="select-verdict" className="font-mono text-xs bg-black/30 border-white/10"><SelectValue /></SelectTrigger>
+                <SelectTrigger data-testid="select-verdict" className="font-mono text-xs bg-card/60 border"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="protocol_win">Protocol Win</SelectItem>
                   <SelectItem value="baseline_win">Baseline Win</SelectItem>
@@ -350,9 +350,9 @@ function CaseFormDialog({
               </Select>
             </div>
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Confidence</label>
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Confidence</label>
               <Select value={form.confidence || "high"} onValueChange={v => setField("confidence", v)}>
-                <SelectTrigger data-testid="select-confidence" className="font-mono text-xs bg-black/30 border-white/10"><SelectValue /></SelectTrigger>
+                <SelectTrigger data-testid="select-confidence" className="font-mono text-xs bg-card/60 border"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="high">High</SelectItem>
                   <SelectItem value="medium">Medium</SelectItem>
@@ -361,9 +361,9 @@ function CaseFormDialog({
               </Select>
             </div>
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Source Type</label>
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Source Type</label>
               <Select value={form.sourceType || "controlled_case"} onValueChange={v => setField("sourceType", v)}>
-                <SelectTrigger data-testid="select-source-type" className="font-mono text-xs bg-black/30 border-white/10"><SelectValue /></SelectTrigger>
+                <SelectTrigger data-testid="select-source-type" className="font-mono text-xs bg-card/60 border"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="live_session">Live Session</SelectItem>
                   <SelectItem value="curated_real_case">Curated Real Case</SelectItem>
@@ -375,9 +375,9 @@ function CaseFormDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Protocol Status</label>
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Protocol Status</label>
               <Select value={form.protocolStatus || "completed"} onValueChange={v => setField("protocolStatus", v)}>
-                <SelectTrigger data-testid="select-protocol-status" className="font-mono text-xs bg-black/30 border-white/10"><SelectValue /></SelectTrigger>
+                <SelectTrigger data-testid="select-protocol-status" className="font-mono text-xs bg-card/60 border"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="completed">Completed</SelectItem>
                   <SelectItem value="flagged">Flagged</SelectItem>
@@ -387,54 +387,54 @@ function CaseFormDialog({
               </Select>
             </div>
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Methodology Label</label>
-              <Input data-testid="input-methodology" value={form.methodologyLabel || ""} onChange={e => setField("methodologyLabel", e.target.value)} className="font-mono text-xs bg-black/30 border-white/10" />
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Methodology Label</label>
+              <Input data-testid="input-methodology" value={form.methodologyLabel || ""} onChange={e => setField("methodologyLabel", e.target.value)} className="font-mono text-xs bg-card/60 border" />
             </div>
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Session ID (optional)</label>
-              <Input data-testid="input-session-id" type="number" value={form.sessionId ?? ""} onChange={e => setField("sessionId", e.target.value ? parseInt(e.target.value) : null)} className="font-mono text-xs bg-black/30 border-white/10" placeholder="Link to session" />
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Session ID (optional)</label>
+              <Input data-testid="input-session-id" type="number" value={form.sessionId ?? ""} onChange={e => setField("sessionId", e.target.value ? parseInt(e.target.value) : null)} className="font-mono text-xs bg-card/60 border" placeholder="Link to session" />
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-mono text-white/50 block mb-1">Prompt</label>
-            <Textarea data-testid="input-prompt" value={form.prompt || ""} onChange={e => setField("prompt", e.target.value)} rows={3} className="font-mono text-xs bg-black/30 border-white/10" />
+            <label className="text-xs font-mono text-muted-foreground block mb-1">Prompt</label>
+            <Textarea data-testid="input-prompt" value={form.prompt || ""} onChange={e => setField("prompt", e.target.value)} rows={3} className="font-mono text-xs bg-card/60 border" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Baseline Output</label>
-              <Textarea data-testid="input-baseline-output" value={form.baselineOutput || ""} onChange={e => setField("baselineOutput", e.target.value)} rows={6} className="font-mono text-xs bg-black/30 border-white/10" />
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Baseline Output</label>
+              <Textarea data-testid="input-baseline-output" value={form.baselineOutput || ""} onChange={e => setField("baselineOutput", e.target.value)} rows={6} className="font-mono text-xs bg-card/60 border" />
             </div>
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Protocol Output</label>
-              <Textarea data-testid="input-protocol-output" value={form.protocolOutput || ""} onChange={e => setField("protocolOutput", e.target.value)} rows={6} className="font-mono text-xs bg-black/30 border-white/10" />
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Protocol Output</label>
+              <Textarea data-testid="input-protocol-output" value={form.protocolOutput || ""} onChange={e => setField("protocolOutput", e.target.value)} rows={6} className="font-mono text-xs bg-card/60 border" />
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-mono text-white/50 block mb-1">What Baseline Missed</label>
-            <Textarea data-testid="input-what-missed" value={form.whatBaselineMissed || ""} onChange={e => setField("whatBaselineMissed", e.target.value)} rows={2} className="font-mono text-xs bg-black/30 border-white/10" />
+            <label className="text-xs font-mono text-muted-foreground block mb-1">What Baseline Missed</label>
+            <Textarea data-testid="input-what-missed" value={form.whatBaselineMissed || ""} onChange={e => setField("whatBaselineMissed", e.target.value)} rows={2} className="font-mono text-xs bg-card/60 border" />
           </div>
 
           <div>
-            <label className="text-xs font-mono text-white/50 block mb-1">What Protocol Added</label>
-            <Textarea data-testid="input-what-added" value={form.whatProtocolAdded || ""} onChange={e => setField("whatProtocolAdded", e.target.value)} rows={2} className="font-mono text-xs bg-black/30 border-white/10" />
+            <label className="text-xs font-mono text-muted-foreground block mb-1">What Protocol Added</label>
+            <Textarea data-testid="input-what-added" value={form.whatProtocolAdded || ""} onChange={e => setField("whatProtocolAdded", e.target.value)} rows={2} className="font-mono text-xs bg-card/60 border" />
           </div>
 
           <div>
-            <label className="text-xs font-mono text-white/50 block mb-1">Evaluator Rationale</label>
-            <Textarea data-testid="input-rationale" value={form.evaluatorRationale || ""} onChange={e => setField("evaluatorRationale", e.target.value)} rows={3} className="font-mono text-xs bg-black/30 border-white/10" />
+            <label className="text-xs font-mono text-muted-foreground block mb-1">Evaluator Rationale</label>
+            <Textarea data-testid="input-rationale" value={form.evaluatorRationale || ""} onChange={e => setField("evaluatorRationale", e.target.value)} rows={3} className="font-mono text-xs bg-card/60 border" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Baseline Issues (one per line)</label>
-              <Textarea data-testid="input-baseline-issues" value={baselineIssuesText} onChange={e => setBaselineIssuesText(e.target.value)} rows={3} className="font-mono text-xs bg-black/30 border-white/10" />
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Baseline Issues (one per line)</label>
+              <Textarea data-testid="input-baseline-issues" value={baselineIssuesText} onChange={e => setBaselineIssuesText(e.target.value)} rows={3} className="font-mono text-xs bg-card/60 border" />
             </div>
             <div>
-              <label className="text-xs font-mono text-white/50 block mb-1">Protocol Advantages (one per line)</label>
-              <Textarea data-testid="input-protocol-advantages" value={protocolAdvantagesText} onChange={e => setProtocolAdvantagesText(e.target.value)} rows={3} className="font-mono text-xs bg-black/30 border-white/10" />
+              <label className="text-xs font-mono text-muted-foreground block mb-1">Protocol Advantages (one per line)</label>
+              <Textarea data-testid="input-protocol-advantages" value={protocolAdvantagesText} onChange={e => setProtocolAdvantagesText(e.target.value)} rows={3} className="font-mono text-xs bg-card/60 border" />
             </div>
           </div>
 
@@ -706,7 +706,7 @@ export default function AdminBenchmarks() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-b border-white/10 pb-2">
+      <div className="flex items-center gap-2 border-b border pb-2">
         <Button
           variant={activeTab === "runner" ? "secondary" : "ghost"}
           size="sm"
@@ -758,7 +758,7 @@ export default function AdminBenchmarks() {
           </div>
 
           {hasData && (
-            <Card className="glass-panel" data-testid="card-run-config">
+            <Card className="" data-testid="card-run-config">
               <CardContent className="p-4">
                 <Collapsible open={configOpen} onOpenChange={setConfigOpen}>
                   <CollapsibleTrigger className="w-full flex items-center justify-between">
@@ -766,12 +766,12 @@ export default function AdminBenchmarks() {
                       <Settings2 className="w-4 h-4" style={{ color: `${CYAN}0.6)` }} />
                       <span className="text-xs font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.6)` }}>Run Configuration</span>
                     </div>
-                    {configOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+                    {configOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
                   </CollapsibleTrigger>
                   <CollapsibleContent className="mt-4 space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <label className="text-xs font-mono text-white/55 uppercase tracking-wider">Baseline Model (raw single-pass)</label>
+                        <label className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Baseline Model (raw single-pass)</label>
                         <Select value={baselineModel} onValueChange={setBaselineModel}>
                           <SelectTrigger className="font-mono text-xs" data-testid="select-baseline-model">
                             <SelectValue />
@@ -784,7 +784,7 @@ export default function AdminBenchmarks() {
                         </Select>
                       </div>
                       <div className="space-y-2">
-                        <label className="text-xs font-mono text-white/55 uppercase tracking-wider">Pipeline Model (RESONANCE)</label>
+                        <label className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Pipeline Model (RESONANCE)</label>
                         <Select value={pipelineModel} onValueChange={setPipelineModel}>
                           <SelectTrigger className="font-mono text-xs" data-testid="select-pipeline-model">
                             <SelectValue />
@@ -814,7 +814,7 @@ export default function AdminBenchmarks() {
                           Run in progress...
                         </span>
                       )}
-                      <span className="text-xs font-mono text-white/35 ml-auto">
+                      <span className="text-xs font-mono text-muted-foreground/60 ml-auto">
                         {baselineModel} (raw) vs Pipeline({pipelineModel})
                       </span>
                     </div>
@@ -825,12 +825,12 @@ export default function AdminBenchmarks() {
           )}
 
           {activeRun && (
-            <Card className="glass-panel border-amber-500/20" data-testid="card-active-run">
+            <Card className="border-amber-500/20" data-testid="card-active-run">
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-                    <span className="text-sm font-mono text-white/80">Active Run: {activeRun.name || `Run #${activeRun.id}`}</span>
+                    <span className="text-sm font-mono text-foreground/80">Active Run: {activeRun.name || `Run #${activeRun.id}`}</span>
                   </div>
                   <Badge variant="outline" className="text-xs font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">
                     {activeRun.completedScenarios + activeRun.failedScenarios} / {activeRun.totalScenarios}
@@ -844,19 +844,19 @@ export default function AdminBenchmarks() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
                   <div className="rounded p-2" style={{ background: "rgba(34,197,94,0.1)" }}>
                     <span className="text-green-400">{activeRun.protocolWins}</span>
-                    <span className="text-white/40 ml-1">wins</span>
+                    <span className="text-muted-foreground/60 ml-1">wins</span>
                   </div>
                   <div className="rounded p-2" style={{ background: "rgba(239,68,68,0.1)" }}>
                     <span className="text-red-400">{activeRun.baselineWins}</span>
-                    <span className="text-white/40 ml-1">losses</span>
+                    <span className="text-muted-foreground/60 ml-1">losses</span>
                   </div>
                   <div className="rounded p-2" style={{ background: "rgba(245,158,11,0.1)" }}>
                     <span className="text-amber-400">{activeRun.ties}</span>
-                    <span className="text-white/40 ml-1">ties</span>
+                    <span className="text-muted-foreground/60 ml-1">ties</span>
                   </div>
                   <div className="rounded p-2" style={{ background: "rgba(239,68,68,0.05)" }}>
                     <span className="text-red-400/60">{activeRun.failedScenarios}</span>
-                    <span className="text-white/40 ml-1">failed</span>
+                    <span className="text-muted-foreground/60 ml-1">failed</span>
                   </div>
                 </div>
               </CardContent>
@@ -864,7 +864,7 @@ export default function AdminBenchmarks() {
           )}
 
           {aggregate?.deliveryTiersEnabled && (
-            <Card className="glass-panel mb-2" data-testid="card-delivery-tier-buckets">
+            <Card className="mb-2" data-testid="card-delivery-tier-buckets">
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2">
@@ -874,12 +874,12 @@ export default function AdminBenchmarks() {
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono text-white/50">Filter:</span>
+                    <span className="text-xs font-mono text-muted-foreground">Filter:</span>
                     <select
                       data-testid="select-benchmark-tier-filter"
                       value={tierFilter}
                       onChange={(e) => setTierFilter(e.target.value as DeliveryTierFilter)}
-                      className="bg-black/40 border border-white/10 rounded px-2 py-1 text-xs font-mono text-white"
+                      className="bg-black/40 border border rounded px-2 py-1 text-xs font-mono text-white"
                     >
                       <option value="ALL">All tiers</option>
                       <option value="certified">Certified only</option>
@@ -901,18 +901,18 @@ export default function AdminBenchmarks() {
                         type="button"
                         onClick={() => setTierFilter(t === tierFilter ? "ALL" : t)}
                         data-testid={`button-tier-bucket-${t.toLowerCase()}`}
-                        className={`text-left rounded-lg p-3 transition border ${tierFilter === t ? "border-white/40" : "border-white/5"}`}
+                        className={`text-left rounded-lg p-3 transition border ${tierFilter === t ? "border-white/40" : "border"}`}
                         style={{ background: "rgba(255,255,255,0.02)" }}
                       >
-                        <div className="text-xs font-mono uppercase tracking-wider text-white/55">{t}</div>
+                        <div className="text-xs font-mono uppercase tracking-wider text-muted-foreground">{t}</div>
                         <div className={`text-2xl font-bold font-mono mt-1 text-${color}-400`}>{count}</div>
-                        <div className="text-xs font-mono text-white/40">{pct}% of {total}</div>
+                        <div className="text-xs font-mono text-muted-foreground/60">{pct}% of {total}</div>
                       </button>
                     );
                   })}
                 </div>
                 {aggregate.appliedTierFilter && (
-                  <div className="text-xs font-mono text-white/55" data-testid="text-applied-tier-filter">
+                  <div className="text-xs font-mono text-muted-foreground" data-testid="text-applied-tier-filter">
                     Showing only <span className="text-white">{aggregate.appliedTierFilter}</span> runs.{" "}
                     <button type="button" onClick={() => setTierFilter("ALL")} className="underline" data-testid="button-clear-tier-filter">
                       Clear filter
@@ -926,8 +926,8 @@ export default function AdminBenchmarks() {
           {aggregate && aggregate.totalCompleted > 0 && (
             <Collapsible open={statsOpen} onOpenChange={setStatsOpen}>
               <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-                <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Aggregate Statistics</span>
-                {statsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+                <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">Aggregate Statistics</span>
+                {statsOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-4">
                 <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
@@ -940,7 +940,7 @@ export default function AdminBenchmarks() {
                 </div>
 
                 {Object.keys(aggregate.winRateByCategory).length > 0 && (
-                  <Card className="glass-panel" data-testid="card-category-win-rates">
+                  <Card className="" data-testid="card-category-win-rates">
                     <CardContent className="p-4">
                       <div className="flex items-center gap-2 mb-3">
                         <BarChart3 className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
@@ -953,10 +953,10 @@ export default function AdminBenchmarks() {
                           <div key={cat} className="rounded-lg p-3" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}>
                             <div className="flex items-center gap-1.5 mb-1">
                               <div className="w-2 h-2 rounded-full" style={{ background: CATEGORY_COLORS[cat] || "#888" }} />
-                              <span className="text-xs font-mono text-white/70 capitalize">{cat}</span>
+                              <span className="text-xs font-mono text-foreground/70 capitalize">{cat}</span>
                             </div>
                             <div className="text-lg font-bold font-mono" style={{ color: CATEGORY_COLORS[cat] || "#888" }}>{data.rate}%</div>
-                            <div className="text-xs font-mono text-white/40">{data.wins}/{data.total} wins</div>
+                            <div className="text-xs font-mono text-muted-foreground/60">{data.wins}/{data.total} wins</div>
                           </div>
                         ))}
                       </div>
@@ -964,7 +964,7 @@ export default function AdminBenchmarks() {
                   </Card>
                 )}
 
-                <Card className="glass-panel" data-testid="card-metric-averages">
+                <Card className="" data-testid="card-metric-averages">
                   <CardContent className="p-4">
                     <div className="flex items-center gap-2 mb-3">
                       <BarChart3 className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
@@ -987,8 +987,8 @@ export default function AdminBenchmarks() {
           {runs && runs.length > 0 && (
             <Collapsible open={runsOpen} onOpenChange={setRunsOpen}>
               <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-                <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Run History ({runs.length})</span>
-                {runsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+                <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">Run History ({runs.length})</span>
+                {runsOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <div className="space-y-2">
@@ -1002,7 +1002,7 @@ export default function AdminBenchmarks() {
                     return (
                       <Card
                         key={run.id}
-                        className={`glass-panel cursor-pointer transition-colors ${isSelected ? "ring-1 ring-cyan-500/30" : ""}`}
+                        className={`cursor-pointer transition-colors ${isSelected ? "ring-1 ring-cyan-500/30" : ""}`}
                         data-testid={`card-run-${run.id}`}
                         onClick={() => setSelectedRunId(isSelected ? null : run.id)}
                       >
@@ -1016,10 +1016,10 @@ export default function AdminBenchmarks() {
                               ) : (
                                 <XCircle className="w-3.5 h-3.5 text-red-400" />
                               )}
-                              <span className="text-xs font-mono text-white/75">{run.name || `Run #${run.id}`}</span>
+                              <span className="text-xs font-mono text-foreground/75">{run.name || `Run #${run.id}`}</span>
                             </div>
                             <div className="flex items-center gap-3 text-xs font-mono">
-                              <span className="text-white/40">{run.baselineModel} vs Pipeline({run.pipelineModel})</span>
+                              <span className="text-muted-foreground/60">{run.baselineModel} vs Pipeline({run.pipelineModel})</span>
                               <span className="text-green-400">{run.protocolWins}W</span>
                               <span className="text-red-400">{run.baselineWins}L</span>
                               <span className="text-amber-400">{run.ties}T</span>
@@ -1028,9 +1028,9 @@ export default function AdminBenchmarks() {
                                   {winRate}%
                                 </Badge>
                               )}
-                              <span className="text-white/30">{totalDone}/{run.totalScenarios}</span>
+                              <span className="text-muted-foreground/60">{totalDone}/{run.totalScenarios}</span>
                               {run.startedAt && (
-                                <span className="text-white/25 flex items-center gap-1">
+                                <span className="text-muted-foreground/40 flex items-center gap-1">
                                   <Clock className="w-3 h-3" />
                                   {new Date(run.startedAt).toLocaleDateString()}
                                 </span>
@@ -1062,10 +1062,10 @@ export default function AdminBenchmarks() {
               ))}
             </div>
           ) : !hasData ? (
-            <Card className="glass-panel">
+            <Card className="">
               <CardContent className="p-8 text-center">
-                <Database className="w-8 h-8 mx-auto mb-3 text-white/30" />
-                <p className="text-sm text-white/55 font-mono mb-4">No benchmark data loaded yet</p>
+                <Database className="w-8 h-8 mx-auto mb-3 text-muted-foreground/60" />
+                <p className="text-sm text-muted-foreground font-mono mb-4">No benchmark data loaded yet</p>
                 <Button
                   variant="outline"
                   onClick={() => runnerSeedMutation.mutate()}
@@ -1079,22 +1079,22 @@ export default function AdminBenchmarks() {
               </CardContent>
             </Card>
           ) : (
-            <Card className="glass-panel overflow-hidden" data-testid="table-benchmarks">
+            <Card className="overflow-hidden" data-testid="table-benchmarks">
               <CardContent className="p-0">
-                <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-white/50" />
-                  <span className="text-sm font-mono text-white/75">Benchmark Scenarios</span>
-                  <span className="text-xs font-mono text-white/40 ml-auto">{benchmarks.length} scenarios</span>
+                <div className="px-4 py-3 border-b border bg-card/40 flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-sm font-mono text-foreground/75">Benchmark Scenarios</span>
+                  <span className="text-xs font-mono text-muted-foreground/60 ml-auto">{benchmarks.length} scenarios</span>
                 </div>
 
                 <div className="overflow-x-auto">
                   <div className="min-w-[800px]">
-                    <div className="grid grid-cols-[1fr_100px_120px_120px_100px] px-4 py-2 bg-black/30 border-b border-white/5">
-                      <span className="text-xs font-mono text-white/55 uppercase">Input</span>
-                      <span className="text-xs font-mono text-white/55 uppercase">Category</span>
-                      <span className="text-xs font-mono text-white/55 uppercase text-center">Status</span>
-                      <span className="text-xs font-mono text-white/55 uppercase text-center">Verdict</span>
-                      <span className="text-xs font-mono text-white/55 uppercase text-right">Action</span>
+                    <div className="grid grid-cols-[1fr_100px_120px_120px_100px] px-4 py-2 bg-card/60 border-b border">
+                      <span className="text-xs font-mono text-muted-foreground uppercase">Input</span>
+                      <span className="text-xs font-mono text-muted-foreground uppercase">Category</span>
+                      <span className="text-xs font-mono text-muted-foreground uppercase text-center">Status</span>
+                      <span className="text-xs font-mono text-muted-foreground uppercase text-center">Verdict</span>
+                      <span className="text-xs font-mono text-muted-foreground uppercase text-right">Action</span>
                     </div>
                     {benchmarks.map((b, i) => {
                       const latestResult = b.results[0];
@@ -1104,13 +1104,13 @@ export default function AdminBenchmarks() {
                       return (
                         <div key={b.id}>
                           <div
-                            className={`grid grid-cols-[1fr_100px_120px_120px_100px] px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors cursor-pointer ${
+                            className={`grid grid-cols-[1fr_100px_120px_120px_100px] px-4 py-2.5 border-b border text-xs font-mono transition-colors cursor-pointer ${
                               i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                             } hover:bg-white/[0.04]`}
                             data-testid={`row-benchmark-${b.id}`}
                             onClick={() => setExpandedId(isExpanded ? null : b.id)}
                           >
-                            <span className="text-white/75 truncate pr-2" title={b.inputText}>
+                            <span className="text-foreground/75 truncate pr-2" title={b.inputText}>
                               {b.inputText.slice(0, 100)}{b.inputText.length > 100 ? "..." : ""}
                             </span>
                             <span>
@@ -1130,7 +1130,7 @@ export default function AdminBenchmarks() {
                                   <AlertTriangle className="w-3 h-3 mr-1" />Failed
                                 </Badge>
                               ) : (
-                                <Badge variant="outline" className="text-xs font-mono text-white/40 border-white/10">Not run</Badge>
+                                <Badge variant="outline" className="text-xs font-mono text-muted-foreground/60 border">Not run</Badge>
                               )}
                             </span>
                             <span className="text-center">
@@ -1151,9 +1151,9 @@ export default function AdminBenchmarks() {
                           </div>
 
                           {isExpanded && latestResult && latestResult.status === "completed" && (
-                            <div className="px-4 py-3 border-b border-white/5 bg-black/20 space-y-3" data-testid={`detail-benchmark-${b.id}`}>
+                            <div className="px-4 py-3 border-b border bg-card/40 space-y-3" data-testid={`detail-benchmark-${b.id}`}>
                               {latestResult.baselineModel && (
-                                <div className="text-xs font-mono text-white/35">
+                                <div className="text-xs font-mono text-muted-foreground/60">
                                   Models: {latestResult.baselineModel} (raw) vs Pipeline({latestResult.pipelineModel || "gpt-4o"})
                                 </div>
                               )}
@@ -1176,7 +1176,7 @@ export default function AdminBenchmarks() {
                                   size="sm"
                                   onClick={() => setShowOutputId(showOutputId === latestResult.id ? null : latestResult.id)}
                                   data-testid={`button-toggle-output-${b.id}`}
-                                  className="h-6 px-2 text-xs font-mono text-white/50"
+                                  className="h-6 px-2 text-xs font-mono text-muted-foreground"
                                 >
                                   {showOutputId === latestResult.id ? "Hide Outputs" : "Show Outputs Side-by-Side"}
                                 </Button>
@@ -1188,15 +1188,15 @@ export default function AdminBenchmarks() {
                                     <div className="text-xs font-mono text-red-400/70 mb-2 uppercase tracking-wider">
                                       Single-Pass {latestResult.baselineModel || "GPT-4.1"}
                                     </div>
-                                    <pre className="text-xs text-white/60 whitespace-pre-wrap font-mono" data-testid={`output-single-${b.id}`}>
+                                    <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono" data-testid={`output-single-${b.id}`}>
                                       {latestResult.singlePassOutput || "[No output]"}
                                     </pre>
                                   </div>
-                                  <div className="rounded-lg p-3 overflow-auto max-h-[400px]" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.1)" }}>
+                                  <div className="rounded-lg p-3 overflow-auto max-h-[400px]" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(45,212,216,0.1)" }}>
                                     <div className="text-xs font-mono text-green-400/70 mb-2 uppercase tracking-wider">
                                       RESONANCE Pipeline ({latestResult.pipelineModel || "GPT-4.1"})
                                     </div>
-                                    <pre className="text-xs text-white/60 whitespace-pre-wrap font-mono" data-testid={`output-pipeline-${b.id}`}>
+                                    <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono" data-testid={`output-pipeline-${b.id}`}>
                                       {latestResult.pipelineOutput || "[No output]"}
                                     </pre>
                                   </div>
@@ -1238,7 +1238,7 @@ export default function AdminBenchmarks() {
                 placeholder="Session ID"
                 value={convertSessionId}
                 onChange={e => setConvertSessionId(e.target.value)}
-                className="w-24 h-8 font-mono text-xs bg-black/30 border-white/10"
+                className="w-24 h-8 font-mono text-xs bg-card/60 border"
               />
               <Button
                 variant="outline"
@@ -1300,10 +1300,10 @@ export default function AdminBenchmarks() {
               ))}
             </div>
           ) : filteredCases.length === 0 ? (
-            <Card className="glass-panel">
+            <Card className="">
               <CardContent className="p-8 text-center">
-                <Database className="w-8 h-8 mx-auto mb-3 text-white/30" />
-                <p className="text-sm text-white/55 font-mono mb-4">
+                <Database className="w-8 h-8 mx-auto mb-3 text-muted-foreground/60" />
+                <p className="text-sm text-muted-foreground font-mono mb-4">
                   {filter === "all" ? "No benchmark cases yet" : `No ${filter} cases`}
                 </p>
                 {filter === "all" && (
@@ -1326,15 +1326,15 @@ export default function AdminBenchmarks() {
                 const isExpanded = expandedId === c.id;
                 const CatIcon = CATEGORY_ICONS[c.category] || BarChart3;
                 return (
-                  <Card key={c.id} className="glass-panel overflow-hidden" data-testid={`case-row-${c.id}`}>
+                  <Card key={c.id} className="overflow-hidden" data-testid={`case-row-${c.id}`}>
                     <CardContent className="p-0">
                       <div
                         className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
                         onClick={() => setExpandedId(isExpanded ? null : c.id)}
                       >
-                        {isExpanded ? <ChevronDown className="w-4 h-4 text-white/40 shrink-0" /> : <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />}
-                        <CatIcon className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.5)" }} />
-                        <span className="text-xs font-mono text-white/75 truncate flex-1">{c.title}</span>
+                        {isExpanded ? <ChevronDown className="w-4 h-4 text-muted-foreground/60 shrink-0" /> : <ChevronRight className="w-4 h-4 text-muted-foreground/60 shrink-0" />}
+                        <CatIcon className="w-4 h-4 shrink-0" style={{ color: "rgba(45,212,216,0.5)" }} />
+                        <span className="text-xs font-mono text-foreground/75 truncate flex-1">{c.title}</span>
                         <div className="flex items-center gap-2 shrink-0">
                           <Badge variant="outline" className="text-xs font-mono text-cyan-400/60 border-cyan-500/20">
                             {CATEGORY_LABELS[c.category] || c.category}
@@ -1351,7 +1351,7 @@ export default function AdminBenchmarks() {
                             </Badge>
                           )}
                           {c.archived && (
-                            <Badge variant="outline" className="text-xs font-mono text-white/30 border-white/10">
+                            <Badge variant="outline" className="text-xs font-mono text-muted-foreground/60 border">
                               <Archive className="w-3 h-3 mr-1" />Archived
                             </Badge>
                           )}
@@ -1359,23 +1359,23 @@ export default function AdminBenchmarks() {
                       </div>
 
                       {isExpanded && (
-                        <div className="px-4 py-3 border-t border-white/5 bg-black/20 space-y-3">
+                        <div className="px-4 py-3 border-t border bg-card/40 space-y-3">
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
                             <div>
-                              <span className="text-white/40 block mb-0.5">Source Type</span>
-                              <span className="text-white/70 capitalize">{c.sourceType.replace(/_/g, " ")}</span>
+                              <span className="text-muted-foreground/60 block mb-0.5">Source Type</span>
+                              <span className="text-foreground/70 capitalize">{c.sourceType.replace(/_/g, " ")}</span>
                             </div>
                             <div>
-                              <span className="text-white/40 block mb-0.5">Confidence</span>
-                              <span className="text-white/70 uppercase">{c.confidence}</span>
+                              <span className="text-muted-foreground/60 block mb-0.5">Confidence</span>
+                              <span className="text-foreground/70 uppercase">{c.confidence}</span>
                             </div>
                             <div>
-                              <span className="text-white/40 block mb-0.5">Protocol Status</span>
-                              <span className="text-white/70 capitalize">{c.protocolStatus.replace(/_/g, " ")}</span>
+                              <span className="text-muted-foreground/60 block mb-0.5">Protocol Status</span>
+                              <span className="text-foreground/70 capitalize">{c.protocolStatus.replace(/_/g, " ")}</span>
                             </div>
                             <div>
-                              <span className="text-white/40 block mb-0.5">Scoring Provenance</span>
-                              <Badge variant="outline" data-testid={`badge-provenance-${c.id}`} className={`text-[10px] font-mono ${c.sourceType === "live_session" ? "text-blue-400 border-blue-500/20" : c.sourceType === "curated_real_case" ? "text-purple-400 border-purple-500/20" : "text-white/50 border-white/10"}`}>
+                              <span className="text-muted-foreground/60 block mb-0.5">Scoring Provenance</span>
+                              <Badge variant="outline" data-testid={`badge-provenance-${c.id}`} className={`text-[10px] font-mono ${c.sourceType === "live_session" ? "text-blue-400 border-blue-500/20" : c.sourceType === "curated_real_case" ? "text-purple-400 border-purple-500/20" : "text-muted-foreground border"}`}>
                                 {c.sourceType === "live_session" ? "Automated" : c.sourceType === "curated_real_case" ? "Human-Reviewed" : "Rule-Assisted"}
                               </Badge>
                             </div>
@@ -1387,29 +1387,29 @@ export default function AdminBenchmarks() {
                           )}
 
                           <div className="rounded p-2" style={{ background: "rgba(255,255,255,0.02)" }}>
-                            <span className="text-[10px] font-mono text-white/40 uppercase tracking-wider">Prompt</span>
-                            <p className="text-xs font-mono text-white/60 mt-1">{c.prompt}</p>
+                            <span className="text-[10px] font-mono text-muted-foreground/60 uppercase tracking-wider">Prompt</span>
+                            <p className="text-xs font-mono text-muted-foreground mt-1">{c.prompt}</p>
                           </div>
 
                           <div className="grid grid-cols-2 gap-3">
                             <div className="rounded p-2" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.08)" }}>
                               <span className="text-[10px] font-mono text-red-400/60 uppercase tracking-wider">Baseline Output</span>
-                              <p className="text-xs font-mono text-white/50 mt-1 max-h-[200px] overflow-auto">{c.baselineOutput}</p>
+                              <p className="text-xs font-mono text-muted-foreground mt-1 max-h-[200px] overflow-auto">{c.baselineOutput}</p>
                             </div>
                             <div className="rounded p-2" style={{ background: "rgba(34,197,94,0.03)", border: "1px solid rgba(34,197,94,0.08)" }}>
                               <span className="text-[10px] font-mono text-green-400/60 uppercase tracking-wider">Protocol Output</span>
-                              <p className="text-xs font-mono text-white/50 mt-1 max-h-[200px] overflow-auto">{c.protocolOutput}</p>
+                              <p className="text-xs font-mono text-muted-foreground mt-1 max-h-[200px] overflow-auto">{c.protocolOutput}</p>
                             </div>
                           </div>
 
                           <div className="rounded p-2" style={{ background: "rgba(245,158,11,0.03)" }}>
                             <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-wider">What Baseline Missed</span>
-                            <p className="text-xs font-mono text-white/60 mt-1">{c.whatBaselineMissed}</p>
+                            <p className="text-xs font-mono text-muted-foreground mt-1">{c.whatBaselineMissed}</p>
                           </div>
 
                           <div className="rounded p-2" style={{ background: "rgba(255,255,255,0.02)" }}>
-                            <span className="text-[10px] font-mono text-white/40 uppercase tracking-wider">Evaluator Rationale</span>
-                            <p className="text-xs font-mono text-white/60 mt-1">{c.evaluatorRationale}</p>
+                            <span className="text-[10px] font-mono text-muted-foreground/60 uppercase tracking-wider">Evaluator Rationale</span>
+                            <p className="text-xs font-mono text-muted-foreground mt-1">{c.evaluatorRationale}</p>
                           </div>
 
                           <div className="flex items-center gap-2 flex-wrap pt-1">
@@ -1417,7 +1417,7 @@ export default function AdminBenchmarks() {
                               variant="ghost" size="sm"
                               onClick={() => { setEditCase(c); setFormOpen(true); }}
                               data-testid={`button-edit-${c.id}`}
-                              className="h-7 px-2 text-xs font-mono text-white/50 hover:text-white/80"
+                              className="h-7 px-2 text-xs font-mono text-muted-foreground hover:text-foreground/80"
                             >
                               <Edit2 className="w-3 h-3 mr-1" />Edit
                             </Button>
@@ -1464,7 +1464,7 @@ export default function AdminBenchmarks() {
                                 variant="ghost" size="sm"
                                 onClick={() => actionMutation.mutate({ id: c.id, action: "archive" })}
                                 data-testid={`button-archive-${c.id}`}
-                                className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
+                                className="h-7 px-2 text-xs font-mono text-muted-foreground/60 hover:text-muted-foreground"
                               >
                                 <Archive className="w-3 h-3 mr-1" />Archive
                               </Button>
@@ -1473,7 +1473,7 @@ export default function AdminBenchmarks() {
                                 variant="ghost" size="sm"
                                 onClick={() => actionMutation.mutate({ id: c.id, action: "unarchive" })}
                                 data-testid={`button-unarchive-${c.id}`}
-                                className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
+                                className="h-7 px-2 text-xs font-mono text-muted-foreground/60 hover:text-muted-foreground"
                               >
                                 <ArchiveRestore className="w-3 h-3 mr-1" />Unarchive
                               </Button>
@@ -1483,7 +1483,7 @@ export default function AdminBenchmarks() {
                                 variant="ghost" size="sm"
                                 onClick={() => actionMutation.mutate({ id: c.id, action: "hide" })}
                                 data-testid={`button-hide-${c.id}`}
-                                className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
+                                className="h-7 px-2 text-xs font-mono text-muted-foreground/60 hover:text-muted-foreground"
                               >
                                 <EyeOff className="w-3 h-3 mr-1" />Hide
                               </Button>
@@ -1502,7 +1502,7 @@ export default function AdminBenchmarks() {
                               variant="ghost" size="sm"
                               onClick={() => actionMutation.mutate({ id: c.id, action: "duplicate" })}
                               data-testid={`button-duplicate-${c.id}`}
-                              className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
+                              className="h-7 px-2 text-xs font-mono text-muted-foreground/60 hover:text-muted-foreground"
                             >
                               <Copy className="w-3 h-3 mr-1" />Duplicate
                             </Button>
@@ -1547,21 +1547,21 @@ function StatCard({ label, value, sub, color }: { label: string; value: string |
     green: "rgba(34,197,94,0.15)",
     red: "rgba(239,68,68,0.15)",
     amber: "rgba(245,158,11,0.15)",
-    cyan: "rgba(0,229,255,0.15)",
+    cyan: "rgba(45,212,216,0.15)",
     blue: "rgba(96,165,250,0.15)",
   };
   const textColors: Record<string, string> = {
     green: "#22c55e",
     red: "#ef4444",
     amber: "#f59e0b",
-    cyan: "#00e5ff",
+    cyan: "#2DD4D8",
     blue: "#60a5fa",
   };
   return (
     <div className="rounded-xl p-3" style={{ background: colors[color] || colors.cyan, border: `1px solid ${textColors[color] || textColors.cyan}20` }}>
-      <div className="text-xs font-mono text-white/55 uppercase tracking-wider mb-1">{label}</div>
+      <div className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">{label}</div>
       <div className="text-xl font-bold font-mono" style={{ color: textColors[color] || textColors.cyan }}>{value}</div>
-      {sub && <div className="text-xs font-mono text-white/40 mt-0.5">{sub}</div>}
+      {sub && <div className="text-xs font-mono text-muted-foreground/60 mt-0.5">{sub}</div>}
     </div>
   );
 }

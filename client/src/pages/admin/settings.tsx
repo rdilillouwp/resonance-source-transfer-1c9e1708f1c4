@@ -54,21 +54,21 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
   const currentOutput = Number(pricingData?.outputPer1m ?? 10.0);
   const currentWater = Number(pricingData?.waterLitersPer1m ?? 0.5);
 
-  const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/50 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
+  const inputCls = "bg-white/[0.04] border rounded-md px-3 py-2.5 text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-2xl">
       {!embedded && <WolfPageHeader title="Settings" subtitle="Configure API pricing rates and system settings" icon={KeyRound} />}
       <SectionHelper text="Adjust pricing rates and configure system-wide settings. Manage your account password and 2FA from the Profile page." />
 
-      <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-account-security">
-        <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
+      <div className="bg-card rounded-xl overflow-hidden" data-testid="panel-account-security">
+        <div className="px-5 py-3.5 border-b flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-violet-500/10 border border-violet-500/20">
             <Shield className="w-3.5 h-3.5 text-violet-400" />
           </div>
           <div>
-            <h3 className="text-sm font-mono font-bold text-white/70">Account Security</h3>
-            <p className="text-xs font-mono text-white/55">Password management and 2FA are available on the Profile page</p>
+            <h3 className="text-sm font-bold text-foreground">Account Security</h3>
+            <p className="text-xs text-muted-foreground">Password management and 2FA are available on the Profile page</p>
           </div>
         </div>
         <div className="p-5">
@@ -78,41 +78,41 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
         </div>
       </div>
 
-      <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-pricing">
-        <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
+      <div className="bg-card rounded-xl overflow-hidden" data-testid="panel-pricing">
+        <div className="px-5 py-3.5 border-b flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-green-500/10 border border-green-500/20">
             <DollarSign className="w-3.5 h-3.5 text-green-400" />
           </div>
           <div>
-            <h3 className="text-sm font-mono font-bold text-white/70">API Pricing Rates</h3>
-            <p className="text-xs font-mono text-white/55">Token pricing used to calculate estimated cost on Usage page</p>
+            <h3 className="text-sm font-bold text-foreground">API Pricing Rates</h3>
+            <p className="text-xs text-muted-foreground">Token pricing used to calculate estimated cost on Usage page</p>
           </div>
         </div>
         <div className="p-5 space-y-4">
-          <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="panel-current-rates">
-            <div className="text-xs font-mono text-white/50 uppercase tracking-wider mb-2">Current Rates</div>
+          <div className="bg-background rounded-lg border p-3" data-testid="panel-current-rates">
+            <div className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-2">Current Rates</div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <span className="text-xs font-mono text-white/55">Input tokens</span>
-                <p className="text-lg font-mono font-bold text-green-400/80">${currentInput.toFixed(2)} <span className="text-xs text-white/50 font-normal">/1M</span></p>
+                <span className="text-xs font-mono text-muted-foreground">Input tokens</span>
+                <p className="text-lg font-mono font-bold text-green-400/80">${currentInput.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">/1M</span></p>
               </div>
               <div>
-                <span className="text-xs font-mono text-white/55">Output tokens</span>
-                <p className="text-lg font-mono font-bold text-green-400/80">${currentOutput.toFixed(2)} <span className="text-xs text-white/50 font-normal">/1M</span></p>
+                <span className="text-xs font-mono text-muted-foreground">Output tokens</span>
+                <p className="text-lg font-mono font-bold text-green-400/80">${currentOutput.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">/1M</span></p>
               </div>
               <div>
                 <div className="flex items-center gap-1">
                   <Droplets className="w-3 h-3 text-cyan-400/60" />
-                  <span className="text-xs font-mono text-white/55">Water usage</span>
+                  <span className="text-xs font-mono text-muted-foreground">Water usage</span>
                 </div>
-                <p className="text-lg font-mono font-bold text-cyan-400/80">{currentWater.toFixed(2)} <span className="text-xs text-white/50 font-normal">L/1M tokens</span></p>
+                <p className="text-lg font-mono font-bold text-cyan-400/80">{currentWater.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">L/1M tokens</span></p>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor="input-rate" className="text-xs font-mono text-white/55 uppercase tracking-wider">New Input $/1M</label>
+              <label htmlFor="input-rate" className="text-xs font-mono text-muted-foreground uppercase tracking-wider">New Input $/1M</label>
               <input
                 id="input-rate"
                 data-testid="input-pricing-input-rate"
@@ -126,7 +126,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="output-rate" className="text-xs font-mono text-white/55 uppercase tracking-wider">New Output $/1M</label>
+              <label htmlFor="output-rate" className="text-xs font-mono text-muted-foreground uppercase tracking-wider">New Output $/1M</label>
               <input
                 id="output-rate"
                 data-testid="input-pricing-output-rate"
@@ -140,7 +140,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="water-rate" className="text-xs font-mono text-white/55 uppercase tracking-wider">Water L/1M Tokens</label>
+              <label htmlFor="water-rate" className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Water L/1M Tokens</label>
               <input
                 id="water-rate"
                 data-testid="input-pricing-water-rate"
@@ -162,20 +162,20 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
           >
             {savePricing.isPending ? "Saving..." : "Save Rates"}
           </Button>
-          <p className="text-xs font-mono text-white/55">
+          <p className="text-xs font-mono text-muted-foreground">
             Defaults: $2.50 input / $10.00 output per 1M tokens / 0.50 L water per 1M tokens. Actual billed amounts may differ.
           </p>
         </div>
       </div>
 
-      <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-protocol-shield">
-        <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
+      <div className="bg-card rounded-xl overflow-hidden" data-testid="panel-protocol-shield">
+        <div className="px-5 py-3.5 border-b flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500/10 border border-amber-500/20">
             <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
           </div>
           <div>
-            <h3 className="text-sm font-mono font-bold text-white/70">Protocol Shield</h3>
-            <p className="text-xs font-mono text-white/55">IP protection: send generic prompts to AI, apply proprietary framework server-side</p>
+            <h3 className="text-sm font-bold text-foreground">Protocol Shield</h3>
+            <p className="text-xs text-muted-foreground">IP protection: send generic prompts to AI, apply proprietary framework server-side</p>
           </div>
         </div>
         <div className="p-5">
@@ -183,57 +183,57 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
             <ShieldCheck className="w-3.5 h-3.5" />
             Open Protocol Shield
           </a>
-          <p className="text-xs font-mono text-white/50 mt-2">Configure shielded mode and run A/B comparisons between standard and shielded execution modes.</p>
+          <p className="text-xs font-mono text-muted-foreground mt-2">Configure shielded mode and run A/B comparisons between standard and shielded execution modes.</p>
         </div>
       </div>
 
-      <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-system-info">
-        <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
+      <div className="bg-card rounded-xl overflow-hidden" data-testid="panel-system-info">
+        <div className="px-5 py-3.5 border-b flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-blue-500/10 border border-blue-500/20">
             <Server className="w-3.5 h-3.5 text-blue-400" />
           </div>
           <div>
-            <h3 className="text-sm font-mono font-bold text-white/70">System Information</h3>
-            <p className="text-xs font-mono text-white/55">Runtime environment and deploy identity</p>
+            <h3 className="text-sm font-bold text-foreground">System Information</h3>
+            <p className="text-xs text-muted-foreground">Runtime environment and deploy identity</p>
           </div>
         </div>
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="info-version">
+            <div className="bg-background rounded-lg border p-3" data-testid="info-version">
               <div className="flex items-center gap-2 mb-1.5">
-                <Shield className="w-3.5 h-3.5 text-white/55" />
-                <span className="text-xs font-mono text-white/50 uppercase tracking-wider">App Version</span>
+                <Shield className="w-3.5 h-3.5 text-muted-foreground" />
+                <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">App Version</span>
               </div>
-              <p className="text-sm font-mono font-bold text-white/75">v1.1.0</p>
-              <p className="text-xs font-mono text-white/50 mt-0.5">RESONANCE Protocol</p>
+              <p className="text-sm font-mono font-bold text-foreground">v1.1.0</p>
+              <p className="text-xs font-mono text-muted-foreground mt-0.5">RESONANCE Protocol</p>
             </div>
-            <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="info-environment">
+            <div className="bg-background rounded-lg border p-3" data-testid="info-environment">
               <div className="flex items-center gap-2 mb-1.5">
-                <Globe className="w-3.5 h-3.5 text-white/55" />
-                <span className="text-xs font-mono text-white/50 uppercase tracking-wider">Environment</span>
+                <Globe className="w-3.5 h-3.5 text-muted-foreground" />
+                <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Environment</span>
               </div>
-              <p className="text-sm font-mono font-bold text-white/75">Production</p>
-              <p className="text-xs font-mono text-white/50 mt-0.5">Node.js + Express</p>
+              <p className="text-sm font-mono font-bold text-foreground">Production</p>
+              <p className="text-xs font-mono text-muted-foreground mt-0.5">Node.js + Express</p>
             </div>
-            <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="info-database">
+            <div className="bg-background rounded-lg border p-3" data-testid="info-database">
               <div className="flex items-center gap-2 mb-1.5">
-                <Database className="w-3.5 h-3.5 text-white/55" />
-                <span className="text-xs font-mono text-white/50 uppercase tracking-wider">Database</span>
+                <Database className="w-3.5 h-3.5 text-muted-foreground" />
+                <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Database</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="w-2 h-2 rounded-full bg-green-400/60 animate-pulse" />
                 <p className="text-sm font-mono font-bold text-green-400/70">Connected</p>
               </div>
-              <p className="text-xs font-mono text-white/50 mt-0.5">PostgreSQL</p>
+              <p className="text-xs font-mono text-muted-foreground mt-0.5">PostgreSQL</p>
             </div>
           </div>
 
           {/* Task #1670 — Deploy identity badge */}
-          <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="panel-deploy-identity">
+          <div className="bg-background rounded-lg border p-3" data-testid="panel-deploy-identity">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <GitCommit className="w-3.5 h-3.5 text-cyan-400/70" />
-                <span className="text-xs font-mono text-white/50 uppercase tracking-wider">Deploy Identity</span>
+                <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Deploy Identity</span>
               </div>
               <button
                 data-testid="button-toggle-version-detail"
@@ -247,45 +247,45 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
             </div>
 
             {versionLoading ? (
-              <div className="text-xs font-mono text-white/30 animate-pulse" data-testid="version-loading">Loading…</div>
+              <div className="text-xs font-mono text-muted-foreground/60 animate-pulse" data-testid="version-loading">Loading…</div>
             ) : versionData ? (
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-x-6 gap-y-1.5">
                   <div data-testid="info-git-sha">
-                    <span className="text-xs font-mono text-white/35 uppercase tracking-wider">SHA </span>
+                    <span className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider">SHA </span>
                     <span className="text-xs font-mono text-cyan-300/80 select-all" title={versionData.gitSha}>
                       {versionData.gitSha === "unknown" ? "unknown" : versionData.gitSha.slice(0, 8)}
                     </span>
                   </div>
                   <div data-testid="info-migration-version">
-                    <span className="text-xs font-mono text-white/35 uppercase tracking-wider">Migration </span>
+                    <span className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider">Migration </span>
                     <span className="text-xs font-mono text-cyan-300/80">
                       {versionData.migrationVersion}
                     </span>
                   </div>
                   <div data-testid="info-terminal-outcome-mode">
-                    <span className="text-xs font-mono text-white/35 uppercase tracking-wider">Dispatch </span>
+                    <span className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider">Dispatch </span>
                     <span className="text-xs font-mono text-cyan-300/80">{versionData.terminalOutcomeMode}</span>
                   </div>
                 </div>
 
                 {showVersionDetail && (
-                  <div className="mt-2 pt-2 border-t border-white/5 space-y-1.5" data-testid="panel-version-detail">
-                    <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-1">Build Details</div>
+                  <div className="mt-2 pt-2 border-t space-y-1.5" data-testid="panel-version-detail">
+                    <div className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider mb-1">Build Details</div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       <div>
-                        <span className="text-xs font-mono text-white/35">Full SHA: </span>
-                        <span className="text-xs font-mono text-white/60 select-all break-all" data-testid="text-full-git-sha">{versionData.gitSha}</span>
+                        <span className="text-xs font-mono text-muted-foreground/60">Full SHA: </span>
+                        <span className="text-xs font-mono text-muted-foreground select-all break-all" data-testid="text-full-git-sha">{versionData.gitSha}</span>
                       </div>
                       <div>
-                        <span className="text-xs font-mono text-white/35">Built at: </span>
-                        <span className="text-xs font-mono text-white/60" data-testid="text-build-timestamp">
+                        <span className="text-xs font-mono text-muted-foreground/60">Built at: </span>
+                        <span className="text-xs font-mono text-muted-foreground" data-testid="text-build-timestamp">
                           {new Date(versionData.buildTimestamp).toLocaleString()}
                         </span>
                       </div>
                     </div>
                     <div className="mt-2">
-                      <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-1">Synthesis Flags</div>
+                      <div className="text-xs font-mono text-muted-foreground/60 uppercase tracking-wider mb-1">Synthesis Flags</div>
                       <div className="flex flex-wrap gap-1.5" data-testid="list-synthesis-flags">
                         {Object.entries(versionData.synthesisFlags).map(([key, val]) => {
                           const active = ["1", "true", "on", "yes"].includes(String(val).trim().toLowerCase());
@@ -293,7 +293,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
                             <span
                               key={key}
                               data-testid={`flag-${key.toLowerCase()}`}
-                              className={`text-xs font-mono px-2 py-0.5 rounded border ${active ? "bg-emerald-500/10 text-emerald-400/80 border-emerald-500/20" : "bg-white/5 text-white/30 border-white/10"}`}
+                              className={`text-xs font-mono px-2 py-0.5 rounded border ${active ? "bg-emerald-500/10 text-emerald-400/80 border-emerald-500/20" : "bg-card/50 text-muted-foreground/60 border"}`}
                             >
                               {key.replace(/_/g, " ")}
                               {active ? " ✓" : ""}
@@ -306,20 +306,20 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
                 )}
               </div>
             ) : (
-              <div className="text-xs font-mono text-white/30" data-testid="version-unavailable">Unable to fetch deploy identity.</div>
+              <div className="text-xs font-mono text-muted-foreground/60" data-testid="version-unavailable">Unable to fetch deploy identity.</div>
             )}
           </div>
         </div>
       </div>
 
-      <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-developer-tools">
-        <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
+      <div className="bg-card rounded-xl overflow-hidden" data-testid="panel-developer-tools">
+        <div className="px-5 py-3.5 border-b flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-blue-500/10 border border-blue-500/20">
             <Server className="w-3.5 h-3.5 text-blue-400" />
           </div>
           <div>
-            <h3 className="text-sm font-mono font-bold text-white/70">Developer Tools</h3>
-            <p className="text-xs font-mono text-white/55">Testing and diagnostic utilities</p>
+            <h3 className="text-sm font-bold text-foreground">Developer Tools</h3>
+            <p className="text-xs text-muted-foreground">Testing and diagnostic utilities</p>
           </div>
         </div>
         <div className="p-5">
@@ -327,7 +327,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
             <Server className="w-3.5 h-3.5" />
             Runtime Test
           </a>
-          <p className="text-xs font-mono text-white/50 mt-2">Execute a diagnostic runtime test to verify system configuration and connectivity.</p>
+          <p className="text-xs font-mono text-muted-foreground mt-2">Execute a diagnostic runtime test to verify system configuration and connectivity.</p>
         </div>
       </div>
     </div>

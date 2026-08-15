@@ -244,7 +244,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   }
 
   return (
-    <div className="glass-panel rounded-xl overflow-hidden command-input" style={{ border: "1px solid rgba(74,222,128,0.10)" }}>
+    <div className="rounded-xl overflow-hidden command-input" style={{ border: "1px solid rgba(74,222,128,0.10)" }}>
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b flex items-center gap-x-2 gap-y-1 justify-between" style={{ borderColor: "rgba(74,222,128,0.08)", background: "rgba(74,222,128,0.02)" }}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.88)" }} />

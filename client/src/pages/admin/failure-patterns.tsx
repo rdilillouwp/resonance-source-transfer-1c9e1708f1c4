@@ -172,7 +172,7 @@ export default function FailurePatternsPanel() {
         <Card
           style={{
             background: "rgba(255,255,255,0.02)",
-            border: "1px solid rgba(0,229,255,0.12)",
+            border: "1px solid rgba(45,212,216,0.12)",
           }}
         >
           <CardContent className="p-10 text-center text-gray-400" data-testid="failure-patterns-empty">
@@ -191,7 +191,7 @@ export default function FailurePatternsPanel() {
         <Card
           style={{
             background: "rgba(255,255,255,0.02)",
-            border: "1px solid rgba(0,229,255,0.12)",
+            border: "1px solid rgba(45,212,216,0.12)",
           }}
         >
           <CardContent
@@ -257,7 +257,7 @@ function ReportView({
       <Card
         style={{
           background: "rgba(255,255,255,0.02)",
-          border: "1px solid rgba(0,229,255,0.12)",
+          border: "1px solid rgba(45,212,216,0.12)",
         }}
       >
         <CardContent className="p-4">
@@ -396,7 +396,7 @@ function ReportView({
       <Card
         style={{
           background: "rgba(255,255,255,0.02)",
-          border: "1px solid rgba(0,229,255,0.12)",
+          border: "1px solid rgba(45,212,216,0.12)",
         }}
       >
         <CardContent className="p-5">
@@ -413,7 +413,7 @@ function ReportView({
                 segments={stateEntries.map((e) => ({
                   key: e.key,
                   count: e.count,
-                  color: STATE_COLORS[e.key] ?? "rgba(0,229,255,0.95)",
+                  color: STATE_COLORS[e.key] ?? "rgba(45,212,216,0.95)",
                 }))}
                 total={stateTotal}
                 testIdPrefix="pie-fp-state"
@@ -425,8 +425,8 @@ function ReportView({
                     label={e.key}
                     count={e.count}
                     total={stateTotal}
-                    color={STATE_COLORS[e.key] ?? "rgba(0,229,255,0.95)"}
-                    bg={STATE_BG[e.key] ?? "rgba(0,229,255,0.12)"}
+                    color={STATE_COLORS[e.key] ?? "rgba(45,212,216,0.95)"}
+                    bg={STATE_BG[e.key] ?? "rgba(45,212,216,0.12)"}
                     testId={`row-fp-state-${e.key}`}
                   />
                 ))}
@@ -468,7 +468,7 @@ function ReportView({
       <Card
         style={{
           background: "rgba(255,255,255,0.02)",
-          border: "1px solid rgba(0,229,255,0.12)",
+          border: "1px solid rgba(45,212,216,0.12)",
         }}
       >
         <CardContent className="p-5">
@@ -526,7 +526,7 @@ function ReportView({
         <Card
           style={{
             background: "rgba(255,255,255,0.02)",
-            border: "1px solid rgba(0,229,255,0.12)",
+            border: "1px solid rgba(45,212,216,0.12)",
           }}
         >
           <CardContent className="p-5">
@@ -684,12 +684,12 @@ function MetricCard({
       ? "rgba(248,113,113,0.95)"
       : accent === "pink"
       ? "rgba(244,114,182,0.95)"
-      : "rgba(0,229,255,0.95)";
+      : "rgba(45,212,216,0.95)";
   return (
     <Card
       style={{
         background: "rgba(255,255,255,0.02)",
-        border: "1px solid rgba(0,229,255,0.12)",
+        border: "1px solid rgba(45,212,216,0.12)",
       }}
     >
       <CardContent className="p-4">
@@ -730,12 +730,12 @@ function RateCard({
       ? "rgba(248,113,113,0.95)"
       : accent === "pink"
       ? "rgba(244,114,182,0.95)"
-      : "rgba(0,229,255,0.95)";
+      : "rgba(45,212,216,0.95)";
   return (
     <Card
       style={{
         background: "rgba(255,255,255,0.02)",
-        border: "1px solid rgba(0,229,255,0.12)",
+        border: "1px solid rgba(45,212,216,0.12)",
       }}
     >
       <CardContent className="p-4">
@@ -914,7 +914,7 @@ function HistogramCard({
     <Card
       style={{
         background: "rgba(255,255,255,0.02)",
-        border: "1px solid rgba(0,229,255,0.12)",
+        border: "1px solid rgba(45,212,216,0.12)",
       }}
     >
       <CardContent className="p-5">
@@ -938,7 +938,7 @@ function HistogramCard({
                       className="h-full rounded-full"
                       style={{
                         width: `${widthPct}%`,
-                        background: "rgba(0,229,255,0.55)",
+                        background: "rgba(45,212,216,0.55)",
                       }}
                     />
                   </div>

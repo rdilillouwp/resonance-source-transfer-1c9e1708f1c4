@@ -1167,7 +1167,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
       <SectionHelper text="Browse all runs, then click one to see its full step-by-step breakdown" />
 
       {/* ── Main panel ── */}
-      <Card className="glass-panel border-t-4 border-t-accent overflow-hidden">
+      <Card className="border-t-4 border-t-accent overflow-hidden">
         {/* Toolbar */}
         <div className="px-4 py-3 border-b border-border/40 bg-black/20 flex items-center gap-3 flex-wrap">
           {selectedSessionId !== null && (

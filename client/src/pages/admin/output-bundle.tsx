@@ -12,17 +12,17 @@ import { ForensicPanel, isHardlockReport, type HardlockReport } from "@/componen
 
 function BundleCard({ title, icon: Icon, children, isEmpty }: { title: string; icon: React.ElementType; children: React.ReactNode; isEmpty?: boolean }) {
   return (
-    <Card className="glass-panel border-white/5">
+    <Card className="border">
       <CardHeader className="pb-3">
-        <CardTitle className="text-xs font-mono text-white/65 tracking-widest flex items-center gap-2">
+        <CardTitle className="text-xs font-mono text-muted-foreground tracking-widest flex items-center gap-2">
           <Icon className="w-3.5 h-3.5" />
           {title}
-          {isEmpty && <span className="ml-auto text-xs font-mono text-white/50 normal-case tracking-normal">no phase output</span>}
+          {isEmpty && <span className="ml-auto text-xs font-mono text-muted-foreground normal-case tracking-normal">no phase output</span>}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {isEmpty ? (
-          <p className="text-xs font-mono text-white/50 italic">No output was captured for this phase in the source session.</p>
+          <p className="text-xs font-mono text-muted-foreground italic">No output was captured for this phase in the source session.</p>
         ) : children}
       </CardContent>
     </Card>
@@ -31,13 +31,13 @@ function BundleCard({ title, icon: Icon, children, isEmpty }: { title: string; i
 
 function Field({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
   const display = value === null || value === undefined || value === "" ? (
-    <span className="text-white/55 italic">-</span>
+    <span className="text-muted-foreground italic">-</span>
   ) : (
-    <span className="text-white/75">{String(value)}</span>
+    <span className="text-foreground/75">{String(value)}</span>
   );
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-xs font-mono text-white/55 uppercase tracking-widest">{label}</span>
+      <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">{label}</span>
       <p className="text-xs font-mono leading-relaxed">{display}</p>
     </div>
   );
@@ -46,13 +46,13 @@ function Field({ label, value }: { label: string; value: string | number | boole
 function ListField({ label, items }: { label: string; items: string[] | undefined }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs font-mono text-white/55 uppercase tracking-widest">{label}</span>
+      <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">{label}</span>
       {!items?.length ? (
-        <span className="text-xs font-mono text-white/55 italic">-</span>
+        <span className="text-xs font-mono text-muted-foreground italic">-</span>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item, i) => (
-            <Badge key={i} variant="outline" className="text-xs font-mono border-white/10 text-white/65" data-testid={`badge-${label.toLowerCase().replace(/\s+/g, "-")}-${i}`}>
+            <Badge key={i} variant="outline" className="text-xs font-mono border text-muted-foreground" data-testid={`badge-${label.toLowerCase().replace(/\s+/g, "-")}-${i}`}>
               {item}
             </Badge>
           ))}
@@ -117,7 +117,7 @@ export default function OutputBundlePage() {
     <div className="space-y-8 animate-in fade-in duration-300">
       <div className="flex items-center gap-3 mb-2">
         <Link href={`/sessions/${sessionId}`}>
-          <button className="flex items-center gap-1.5 text-xs font-mono text-white/55 hover:text-white/70 transition-colors" data-testid="link-back-session">
+          <button className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground/70 transition-colors" data-testid="link-back-session">
             <ArrowLeft className="w-3.5 h-3.5" /> Session {sessionId}
           </button>
         </Link>
@@ -132,14 +132,14 @@ export default function OutputBundlePage() {
             <h1 className="text-2xl font-bold tracking-tight text-white/90" data-testid="text-page-title">
               {hardlockReport ? "Hardlock Report" : "Output Bundle"}
             </h1>
-            <p className="text-xs font-mono text-white/55">Run #{sessionId}</p>
+            <p className="text-xs font-mono text-muted-foreground">Run #{sessionId}</p>
           </div>
         </div>
         {bundle && (
           <Button
             size="sm"
             variant="outline"
-            className="text-xs font-mono border-white/10 text-white/55 hover:text-white/70 hover:border-white/20 gap-1.5"
+            className="text-xs font-mono border text-muted-foreground hover:text-foreground/70 hover:border-white/20 gap-1.5"
             onClick={() => recompute.mutate()}
             disabled={recompute.isPending}
             data-testid="button-recompute-bundle"
@@ -151,21 +151,21 @@ export default function OutputBundlePage() {
       </div>
 
       {isLoading && (
-        <div className="flex items-center gap-3 text-white/55 py-12 justify-center">
+        <div className="flex items-center gap-3 text-muted-foreground py-12 justify-center">
           <Loader2 className="w-4 h-4 animate-spin" />
           <span className="text-sm font-mono">Assembling bundle…</span>
         </div>
       )}
 
       {isError && (
-        <Card className="glass-panel border-red-500/20">
+        <Card className="border-red-500/20">
           <CardContent className="py-10 flex flex-col items-center gap-4 text-center">
             <div className="w-10 h-10 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center">
               <RefreshCw className="w-5 h-5 text-red-400/60" />
             </div>
             <div>
               <p className="text-sm font-mono text-red-400/70 mb-1">Bundle assembly failed or not yet available.</p>
-              <p className="text-xs font-mono text-white/55">The session may still be processing, or an error occurred during bundle construction.</p>
+              <p className="text-xs font-mono text-muted-foreground">The session may still be processing, or an error occurred during bundle construction.</p>
             </div>
             <Button
               size="sm"

@@ -506,7 +506,7 @@ export function AnalysisInProgressPanel({
 
       {userInput && userInput.trim().length > 0 && (
         <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(45,212,216,0.07)" }} data-testid="panel-user-prompt">
-          <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,229,255,0.45)" }}>
+          <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: "rgba(45,212,216,0.45)" }}>
             Your question
           </div>
           <div
@@ -559,14 +559,14 @@ export function AnalysisInProgressPanel({
                 ? "linear-gradient(90deg, rgba(74,222,128,0.85), rgba(74,222,128,1))"
                 : isTerminalFailure
                   ? "linear-gradient(90deg, rgba(255,92,92,0.70), rgba(255,92,92,1))"
-                  : "linear-gradient(90deg, rgba(45,212,216,0.75), rgba(0,229,255,1))",
+                  : "linear-gradient(90deg, rgba(45,212,216,0.75), rgba(45,212,216,1))",
             }}
             data-testid="progress-bar-analysis"
           />
         </div>
         <div className="flex items-center justify-between mt-1.5">
           <div className="flex items-center gap-1.5">
-            <Clock className="w-3 h-3" style={{ color: "rgba(0,229,255,0.55)" }} />
+            <Clock className="w-3 h-3" style={{ color: "rgba(45,212,216,0.55)" }} />
             <span className="text-xs" style={{ color: "rgba(45,212,216,0.75)" }} data-testid="text-elapsed">
               {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--"}
             </span>
@@ -633,7 +633,7 @@ export function AnalysisInProgressPanel({
           </div>
           {hasValidEmail ? (
             <div className="flex items-center gap-2 ml-5">
-              <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.55)" }} />
+              <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(45,212,216,0.55)" }} />
               <span className="text-xs" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-notify-email-status">
                 We'll email {notifyEmail} when results are ready.
               </span>
@@ -641,7 +641,7 @@ export function AnalysisInProgressPanel({
           ) : onNotifyEmailChange ? (
             <div className="ml-5 mt-1">
               <div className="flex items-center gap-2 mb-1.5">
-                <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+                <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(45,212,216,0.45)" }} />
                 <span className="text-xs" style={{ color: "rgba(169,176,184,0.65)" }}>
                   Add your email to get notified when done:
                 </span>
@@ -699,7 +699,7 @@ export function AnalysisInProgressPanel({
                   <div className="space-y-0.5 max-h-[120px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
                     {perStageTiming.map((t, i) => (
                       <div key={i} className="flex items-center gap-2 text-xs" data-testid={`admin-stage-timing-${i}`}>
-                        <span style={{ color: "rgba(0,229,255,0.55)" }}>Phase {t.phase}</span>
+                        <span style={{ color: "rgba(45,212,216,0.55)" }}>Phase {t.phase}</span>
                         <span style={{
                           color: t.status === "PASS" ? "rgba(74,222,128,0.75)"
                             : t.status === "BLOCKED" || t.status === "FAILED" ? "rgba(255,92,92,0.75)"

@@ -39,7 +39,7 @@ function PublicationBadge({ state }: { state: string }) {
     return (
       <span
         className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-widest border"
-        style={{ background: "rgba(0,229,255,0.1)", borderColor: "rgba(0,229,255,0.5)", color: "#00e5ff" }}
+        style={{ background: "rgba(45,212,216,0.1)", borderColor: "rgba(45,212,216,0.5)", color: "#2DD4D8" }}
         data-testid="badge-publication-state"
       >
         <CheckCircle2 className="w-3.5 h-3.5" /> CERTIFIED
@@ -73,7 +73,7 @@ function MetaField({ label, value, mono = false }: { label: string; value: strin
   return (
     <div
       className="rounded-lg p-4"
-      style={{ background: "#0a1520", border: "1px solid rgba(0,229,255,0.12)" }}
+      style={{ background: "#0a1520", border: "1px solid rgba(45,212,216,0.12)" }}
     >
       <div
         className="text-xs uppercase tracking-widest mb-1"
@@ -170,7 +170,7 @@ export default function CertifiedRecordPage() {
         <div className="mb-8">
           <div
             className="text-xs uppercase tracking-widest mb-3"
-            style={{ color: "rgba(0,229,255,0.45)", letterSpacing: "0.3em" }}
+            style={{ color: "rgba(45,212,216,0.45)", letterSpacing: "0.3em" }}
           >
             RESONANCE Runtime Engine
           </div>
@@ -186,7 +186,7 @@ export default function CertifiedRecordPage() {
         {/* Loading */}
         {isLoading && (
           <div className="flex items-center justify-center py-20" data-testid="loading-record">
-            <Loader2 className="w-7 h-7 animate-spin" style={{ color: "#00e5ff" }} />
+            <Loader2 className="w-7 h-7 animate-spin" style={{ color: "#2DD4D8" }} />
           </div>
         )}
 
@@ -211,7 +211,7 @@ export default function CertifiedRecordPage() {
             {/* Publication state + run ID */}
             <div
               className="rounded-xl p-5 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-              style={{ background: "#0a1520", border: "1px solid rgba(0,229,255,0.15)" }}
+              style={{ background: "#0a1520", border: "1px solid rgba(45,212,216,0.15)" }}
               data-testid="section-record-header"
             >
               <div className="flex items-center gap-3">
@@ -227,7 +227,7 @@ export default function CertifiedRecordPage() {
                   <div className="text-xs uppercase tracking-widest mb-0.5" style={{ color: "rgba(205,214,244,0.4)" }}>
                     Integrity Score
                   </div>
-                  <div className="text-xl font-bold" style={{ color: "#00e5ff" }}>
+                  <div className="text-xl font-bold" style={{ color: "#2DD4D8" }}>
                     {(data.integrityScore * 100).toFixed(0)}%
                   </div>
                 </div>
@@ -252,7 +252,7 @@ export default function CertifiedRecordPage() {
             {outputSnippet && (
               <div
                 className="rounded-xl p-5 mb-6"
-                style={{ background: "#0a1520", border: "1px solid rgba(0,229,255,0.12)" }}
+                style={{ background: "#0a1520", border: "1px solid rgba(45,212,216,0.12)" }}
                 data-testid="section-output-snippet"
               >
                 <div
@@ -274,14 +274,14 @@ export default function CertifiedRecordPage() {
             {/* HMAC Integrity Verification */}
             <div
               className="rounded-xl p-5 mb-6"
-              style={{ background: "#0a1520", border: "1px solid rgba(0,229,255,0.15)" }}
+              style={{ background: "#0a1520", border: "1px solid rgba(45,212,216,0.15)" }}
               data-testid="section-integrity-check"
             >
               <div className="flex items-center gap-2 mb-3">
-                <Lock className="w-4 h-4" style={{ color: "#00e5ff" }} />
+                <Lock className="w-4 h-4" style={{ color: "#2DD4D8" }} />
                 <span
                   className="text-xs uppercase tracking-widest font-semibold"
-                  style={{ color: "rgba(0,229,255,0.8)", letterSpacing: "0.12em" }}
+                  style={{ color: "rgba(45,212,216,0.8)", letterSpacing: "0.12em" }}
                 >
                   Tamper-Evident Signature
                 </span>
@@ -300,7 +300,7 @@ export default function CertifiedRecordPage() {
                 onClick={handleVerify}
                 disabled={verifyState === "loading"}
                 className="gap-2 text-sm"
-                style={{ borderColor: "rgba(0,229,255,0.25)", color: "rgba(0,229,255,0.8)" }}
+                style={{ borderColor: "rgba(45,212,216,0.25)", color: "rgba(45,212,216,0.8)" }}
                 data-testid="button-verify-hmac"
               >
                 {verifyState === "loading" ? (
@@ -314,16 +314,16 @@ export default function CertifiedRecordPage() {
               {verifyState === "intact" && verifyResult && (
                 <div
                   className="mt-4 rounded-lg p-4 flex items-start gap-3"
-                  style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.25)" }}
+                  style={{ background: "rgba(45,212,216,0.06)", border: "1px solid rgba(45,212,216,0.25)" }}
                   data-testid="result-verify-intact"
                 >
-                  <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" style={{ color: "#00e5ff" }} />
+                  <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" style={{ color: "#2DD4D8" }} />
                   <div>
-                    <p className="text-sm font-semibold" style={{ color: "#00e5ff" }}>Integrity verified</p>
+                    <p className="text-sm font-semibold" style={{ color: "#2DD4D8" }}>Integrity verified</p>
                     <p className="text-xs mt-0.5" style={{ color: "rgba(205,214,244,0.55)" }}>
                       Record has not been tampered with. Verified at {new Date(verifyResult.verifiedAt).toUTCString()}.
                     </p>
-                    <p className="text-xs mt-1 font-mono break-all" style={{ color: "rgba(0,229,255,0.5)" }}>
+                    <p className="text-xs mt-1 font-mono break-all" style={{ color: "rgba(45,212,216,0.5)" }}>
                       HMAC: {verifyResult.storedHmac}
                     </p>
                   </div>
@@ -354,7 +354,7 @@ export default function CertifiedRecordPage() {
                 size="sm"
                 onClick={handleCopyLink}
                 className="gap-2 text-sm"
-                style={{ borderColor: "rgba(0,229,255,0.2)", color: "rgba(0,229,255,0.7)" }}
+                style={{ borderColor: "rgba(45,212,216,0.2)", color: "rgba(45,212,216,0.7)" }}
                 data-testid="button-copy-record-link"
               >
                 <Copy className="w-3.5 h-3.5" /> Copy Link
@@ -365,7 +365,7 @@ export default function CertifiedRecordPage() {
                 onClick={handleDownloadExport}
                 disabled={downloading}
                 className="gap-2 text-sm"
-                style={{ borderColor: "rgba(0,229,255,0.2)", color: "rgba(0,229,255,0.7)" }}
+                style={{ borderColor: "rgba(45,212,216,0.2)", color: "rgba(45,212,216,0.7)" }}
                 data-testid="button-download-record-export"
               >
                 {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
@@ -377,7 +377,7 @@ export default function CertifiedRecordPage() {
                   size="sm"
                   asChild
                   className="gap-2 text-sm"
-                  style={{ borderColor: "rgba(0,229,255,0.2)", color: "rgba(0,229,255,0.7)" }}
+                  style={{ borderColor: "rgba(45,212,216,0.2)", color: "rgba(45,212,216,0.7)" }}
                   data-testid="link-view-session"
                 >
                   <a href={`/v/${data.verificationId}`} target="_blank" rel="noopener noreferrer">
@@ -390,7 +390,7 @@ export default function CertifiedRecordPage() {
             {/* Footer */}
             <div
               className="text-center text-xs pt-6 mt-2"
-              style={{ color: "rgba(205,214,244,0.3)", borderTop: "1px solid rgba(0,229,255,0.08)" }}
+              style={{ color: "rgba(205,214,244,0.3)", borderTop: "1px solid rgba(45,212,216,0.08)" }}
             >
               Generated by RESONANCE Runtime Engine &bull; Controlled AI, Certified Output
             </div>

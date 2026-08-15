@@ -338,7 +338,7 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
             pointerEvents: "auto",
           }}
         >
-          <p style={{ color: "#00e5ff", fontFamily: "monospace", fontSize: "18px" }}>
+          <p style={{ color: "#2DD4D8", fontFamily: "monospace", fontSize: "18px" }}>
             Content protected. Please close developer tools.
           </p>
         </div>

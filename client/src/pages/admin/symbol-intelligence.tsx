@@ -61,13 +61,13 @@ function FrequencyBar({ count, max }: { count: number; max: number }) {
     pct >= 60 ? "bg-green-500/70" : pct >= 30 ? "bg-amber-500/50" : "bg-white/20";
   return (
     <div className="flex items-center gap-2 flex-1">
-      <div className="flex-1 h-1.5 rounded-full bg-white/5">
+      <div className="flex-1 h-1.5 rounded-full bg-card/50">
         <div
           className={`h-full rounded-full transition-all ${color}`}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="text-xs font-mono text-white/55 w-6 text-right tabular-nums">{count}</span>
+      <span className="text-xs font-mono text-muted-foreground w-6 text-right tabular-nums">{count}</span>
     </div>
   );
 }
@@ -80,7 +80,7 @@ const symbolComparators: Record<SymbolSortKey, (a: SymbolFrequencyItem, b: Symbo
   count: (a, b) => a.count - b.count,
 };
 
-const sortHeaderClass = "text-xs font-mono text-white/55 uppercase tracking-widest cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap";
+const sortHeaderClass = "text-xs font-mono text-muted-foreground uppercase tracking-widest cursor-pointer select-none hover:text-muted-foreground transition-colors whitespace-nowrap";
 
 export default function SymbolIntelligence() {
   const [lensOpen, setLensOpen] = useState(false);
@@ -104,7 +104,7 @@ export default function SymbolIntelligence() {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-3">
         <Loader2 className="w-6 h-6 animate-spin text-amber-400/50" />
-        <span className="text-sm font-mono text-white/55">Loading symbol data...</span>
+        <span className="text-sm font-mono text-muted-foreground">Loading symbol data...</span>
       </div>
     );
   }
@@ -135,7 +135,7 @@ export default function SymbolIntelligence() {
           { label: "Total Extractions", value: totalSymbols, icon: <Sparkles className="w-4 h-4 text-amber-400" />, gradient: "from-amber-500/10 to-transparent" },
           { label: "Active Creators", value: data.creatorInsights.length, icon: <User className="w-4 h-4 text-green-400" />, gradient: "from-green-500/10 to-transparent" },
         ].map(stat => (
-          <div key={stat.label} className={`glass-panel rounded-xl p-3 bg-gradient-to-br ${stat.gradient} hover-elevate transition-all`} data-testid={`stat-${stat.label.toLowerCase().replace(/\s+/g, "-")}`}>
+          <div key={stat.label} className={`rounded-xl p-3 bg-gradient-to-br ${stat.gradient} hover-elevate transition-all`} data-testid={`stat-${stat.label.toLowerCase().replace(/\s+/g, "-")}`}>
             <div className="flex items-center justify-between text-muted-foreground mb-1">
               {stat.icon}
               <span className="text-xs font-mono uppercase tracking-wider">{stat.label}</span>
@@ -147,30 +147,30 @@ export default function SymbolIntelligence() {
 
       <Collapsible open={lensOpen} onOpenChange={setLensOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-          <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
+          <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest flex items-center gap-2">
             <BarChart2 className="w-3.5 h-3.5" /> Lens Breakdown: How symbols are interpreted ({data.lensBreakdown.length} lenses)
           </span>
-          {lensOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+          {lensOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
         </CollapsibleTrigger>
         <CollapsibleContent>
       <div>
         {data.lensBreakdown.length === 0 ? (
-          <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
+          <div className="rounded-xl flex flex-col items-center justify-center py-12 gap-3">
             <BarChart2 className="w-10 h-10 text-white/8" />
             <p className="text-sm text-muted-foreground font-mono">No lens data yet.</p>
-            <p className="text-xs text-white/50">Run a session to populate symbol extractions.</p>
+            <p className="text-xs text-muted-foreground">Run a session to populate symbol extractions.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {data.lensBreakdown.map((item) => {
-              const colors = LENS_COLORS[item.lens] ?? { text: "text-white/65", bg: "bg-white/5", border: "border-white/10", gradient: "from-white/5 to-transparent" };
+              const colors = LENS_COLORS[item.lens] ?? { text: "text-muted-foreground", bg: "bg-card/50", border: "border", gradient: "from-white/5 to-transparent" };
               const label = LENS_LABELS[item.lens] ?? item.lens;
               const sessionCount = Number(item.sessions);
               const extractionCount = Number(item.count);
               return (
                 <div
                   key={item.lens}
-                  className={`glass-panel rounded-xl bg-gradient-to-br ${colors.gradient} p-4 hover-elevate transition-all border ${colors.border}`}
+                  className={`rounded-xl bg-gradient-to-br ${colors.gradient} p-4 hover-elevate transition-all border ${colors.border}`}
                   data-testid={`card-lens-${item.lens}`}
                 >
                   <div className="flex items-center justify-between mb-3">
@@ -181,7 +181,7 @@ export default function SymbolIntelligence() {
                   </div>
                   <div className="flex items-end gap-2">
                     <span className={`text-3xl font-black font-mono ${colors.text}`}>{extractionCount}</span>
-                    <span className="text-xs font-mono text-white/50 mb-1.5">extractions</span>
+                    <span className="text-xs font-mono text-muted-foreground mb-1.5">extractions</span>
                   </div>
                 </div>
               );
@@ -194,24 +194,24 @@ export default function SymbolIntelligence() {
 
       <Collapsible open={symbolsOpen} onOpenChange={setSymbolsOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-          <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
+          <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest flex items-center gap-2">
             <Hash className="w-3.5 h-3.5" /> Symbol Frequency: Most-used symbols across all sessions ({data.symbolFrequency.length} symbols)
           </span>
-          {symbolsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+          {symbolsOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
         </CollapsibleTrigger>
         <CollapsibleContent>
       <div>
         {data.symbolFrequency.length === 0 ? (
-          <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
+          <div className="rounded-xl flex flex-col items-center justify-center py-12 gap-3">
             <Hash className="w-10 h-10 text-white/8" />
             <p className="text-sm text-muted-foreground font-mono">No symbol data yet.</p>
-            <p className="text-xs text-white/50">Complete sessions to see symbol frequency.</p>
+            <p className="text-xs text-muted-foreground">Complete sessions to see symbol frequency.</p>
           </div>
         ) : (
-          <div className="glass-panel rounded-xl overflow-hidden">
+          <div className="rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
               <div className="min-w-[400px]">
-                <div className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 border-b border-white/5 bg-black/20 sticky top-0 z-10">
+                <div className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 border-b border bg-card/40 sticky top-0 z-10">
                   <button type="button" className={sortHeaderClass} onClick={() => toggleSymbolSort("symbol")} data-testid="sort-symbol-symbol" aria-label="Sort by symbol">
                     Symbol{sortIndicator("symbol", symbolSort)}
                   </button>
@@ -229,15 +229,15 @@ export default function SymbolIntelligence() {
                       className={`grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 items-center hover:bg-white/[0.02] transition-colors ${i % 2 === 1 ? 'bg-white/[0.01]' : ''}`}
                       data-testid={`row-symbol-${i}`}
                     >
-                      <span className="text-xs font-mono truncate text-white/75">{item.symbol}</span>
-                      <span className="text-xs font-mono text-white/55 text-right tabular-nums">{item.sessions}</span>
+                      <span className="text-xs font-mono truncate text-foreground/75">{item.symbol}</span>
+                      <span className="text-xs font-mono text-muted-foreground text-right tabular-nums">{item.sessions}</span>
                       <FrequencyBar count={item.count} max={maxCount} />
                     </div>
                   ))}
                 </div>
                 {sortedSymbols.length > SYMBOL_ROW_LIMIT && (
-                  <div className="px-4 py-2 text-center border-t border-white/5">
-                    <button className="text-xs font-mono text-white/55 hover:text-white/75 transition-colors" onClick={() => setShowAllSymbols(!showAllSymbols)} data-testid="button-toggle-symbols">
+                  <div className="px-4 py-2 text-center border-t border">
+                    <button className="text-xs font-mono text-muted-foreground hover:text-foreground/75 transition-colors" onClick={() => setShowAllSymbols(!showAllSymbols)} data-testid="button-toggle-symbols">
                       {showAllSymbols ? "Show fewer" : `Show all ${sortedSymbols.length}`}
                     </button>
                   </div>
@@ -252,18 +252,18 @@ export default function SymbolIntelligence() {
 
       <Collapsible open={creatorsOpen} onOpenChange={setCreatorsOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-          <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
+          <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest flex items-center gap-2">
             <User className="w-3.5 h-3.5" /> Creator Profiles: Users who generated the most content ({data.creatorInsights.length} creators)
           </span>
-          {creatorsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+          {creatorsOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
         </CollapsibleTrigger>
         <CollapsibleContent>
       <div>
         {data.creatorInsights.length === 0 ? (
-          <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
+          <div className="rounded-xl flex flex-col items-center justify-center py-12 gap-3">
             <User className="w-10 h-10 text-white/8" />
             <p className="text-sm text-muted-foreground font-mono">No creator data yet.</p>
-            <p className="text-xs text-white/50">Invite code holders need to run sessions first.</p>
+            <p className="text-xs text-muted-foreground">Invite code holders need to run sessions first.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -275,23 +275,23 @@ export default function SymbolIntelligence() {
               return (
                 <div
                   key={insight.inviteCodeId}
-                  className="glass-panel rounded-xl overflow-hidden hover-elevate transition-all"
+                  className="rounded-xl overflow-hidden hover-elevate transition-all"
                   data-testid={`card-creator-${insight.inviteCodeId}`}
                 >
-                  <div className="px-4 pt-4 pb-2 border-b border-white/5">
+                  <div className="px-4 pt-4 pb-2 border-b border">
                     <div className="flex items-start justify-between">
                       <div>
-                        <h3 className="text-sm font-mono font-bold text-white/80">
+                        <h3 className="text-sm font-mono font-bold text-foreground/80">
                           {insight.label ?? insight.code}
                         </h3>
-                        <div className="text-xs font-mono text-white/50 mt-0.5 flex items-center gap-2">
+                        <div className="text-xs font-mono text-muted-foreground mt-0.5 flex items-center gap-2">
                           <span>{insight.code}</span>
                           <span className="w-0.5 h-0.5 rounded-full bg-white/10" />
                           <span>{insight.sessionCount} session{insight.sessionCount !== 1 ? "s" : ""}</span>
                         </div>
                       </div>
                       {insight.lastActive && (
-                        <span className="text-xs font-mono text-white/55">
+                        <span className="text-xs font-mono text-muted-foreground">
                           {new Date(insight.lastActive).toLocaleDateString()}
                         </span>
                       )}
@@ -300,7 +300,7 @@ export default function SymbolIntelligence() {
                   <div className="px-4 py-3 space-y-3">
                     {insight.dominantSymbols.length > 0 && (
                       <div>
-                        <div className="text-xs font-mono text-white/50 uppercase mb-1.5 tracking-wider">
+                        <div className="text-xs font-mono text-muted-foreground uppercase mb-1.5 tracking-wider">
                           Dominant Symbols
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -317,14 +317,14 @@ export default function SymbolIntelligence() {
                     )}
                     {lensEntries.length > 0 && (
                       <div>
-                        <div className="text-xs font-mono text-white/50 uppercase mb-2 tracking-wider">
+                        <div className="text-xs font-mono text-muted-foreground uppercase mb-2 tracking-wider">
                           Lens Activity
                         </div>
                         <div className="space-y-1.5">
                           {lensEntries.slice(0, 6).map(([lens, val]) => {
                             const pct = totalLensActivity > 0 ? Math.round((val / totalLensActivity) * 100) : 0;
                             const colors = LENS_COLORS[lens];
-                            const textColor = colors?.text ?? "text-white/55";
+                            const textColor = colors?.text ?? "text-muted-foreground";
                             const barColor = colors ? colors.text.replace("text-", "bg-").replace("-400", "-500") : "bg-white/20";
                             return (
                               <div
@@ -335,13 +335,13 @@ export default function SymbolIntelligence() {
                                 <span className={`text-xs font-mono truncate ${textColor}`}>
                                   {LENS_LABELS[lens] ?? lens}
                                 </span>
-                                <div className="h-2 rounded-full bg-white/5 overflow-hidden">
+                                <div className="h-2 rounded-full bg-card/50 overflow-hidden">
                                   <div
                                     className={`h-full rounded-full ${barColor}/40 transition-all`}
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>
-                                <span className="text-xs font-mono text-white/50 text-right font-bold">{pct}%</span>
+                                <span className="text-xs font-mono text-muted-foreground text-right font-bold">{pct}%</span>
                               </div>
                             );
                           })}
@@ -354,7 +354,7 @@ export default function SymbolIntelligence() {
             })}
             {data.creatorInsights.length > CREATOR_LIMIT && (
               <div className="col-span-full text-center py-2">
-                <button className="text-xs font-mono text-white/55 hover:text-white/75 transition-colors" onClick={() => setShowAllCreators(!showAllCreators)} data-testid="button-toggle-creators">
+                <button className="text-xs font-mono text-muted-foreground hover:text-foreground/75 transition-colors" onClick={() => setShowAllCreators(!showAllCreators)} data-testid="button-toggle-creators">
                   {showAllCreators ? "Show fewer" : `Show all ${data.creatorInsights.length}`}
                 </button>
               </div>

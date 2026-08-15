@@ -76,27 +76,27 @@ function StatCard({
   const displayValue = showAllTime ? allTime : sinceRestart;
   const isAlert = alert && displayValue > 0;
   return (
-    <Card className="bg-black/40 border-white/8" data-testid={testId}>
+    <Card className="bg-card border" data-testid={testId}>
       <CardContent className="pt-5 pb-4 px-5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-mono uppercase tracking-widest text-white/40">{label}</span>
+            <span className="text-[11px] uppercase tracking-widest text-muted-foreground">{label}</span>
             <span className={`text-3xl font-mono font-bold ${accent} ${isAlert ? "text-red-400" : ""}`} data-testid={`value-${testId}`}>
               {displayValue.toLocaleString()}
             </span>
-            {note && <span className="text-[10px] font-mono text-white/30 leading-tight">{note}</span>}
+            {note && <span className="text-[10px] text-muted-foreground/60 leading-tight">{note}</span>}
             {showAllTime && sinceRestart !== allTime && (
-              <span className="text-[10px] font-mono text-white/25 leading-tight" data-testid={`since-restart-${testId}`}>
+              <span className="text-[10px] text-muted-foreground/60 leading-tight" data-testid={`since-restart-${testId}`}>
                 {sinceRestart.toLocaleString()} since restart
               </span>
             )}
           </div>
-          <div className={`p-2 rounded-lg bg-white/4 ${isAlert ? "bg-red-500/10" : ""}`}>
+          <div className={`p-2 rounded-lg bg-card/50 ${isAlert ? "bg-red-500/10" : ""}`}>
             <Icon className={`w-5 h-5 ${accent} ${isAlert ? "text-red-400" : ""}`} />
           </div>
         </div>
         {isAlert && (
-          <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-red-400/80 bg-red-500/8 border border-red-500/20 rounded px-2 py-1" data-testid={`alert-${testId}`}>
+          <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-red-400/80 bg-red-500/10 border border-red-500/20 rounded px-2 py-1" data-testid={`alert-${testId}`}>
             <AlertTriangle className="w-3 h-3 shrink-0" />
             Non-zero value — investigate immediately
           </div>
@@ -151,7 +151,7 @@ export default function ResolverTelemetryPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2 justify-between">
-        <div className="text-xs font-mono text-white/30">
+        <div className="text-xs font-mono text-muted-foreground/60">
           {data?.fetchedAt
             ? `Fetched at ${format(new Date(data.fetchedAt), "MMM d, yyyy HH:mm:ss")}`
             : "Counters reflect in-process state since last server restart"}
@@ -206,8 +206,8 @@ export default function ResolverTelemetryPage() {
       <div
         className={`flex items-center gap-2 px-3 py-2 rounded border text-xs font-mono ${
           showAllTime
-            ? "bg-cyan-500/8 border-cyan-500/20 text-cyan-400/80"
-            : "bg-white/4 border-white/8 text-white/40"
+            ? "bg-cyan-500/10 border-cyan-500/20 text-cyan-400/80"
+            : "bg-card/50 border text-muted-foreground"
         }`}
         data-testid="banner-scope"
       >
@@ -223,7 +223,7 @@ export default function ResolverTelemetryPage() {
       )}
 
       {isError && (
-        <Card className="bg-black/40 border-red-500/20" data-testid="error-resolver-metrics">
+        <Card className="bg-card border-red-500/20" data-testid="error-resolver-metrics">
           <CardContent className="pt-5">
             <p className="text-sm font-mono text-red-400/80">Failed to load resolver metrics. Please try refreshing.</p>
           </CardContent>
@@ -310,16 +310,16 @@ export default function ResolverTelemetryPage() {
             />
           </div>
 
-          <Card className="bg-black/40 border-white/8" data-testid="card-source-distribution">
+          <Card className="bg-card border" data-testid="card-source-distribution">
             <CardContent className="pt-5 pb-5 px-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <BarChart2 className="w-4 h-4 text-cyan-400/70" />
-                  <span className="text-xs font-mono uppercase tracking-widest text-white/50">
+                  <BarChart2 className="w-4 h-4 text-primary/70" />
+                  <span className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
                     Delivery Source Distribution
                   </span>
                 </div>
-                <Badge variant="outline" className="text-[10px] font-mono text-white/40 border-white/10" data-testid="badge-total-deliveries">
+                <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground" data-testid="badge-total-deliveries">
                   {totalDeliveries.toLocaleString()} total
                 </Badge>
               </div>
@@ -328,22 +328,22 @@ export default function ResolverTelemetryPage() {
                 {Object.entries(active.final_answer_source_distribution).map(([key, count]) => {
                   const pct = totalDeliveries > 0 ? (count / totalDeliveries) * 100 : 0;
                   const label = SOURCE_LABELS[key] ?? key;
-                  const textColor = SOURCE_COLORS[key] ?? "text-white/60";
+                  const textColor = SOURCE_COLORS[key] ?? "text-muted-foreground";
                   const barColor = SOURCE_BAR_COLORS[key] ?? "bg-white/20";
                   const restartCount = data.final_answer_source_distribution[key] ?? 0;
                   return (
                     <div key={key} className="space-y-1" data-testid={`row-source-${key}`}>
                       <div className="flex items-center justify-between text-xs font-mono">
                         <span className={textColor}>{label}</span>
-                        <span className="text-white/50">
+                        <span className="text-muted-foreground">
                           {count.toLocaleString()}
                           {showAllTime && restartCount !== count && (
-                            <span className="text-white/25 ml-1">({restartCount.toLocaleString()} this session)</span>
+                            <span className="text-muted-foreground/60 ml-1">({restartCount.toLocaleString()} this session)</span>
                           )}
-                          <span className="text-white/25 ml-1">({pct.toFixed(1)}%)</span>
+                          <span className="text-muted-foreground/60 ml-1">({pct.toFixed(1)}%)</span>
                         </span>
                       </div>
-                      <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                      <div className="h-1.5 w-full bg-card/50 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all ${barColor}`}
                           style={{ width: `${Math.max(pct, count > 0 ? 1 : 0)}%` }}
@@ -356,7 +356,7 @@ export default function ResolverTelemetryPage() {
               </div>
 
               {totalDeliveries === 0 && (
-                <div className="flex items-center gap-2 text-xs font-mono text-white/30 py-2" data-testid="text-no-deliveries">
+                <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground/60 py-2" data-testid="text-no-deliveries">
                   <Activity className="w-3.5 h-3.5" />
                   {showAllTime ? "No deliveries recorded in history" : "No deliveries recorded since last server restart"}
                 </div>
@@ -364,28 +364,28 @@ export default function ResolverTelemetryPage() {
             </CardContent>
           </Card>
 
-          <Card className="bg-black/40 border-white/8" data-testid="card-resolver-health">
+          <Card className="bg-card border" data-testid="card-resolver-health">
             <CardContent className="pt-5 pb-4 px-5">
               <div className="flex items-center gap-2 mb-3">
-                <Zap className="w-4 h-4 text-cyan-400/70" />
-                <span className="text-xs font-mono uppercase tracking-widest text-white/50">Resolver Health Summary</span>
-                <Badge variant="outline" className="text-[10px] font-mono text-white/30 border-white/10 ml-auto">
+                <Zap className="w-4 h-4 text-primary/70" />
+                <span className="text-xs font-mono uppercase tracking-widest text-muted-foreground">Resolver Health Summary</span>
+                <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground/60 ml-auto">
                   {showAllTime ? "All-time" : "Since restart"}
                 </Badge>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
                 <div className="space-y-1.5">
-                  <div className="flex justify-between text-white/40">
+                  <div className="flex justify-between text-muted-foreground">
                     <span>Advisory recovery rate</span>
-                    <span className="text-white/60" data-testid="value-advisory-rate">
+                    <span className="text-foreground" data-testid="value-advisory-rate">
                       {active.advisory_recovery_delivered_total + active.advisory_recovery_validation_failed_total > 0
                         ? `${((active.advisory_recovery_delivered_total / (active.advisory_recovery_delivered_total + active.advisory_recovery_validation_failed_total)) * 100).toFixed(1)}%`
                         : "—"}
                     </span>
                   </div>
-                  <div className="flex justify-between text-white/40">
+                  <div className="flex justify-between text-muted-foreground">
                     <span>Withhold rate (of total)</span>
-                    <span className="text-white/60" data-testid="value-withhold-rate">
+                    <span className="text-foreground" data-testid="value-withhold-rate">
                       {totalDeliveries > 0
                         ? `${(((active.final_answer_source_distribution.withhold_message ?? 0) / totalDeliveries) * 100).toFixed(1)}%`
                         : "—"}
@@ -393,15 +393,15 @@ export default function ResolverTelemetryPage() {
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <div className="flex justify-between text-white/40">
+                  <div className="flex justify-between text-muted-foreground">
                     <span>Canonical delivery rate</span>
-                    <span className="text-white/60" data-testid="value-canonical-rate">
+                    <span className="text-foreground" data-testid="value-canonical-rate">
                       {totalDeliveries > 0
                         ? `${(((active.final_answer_source_distribution.canonical_synthesized_output ?? 0) / totalDeliveries) * 100).toFixed(1)}%`
                         : "—"}
                     </span>
                   </div>
-                  <div className="flex justify-between text-white/40">
+                  <div className="flex justify-between text-muted-foreground">
                     <span>Mismatch invariant</span>
                     <span className={active.admin_user_output_mismatch_total === 0 ? "text-green-400" : "text-red-400"} data-testid="value-mismatch-invariant">
                       {active.admin_user_output_mismatch_total === 0 ? "CLEAN" : "VIOLATED"}

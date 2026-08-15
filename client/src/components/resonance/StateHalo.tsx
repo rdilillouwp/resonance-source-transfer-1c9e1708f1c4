@@ -7,7 +7,7 @@ export function AtmosphereLayer({ runState, outerMostR }: { runState: RunState; 
     <>
       <circle cx={CX} cy={CY} r={outerMostR + 15} fill="url(#atmosphereGlow)" />
       <ellipse cx={CX - 50} cy={CY - 60} rx={130} ry={110}
-        fill={isRunning ? "#00e5ff" : "#8B7355"}
+        fill={isRunning ? "#2DD4D8" : "#8B7355"}
         fillOpacity={isRunning ? 0.022 : 0.005}
         style={{ filter: "blur(8px)" }} />
     </>
@@ -22,13 +22,13 @@ export function OuterSmokeEffect({ runState, outerMostR, periodicPulse = false }
   return (
     <>
       <circle cx={CX} cy={CY} r={smokeR}
-        fill="none" stroke="#00e5ff" strokeWidth="8"
+        fill="none" stroke="#2DD4D8" strokeWidth="8"
         strokeOpacity={smokeOpacity}
         style={{ filter: "blur(14px)" }} />
       {/* Inner atmosphere halo that breathes with the run */}
       {isRunning && (
         <circle cx={CX} cy={CY} r={outerMostR - 10}
-          fill="none" stroke="#00e5ff" strokeWidth="4"
+          fill="none" stroke="#2DD4D8" strokeWidth="4"
           strokeOpacity={periodicPulse ? 0.08 : 0.04}
           style={{ filter: "blur(8px)" }} />
       )}
@@ -47,9 +47,9 @@ export function PulseGradient({ runState, pulseI }: { runState: RunState; pulseI
         fill="url(#pulseOutwardGrad)"
         opacity={intensity * (isRunning ? 0.16 : 0.05)} />
       <circle cx={CX} cy={CY} r={pulseRadius}
-        fill="none" stroke="#00e5ff" strokeWidth={isRunning ? 1.0 : 0.3}
+        fill="none" stroke="#2DD4D8" strokeWidth={isRunning ? 1.0 : 0.3}
         strokeOpacity={intensity * (isRunning ? 0.06 : 0.015)}
-        style={{ filter: "drop-shadow(0 0 5px rgba(0,229,255,0.5))" }} />
+        style={{ filter: "drop-shadow(0 0 5px rgba(45,212,216,0.5))" }} />
     </>
   );
 }
@@ -58,7 +58,7 @@ export function EnergyRing({ runState, pulseI, torquePulse }: { runState: RunSta
   return (
     <circle cx={CX} cy={CY} r={INNER_IRIS_R + 1}
       fill="none"
-      stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
+      stroke={runState === "running" ? "#2DD4D8" : runState === "completed" ? "#00b8d4" : "#8B7355"}
       strokeWidth={runState === "running" ? 1.0 + pulseI * 0.4 : 0.6}
       strokeOpacity={runState === "running" ? 0.42 + pulseI * 0.15 : runState === "completed" ? 0.2 : 0.18}
       strokeDasharray={runState === "running" ? "3 5" : "2 8"}

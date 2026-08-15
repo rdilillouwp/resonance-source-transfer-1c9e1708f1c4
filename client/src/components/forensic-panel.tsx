@@ -30,7 +30,7 @@ export function ForensicPanel({ report, isAdmin = false }: { report: HardlockRep
 
   return (
     <div className="space-y-4" data-testid="view-hardlock-forensic">
-      <Card className="glass-panel border-red-500/20">
+      <Card className="border-red-500/20">
         <CardHeader className="pb-3">
           <CardTitle className="text-xs font-mono text-red-400/80 tracking-widest flex items-center gap-2">
             <ShieldAlert className="w-3.5 h-3.5" />

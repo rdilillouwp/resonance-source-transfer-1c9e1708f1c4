@@ -78,17 +78,17 @@ export default function BillingPricing() {
           const Icon = mode.icon;
           const savedTier = activeModes.find(t => t.slug === mode.slug);
           return (
-            <Card key={mode.slug} className={`glass-panel bg-gradient-to-br from-${mode.color}-500/10 to-transparent`} data-testid={`card-mode-${mode.slug}`}>
+            <Card key={mode.slug} className={`bg-gradient-to-br from-${mode.color}-500/10 to-transparent`} data-testid={`card-mode-${mode.slug}`}>
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Icon className={`w-4 h-4 text-${mode.color}-400/70`} />
-                  <span className="text-xs font-mono text-white/55 uppercase tracking-wider">{mode.label}</span>
+                  <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">{mode.label}</span>
                 </div>
                 <p className={`text-2xl font-mono font-bold text-${mode.color}-400`}>
-                  {savedTier?.creditCost ?? mode.creditCost} <span className="text-base text-white/50 font-normal">credits</span>
+                  {savedTier?.creditCost ?? mode.creditCost} <span className="text-base text-muted-foreground font-normal">credits</span>
                 </p>
-                <p className="text-xs font-mono text-white/40 mt-1">{savedTier?.description ?? mode.description}</p>
-                <p className="text-xs font-mono text-white/30 mt-1">Phases {savedTier?.phaseRange ?? mode.phaseRange}</p>
+                <p className="text-xs font-mono text-muted-foreground/60 mt-1">{savedTier?.description ?? mode.description}</p>
+                <p className="text-xs font-mono text-muted-foreground/60 mt-1">Phases {savedTier?.phaseRange ?? mode.phaseRange}</p>
               </CardContent>
             </Card>
           );
@@ -98,28 +98,28 @@ export default function BillingPricing() {
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-accent" data-testid="loader-pricing" /></div>
       ) : costsError ? (
-        <Card className="glass-panel border-red-900/30">
+        <Card className="border-red-900/30">
           <CardContent className="p-6 text-center text-sm text-red-400" data-testid="error-pricing">Failed to load pricing data.</CardContent>
         </Card>
       ) : (
         <>
           {costData && (
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-              <Card className="glass-panel bg-gradient-to-br from-green-500/10 to-transparent" data-testid="stat-input-rate">
+              <Card className="bg-card" data-testid="stat-input-rate">
                 <CardContent className="p-4">
-                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Input Rate</p>
-                  <p className="text-xl font-mono font-bold mt-1 text-green-400">${costData.inputRate.toFixed(2)} <span className="text-xs text-white/50 font-normal">/1M</span></p>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Input Rate</p>
+                  <p className="text-xl font-mono font-bold mt-1 text-green-400">${costData.inputRate.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">/1M</span></p>
                 </CardContent>
               </Card>
-              <Card className="glass-panel bg-gradient-to-br from-blue-500/10 to-transparent" data-testid="stat-output-rate">
+              <Card className="bg-card" data-testid="stat-output-rate">
                 <CardContent className="p-4">
-                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Output Rate</p>
-                  <p className="text-xl font-mono font-bold mt-1 text-blue-400">${costData.outputRate.toFixed(2)} <span className="text-xs text-white/50 font-normal">/1M</span></p>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Output Rate</p>
+                  <p className="text-xl font-mono font-bold mt-1 text-blue-400">${costData.outputRate.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">/1M</span></p>
                 </CardContent>
               </Card>
-              <Card className="glass-panel bg-gradient-to-br from-amber-500/10 to-transparent" data-testid="stat-markup">
+              <Card className="bg-card" data-testid="stat-markup">
                 <CardContent className="p-4">
-                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider mb-2">Markup %</p>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-2">Markup %</p>
                   <div className="flex items-center gap-3">
                     <input
                       data-testid="input-markup-slider"
@@ -137,10 +137,10 @@ export default function BillingPricing() {
             </div>
           )}
 
-          <Card className="glass-panel overflow-hidden" data-testid="table-mode-costs">
-            <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-white/50" />
-              <span className="text-sm font-mono text-white/75">Cost Breakdown by Run Mode</span>
+          <Card className="overflow-hidden" data-testid="table-mode-costs">
+            <div className="px-4 py-3 border-b border bg-card/40 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-muted-foreground" />
+              <span className="text-sm font-mono text-foreground/75">Cost Breakdown by Run Mode</span>
             </div>
 
             <div className="divide-y divide-white/5">
@@ -153,34 +153,34 @@ export default function BillingPricing() {
                     <div className="flex items-start justify-between gap-4 flex-wrap">
                       <div className="flex-1 min-w-[200px]">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="font-mono text-sm font-bold text-white/80 uppercase">{mode.label}</span>
+                          <span className="font-mono text-sm font-bold text-foreground/80 uppercase">{mode.label}</span>
                           <span className={`text-xs font-mono px-1.5 py-0.5 rounded border ${mode.color === "green" ? "text-green-400/60 border-green-500/20 bg-green-950/20" : "text-cyan-400/60 border-cyan-500/20 bg-cyan-950/20"}`}>
                             {mode.creditCost}cr
                           </span>
                         </div>
-                        <p className="text-xs font-mono text-white/55">{mode.description}</p>
+                        <p className="text-xs font-mono text-muted-foreground">{mode.description}</p>
 
                         {cost ? (
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                             <div>
-                              <span className="text-xs font-mono text-white/50 uppercase">Sessions</span>
-                              <p className="text-sm font-mono font-bold text-white/75">{cost.sessionCount}</p>
+                              <span className="text-xs font-mono text-muted-foreground uppercase">Sessions</span>
+                              <p className="text-sm font-mono font-bold text-foreground/75">{cost.sessionCount}</p>
                             </div>
                             <div>
-                              <span className="text-xs font-mono text-white/50 uppercase">Avg Prompt</span>
-                              <p className="text-sm font-mono font-bold text-white/75">{cost.avgPromptPerParse.toLocaleString()}</p>
+                              <span className="text-xs font-mono text-muted-foreground uppercase">Avg Prompt</span>
+                              <p className="text-sm font-mono font-bold text-foreground/75">{cost.avgPromptPerParse.toLocaleString()}</p>
                             </div>
                             <div>
-                              <span className="text-xs font-mono text-white/50 uppercase">Avg Completion</span>
-                              <p className="text-sm font-mono font-bold text-white/75">{cost.avgCompletionPerParse.toLocaleString()}</p>
+                              <span className="text-xs font-mono text-muted-foreground uppercase">Avg Completion</span>
+                              <p className="text-sm font-mono font-bold text-foreground/75">{cost.avgCompletionPerParse.toLocaleString()}</p>
                             </div>
                             <div>
-                              <span className="text-xs font-mono text-white/50 uppercase">Avg Cost</span>
+                              <span className="text-xs font-mono text-muted-foreground uppercase">Avg Cost</span>
                               <p className="text-sm font-mono font-bold text-green-400/80">${cost.avgCostPerParse.toFixed(4)}</p>
                             </div>
                           </div>
                         ) : (
-                          <p className="text-xs font-mono text-white/55 mt-2">No execution data available yet for this mode.</p>
+                          <p className="text-xs font-mono text-muted-foreground mt-2">No execution data available yet for this mode.</p>
                         )}
 
                         {cost && suggested > 0 && (
@@ -197,33 +197,33 @@ export default function BillingPricing() {
           </Card>
 
           {costData && costData.tierCosts.length > 0 && (
-            <Card className="glass-panel" data-testid="panel-total-summary">
+            <Card className="" data-testid="panel-total-summary">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-3">
-                  <Zap className="w-4 h-4 text-white/50" />
-                  <span className="text-xs font-mono text-white/55 uppercase tracking-wider">Aggregate Execution Data</span>
+                  <Zap className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Aggregate Execution Data</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div>
-                    <span className="text-xs font-mono text-white/50 uppercase">Total Prompt Tokens</span>
-                    <p className="text-sm font-mono font-bold text-white/75">
+                    <span className="text-xs font-mono text-muted-foreground uppercase">Total Prompt Tokens</span>
+                    <p className="text-sm font-mono font-bold text-foreground/75">
                       {costData.tierCosts.reduce((s, t) => s + t.totalPromptTokens, 0).toLocaleString()}
                     </p>
                   </div>
                   <div>
-                    <span className="text-xs font-mono text-white/50 uppercase">Total Completion Tokens</span>
-                    <p className="text-sm font-mono font-bold text-white/75">
+                    <span className="text-xs font-mono text-muted-foreground uppercase">Total Completion Tokens</span>
+                    <p className="text-sm font-mono font-bold text-foreground/75">
                       {costData.tierCosts.reduce((s, t) => s + t.totalCompletionTokens, 0).toLocaleString()}
                     </p>
                   </div>
                   <div>
-                    <span className="text-xs font-mono text-white/50 uppercase">Total Phase Executions</span>
-                    <p className="text-sm font-mono font-bold text-white/75">
+                    <span className="text-xs font-mono text-muted-foreground uppercase">Total Phase Executions</span>
+                    <p className="text-sm font-mono font-bold text-foreground/75">
                       {costData.tierCosts.reduce((s, t) => s + t.phaseCount, 0).toLocaleString()}
                     </p>
                   </div>
                   <div>
-                    <span className="text-xs font-mono text-white/50 uppercase">Avg Cost All Modes</span>
+                    <span className="text-xs font-mono text-muted-foreground uppercase">Avg Cost All Modes</span>
                     <p className="text-sm font-mono font-bold text-green-400/80">
                       ${(costData.tierCosts.reduce((s, t) => s + t.avgCostPerParse, 0) / Math.max(costData.tierCosts.length, 1)).toFixed(4)}
                     </p>
@@ -233,7 +233,7 @@ export default function BillingPricing() {
             </Card>
           )}
 
-          <p className="text-xs font-mono text-white/55 text-center pb-4">
+          <p className="text-xs font-mono text-muted-foreground text-center pb-4">
             Cost data based on audit logs and configured model rates. Adjust markup slider to calculate suggested pricing per mode.
           </p>
         </>
