@@ -512,7 +512,8 @@ const HYPOTHESES_SCHEMA = {
       type: "array",
       items: {
         type: "object",
-        additionalProperties: true,
+        additionalProperties: false,
+        required: ["id", "summary", "assumptions", "supporting_evidence", "risk", "disconfirmers"],
         properties: {
           id:                 { type: "string" },
           summary:            { type: "string" },
@@ -535,7 +536,8 @@ const SCORES_SCHEMA = {
       type: "array",
       items: {
         type: "object",
-        additionalProperties: true,
+        additionalProperties: false,
+        required: ["id", "evidence_support", "assumption_fragility", "explanatory_power", "constraint_fit"],
         properties: {
           id:                  { type: "string" },
           evidence_support:    { type: "number" },
@@ -557,7 +559,8 @@ const ADVERSARIAL_SCHEMA = {
       type: "array",
       items: {
         type: "object",
-        additionalProperties: true,
+        additionalProperties: false,
+        required: ["id", "contradiction", "unsupported_assumption", "inferior_explanation", "scenario_failure"],
         properties: {
           id:                     { type: "string" },
           contradiction:          { type: "boolean" },
