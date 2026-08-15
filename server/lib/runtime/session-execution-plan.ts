@@ -136,7 +136,10 @@ const _DEFAULT_QG_PLAN: QuantitativeGroundingPlan = Object.freeze({
  * Called by buildAndSealExecutionPlan when phaseEligibility is not supplied
  * by the caller, so legacy call sites still work without change.
  */
-function _derivePhaseEligibilityFromRoute(route: readonly string[]): readonly PlannedPhase[] {
+function _derivePhaseEligibilityFromRoute(
+  route: readonly string[],
+  collectivePlanApplied = false,
+): readonly PlannedPhase[] {
   return Object.freeze(route.map((phaseId): PlannedPhase => {
     if (!isKnownPhase(phaseId)) {
       throw new Error(
@@ -145,8 +148,14 @@ function _derivePhaseEligibilityFromRoute(route: readonly string[]): readonly Pl
       );
     }
     const cost = getPhaseExecutionCost(phaseId);
-    const eligibility: PlannedPhase["eligibility"] =
-      cost.criticality === "optional_enrichment" ? "optional" : "required";
+    // Once the collective planner selects a phase, it has already made the
+    // material-value decision. The budget layer must not silently turn that
+    // selected perspective back into an optional phase. Legacy/non-collective
+    // plans retain the registry's historical criticality classification.
+    const eligibility: PlannedPhase["eligibility"] = collectivePlanApplied ? "required"
+      : cost.criticality === "optional_enrichment"
+        ? "optional"
+        : "required";
     const psychIndex = PSYCH_PHASE_SEQUENCE.indexOf(phaseId as (typeof PSYCH_PHASE_SEQUENCE)[number]);
     const prerequisitePhaseIds = psychIndex > 0
       ? Object.freeze([PSYCH_PHASE_SEQUENCE[psychIndex - 1]])
@@ -172,7 +181,10 @@ function _derivePhaseEligibilityFromRoute(route: readonly string[]): readonly Pl
  *
  * retryReserve adds 20% of mandatory calls to account for provider retries.
  */
-export function computeRouteCostEstimate(route: readonly string[]): ExecutionCostEstimate {
+export function computeRouteCostEstimate(
+  route: readonly string[],
+  collectivePlanApplied = false,
+): ExecutionCostEstimate {
   let mandatoryModelCalls = 0;
   let optionalModelCalls = 0;
   const unknownPhaseIds: string[] = [];
@@ -184,7 +196,9 @@ export function computeRouteCostEstimate(route: readonly string[]): ExecutionCos
       unknownPhaseIds.push(phaseId);
     }
     const cost = getPhaseExecutionCost(phaseId);
-    if (cost.criticality === "mandatory_pre_synthesis") {
+    if (collectivePlanApplied || cost.criticality === "mandatory_pre_synthesis") {
+      // Collective phase planning is the sole materiality authority. Every
+      // phase it selected is required for this session's collective answer.
       mandatoryModelCalls += cost.expectedFreshModelCalls;
     } else {
       optionalModelCalls += cost.expectedFreshModelCalls;
@@ -291,6 +305,14 @@ export function evaluatePhaseBudgetDispatch(params: {
   planAllocation: ExecutionBudgetAllocation | null | undefined;
   preferredBudget: { maxCalls: number; maxTimeMs: number };
   isDecisionSession: boolean;
+  /**
+   * True when the canonical collective planner selected the route. In this
+   * mode every selected phase has already passed a material-value test, so
+   * aggregate call/time budgets are observability forecasts rather than
+   * authority to shed cognition. Per-call timeouts, retry ceilings, abort
+   * signals, and durable liveness remain the runaway protections.
+   */
+  collectivePlanApplied?: boolean;
   /** @deprecated Use workClass instead. Kept for backward compatibility with existing callers. */
   currentPhaseIsOptional?: boolean;
   /** Task #2399: Registry-backed work class for the phase at the current dispatch point. */
@@ -326,6 +348,7 @@ export function evaluatePhaseBudgetDispatch(params: {
     planAllocation,
     preferredBudget,
     isDecisionSession,
+    collectivePlanApplied,
     currentPhaseIsOptional,
     workClass,
     phaseMinimumCalls,
@@ -359,7 +382,20 @@ export function evaluatePhaseBudgetDispatch(params: {
     workClass === "mandatory_pre_synthesis" ||
     (workClass === undefined && currentPhaseIsOptional === false);
 
-  // Time budget exceeded — always halt. No phase is worth overrunning wall-clock.
+  // Collective plans are heartbeat-governed, not killed by total session age
+  // or a historical nominal call cap. The planner has already proven that the
+  // current phase can materially affect the answer. Individual provider calls
+  // still have their own timeouts and retry limits; this only removes the old
+  // aggregate-budget authority to skip or terminate selected cognition.
+  if (collectivePlanApplied) {
+    return {
+      action: "proceed",
+      reason: `Collective phase plan: selected phase remains required ` +
+        `(consumed=${callsConsumed}, elapsed=${elapsedMs}ms, nominalCalls=${resolvedMaxCalls}, nominalTime=${resolvedMaxTimeMs}ms)`,
+    };
+  }
+
+  // Time budget exceeded — legacy/non-collective plan behavior.
   if (timeExceeded) {
     return {
       action: "halt_mandatory_budget_exhausted",
@@ -548,6 +584,11 @@ export function buildAndSealExecutionPlan(args: {
    * When false or absent, all budget fields in the plan are null.
    */
   featureEnabled?: boolean;
+  /**
+   * Snapshot that this route came from the canonical collective materiality
+   * planner. Selected phases become required and cannot be shed by budget.
+   */
+  collectivePlanApplied?: boolean;
 }): SessionExecutionPlan {
   const now = new Date().toISOString();
   const isDecision = args.isDecisionRoute;
@@ -562,11 +603,14 @@ export function buildAndSealExecutionPlan(args: {
   // Task #2396 — Compute cost estimate and budget allocation when flag is ON.
   let costEstimate: ExecutionCostEstimate | null = null;
   let budgetAllocation: ExecutionBudgetAllocation | null = null;
-  const budgetPolicy = { featureEnabled: args.featureEnabled ?? false };
+  const budgetPolicy = {
+    featureEnabled: args.featureEnabled ?? false,
+    collectivePlanApplied: args.collectivePlanApplied === true,
+  };
 
   if (args.featureEnabled && args.preferredBudget) {
     const route = args.phaseRoute ? [...args.phaseRoute] : [];
-    costEstimate = computeRouteCostEstimate(route);
+    costEstimate = computeRouteCostEstimate(route, args.collectivePlanApplied === true);
 
     // Task #2729 — Align the plan's feasibility minimum with the preflight check formula.
     //
@@ -618,7 +662,7 @@ export function buildAndSealExecutionPlan(args: {
   const resolvedPhaseEligibility: readonly PlannedPhase[] = args.phaseEligibility
     ? Object.freeze([...args.phaseEligibility])
     : (args.featureEnabled && _sealedPhaseRoute.length > 0)
-      ? _derivePhaseEligibilityFromRoute(_sealedPhaseRoute)
+      ? _derivePhaseEligibilityFromRoute(_sealedPhaseRoute, args.collectivePlanApplied === true)
       : Object.freeze([]);
   const planHashVersion: 2 | undefined = resolvedPhaseEligibility.length > 0 ? 2 : undefined;
 

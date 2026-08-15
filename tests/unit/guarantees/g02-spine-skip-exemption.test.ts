@@ -1,28 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// G2 — Spine integrity exemption for inevitable decision mode (Task #2556)
+// G2 — Spine integrity remains mandatory in inevitable decision mode
 //
-// Background
-// ----------
-// Task #2514 added fail-closed defaults to extractTrustInputsFromAI: absent
-// spine integrity records default to spineIntegrityPassed=false, blocking
-// certification. This is correct when spine records are absent for no
-// documented reason.
-//
-// However, inevitable decision mode (ai.decisionInevitable / ai.executionOverrideApplied)
-// causes shouldSkipSpineExtraction() in phase-controller.ts to return true,
-// skipping spine extraction for ALL phases. On MEDIUM/HIGH tier sessions with
-// inevitable mode, shouldBypassCognitiveLayer() still runs the cognitive pipeline
-// (writes cognitiveTrustAssessment → session is cognition-grade). Without the
-// Task #2556 exemption, those sessions would be blocked by the fail-closed
-// default despite spine extraction having been legitimately skipped.
-//
-// What this tests
-// ---------------
-// 1. decisionInevitable=true + absent spine records → treated as skipped-not-failed
-// 2. executionOverrideApplied=true + absent spine records → treated as skipped-not-failed
-// 3. Regression pin: absent spine WITHOUT inevitable mode → still fails closed
-// 4. Regression pin: inevitable mode with ACTUAL hard-failed spine → still blocked
-// 5. Skip record for phase_8 (domain_hard_exclusion) + passing semantic signal → allowed
+// Collective cognition treats inevitability as an additive decision-emphasis
+// overlay. It no longer skips spine extraction, goal validation, ECPE, route
+// adaptation, or invariant extraction. Missing spine evidence therefore remains
+// fail-closed even when decisionInevitable/executionOverrideApplied is active.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi } from "vitest";
@@ -48,37 +30,34 @@ import { extractTrustInputsFromAI } from "../../../server/lib/runtime/finalizati
 import { isCertificationForbidden } from "../../../server/lib/runtime/phase-classification";
 import { cleanTrustAi, FULL_COVERAGE } from "./fixtures";
 
-describe("G2 — spine skip exemption: inevitable decision mode", () => {
-  it("decisionInevitable=true + absent spine records → spineIntegrityPassed treated as skipped (cert allowed)", () => {
-    // MEDIUM/HIGH tier session with inevitable mode: cognitive pipeline ran
-    // (writes cognitiveTrustAssessment → cognition-grade) but spine extraction was
-    // globally skipped. The absent spineIntegrityResult must not block certification.
+describe("G2 — spine integrity in inevitable decision mode", () => {
+  it("decisionInevitable=true + absent spine records → fail closed", () => {
+    // Inevitable mode no longer skips spine extraction. Missing evidence is a
+    // genuine integrity gap and must block certification.
     const ai: Record<string, unknown> = { ...cleanTrustAi(), decisionInevitable: true };
     delete ai["spineIntegrityResult"];
 
     const trust = extractTrustInputsFromAI(ai);
     expect(trust, "extractTrustInputsFromAI must return non-null for cognition-grade AI blob").not.toBeNull();
     const cert = isCertificationForbidden(trust!, FULL_COVERAGE);
-    expect(cert.forbidden).toBe(false);
-    expect(cert.reasons).not.toContain("spine_integrity_failed_or_absent");
+    expect(cert.forbidden).toBe(true);
+    expect(cert.reasons).toContain("spine_integrity_failed_or_absent");
   });
 
-  it("executionOverrideApplied=true + absent spine records → treated as skipped (cert allowed)", () => {
-    // executionOverrideApplied is the second inevitable-mode flag (set when the
-    // execution plan was overridden). Same semantic — spine was legitimately skipped.
+  it("executionOverrideApplied=true + absent spine records → fail closed", () => {
+    // The decision overlay changes emphasis only; it does not waive cognition evidence.
     const ai: Record<string, unknown> = { ...cleanTrustAi(), executionOverrideApplied: true };
     delete ai["spineIntegrityResult"];
 
     const trust = extractTrustInputsFromAI(ai);
     expect(trust).not.toBeNull();
     const cert = isCertificationForbidden(trust!, FULL_COVERAGE);
-    expect(cert.forbidden).toBe(false);
-    expect(cert.reasons).not.toContain("spine_integrity_failed_or_absent");
+    expect(cert.forbidden).toBe(true);
+    expect(cert.reasons).toContain("spine_integrity_failed_or_absent");
   });
 
   it("regression pin: absent spine WITHOUT inevitable mode → fail-closed default still fires", () => {
-    // Task #2514 fail-closed mandate: absent spineIntegrityResult without an exemption
-    // MUST block certification. The inevitable mode exemption is narrowly scoped.
+    // Baseline fail-closed behavior remains unchanged for ordinary sessions.
     const ai: Record<string, unknown> = { ...cleanTrustAi() };
     delete ai["spineIntegrityResult"];
 
@@ -90,9 +69,7 @@ describe("G2 — spine skip exemption: inevitable decision mode", () => {
   });
 
   it("regression pin: inevitable mode + actual hard-failed spine → still blocked (exemption does not excuse real failures)", () => {
-    // The exemption only applies when spine records are ABSENT (spine was never written).
-    // If spine validation ran and produced a hard fail (enforcement_verdict="fail"),
-    // certification must still be blocked regardless of inevitable mode.
+    // A written hard failure remains blocking regardless of decision emphasis.
     const ai: Record<string, unknown> = {
       ...cleanTrustAi(),
       decisionInevitable: true,

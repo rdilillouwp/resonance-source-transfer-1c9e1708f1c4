@@ -4105,26 +4105,14 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   // Previously defaulted to true (optimistic). Changed to false per conservative-defaults
   // mandate (master plan §19) — absent signal must not grant certification.
   //
-  // EXEMPTION — Inevitable decision mode (Task #2556):
-  // When ai.decisionInevitable===true or ai.executionOverrideApplied===true, the
-  // phase-controller's shouldSkipSpineExtraction(inevitableMode) returns true, which
-  // skips spine extraction for ALL phases (no spine records written regardless of how
-  // many phases ran). On MEDIUM/HIGH tier sessions with inevitable mode active,
-  // shouldBypassCognitiveLayer returns bypass:false — the cognitive pipeline still runs
-  // and writes cognitiveTrustAssessment, making the session cognition-grade. Without this
-  // exemption the fail-closed default would apply to a legitimately-skipped spine and
-  // block certification on sessions that should certify. Treat absent spine records as
-  // skipped-not-failed only when inevitable mode is confirmed active AND no spine
-  // history exists (an actual hard failure is never exempted).
-  const _inevitableModeActive =
-    ai.decisionInevitable === true || ai.executionOverrideApplied === true;
-  const _spineSkippedByInevitableMode =
-    _inevitableModeActive && spineIntegrityHistory.length === 0 && !spineIntegrity;
+  // Collective cognition runs spine extraction for inevitable decisions too.
+  // Missing spine evidence therefore remains fail-closed; inevitability changes
+  // decision emphasis, not the evidence required for certification.
   const spineIntegrityPassed = anySpineHardFailed
     ? false
     : (spineIntegrity
       ? (spineIntegrity.passed === true || spineIntegrity.enforcement_verdict === "degraded")
-      : (_spineSkippedByInevitableMode ? true : false));
+      : false);
   // Surface degraded coverage for downstream observability (admin telemetry, cert math).
   // Exported via the TrustInputs quality_gate_degraded bucket so callers can distinguish
   // runs with clean spine passes from runs with degraded-but-usable coverage.

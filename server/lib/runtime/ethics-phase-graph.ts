@@ -155,24 +155,13 @@ export const MANDATORY_ETHICS_PHASES: Set<EthicsPhaseId> = new Set(
   ETHICS_PHASE_SEQUENCE.filter(id => ETHICS_PHASES[id].mandatory)
 );
 
-export const ETHICS_HARD_EXCLUDED_PHASE_CATEGORIES = new Set([
-  "tag_reporting",
-  "affiliate_prompts",
-  "bundle_construction",
-  "suppression_risk",
-  "use_case_variants",
-  "traffic_forecasting",
-  "product_resonance_targeting",
-  "symbolic_interpretation",
-  "media_analysis",
-  "content_object",
-  "packaging",
-]);
-
-export const ETHICS_HARD_EXCLUDED_LEGACY_PHASE_PATTERNS: RegExp[] = [
-  /^phase_(7|8|10|11|12|13|14|15|15b|16|17|18|19|20|21|22)$/,
-  /^psych_/,
-];
+/**
+ * Collective-cognition contract: ethics phases are a specialist overlay, not an
+ * exclusive replacement graph. These compatibility exports intentionally contain
+ * no exclusions; material-value planning decides which non-ethics phases run.
+ */
+export const ETHICS_HARD_EXCLUDED_PHASE_CATEGORIES = new Set<string>();
+export const ETHICS_HARD_EXCLUDED_LEGACY_PHASE_PATTERNS: RegExp[] = [];
 
 export interface EthicsGraphValidationResult {
   valid: boolean;

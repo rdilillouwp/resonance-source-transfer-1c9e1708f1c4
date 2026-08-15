@@ -2,9 +2,9 @@ import type { DecisionState, UserInstructionFlags } from "./decision-state";
 import { mapConfidenceScore, confidenceLabelToScore, REQUIRED_OUTPUT_FIELDS } from "./decision-state";
 import type { StrictSerializationResult } from "./decision-serializers";
 import { validateLockedFormat, validatePublicOutputClean, validateFactualClaims, LOCKED_FAILURE_RESPONSE } from "./decision-serializers";
-import { INEVITABILITY_FORBIDDEN_FAMILIES, DECISION_OVERRIDE_MINIMAL_ROUTE, DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE, DECISION_OVERRIDE_MAX_PHASES } from "./inevitability-evaluator";
+import { INEVITABILITY_FORBIDDEN_FAMILIES, buildDecisionOverrideRoute, DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE, DECISION_OVERRIDE_MAX_PHASES } from "./inevitability-evaluator";
 import type { PhaseFamily } from "./decision-route-authority";
-import { PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
+import { DECISION_CORE_PHASES, resolvePhaseFamily } from "./decision-route-authority";
 import { getMinimumCandidateCount, shouldDowngradeMissingAffectedSystem, createInactiveMode, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 
 export interface InevitabilityValidationContext {
@@ -35,7 +35,7 @@ function createActiveModeFromContext(ctx: InevitabilityValidationContext): Inevi
     routeProfile: ctx.routeProfile ?? null,
     forbiddenFamilies: [...INEVITABILITY_FORBIDDEN_FAMILIES],
     allowedFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
-    minimalRoute: DECISION_OVERRIDE_MINIMAL_ROUTE,
+    minimalRoute: buildDecisionOverrideRoute(),
     maxPhases: DECISION_OVERRIDE_MAX_PHASES,
   };
 }
@@ -48,7 +48,7 @@ export function buildInevitabilityContextFromAI(
   const ai = adaptiveIntelligence || {};
   const uniqueExecutedPhaseIds = [...new Set(executedPhaseIds)];
   const executedFamilies: PhaseFamily[] = uniqueExecutedPhaseIds
-    .map(id => PHASE_FAMILY_REGISTRY[id])
+    .map(id => resolvePhaseFamily(id))
     .filter((f): f is PhaseFamily => f != null);
 
   return {
@@ -794,44 +794,23 @@ export function validateNoForbiddenAnalysisWhenInevitable(
     return { valid: true, errors, warnings };
   }
 
-  const forbiddenExecuted = ctx.executedPhaseFamilies.filter(f =>
-    INEVITABILITY_FORBIDDEN_FAMILIES.has(f)
-  );
-
-  if (forbiddenExecuted.length > 0) {
-    errors.push(
-      `decisionInevitable=true but forbidden analysis families executed: ${forbiddenExecuted.join(", ")} — session is invalid`
-    );
+  // Collective cognition forbids no canonical phase family. Retain this
+  // validator name for serialized reports while verifying that all persisted
+  // phase IDs can still be mapped to a known family.
+  const unknownPhaseIds = ctx.executedPhaseIds.filter((phaseId) => resolvePhaseFamily(phaseId) === null);
+  if (unknownPhaseIds.length > 0) {
+    warnings.push(`Inevitable decision executed phase IDs with no registered family: ${unknownPhaseIds.join(", ")}`);
   }
 
   return { valid: errors.length === 0, errors, warnings };
 }
 
 export function validateAmbiguityJustificationIfAnalysisRan(
-  ctx: InevitabilityValidationContext,
+  _ctx: InevitabilityValidationContext,
 ): DecisionValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-
-  if (!ctx.isDecisionSession) {
-    return { valid: true, errors, warnings };
-  }
-
-  if (ctx.decisionInevitable) {
-    return { valid: true, errors, warnings };
-  }
-
-  const hasAnalysisFamilies = ctx.executedPhaseFamilies.some(f =>
-    INEVITABILITY_FORBIDDEN_FAMILIES.has(f)
-  );
-
-  if (hasAnalysisFamilies && !ctx.ambiguityReason) {
-    errors.push(
-      "Analysis/decomposition phases executed for decision session but no ambiguityReason logged — ambiguity justification required when analysis runs"
-    );
-  }
-
-  return { valid: errors.length === 0, errors, warnings };
+  // Analysis is the normal collective path, not an exception requiring an
+  // ambiguity waiver. The inevitability reason remains useful audit metadata.
+  return { valid: true, errors: [], warnings: [] };
 }
 
 export function validateDirectDecisionPathForInevitableCases(
@@ -845,26 +824,13 @@ export function validateDirectDecisionPathForInevitableCases(
   }
 
   if (!ctx.directDecisionPathUsed) {
-    errors.push(
-      "decisionInevitable=true but direct decision path was not used — inevitable cases must use the minimal direct-decision route"
-    );
+    errors.push("decisionInevitable=true but the decision-emphasis overlay was not recorded as active");
   }
 
-  const forbiddenExecuted = ctx.executedPhaseFamilies.filter(f =>
-    INEVITABILITY_FORBIDDEN_FAMILIES.has(f)
-  );
-  if (forbiddenExecuted.length > 0) {
-    errors.push(
-      `decisionInevitable=true but forbidden families were executed: [${forbiddenExecuted.join(", ")}] — direct decision path must exclude all analytical/decomposition families`
-    );
-  }
-
-  const allowedPhaseSet = new Set(DECISION_OVERRIDE_MINIMAL_ROUTE);
-  const outOfRoutePhases = ctx.executedPhaseIds.filter(id => !allowedPhaseSet.has(id));
-  if (outOfRoutePhases.length > 0) {
-    errors.push(
-      `decisionInevitable=true but phases outside decision override route were executed: [${outOfRoutePhases.join(", ")}] — only ${DECISION_OVERRIDE_MINIMAL_ROUTE.join(", ")} are permitted`
-    );
+  const executed = new Set(ctx.executedPhaseIds);
+  const missingDecisionCore = DECISION_CORE_PHASES.filter((phaseId) => !executed.has(phaseId));
+  if (ctx.executedPhaseIds.length > 0 && missingDecisionCore.length > 0) {
+    warnings.push(`Inevitable decision completed without every decision-core phase: ${missingDecisionCore.join(", ")}`);
   }
 
   return { valid: errors.length === 0, errors, warnings };
@@ -881,15 +847,15 @@ export function validateExecutionOverride(
   }
 
   if (!ctx.inevitabilityGateRan) {
-    errors.push("Execution override requires inevitability gate to have run — gate did not execute");
+    errors.push("Decision-emphasis overlay requires the inevitability gate to have run");
   }
 
   if (!ctx.executionOverrideApplied) {
-    errors.push("decisionInevitable=true but executionOverrideApplied is false — override must be applied when inevitable");
+    errors.push("decisionInevitable=true but executionOverrideApplied is false — additive decision overlay was not applied");
   }
 
-  if (ctx.executionOverrideApplied && !ctx.originalRouteDiscarded) {
-    errors.push("executionOverrideApplied=true but originalRouteDiscarded is false — the original route must be fully discarded");
+  if (ctx.originalRouteDiscarded) {
+    errors.push("originalRouteDiscarded=true is forbidden under collective cognition — inevitable mode must preserve the material route");
   }
 
   if (ctx.executionOverrideApplied && ctx.routeProfile !== DECISION_OVERRIDE_ROUTE_PROFILE) {
@@ -897,30 +863,16 @@ export function validateExecutionOverride(
   }
 
   if (ctx.executionOverrideApplied && ctx.injectedRoute) {
-    if (ctx.injectedRoute.length > DECISION_OVERRIDE_MAX_PHASES) {
-      errors.push(`Injected route has ${ctx.injectedRoute.length} phases — exceeds max ${DECISION_OVERRIDE_MAX_PHASES} for decision override`);
-    }
-
-    for (const phaseId of ctx.injectedRoute) {
-      const family = PHASE_FAMILY_REGISTRY[phaseId];
-      if (family && !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(family)) {
-        errors.push(`Injected route contains phase ${phaseId} with forbidden family "${family}" — only [decision, packaging] allowed`);
+    const injectedSet = new Set(ctx.injectedRoute);
+    if (ctx.originalRoute) {
+      const lostOriginalPhases = ctx.originalRoute.filter((phaseId) => !injectedSet.has(phaseId));
+      if (lostOriginalPhases.length > 0) {
+        errors.push(`Decision overlay removed material phases from the original route: ${lostOriginalPhases.join(", ")}`);
       }
     }
-  }
-
-  const DECISION_OVERRIDE_MIN_PHASES = 4;
-  if (ctx.executedPhaseIds.length > DECISION_OVERRIDE_MAX_PHASES) {
-    errors.push(`Executed ${ctx.executedPhaseIds.length} phases under decision override — exceeds max ${DECISION_OVERRIDE_MAX_PHASES} allowed`);
-  }
-  if (ctx.executedPhaseIds.length > 0 && ctx.executedPhaseIds.length < DECISION_OVERRIDE_MIN_PHASES) {
-    warnings.push(`Executed only ${ctx.executedPhaseIds.length} phases under decision override — expected at least ${DECISION_OVERRIDE_MIN_PHASES} for a complete decision`);
-  }
-
-  for (const phaseId of ctx.executedPhaseIds) {
-    const family = PHASE_FAMILY_REGISTRY[phaseId];
-    if (family && !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(family)) {
-      errors.push(`Phase ${phaseId} (family="${family}") executed under decision override — forbidden. Session must abort with DECISION_EXECUTION_OVERRIDE_BREACH`);
+    const missingDecisionCore = DECISION_CORE_PHASES.filter((phaseId) => !injectedSet.has(phaseId));
+    if (missingDecisionCore.length > 0) {
+      errors.push(`Decision overlay omitted required decision-core phases: ${missingDecisionCore.join(", ")}`);
     }
   }
 
@@ -938,42 +890,28 @@ export function validateOriginalRouteDiscarded(
   }
 
   if (!ctx.executionOverrideApplied) {
-    errors.push("decisionInevitable=true but execution override was not applied — original route was not discarded");
+    errors.push("decisionInevitable=true but the additive decision overlay was not applied");
     return { valid: false, errors, warnings };
   }
 
-  if (!ctx.originalRouteDiscarded) {
-    errors.push("executionOverrideApplied=true but originalRouteDiscarded=false — the old route must be fully replaced, not partially modified");
-    return { valid: false, errors, warnings };
+  if (ctx.originalRouteDiscarded) {
+    errors.push("Inevitable decision mode discarded the original route; collective cognition requires a superset route");
   }
 
   if (!ctx.originalRoute || ctx.originalRoute.length === 0) {
-    warnings.push("Original route not recorded in override telemetry — cannot verify discard");
+    warnings.push("Original route not recorded in decision-overlay telemetry — superset preservation cannot be fully verified");
   }
 
   if (!ctx.injectedRoute || ctx.injectedRoute.length === 0) {
-    errors.push("No injected route recorded — override produced no replacement route");
+    errors.push("No injected route recorded — decision overlay produced no executable collective route");
     return { valid: false, errors, warnings };
   }
 
   if (ctx.originalRoute && ctx.injectedRoute) {
-    const originalSet = new Set(ctx.originalRoute);
     const injectedSet = new Set(ctx.injectedRoute);
-    const originalOnlyPhases = ctx.originalRoute.filter(id => !injectedSet.has(id));
-
-    for (const stalePhaseId of originalOnlyPhases) {
-      if (ctx.executedPhaseIds.includes(stalePhaseId)) {
-        errors.push(`Phase ${stalePhaseId} from discarded original route was still executed — route discard was incomplete`);
-      }
-    }
-
-    for (const phaseId of ctx.executedPhaseIds) {
-      if (!injectedSet.has(phaseId)) {
-        const family = PHASE_FAMILY_REGISTRY[phaseId];
-        if (family && !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(family)) {
-          errors.push(`Phase ${phaseId} (family="${family}") not in injected route and not in allowed families — original route leaked through`);
-        }
-      }
+    const lostOriginalPhases = ctx.originalRoute.filter((phaseId) => !injectedSet.has(phaseId));
+    if (lostOriginalPhases.length > 0) {
+      errors.push(`Decision overlay failed route preservation; missing original phases: ${lostOriginalPhases.join(", ")}`);
     }
   }
 

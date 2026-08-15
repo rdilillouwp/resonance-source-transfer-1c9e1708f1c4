@@ -38,17 +38,11 @@ describe("ADDITIVE_CAPABILITY_COMPOSITION_V1 flag", () => {
     expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
   });
 
-  it("is OFF only when the env var is explicitly falsy (kill switch)", () => {
-    process.env[KEY] = "true";
-    expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
-    process.env[KEY] = "1";
-    expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
-    process.env[KEY] = "0";
-    expect(featureFlags.additiveCapabilityCompositionV1).toBe(false);
-    process.env[KEY] = "false";
-    expect(featureFlags.additiveCapabilityCompositionV1).toBe(false);
-    process.env[KEY] = "";
-    expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
+  it("cannot be disabled by an environment rollback switch", () => {
+    for (const value of ["true", "1", "0", "false", ""]) {
+      process.env[KEY] = value;
+      expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
+    }
   });
 });
 

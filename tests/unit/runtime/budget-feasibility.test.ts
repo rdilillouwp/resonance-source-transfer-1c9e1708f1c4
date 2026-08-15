@@ -180,7 +180,7 @@ describe("buildAndSealExecutionPlan — budget feasibility extension", () => {
     });
     expect(plan.costEstimate).toBeNull();
     expect(plan.budgetAllocation).toBeNull();
-    expect(plan.budgetPolicy).toEqual({ featureEnabled: false });
+    expect(plan.budgetPolicy).toEqual({ featureEnabled: false, collectivePlanApplied: false });
   });
 
   it("stores null costEstimate when featureEnabled=true but preferredBudget absent", () => {

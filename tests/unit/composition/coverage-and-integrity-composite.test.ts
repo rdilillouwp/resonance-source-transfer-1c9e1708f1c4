@@ -306,26 +306,25 @@ describe("computeCappedActiveCapabilitySet — dropped-family rationale (F4)", (
       "studies matter. I feel personal grief about the layoffs.",
   ];
 
-  it("records each capped (4th+) family in the rationale with score + signal names (no raw prompt text)", () => {
-    const overflow = MULTI_DOMAIN_PROMPTS.map((p) => ({
-      p,
-      raw: computeActiveCapabilitySet(p),
-      capped: computeCappedActiveCapabilitySet(p),
-    })).filter((x) => x.raw.capabilities.length > MAX_ACTIVE_CAPABILITIES);
+  it("no capability is ever dropped (MAX_ACTIVE_CAPABILITIES equals the total family count) and rationale says so", () => {
+    // Since MAX_ACTIVE_CAPABILITIES was raised to equal the total number of canonical
+    // route families (5), capping is now a pass-through: no capability is ever dropped.
+    // This test verifies that the new no-drop semantics hold for kitchen-sink multi-domain
+    // prompts and that the rationale correctly reflects the uncapped result.
+    for (const p of MULTI_DOMAIN_PROMPTS) {
+      const raw = computeActiveCapabilitySet(p);
+      const capped = computeCappedActiveCapabilitySet(p);
 
-    // At least one multi-domain prompt MUST exceed the cap, else this test is vacuous.
-    // (A classifier change that drops all below the cap should fail here loudly.)
-    expect(overflow.length).toBeGreaterThan(0);
+      // Capped set is identical to raw — nothing dropped.
+      expect(capped.capabilities.length).toBe(raw.capabilities.length);
+      expect(capped.activeRouteFamilies).toEqual(raw.activeRouteFamilies);
 
-    for (const { p, raw, capped } of overflow) {
-      expect(capped.capabilities.length).toBe(MAX_ACTIVE_CAPABILITIES);
-      const dropped = raw.activeRouteFamilies.filter((f) => !capped.activeRouteFamilies.includes(f));
-      expect(dropped.length).toBeGreaterThan(0);
-      expect(capped.rationale).toContain(`dropped (capped to ${MAX_ACTIVE_CAPABILITIES})`);
-      for (const f of dropped) expect(capped.rationale).toContain(f);
-      // Score + signal-name sections present.
-      expect(capped.rationale).toMatch(/score=\d\.\d{2}/);
-      expect(capped.rationale).toContain("signals=[");
+      // Multi-domain prompts should activate multiple families.
+      expect(capped.isComposite).toBe(true);
+
+      // New rationale format signals "no material capability capped".
+      expect(capped.rationale).toContain("no material capability capped");
+
       // Logging rule: the rationale must NEVER embed raw prompt text.
       expect(capped.rationale).not.toContain(p);
     }

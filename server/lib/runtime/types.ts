@@ -603,7 +603,11 @@ export interface SessionExecutionPlan {
    * Task #2396 — Feature flag snapshot captured at seal time.
    * Lets DG consumers check the flag without re-reading the env.
    */
-  budgetPolicy?: { featureEnabled: boolean } | null;
+  budgetPolicy?: {
+    featureEnabled: boolean;
+    /** True when phase membership came from the collective materiality planner. */
+    collectivePlanApplied?: boolean;
+  } | null;
   /**
    * Task #2396 — Phase IDs that were present in the route but absent from the
    * cost registry at seal time.  Each was counted as mandatory_pre_synthesis

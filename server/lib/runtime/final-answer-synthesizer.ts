@@ -4917,6 +4917,23 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
     corePrompt = buildCompositionSynthesisPrompt(input, corePrompt, _mergedDoc2216);
   }
 
+  // Collective-cognition contract: the locked route selects the public shell and
+  // emphasis only. It is never permission to ignore a completed phase output.
+  // Every material perspective that reached the synthesis seam must be reconciled
+  // into one coherent answer; disagreements are surfaced rather than silently
+  // discarded. Express requests are exempt because their phase plan is deliberately
+  // limited to atomic intake + delivery.
+  const _isExpressCollectiveExempt =
+    (input.routeProfile || "").toLowerCase() === "express" ||
+    (input.lockedRouteFamily || "").toLowerCase() === "express";
+  if (!_isExpressCollectiveExempt) {
+    corePrompt += `
+
+=== COLLECTIVE COGNITION CONTRACT ===
+The route-specific structure above controls presentation and emphasis only. It does NOT authorize you to discard any completed phase perspective. Reconcile every materially relevant phase output supplied in this prompt into one coherent answer. When perspectives disagree, state the tension and explain the prioritization. Do not expose phase IDs, route names, or internal protocol labels to the user.
+===`;
+  }
+
   // Task #2048 — universal psych-hypothesis injection for non-PAR routes.
   // PAR (personal_advisory_reflection) already injects psychHypothesisContext
   // internally in buildPersonalAdvisoryReflectionPrompt. For all other routes,

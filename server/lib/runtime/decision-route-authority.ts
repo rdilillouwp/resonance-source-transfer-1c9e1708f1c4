@@ -89,6 +89,10 @@ export function resolvePhaseFamily(phaseId: string, phaseDef?: { phaseFamily?: s
   if (phaseDef?.phaseFamily && isValidPhaseFamily(phaseDef.phaseFamily)) {
     return phaseDef.phaseFamily as PhaseFamily;
   }
+  // The ethics graph uses specialist IDs that are not present in the legacy
+  // protocol phase registry. They are decision-family contributors, not an
+  // eighth incompatible family.
+  if (phaseId.startsWith("ethics_phase_")) return "decision";
   return PHASE_FAMILY_REGISTRY[phaseId] ?? null;
 }
 
@@ -96,19 +100,30 @@ function isValidPhaseFamily(f: string): f is PhaseFamily {
   return ["decision","literal_observation","symbolic_interpretation","media_analysis","content_object","packaging","psychological"].includes(f);
 }
 
-export const FORBIDDEN_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
+/**
+ * Collective-cognition invariant: a decision route may change emphasis and the
+ * final output contract, but it may not forbid an otherwise material reasoning
+ * family. The legacy forbidden set remains exported for compatibility and is
+ * intentionally empty.
+ */
+export const FORBIDDEN_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set();
+
+export const ALLOWED_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
+  "decision",
   "literal_observation",
   "symbolic_interpretation",
   "media_analysis",
   "content_object",
-]);
-
-export const ALLOWED_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
-  "decision",
   "packaging",
+  "psychological",
 ]);
 
-export const DECISION_CORE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_5", "phase_6", "phase_23", "phase_24"];
+/** Minimum shared spine a decision request must retain even on legacy callers. */
+export const DECISION_CORE_PHASES = [
+  "phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6",
+  "phase_7", "phase_9", "phase_9b", "phase_13", "phase_17", "phase_19", "phase_20", "phase_21",
+  "phase_22", "phase_23", "phase_24",
+];
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CANONICAL PHASE-FAMILY MARKER REGISTRY
@@ -347,34 +362,32 @@ export function enforceDecisionRoute(
 
   const allowed = allowedFamiliesOverride ?? ALLOWED_FAMILIES_FOR_DECISION;
 
+  // Collective cognition is additive: decision authority never removes an
+  // already-planned phase. `allowed` remains in the return/audit surface for
+  // compatibility, but every canonical family is now allowed.
   const removedPhases: string[] = [];
-  const filtered = currentPhaseIds.filter(id => {
-    if (!isAllowedForDecisionWith(id, phaseDefMap.get(id), allowed)) {
-      removedPhases.push(id);
-      return false;
-    }
-    return true;
-  });
-
+  const enforcedPhaseIds = [...currentPhaseIds];
   const addedPhases: string[] = [];
+  const canonicalStandardOrder = [
+    "phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6",
+    "phase_7", "phase_8", "phase_9", "phase_9b", "phase_10", "phase_11",
+    "phase_12", "phase_13", "phase_14", "phase_15", "phase_15b", "phase_16",
+    "phase_17", "phase_18", "phase_19", "phase_20", "phase_21", "phase_22",
+    "phase_23", "phase_24",
+  ];
+  const order = new Map(canonicalStandardOrder.map((id, index) => [id, index]));
+
   for (const required of DECISION_CORE_PHASES) {
-    if (!filtered.includes(required)) {
-      addedPhases.push(required);
-    }
+    if (enforcedPhaseIds.includes(required)) continue;
+    addedPhases.push(required);
+    const requiredOrder = order.get(required) ?? Number.MAX_SAFE_INTEGER;
+    const insertionIndex = enforcedPhaseIds.findIndex((id) => {
+      const existingOrder = order.get(id);
+      return existingOrder !== undefined && existingOrder > requiredOrder;
+    });
+    if (insertionIndex >= 0) enforcedPhaseIds.splice(insertionIndex, 0, required);
+    else enforcedPhaseIds.push(required);
   }
-
-  let enforcedPhaseIds = [...filtered];
-  for (const phase of addedPhases) {
-    if (!enforcedPhaseIds.includes(phase)) {
-      enforcedPhaseIds.push(phase);
-    }
-  }
-
-  enforcedPhaseIds.sort((a, b) => {
-    const numA = parseFloat(a.replace(/phase_|psych_/g, "").replace("b", ".5"));
-    const numB = parseFloat(b.replace(/phase_|psych_/g, "").replace("b", ".5"));
-    return numA - numB;
-  });
 
   return {
     enforcedPhaseIds,
@@ -699,7 +712,7 @@ export async function logRouteAuthorityFailure(
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** Maximum capabilities that may be simultaneously active: primary + top-2 non-primary. */
-export const MAX_ACTIVE_CAPABILITIES = 3;
+export const MAX_ACTIVE_CAPABILITIES = 5;
 
 /**
  * Computes the active-capability set, then caps it to MAX_ACTIVE_CAPABILITIES
@@ -717,75 +730,24 @@ export function computeCappedActiveCapabilitySet(
   analysisType?: { categoryId?: string; typeId?: string } | null,
   primaryClassification?: RouteFamilyClassification | null,
 ): ActiveCapabilitySet {
+  // Compatibility name retained. No materially relevant capability is dropped:
+  // there are five canonical families and MAX_ACTIVE_CAPABILITIES is five.
   const raw = computeActiveCapabilitySet(input, analysisType ?? undefined, primaryClassification ?? undefined);
-  if (raw.capabilities.length <= MAX_ACTIVE_CAPABILITIES) {
-    return raw;
-  }
-
-  const primaryCap = raw.capabilities.find((c) => c.isPrimary) ?? raw.capabilities[0];
-  // Stable descending sort by score (raw.capabilities is already in
-  // CANONICAL_CAPABILITY_ORDER, so equal-score ties resolve in canonical order).
-  // Keep the top-(MAX-1) non-primary capabilities; anything past that is dropped
-  // by the cap and recorded in `rationale` below.
-  const sortedSecondaries = raw.capabilities
-    .filter((c) => !c.isPrimary)
-    .slice()
-    .sort((a, b) => b.score - a.score);
-  const secondaries = sortedSecondaries.slice(0, MAX_ACTIVE_CAPABILITIES - 1);
-  const droppedSecondaries = sortedSecondaries.slice(MAX_ACTIVE_CAPABILITIES - 1);
-
-  const keptFamilies = new Set<RouteFamilyId>([
-    primaryCap.routeFamily,
-    ...secondaries.map((c) => c.routeFamily),
-  ]);
-
-  // Re-derive everything from the kept membership, preserving canonical order.
-  const capabilities: ActiveCapability[] = raw.capabilities.filter((c) => keptFamilies.has(c.routeFamily));
-  const activeRouteFamilies = capabilities.map((c) => c.routeFamily);
-
-  const phaseFamilySet = new Set<PhaseFamily>();
-  for (const fid of activeRouteFamilies) {
-    for (const pf of CAPABILITY_PHASE_FAMILIES[fid]) phaseFamilySet.add(pf);
-  }
-  const activePhaseFamilies = CANONICAL_PHASE_FAMILY_ORDER.filter((pf) => phaseFamilySet.has(pf));
-
-  const isComposite = activeRouteFamilies.length > 1;
-  // Task #2214 Slice 2: when the cap drops a 4th+ materially-relevant family,
-  // record its relevance in the rationale — route family + score + matched signal
-  // names only (never raw prompt text) — so the capping decision stays auditable.
-  const droppedSuffix =
-    droppedSecondaries.length > 0
-      ? `; dropped (capped to ${MAX_ACTIVE_CAPABILITIES}): ${droppedSecondaries
-          .map(
-            (c) =>
-              `${c.routeFamily} (score=${c.score.toFixed(2)}, signals=[${c.matchedSignals.join(", ")}])`,
-          )
-          .join("; ")}`
-      : "";
-  const rationale = isComposite
-    ? `composite capabilities [${activeRouteFamilies.join(", ")}] (primary=${raw.primary}, capped to ${MAX_ACTIVE_CAPABILITIES}); phase families [${activePhaseFamilies.join(", ")}]${droppedSuffix}`
-    : `single capability ${raw.primary}; phase families [${activePhaseFamilies.join(", ")}]${droppedSuffix}`;
-
   return {
-    primary: raw.primary,
-    capabilities,
-    activeRouteFamilies,
-    activePhaseFamilies,
-    isComposite,
-    rationale,
+    ...raw,
+    rationale: raw.isComposite
+      ? `collective capabilities [${raw.activeRouteFamilies.join(", ")}] (primary=${raw.primary}); no material capability capped; phase families [${raw.activePhaseFamilies.join(", ")}]`
+      : `single capability ${raw.primary}; no material capability capped; phase families [${raw.activePhaseFamilies.join(", ")}]`,
   };
 }
 
 /**
  * Derives the widened allowed-family set for decision-route enforcement under
- * composition: ALLOWED_FAMILIES_FOR_DECISION ({decision, packaging}) UNION the
- * active set's phase families. Because decision+packaging are always retained,
- * DECISION_CORE_PHASES survive; foreign families NOT brought by an active
- * capability remain excluded, preserving decision/ethics protection.
+ * composition: ALLOWED_FAMILIES_FOR_DECISION (all canonical families) UNION the
+ * exact collective plan's represented phase families. Decision authority is additive: it validates the shared spine and specialist overlays without deleting a material perspective.
  *
  * INVARIANT (load-bearing): for a lone decision capability,
- * activePhaseFamilies === {decision, packaging}, so this returns a set equal to
- * ALLOWED_FAMILIES_FOR_DECISION and enforcement is a no-op.
+ * the returned set remains the canonical all-family set and enforcement is a no-op.
  */
 export function activeFamiliesAllowedSet(set: ActiveCapabilitySet): Set<PhaseFamily> {
   const allowed = new Set<PhaseFamily>(ALLOWED_FAMILIES_FOR_DECISION);
@@ -795,9 +757,7 @@ export function activeFamiliesAllowedSet(set: ActiveCapabilitySet): Set<PhaseFam
 
 /**
  * Task #2214 (Slice 2): execution-side view of the persisted active-capability
- * set. routes.ts persists the full ActiveCapabilitySet onto
- * `adaptiveIntelligence.activeCapabilitySet` ONLY under
- * `featureFlags.additiveCapabilityCompositionV1`. The runtime pruning, coverage,
+ * set. routes.ts persists both the active capability set and the exact collective phase plan. The runtime pruning, coverage,
  * and graceful-degradation gates need a narrowed, typed projection of it.
  */
 export interface ActiveCompositionView {
@@ -813,32 +773,71 @@ export interface ActiveCompositionView {
 
 /**
  * Narrow the persisted `adaptiveIntelligence.activeCapabilitySet` into an
- * {@link ActiveCompositionView}. Returns `null` when no usable active set is
- * present (flag OFF / never persisted, malformed value, or an unknown primary
- * family) so every caller can fall back to today's single-family behavior.
+ * {@link ActiveCompositionView}. Returns `null` when neither a usable active set nor collective plan is present (malformed value or unknown primary family) so every caller can fall back to today's single-family behavior.
  * PURE — no I/O, no mutation. Unknown phase-family strings are silently dropped.
  */
 export function readActiveCompositionView(
   ai: Record<string, unknown> | null | undefined,
 ): ActiveCompositionView | null {
   if (!ai) return null;
+
   const raw = ai.activeCapabilitySet;
-  if (!raw || typeof raw !== "object") return null;
-  const obj = raw as Record<string, unknown>;
-  const primaryRaw = obj.primary;
-  const apfRaw = obj.activePhaseFamilies;
-  if (typeof primaryRaw !== "string" || !Array.isArray(apfRaw)) return null;
-  if (!(primaryRaw in CAPABILITY_PHASE_FAMILIES)) return null;
-  const primaryFamilies = CAPABILITY_PHASE_FAMILIES[primaryRaw as RouteFamilyId];
+  const obj = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
+  const planRaw = ai.collectivePhasePlan;
+  const plan = planRaw && typeof planRaw === "object" ? planRaw as Record<string, unknown> : null;
+
+  const primaryRaw = typeof obj?.primary === "string"
+    ? obj.primary
+    : typeof plan?.primaryRouteFamily === "string"
+      ? plan.primaryRouteFamily
+      : null;
+  if (!primaryRaw || !(primaryRaw in CAPABILITY_PHASE_FAMILIES)) return null;
+
   const activePhaseFamilies = new Set<PhaseFamily>();
-  for (const pf of apfRaw) {
-    if (typeof pf === "string" && isValidPhaseFamily(pf)) activePhaseFamilies.add(pf);
+  const addFamily = (value: unknown): void => {
+    if (typeof value === "string" && isValidPhaseFamily(value)) activePhaseFamilies.add(value);
+  };
+
+  const activeSetFamilies = obj?.activePhaseFamilies;
+  if (Array.isArray(activeSetFamilies)) {
+    for (const family of activeSetFamilies) addFamily(family);
   }
+
+  // The exact execution plan is the final authority for what may legitimately
+  // co-exist. Prefer its explicit family projection; derive from phaseIds for
+  // backward compatibility with early collective-plan records.
+  const planFamilies = plan?.activePhaseFamilies;
+  if (Array.isArray(planFamilies)) {
+    for (const family of planFamilies) addFamily(family);
+  }
+  const planPhaseIds = plan?.phaseIds;
+  if (Array.isArray(planPhaseIds)) {
+    for (const phaseId of planPhaseIds) {
+      if (typeof phaseId !== "string") continue;
+      const family = resolvePhaseFamily(phaseId);
+      if (family) activePhaseFamilies.add(family);
+    }
+  }
+
+  // Return null when neither a usable stored set nor collective plan supplied any
+  // families — malformed persisted state cannot produce a valid view.
+  if (activePhaseFamilies.size === 0) return null;
+
+  const primaryFamilies = CAPABILITY_PHASE_FAMILIES[primaryRaw as RouteFamilyId];
+  // primaryPhaseFamilies is derived from the capability mapping (not from the
+  // stored activePhaseFamilies) so callers can distinguish primary from secondary
+  // families. We do NOT merge primaryFamilies into activePhaseFamilies: that would
+  // override the persisted narrowed set and break readback narrowing semantics.
+  const primaryPhaseFamilies = new Set<PhaseFamily>(primaryFamilies);
+  const hasSecondaryPlannedFamily = [...activePhaseFamilies].some(
+    (family) => !primaryPhaseFamilies.has(family),
+  );
+
   return {
     primary: primaryRaw as RouteFamilyId,
     activePhaseFamilies,
-    primaryPhaseFamilies: new Set<PhaseFamily>(primaryFamilies),
-    isComposite: obj.isComposite === true,
+    primaryPhaseFamilies,
+    isComposite: obj?.isComposite === true || hasSecondaryPlannedFamily,
   };
 }
 

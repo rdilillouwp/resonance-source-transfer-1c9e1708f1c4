@@ -4,7 +4,7 @@ import {
   DECISION_OVERRIDE_ALLOWED_FAMILIES,
   DECISION_OVERRIDE_ROUTE_PROFILE,
   DECISION_OVERRIDE_MAX_PHASES,
-  DECISION_OVERRIDE_MINIMAL_ROUTE,
+  buildDecisionOverrideRoute,
 } from "./inevitability-evaluator";
 
 export interface InevitableDecisionExemption {
@@ -57,70 +57,6 @@ export const INEVITABLE_MODE_EXEMPTIONS: readonly InevitableDecisionExemption[] 
     standardBehavior: "Missing affectedSystem, failureMode, or consequencePath on a candidate is a hard error (3-component integrity violation)",
     inevitableBehavior: "Missing affectedSystem, failureMode, or consequencePath on a candidate is a warning (downgraded under inevitable decision mode)",
   },
-  {
-    id: "goal_validation_bypass",
-    description: "Phase-0 goal validation is skipped",
-    rationale: "Goal validation may mutate or refine the user input, which could alter the constraint landscape. For inevitable decisions, the input's dominant constraint has already been identified by the inevitability gate. Goal mutation risks introducing ambiguity into a structurally clear situation.",
-    affectedSubsystem: "phase-controller/advance-session",
-    standardBehavior: "Phase 0 runs goal validation which may mutate/refine user input",
-    inevitableBehavior: "Phase 0 goal validation is entirely skipped",
-  },
-  {
-    id: "ecpe_session_bypass",
-    description: "ECPE session summary generation is skipped at finalization",
-    rationale: "ECPE (Evidence Credibility Pipeline Engine) generates credibility reports from phase outputs. Under the decision override route, analytical/decomposition phases are not executed, so there is no evidence to assess. Running ECPE would produce empty or misleading reports.",
-    affectedSubsystem: "phase-controller/finalize-session",
-    standardBehavior: "ECPE credibility reports are generated from all phase outputs",
-    inevitableBehavior: "ECPE credibility report generation is skipped",
-  },
-  {
-    id: "ecpe_intake_bypass",
-    description: "ECPE evidence intake during phase execution is skipped",
-    rationale: "Under the decision override route, the minimal phase set does not include analytical phases that produce evidence. ECPE intake would either find nothing or attempt to process decision-phase outputs that are not structured as evidence items.",
-    affectedSubsystem: "phase-controller/advance-session",
-    standardBehavior: "ECPE intake runs after each core phase (phases 1-8) to extract evidence",
-    inevitableBehavior: "ECPE intake is skipped for all phases",
-  },
-  {
-    id: "spine_extraction_bypass",
-    description: "Spine extraction from phase outputs is skipped",
-    rationale: "Spine extraction distills structural claims from analytical phase outputs. Under the decision override route, the phases executed are decision/packaging phases, not analytical ones. Spine extraction on these outputs would not produce meaningful structural spines.",
-    affectedSubsystem: "phase-controller/advance-session",
-    standardBehavior: "Spine extraction runs after each passed phase to build structural claims",
-    inevitableBehavior: "Spine extraction is skipped for all phases",
-  },
-  {
-    id: "route_adaptation_bypass",
-    description: "Governor route adaptation is frozen during execution",
-    rationale: "The decision override route is a minimal, fixed route selected by the inevitability gate. Allowing the governor to adapt the route during execution would potentially inject analytical phases that were deliberately excluded, violating the override contract.",
-    affectedSubsystem: "routes/sequential-loop",
-    standardBehavior: "Governor may adapt the route (add/remove phases) based on intermediate outputs",
-    inevitableBehavior: "Route adaptation is completely frozen — the override route executes as-is",
-  },
-  {
-    id: "invariant_structure_bypass",
-    description: "Invariant structure extraction is skipped during execution",
-    rationale: "Invariant structure extraction analyzes phase outputs for structural patterns. Under the decision override, the output structure is predetermined by the decision/packaging pipeline, making invariant extraction unnecessary and potentially misleading.",
-    affectedSubsystem: "routes/sequential-loop",
-    standardBehavior: "Invariant structure is extracted after each phase output",
-    inevitableBehavior: "Invariant structure extraction is skipped",
-  },
-  {
-    id: "self_correction_bypass",
-    description: "Self-correction, goal-validation, and simulated-memory detection are skipped pre-execution",
-    rationale: "These pre-execution transformations may alter the input or route in ways that conflict with the inevitability determination. The inevitability gate has already assessed the raw input and determined the dominant constraint. Allowing post-gate input transformations could invalidate that assessment.",
-    affectedSubsystem: "routes/session-setup",
-    standardBehavior: "Self-correction, goal validation, and simulated-memory detection run before execution",
-    inevitableBehavior: "All pre-execution input transformations are skipped; route is frozen by decision override",
-  },
-  {
-    id: "forbidden_family_enforcement",
-    description: "Phases from forbidden families are hard-blocked during execution",
-    rationale: "The inevitability contract guarantees that analytical/decomposition phases will not execute. This is an enforcement gate, not an exemption — it ensures the override route integrity is maintained at runtime by aborting if a forbidden family phase reaches execution.",
-    affectedSubsystem: "routes/sequential-loop, decision-validators",
-    standardBehavior: "All phase families may execute according to the selected route",
-    inevitableBehavior: "Only decision and packaging phase families may execute; forbidden families cause DECISION_EXECUTION_OVERRIDE_BREACH hard-fail",
-  },
 ] as const);
 
 export interface InevitableDecisionModeState {
@@ -156,7 +92,7 @@ export function createInactiveMode(): InevitableDecisionModeState {
     routeProfile: null,
     forbiddenFamilies: [...INEVITABILITY_FORBIDDEN_FAMILIES],
     allowedFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
-    minimalRoute: DECISION_OVERRIDE_MINIMAL_ROUTE,
+    minimalRoute: buildDecisionOverrideRoute(),
     maxPhases: DECISION_OVERRIDE_MAX_PHASES,
   };
 }
@@ -183,7 +119,7 @@ export function createActiveModeFromAI(
     routeProfile: (ai.overrideRouteProfile as string) ?? DECISION_OVERRIDE_ROUTE_PROFILE,
     forbiddenFamilies: [...INEVITABILITY_FORBIDDEN_FAMILIES],
     allowedFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
-    minimalRoute: DECISION_OVERRIDE_MINIMAL_ROUTE,
+    minimalRoute: buildDecisionOverrideRoute(),
     maxPhases: DECISION_OVERRIDE_MAX_PHASES,
   };
 }
@@ -212,36 +148,36 @@ export function shouldDowngradeMissingAffectedSystem(mode: InevitableDecisionMod
   return shouldDowngradeCandidateIntegrityFields(mode);
 }
 
-export function shouldSkipGoalValidation(mode: InevitableDecisionModeState): boolean {
-  return mode.active;
+export function shouldSkipGoalValidation(_mode: InevitableDecisionModeState): boolean {
+  return false;
 }
 
-export function shouldSkipEcpe(mode: InevitableDecisionModeState): boolean {
-  return mode.active;
+export function shouldSkipEcpe(_mode: InevitableDecisionModeState): boolean {
+  return false;
 }
 
-export function shouldSkipEcpeIntake(mode: InevitableDecisionModeState): boolean {
-  return mode.active;
+export function shouldSkipEcpeIntake(_mode: InevitableDecisionModeState): boolean {
+  return false;
 }
 
-export function shouldSkipSpineExtraction(mode: InevitableDecisionModeState): boolean {
-  return mode.active;
+export function shouldSkipSpineExtraction(_mode: InevitableDecisionModeState): boolean {
+  return false;
 }
 
-export function shouldSkipRouteAdaptation(mode: InevitableDecisionModeState): boolean {
-  return mode.active;
+export function shouldSkipRouteAdaptation(_mode: InevitableDecisionModeState): boolean {
+  return false;
 }
 
-export function shouldSkipInvariantStructure(mode: InevitableDecisionModeState): boolean {
-  return mode.active;
+export function shouldSkipInvariantStructure(_mode: InevitableDecisionModeState): boolean {
+  return false;
 }
 
-export function shouldSkipPreExecutionTransforms(mode: InevitableDecisionModeState): boolean {
-  return mode.active;
+export function shouldSkipPreExecutionTransforms(_mode: InevitableDecisionModeState): boolean {
+  return false;
 }
 
-export function shouldEnforceForbiddenFamilies(mode: InevitableDecisionModeState): boolean {
-  return mode.active;
+export function shouldEnforceForbiddenFamilies(_mode: InevitableDecisionModeState): boolean {
+  return false;
 }
 
 export function isDecisionInevitableFlag(mode: InevitableDecisionModeState): boolean {
@@ -274,25 +210,18 @@ export function buildAuditEntry(
   mode: InevitableDecisionModeState,
 ): InevitableModeAuditEntry {
   const activeExemptions = mode.active
-    ? INEVITABLE_MODE_EXEMPTIONS
-        .filter(e => e.id !== "forbidden_family_enforcement")
-        .map(e => ({
-          id: e.id,
-          description: e.description,
-          rationale: e.rationale,
-          standardBehavior: e.standardBehavior,
-          inevitableBehavior: e.inevitableBehavior,
-        }))
+    ? INEVITABLE_MODE_EXEMPTIONS.map(e => ({
+        id: e.id,
+        description: e.description,
+        rationale: e.rationale,
+        standardBehavior: e.standardBehavior,
+        inevitableBehavior: e.inevitableBehavior,
+      }))
     : [];
 
-  const enforcementGates = mode.active
-    ? INEVITABLE_MODE_EXEMPTIONS
-        .filter(e => e.id === "forbidden_family_enforcement")
-        .map(e => ({
-          id: e.id,
-          description: e.description,
-        }))
-    : [];
+  // Collective cognition forbids no phase families and has no route-replacement
+  // enforcement gate. Inevitable mode only changes decision emphasis/quality policy.
+  const enforcementGates: InevitableModeAuditEntry["enforcementGates"] = [];
 
   return {
     sessionId,

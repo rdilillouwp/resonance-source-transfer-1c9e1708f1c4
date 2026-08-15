@@ -139,6 +139,8 @@ export interface AdaptiveIntelligenceShape {
   quantitativeArtifactIds?: string[] | null;
   verifiedPhaseArtifactIds?: string[] | null;
   activeCapabilitySet?: Record<string, unknown> | null;
+  /** Exact deterministic phase-membership decision used for this session. */
+  collectivePhasePlan?: Record<string, unknown> | null;
 
   // ─── Cognition / modeling ─────────────────────────────────────────────────
   cognitiveModelingResult?: Record<string, unknown> | null;

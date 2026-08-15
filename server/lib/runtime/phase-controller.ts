@@ -11124,6 +11124,12 @@ export interface RunToCompletionOpts {
     activePhaseFamilies?: Set<PhaseFamily>;
     isComposite?: boolean;
     /**
+     * True when the route was selected by the canonical collective phase planner.
+     * The governor may add newly-material phases, but it may not remove or skip
+     * phases already selected by that plan.
+     */
+    collectivePlanApplied?: boolean;
+    /**
      * Async accessor for the live plan budget allocation — used in feasibility guard.
      * Must re-fetch from the session (not snapshot) because executionPlan is written
      * by the governor during phase execution and is absent from the startup snapshot.
@@ -12113,14 +12119,15 @@ async function runSessionToCompletionInner(
     }
 
     // ── Governor adapt + invariant extraction per successful phase ─────────────
-    // When opts.governorAdaptOptions is present and the route is not an ethics
-    // route (and adaptation is not suppressed), call governorAdaptRoute for each
+    // When opts.governorAdaptOptions is present and adaptation is not suppressed,
+    // call governorAdaptRoute for each successful phase. Ethics is now a specialist
+    // overlay on the collective plan, so it no longer disables additive discovery.
     // phase that passed in this group.  Approved additions are injected as new
     // singleton groups so the for...of iteration picks them up (Array iterator
     // reads array.length per step — V8 confirmed; ECMAScript spec guaranteed).
     // Mirrors the IIFE sequential and parallel paths so all session types share
     // a single adaptation authority without duplicating the governor logic.
-    if (opts?.governorAdaptOptions && !opts.skipRouteAdaptation && !opts.isEthicsRoute) {
+    if (opts?.governorAdaptOptions && !opts.skipRouteAdaptation) {
       try {
         const _gaOpts = opts.governorAdaptOptions;
         const { governorAdaptRoute: _govAdaptFn } = await import("./execution-governor");
@@ -12163,6 +12170,7 @@ async function runSessionToCompletionInner(
               domainFamily: _gaOpts.domainFamily,
               activePhaseFamilies: _gaOpts.activePhaseFamilies,
               isComposite: _gaOpts.isComposite,
+              collectivePlanApplied: _gaOpts.collectivePlanApplied,
             },
           );
           _gaCompletedIds.add(_r.phaseId);
@@ -12193,8 +12201,19 @@ async function runSessionToCompletionInner(
                 synthesisCallsReserved: _planAlloc.synthesisCallsReserved ?? 2,
                 addedPhaseIds: _govResult.adaptation.added,
               });
-              _adaptFeasible = _feasResult.feasible;
-              if (!_feasResult.feasible) {
+              // A collective materiality decision is authoritative over the old
+              // nominal call budget. If new evidence makes another perspective
+              // material, retain it and record the budget expansion instead of
+              // silently suppressing cognition.
+              _adaptFeasible = _gaOpts.collectivePlanApplied === true || _feasResult.feasible;
+              if (!_feasResult.feasible && _gaOpts.collectivePlanApplied === true) {
+                console.warn(`[EXECUTOR] Session ${sessionId}: collective route adaptation exceeds nominal budget — retaining material phases (${_govResult.adaptation.added.join(", ")})`);
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "collective_route_budget_expanded",
+                  details: { addedPhaseIds: _govResult.adaptation.added, reason: _feasResult.reason, callsConsumed: _gaCompletedIds.size, resolvedMaxCalls: _planAlloc.maxCalls },
+                });
+              } else if (!_feasResult.feasible) {
                 console.warn(`[EXECUTOR] Session ${sessionId}: route_adaptation_rejected_for_feasibility — ${_feasResult.reason}`);
                 await storage.createAuditLog({
                   sessionId,
@@ -14150,6 +14169,13 @@ async function advanceSessionInner(
     }
   }
 
+  const _collectiveCompositionAtDispatch = readActiveCompositionView(
+    sessionAI as unknown as Record<string, unknown>,
+  );
+  const _collectivePlanAtDispatch = sessionAI.collectivePhasePlan as
+    | { isExpress?: boolean; phaseIds?: unknown[] }
+    | null
+    | undefined;
   const governorSkipDecision: PhaseSkipDecision = governorShouldSkipPhase(
     governorTier,
     currentPhase.id,
@@ -14157,6 +14183,12 @@ async function advanceSessionInner(
     currentStateForGov,
     currentPhaseIndex,
     phaseIds,
+    {
+      activePhaseFamilies: _collectiveCompositionAtDispatch?.activePhaseFamilies,
+      isComposite: _collectiveCompositionAtDispatch?.isComposite,
+      collectivePlanApplied:
+        !!_collectivePlanAtDispatch && _collectivePlanAtDispatch.isExpress !== true,
+    },
   );
 
   if (governorSkipDecision.skip) {
@@ -14798,9 +14830,18 @@ async function advanceSessionInner(
   // NOT domain contamination — such a phase must not be runtime-blocked. Read
   // once here from the in-memory session AI. Flag OFF ⇒ null ⇒ the runtime hard
   // block below is byte-identical.
-  const _activeCompositionView = featureFlags.additiveCapabilityCompositionV1
-    ? readActiveCompositionView(sessionAIForDomain as unknown as Record<string, unknown>)
-    : null;
+  const _activeCompositionView = readActiveCompositionView(
+    sessionAIForDomain as unknown as Record<string, unknown>,
+  );
+  const _collectivePlanForDomain = sessionAIForDomain.collectivePhasePlan as
+    | { isExpress?: boolean; phaseIds?: unknown[] }
+    | null
+    | undefined;
+  const _collectiveSelectedPhaseIds = new Set<string>(
+    Array.isArray(_collectivePlanForDomain?.phaseIds)
+      ? _collectivePlanForDomain.phaseIds.filter((id): id is string => typeof id === "string")
+      : [],
+  );
 
   // Task #1325E — per-phase retrieval-aware context assembly.
   // A ContextAssembly is created for EVERY phase call to ensure all LLM calls are
@@ -14935,17 +14976,17 @@ async function advanceSessionInner(
     }
   }
 
-  // Task #2214 (Slice 2): a phase produced by ANY active capability is a
-  // legitimate producer for this composite session — co-presence is not
-  // contamination, so it must NOT be runtime-blocked. Flag OFF ⇒
-  // _activeCompositionView is null ⇒ isActiveCapabilityPhase stays false ⇒ the
-  // guard below is byte-identical to the prior behavior.
+  // Collective-cognition invariant: a phase explicitly selected by the persisted
+  // material-value plan is legitimate regardless of the primary route label.
+  // Route/domain compatibility may affect emphasis and audit attribution, but it
+  // may not suppress a planner-selected perspective.
   let isActiveCapabilityPhase = false;
   if (_activeCompositionView) {
     const _activeCapPf = getPhaseFamily(currentPhase.id);
     isActiveCapabilityPhase = _activeCapPf !== null && _activeCompositionView.activePhaseFamilies.has(_activeCapPf);
   }
-  if (!isActiveCapabilityPhase && ((ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) || isEthicsLegacyBlocked || isCategoryExcluded)) {
+  const isCollectivePlannerPhase = _collectiveSelectedPhaseIds.has(currentPhase.id);
+  if (!isCollectivePlannerPhase && !isActiveCapabilityPhase && ((ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) || isEthicsLegacyBlocked || isCategoryExcluded)) {
     const blockSource = isCategoryExcluded
       ? `route-families category exclusion (${categoryExclusionReason})`
       : isEthicsLegacyBlocked
@@ -16657,22 +16698,18 @@ async function advanceSessionInner(
       result.suppressionReason = `GUARD: Phase ${currentPhase.id} is a hard exclusion for domain family '${ctxDomainFamily}' but was executed — contamination guard should have blocked this`;
       result.selectionReason = undefined;
     } else {
-      // Phase is allowed by domain family — mark as "allowed" with selection reason.
-      // For ethics domain, mark phases in the locked graph as "allowed" and others as "optional".
-      if (ctxDomainFamily === "decision_ethics_tradeoff") {
-        const { ETHICS_PHASE_GRAPH } = await import("./deep-shield");
-        const ethicsGraph = ETHICS_PHASE_GRAPH as readonly string[];
-        if (ethicsGraph.includes(currentPhase.id)) {
-          result.routeCompatibility = "allowed";
-          result.selectionReason = `Phase ${currentPhase.id} is in the locked ethics phase graph for domain '${ctxDomainFamily}'`;
-        } else {
-          result.routeCompatibility = "optional";
-          result.selectionReason = `Phase ${currentPhase.id} ran outside the locked ethics graph — may indicate adaptive routing injection`;
-        }
-      } else {
-        // All non-excluded phases for other families are "allowed"
+      // Route family controls emphasis, not cognitive membership. Any phase in
+      // the persisted collective plan is an allowed contributor; specialist
+      // ethics phases are likewise allowed when the decision overlay is active.
+      if (_collectiveSelectedPhaseIds.has(currentPhase.id)) {
         result.routeCompatibility = "allowed";
-        result.selectionReason = `Phase ${currentPhase.id} permitted for domain family '${ctxDomainFamily}'`;
+        result.selectionReason = `Phase ${currentPhase.id} selected by the collective material-value plan; primary route '${ctxDomainFamily}' controls emphasis only`;
+      } else if (currentPhase.id.startsWith("ethics_phase_") && ctxDomainFamily === "decision_ethics_tradeoff") {
+        result.routeCompatibility = "allowed";
+        result.selectionReason = `Phase ${currentPhase.id} selected by the decision/ethics specialist overlay`;
+      } else {
+        result.routeCompatibility = "optional";
+        result.selectionReason = `Phase ${currentPhase.id} was added adaptively after plan sealing; primary route '${ctxDomainFamily}' controls emphasis only`;
       }
       result.suppressionReason = undefined;
     }

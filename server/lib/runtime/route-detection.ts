@@ -29,7 +29,8 @@ import {
   createInitialMutationLog,
 } from "../route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "../depth-calibration";
-import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
+import { isLowDepthCandidate } from "../low-depth-classifier";
+import { buildCollectivePhasePlan, type CollectivePhasePlan } from "./collective-phase-plan";
 
 // ─── Route profile constants ───────────────────────────────────────────────
 
@@ -623,6 +624,7 @@ export function detectPhaseRoute(
   routeMutationLog: RouteMutationLog;
   routeDepthLabel: string;
   routingDecisionTrace: RoutingDecisionTrace;
+  collectivePhasePlan: CollectivePhasePlan;
 } {
   const rationale: string[] = [];
   const categoryId = analysisType?.categoryId ?? "";
@@ -634,11 +636,18 @@ export function detectPhaseRoute(
 
   if (typeId === "auto-full" || categoryId === "full-protocol") {
     rationale.push("Full protocol explicitly selected");
-    const mutLog = createInitialMutationLog("deep", [...ALL_PHASE_IDS], "Full protocol explicitly selected");
+    const collectivePhasePlan = buildCollectivePhasePlan({
+      input,
+      analysisType,
+      forceFullProtocol: true,
+      expressApproved: false,
+    });
+    rationale.push(...collectivePhasePlan.rationale);
+    const mutLog = createInitialMutationLog("deep", [...collectivePhasePlan.phaseIds], "Full protocol explicitly selected; collective specialist overlays retained");
     // protectedCategoryApplied=false: explicit full-protocol selection, not an express→non-express floor enforcement
     const _rdt1 = _buildRoutingTrace("deep", "deep", null, false);
-    console.log(`[ROUTING-TRACE] route_classified: tier=deep route=full_protocol words=${input.split(/\s+/).filter(Boolean).length} signals=none`);
-    return { profile: "full", phaseIds: [...ALL_PHASE_IDS], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep"), routingDecisionTrace: _rdt1 };
+    console.log(`[ROUTING-TRACE] route_classified: tier=deep route=full_protocol words=${input.split(/\s+/).filter(Boolean).length} signals=none collectivePhases=${collectivePhasePlan.phaseIds.length}`);
+    return { profile: "full", phaseIds: [...collectivePhasePlan.phaseIds], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep"), routingDecisionTrace: _rdt1, collectivePhasePlan };
   }
 
   const needsPsych = PSYCH_ELIGIBLE_TYPE_IDS.has(typeId)
@@ -661,18 +670,10 @@ export function detectPhaseRoute(
     !_MUSIC_CONTENT_VALIDATION_SIGNALS.some(rx => rx.test(input));
 
   if (needsPsych) {
-    if (typeId === "music-psych" && !_isMusicPsychMisfire) {
-      rationale.push("Music psych type selected: pure psych route");
-      const mutLog = createInitialMutationLog("deep", [...PSYCH_ROUTE], "Music psych type: pure psych route");
-      // protectedCategoryApplied=false: psych route selected explicitly, not an express→non-express floor enforcement
-      const _rdt2 = _buildRoutingTrace("deep", "deep", null, false);
-      console.log(`[ROUTING-TRACE] route_classified: tier=deep route=psych words=${input.split(/\s+/).filter(Boolean).length} signals=none`);
-      return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep"), routingDecisionTrace: _rdt2 };
-    }
     if (_isMusicPsychMisfire) {
-      rationale.push("music-psych typeId detected but input has no music content — classifier misfire guard active; psych phases suppressed, using standard analysis route");
+      rationale.push("music-psych typeId detected but input has no music content — classifier misfire guard active; psych overlay suppressed");
     } else {
-      rationale.push(`Psych phases included (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"})`);
+      rationale.push(`Psych capability is materially relevant (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"}); it will be overlaid on the collective spine rather than replacing it`);
     }
   }
 
@@ -682,7 +683,12 @@ export function detectPhaseRoute(
   rationale.push(`Complexity tier: ${complexity} (${input.split(/\s+/).length} words${hasProtection ? ", protected category floor applied" : ""})`);
 
   let depthCalibrationResult: ReturnType<typeof runDepthCalibration> | null = null;
-  if (complexity === "express" && !needsPsych) {
+  const strictLowDepthEligible = isLowDepthCandidate(input);
+  if (complexity === "express" && !strictLowDepthEligible) {
+    complexity = "standard";
+    rationale.push("Collective routing: legacy express classification rejected by strict low-depth classifier; substantive cognitive spine required");
+  }
+  if (complexity === "express" && strictLowDepthEligible && !needsPsych) {
     const calibration = runDepthCalibration(input);
     depthCalibrationResult = calibration;
     // Task #1915 — structured depth calibration event for observability
@@ -708,79 +714,26 @@ export function detectPhaseRoute(
       if (goalClassification) mutLog.goalValidationState = goalClassification;
       // protectedCategoryApplied=false: express confirmed — floor did NOT prevent express (calibration score < 2)
       const _rdt3 = _buildRoutingTrace("express", "express", calibration, false);
+      const collectivePhasePlan = buildCollectivePhasePlan({ input, analysisType, expressApproved: true });
       console.log(`[ROUTING-TRACE] route_classified: tier=express route=express words=${input.split(/\s+/).filter(Boolean).length} depthCalScore=${calibration.firedReasons.length} signals=${calibration.firedReasons.join(",") || "none"} protectedCat=${hasProtection}`);
-      return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("express"), routingDecisionTrace: _rdt3 };
+      return { profile: "express", phaseIds: [...collectivePhasePlan.phaseIds], rationale: [...rationale, ...collectivePhasePlan.rationale], complexityTier: "express", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("express"), routingDecisionTrace: _rdt3, collectivePhasePlan };
     }
   }
 
-  const activated = new Set<string>(UNIVERSAL_PHASES);
-  rationale.push("Universal phases activated: 1, 2, 3, 5, 6");
-
-  if (complexity === "standard") {
-    STANDARD_CLOSING.forEach(p => activated.add(p));
-    rationale.push("Standard closing sequence activated: 23, 24");
-  } else {
-    CLOSING_SEQUENCE.forEach(p => activated.add(p));
-    rationale.push("Full closing sequence activated: 19-24");
+  const collectivePhasePlan = buildCollectivePhasePlan({
+    input,
+    analysisType,
+    expressApproved: false,
+  });
+  const ordered = [...collectivePhasePlan.phaseIds];
+  const profile = collectivePhasePlan.profile;
+  rationale.push(...collectivePhasePlan.rationale);
+  const omittedMaterialPhases = collectivePhasePlan.decisions
+    .filter((d) => !d.included && d.phaseId.startsWith("phase_"))
+    .map((d) => d.phaseId);
+  if (omittedMaterialPhases.length > 0) {
+    rationale.push(`Collective material-value filter omitted ${omittedMaterialPhases.length} phase(s) with no value trigger: ${omittedMaterialPhases.join(", ")}`);
   }
-
-  // Track contamination preflight events (Stage 1 of three-stage contamination control)
-  const contaminationPreflightBlocks: string[] = [];
-
-  for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
-    let reason = "";
-    let contaminationBlocked = false;
-
-    if (criteria.typeIds.length > 0 && criteria.typeIds.includes(typeId)) {
-      reason = `typeId=${typeId}`;
-    } else if (criteria.categories.length > 0 && criteria.categories.includes(categoryId)) {
-      reason = `category=${categoryId}`;
-    } else if (criteria.signals.some(rx => rx.test(input))) {
-      reason = "content signal match";
-    } else if (!blockTierActivation) {
-      // Task #601: Tier-based activation is only allowed when domain classifier
-      // confirms a symbolic/creative domain. For ethics, reasoning, research, diagnostic,
-      // or unknown domains, tier-based activation is suppressed to prevent
-      // commerce phases (7, 12, 15, 15b, 16) contaminating non-commerce routes.
-      const tierForCategory = getTierForCategory(categoryId);
-      if (criteria.tiers.includes(tierForCategory)) {
-        reason = `tier=${tierForCategory}`;
-      }
-    } else {
-      // Check if this would have been tier-activated but was blocked — log contamination preflight event
-      const tierForCategory = getTierForCategory(categoryId);
-      if (criteria.tiers.includes(tierForCategory)) {
-        contaminationBlocked = true;
-        contaminationPreflightBlocks.push(phaseId);
-      }
-    }
-
-    if (reason) {
-      activated.add(phaseId);
-      rationale.push(`${phaseId} activated: ${reason}`);
-    } else if (contaminationBlocked) {
-      rationale.push(`${phaseId} CONTAMINATION_PREFLIGHT_BLOCKED: tier activation suppressed (category=${categoryId || "none"}, domain=non-symbolic)`);
-    }
-  }
-
-  if (contaminationPreflightBlocks.length > 0) {
-    rationale.push(`[CONTAMINATION] Stage-1 preflight blocked ${contaminationPreflightBlocks.length} phases: ${contaminationPreflightBlocks.join(", ")}`);
-  }
-
-  if (needsPsych && !_isMusicPsychMisfire) {
-    PSYCH_ROUTE.forEach(p => activated.add(p));
-    rationale.push("Psych pipeline activated (psych_1-10)");
-  }
-
-  const ordered = ALL_PHASE_IDS.filter(id => activated.has(id));
-
-  const profile: "full" | "creative" | "analysis" | "psych" | "express" =
-    ordered.length >= ALL_PHASE_IDS.length ? "full"
-    : needsPsych && !_isMusicPsychMisfire && ordered.filter(id => id.startsWith("phase_")).length <= UNIVERSAL_PHASES.length + CLOSING_SEQUENCE.length ? "psych"
-    : ordered.length >= 20 ? "full"
-    : ordered.length >= 14 ? "creative"
-    : "analysis";
-
   rationale.push(`Profile: ${profile}, ${ordered.length} phases`);
 
   const mutLog = createInitialMutationLog(complexity, ordered, rationale.join("; "));
@@ -825,7 +778,7 @@ export function detectPhaseRoute(
   const _protectedFloorApplied = hasProtection && wouldBeExpressWithoutFloor(input, goalClassification, typeId, categoryId);
   const _rdt4 = _buildRoutingTrace(preCalibrationTier, complexity, depthCalibrationResult, _protectedFloorApplied);
   console.log(`[ROUTING-TRACE] route_classified: tier=${complexity} initialTier=${preCalibrationTier} words=${input.split(/\s+/).filter(Boolean).length} depthCalScore=${depthCalibrationResult?.firedReasons.length ?? 0} signals=${depthCalibrationResult?.firedReasons.join(",") || "none"} depthOverride=${depthCalibrationResult?.overrideToFullProtocol ?? false} protectedCat=${hasProtection}`);
-  return { profile, phaseIds: ordered, rationale, complexityTier: complexity, routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel(complexity), routingDecisionTrace: _rdt4 };
+  return { profile, phaseIds: ordered, rationale, complexityTier: complexity, routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel(complexity), routingDecisionTrace: _rdt4, collectivePhasePlan };
 }
 
 export function evaluateRouteAdaptation(
@@ -834,275 +787,73 @@ export function evaluateRouteAdaptation(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
-  options?: { lowDepthEntry?: boolean; originalInput?: string; lockedRouteFamily?: string | null },
+  options?: {
+    lowDepthEntry?: boolean;
+    originalInput?: string;
+    lockedRouteFamily?: string | null;
+    collectivePlanApplied?: boolean;
+  },
 ): RouteAdaptation {
-  // Task #2334 (canonical runtime state propagation): when a route family has
-  // already been locked for this session (`lockedRouteFamily`), the PHASE_RELEVANCE
-  // content-signal reactivation loop below must not re-add phases the locked
-  // family hard-excludes — it should read the existing family decision instead
-  // of re-deriving contamination risk from raw text alone. When no family is
-  // locked yet, this set is empty and behavior is unchanged (regex-only).
-  const _lockedFamilyExclusions: ReadonlySet<string> = options?.lockedRouteFamily && DOMAIN_HARD_EXCLUSIONS[options.lockedRouteFamily]
-    ? new Set(DOMAIN_HARD_EXCLUSIONS[options.lockedRouteFamily])
-    : new Set();
   const result: RouteAdaptation = { added: [], removed: [], reasons: [] };
-  const remaining = new Set(currentRoute.filter(id => !completedPhaseIds.has(id)));
-  const lowerOutput = spineOutput.toLowerCase();
+  const remaining = new Set(currentRoute.filter((id) => !completedPhaseIds.has(id)));
+  const current = new Set(currentRoute);
+  const originalInput = options?.originalInput ?? "";
+  const combinedEvidence = `${originalInput}\n\nRUNTIME PHASE ${completedPhaseId} FINDINGS:\n${spineOutput}`.trim();
+  const isExpressRoute = initialTier === "express" || options?.lowDepthEntry === true || currentRoute.length <= 3;
 
-  const isLowDepth = options?.lowDepthEntry === true;
-  const isExpressRoute = initialTier === "express" || currentRoute.length <= 3;
+  // A collective plan is a material-value decision. Runtime adaptation may add a
+  // newly-discovered perspective, but it may not delete a perspective that was
+  // already selected. This closes the old route-drift path where phase_3 or
+  // phase_8 could silently remove phase_17/phase_15 after planning.
+  const addFromPlan = (reason: string): void => {
+    const expandedPlan = buildCollectivePhasePlan({
+      input: combinedEvidence,
+      expressApproved: false,
+    });
+    const seen = new Set(result.added);
+    for (const phaseId of expandedPlan.phaseIds) {
+      if (completedPhaseIds.has(phaseId) || current.has(phaseId) || remaining.has(phaseId) || seen.has(phaseId)) continue;
+      result.added.push(phaseId);
+      seen.add(phaseId);
+    }
+    if (result.added.length > 0) {
+      result.reasons.push(`${reason} → collective material-value plan added ${result.added.join(", ")}`);
+    }
+  };
 
-  if (isLowDepth) {
-    if (completedPhaseId === "phase_1") {
-      const inputText = options?.originalInput ?? "";
-      const hasProtectedContent = PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(inputText));
-      const hasHiddenStructure = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(inputText))
-        || MULTI_PART_SIGNALS.some(rx => rx.test(inputText));
-      const hasAmbiguity = countAmbiguitySignals(inputText) >= 2;
-
-      if (hasProtectedContent || hasHiddenStructure || hasAmbiguity) {
-        const addedSet = new Set<string>();
-        for (const uid of UNIVERSAL_PHASES) {
-          if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
-            result.added.push(uid);
-            addedSet.add(uid);
-          }
-        }
-        for (const cid of STANDARD_CLOSING) {
-          if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
-            result.added.push(cid);
-            addedSet.add(cid);
-          }
-        }
-        const trigger = hasProtectedContent ? "protected-category content in input"
-          : hasHiddenStructure ? "hidden structure/contradiction in input"
-          : "ambiguity detected in input";
-        result.reasons.push(`Low-depth escalation: ${trigger} → escalating to standard`);
-      }
+  if (isExpressRoute) {
+    const hiddenMateriality =
+      PROTECTED_CATEGORY_SIGNALS.some((rx) => rx.test(combinedEvidence)) ||
+      EXPLICIT_DEEP_SIGNALS.some((rx) => rx.test(combinedEvidence)) ||
+      MULTI_PART_SIGNALS.some((rx) => rx.test(combinedEvidence)) ||
+      countAmbiguitySignals(combinedEvidence) >= 2;
+    const expansionGate = evaluateExpansionGate(originalInput, spineOutput);
+    const failSafe = evaluateFailSafeEscalation(spineOutput, originalInput);
+    if (hiddenMateriality || expansionGate.allowExpansion || failSafe.shouldEscalate) {
+      const trigger = hiddenMateriality
+        ? "express-phase findings revealed material complexity"
+        : expansionGate.allowExpansion
+          ? `express expansion gate: ${expansionGate.reason}`
+          : `express fail-safe: ${failSafe.reason}`;
+      addFromPlan(trigger);
     }
     return result;
   }
 
-  if (completedPhaseId === "phase_1") {
-    if (isExpressRoute) {
-      const hasProtectedContent = PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(spineOutput));
-      if (hasProtectedContent) {
-        const addedSet = new Set<string>();
-        for (const uid of UNIVERSAL_PHASES) {
-          if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
-            result.added.push(uid);
-            addedSet.add(uid);
-          }
-        }
-        for (const cid of STANDARD_CLOSING) {
-          if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
-            result.added.push(cid);
-            addedSet.add(cid);
-          }
-        }
-        result.reasons.push("phase_1 output revealed protected-category content on express route → escalating to standard");
-      }
-    } else {
-      const routeHasAllUniversals = UNIVERSAL_PHASES.every(id => currentRoute.includes(id));
-      const routeHasFullClosing = CLOSING_SEQUENCE.every(id => currentRoute.includes(id));
-      const addedSet = new Set<string>();
+  // For substantive runs, re-evaluate only to discover additional material
+  // perspectives. The current route is never narrowed, regardless of route label.
+  addFromPlan(`${completedPhaseId} produced new material evidence`);
 
-      const hasHardSafetySignal = PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(spineOutput));
-      const hasExplicitDeepIntent = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(spineOutput));
-      const hasMultiPartStructure = MULTI_PART_SIGNALS.some(rx => rx.test(spineOutput));
-
-      const hardEscalationNeeded = hasHardSafetySignal || hasExplicitDeepIntent;
-      const moderateEscalationNeeded = hasMultiPartStructure;
-
-      if (hardEscalationNeeded && !routeHasAllUniversals) {
-        for (const uid of UNIVERSAL_PHASES) {
-          if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
-            result.added.push(uid);
-            addedSet.add(uid);
-          }
-        }
-        for (const cid of STANDARD_CLOSING) {
-          if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
-            result.added.push(cid);
-            addedSet.add(cid);
-          }
-        }
-        if (addedSet.size > 0) {
-          const trigger = hasHardSafetySignal ? "protected-category content" : "explicit deep intent";
-          result.reasons.push(`phase_1 revealed ${trigger} → escalating to standard route`);
-        }
-      }
-
-      if (hardEscalationNeeded && hasExplicitDeepIntent) {
-        if (!routeHasFullClosing) {
-          let deepAdded = false;
-          for (const closingId of CLOSING_SEQUENCE) {
-            if (!remaining.has(closingId) && !completedPhaseIds.has(closingId) && !addedSet.has(closingId)) {
-              result.added.push(closingId);
-              addedSet.add(closingId);
-              deepAdded = true;
-            }
-          }
-          if (deepAdded) {
-            result.reasons.push(`phase_1 revealed explicit deep intent → deep escalation with full closing sequence`);
-          }
-        }
-
-        for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
-          if (remaining.has(phaseId) || completedPhaseIds.has(phaseId) || addedSet.has(phaseId)) continue;
-          // Task #2334: consult the already-locked route family before re-scoring
-          // this phase from raw content signals alone — a locked family's hard
-          // exclusions are canonical and must not be overridden by a regex match.
-          if (_lockedFamilyExclusions.has(phaseId)) {
-            result.reasons.push(`phase_1 deep escalation: ${phaseId} suppressed — hard-excluded by locked route family "${options?.lockedRouteFamily}"`);
-            continue;
-          }
-          if (criteria.signals.some(rx => rx.test(spineOutput))) {
-            result.added.push(phaseId);
-            addedSet.add(phaseId);
-            result.reasons.push(`phase_1 deep escalation: ${phaseId} reactivated via content signal`);
-          }
-        }
-      }
-
-      if (!hardEscalationNeeded && moderateEscalationNeeded && !routeHasAllUniversals) {
-        for (const uid of UNIVERSAL_PHASES) {
-          if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
-            result.added.push(uid);
-            addedSet.add(uid);
-          }
-        }
-        for (const cid of STANDARD_CLOSING) {
-          if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
-            result.added.push(cid);
-            addedSet.add(cid);
-          }
-        }
-        if (addedSet.size > 0) {
-          result.reasons.push(`phase_1 revealed multi-part structure → escalating to standard route`);
-        }
-      }
-    }
-  }
-
-  if (completedPhaseId === "phase_2") {
-    if (/\b(trademark|copyright|intellectual\s+property|registered\s+mark|brand\s+infringement|legal\s+risk)\b/i.test(spineOutput)) {
-      if (!remaining.has("phase_4") && !completedPhaseIds.has("phase_4")) {
-        result.added.push("phase_4");
-        result.reasons.push("phase_2 detected potential legal/trademark references → reactivating phase_4 (Legal Risk)");
-      }
-    }
-    if (/\bmetaphor\b/i.test(spineOutput) && /\bbrand\b/i.test(spineOutput) && remaining.has("phase_4")) {
-      result.removed.push("phase_4");
-      result.reasons.push("phase_2 confirms brand name used as metaphor, not trademark → deactivating phase_4 (Legal Risk)");
-    }
-  }
-
-  if (completedPhaseId === "phase_3") {
-    if (/\b(marketing\s+copy|persuasive\s+marketing|promotional\s+language|advertising\s+copy|sales\s+pitch)\b/i.test(spineOutput)) {
-      if (!remaining.has("phase_12") && !completedPhaseIds.has("phase_12")) {
-        result.added.push("phase_12");
-        result.reasons.push("phase_3 detected persuasive marketing language → reactivating phase_12 (Marketing Voice)");
-      }
-    }
-    if (/\b(factual|clinical|neutral|objective|no\s+emotional\s+vulnerability|dispassionate)\b/i.test(spineOutput)
-        && !/\b(emotional|vulnerable|personal|sensitive|intimate)\b/i.test(spineOutput)) {
-      if (remaining.has("phase_17") && !completedPhaseIds.has("phase_17")) {
-        result.removed.push("phase_17");
-        result.reasons.push("phase_3 determines content is factual/clinical with no emotional vulnerability → deactivating phase_17 (Constraint Boundary Protection)");
-      }
-    }
-    if (/\b(identity\s+conflict|self.?concept\s+tension|role\s+confusion|identity\s+crisis)\b/i.test(spineOutput)) {
-      if (!remaining.has("phase_6") && !completedPhaseIds.has("phase_6")) {
-        result.added.push("phase_6");
-        result.reasons.push("phase_3 detected identity conflict signals → reactivating phase_6 (Priority Hierarchy Construction)");
-      }
-    }
-  }
-
-  if (completedPhaseId === "phase_8") {
-    if (/\b(no\s+suppression\s+risk|no\s+platform\s+risk|content\s+safe|low\s+risk|compliant)\b/i.test(spineOutput)) {
-      if (remaining.has("phase_15") && !completedPhaseIds.has("phase_15")) {
-        result.removed.push("phase_15");
-        result.reasons.push("phase_8 concludes no suppression risk factors → deactivating phase_15 (Suppression Risk)");
-      }
-    }
-  }
-
-  if (completedPhaseId.startsWith("psych_4") || completedPhaseId === "psych_4") {
-    if (/\b(identity\s+conflict|self.?concept|identity\s+crisis|identity\s+fragmentation)\b/i.test(spineOutput)) {
-      if (!remaining.has("phase_6") && !completedPhaseIds.has("phase_6")) {
-        result.added.push("phase_6");
-        result.reasons.push("psych_4 (Causal Chain) surfaced identity conflict → reactivating phase_6 (Priority Hierarchy Construction)");
-      }
-    }
-  }
-
-  if (!isExpressRoute && /\b(potential\s+contradiction|conflicts?\s+with|inconsistent\s+with)\b/i.test(spineOutput)) {
-    if (!remaining.has("phase_9b") && !completedPhaseIds.has("phase_9b")) {
-      result.added.push("phase_9b");
-      result.reasons.push(`${completedPhaseId} flagged potential contradiction → reactivating phase_9b (Evidence Credibility)`);
-    }
-  }
-
-  if (initialTier === "deep" && /\b(symbolic|archetype|archetypal|deep\s+symbol)\b/i.test(spineOutput) && !completedPhaseId.startsWith("psych_")) {
-    if (!remaining.has("phase_15b") && !completedPhaseIds.has("phase_15b")) {
-      result.added.push("phase_15b");
-      result.reasons.push(`${completedPhaseId} detected deep symbolic/archetypal content → reactivating phase_15b (Behavioral Resonance)`);
-    }
-  }
-
-  if (PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(spineOutput))) {
-    const isMinimalRoute = currentRoute.length <= 3;
-    if (isMinimalRoute) {
-      const addedSet = new Set(result.added);
-      for (const uid of UNIVERSAL_PHASES) {
-        if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
-          result.added.push(uid);
-          addedSet.add(uid);
-        }
-      }
-      for (const cid of STANDARD_CLOSING) {
-        if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
-          result.added.push(cid);
-          addedSet.add(cid);
-        }
-      }
-      if (addedSet.size > 0) {
-        result.reasons.push(`${completedPhaseId} revealed protected-category content → escalating to standard route`);
-      }
-    }
-  }
-
-  if (isExpressRoute && result.added.length > 0) {
-    const inputForGate = options?.originalInput || "";
-    const gateResult = evaluateExpansionGate(inputForGate, spineOutput);
-    if (!gateResult.allowExpansion) {
-      result.added = [];
-      result.reasons = result.reasons.filter(r => !r.includes("escalating"));
-      result.reasons.push(`Expansion gated: ${gateResult.reason}`);
-    }
-  }
-
-  if (isExpressRoute && result.added.length === 0) {
-    const inputForFailSafe = options?.originalInput || "";
-    const failSafe = evaluateFailSafeEscalation(spineOutput, inputForFailSafe);
-    if (failSafe.shouldEscalate) {
-      const addedSet = new Set<string>();
-      for (const uid of UNIVERSAL_PHASES) {
-        if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
-          result.added.push(uid);
-          addedSet.add(uid);
-        }
-      }
-      for (const cid of STANDARD_CLOSING) {
-        if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
-          result.added.push(cid);
-          addedSet.add(cid);
-        }
-      }
-      result.reasons.push(`Fail-safe escalation: ${failSafe.reason}`);
-    }
+  // Phase_9b is part of the shared spine, but preserve a direct additive guard
+  // for legacy sessions created before collective-plan persistence existed.
+  if (
+    /\b(potential\s+contradiction|conflicts?\s+with|inconsistent\s+with|unsupported|insufficient\s+evidence)\b/i.test(spineOutput) &&
+    !completedPhaseIds.has("phase_9b") &&
+    !current.has("phase_9b") &&
+    !result.added.includes("phase_9b")
+  ) {
+    result.added.push("phase_9b");
+    result.reasons.push(`${completedPhaseId} surfaced a contradiction/evidence gap → phase_9b added`);
   }
 
   return result;
@@ -1112,8 +863,11 @@ export function applyRouteAdaptation(currentRoute: string[], adaptation: RouteAd
   const executedPrefix = currentRoute.filter(id => completedPhaseIds.has(id));
   const remainingTail = currentRoute.filter(id => !completedPhaseIds.has(id));
 
-  const removedSet = new Set(adaptation.removed);
-  const filteredTail = remainingTail.filter(id => !removedSet.has(id));
+  // Phase membership is sealed by the material-value planner. Mid-run routing
+  // may add a perspective revealed by new evidence, but it may not retract an
+  // already-selected perspective. Keep `adaptation.removed` in the public shape
+  // for backward compatibility/audit, but do not apply it to execution.
+  const filteredTail = remainingTail;
 
   const tailSet = new Set(filteredTail);
   const prefixSet = new Set(executedPrefix);
@@ -1136,8 +890,8 @@ export function applyRouteAdaptation(currentRoute: string[], adaptation: RouteAd
   //   integrityBreached=true was returned, and the session stayed in_progress ownerless.
   //
   // Why we split at CLOSING_SEQUENCE rather than purely appending at the end:
-  //   On the express route [phase_1, phase_24], when escalation injects analysis
-  //   phases (UNIVERSAL_PHASES + STANDARD_CLOSING), a pure append would place
+  //   On the express route [phase_1, phase_24], when escalation injects the
+  //   collective material-value plan, a pure append would place
   //   phase_24 (synthesis) at index 1 with all analysis phases after it — synthesis
   //   would run before analysis.  By inserting new phases between the body segment
   //   and the closing segment we ensure:

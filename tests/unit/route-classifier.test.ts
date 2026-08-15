@@ -1772,7 +1772,7 @@ describe("classifyDomainRoute — Task #2357 career/ethics signal correction", (
     expect(ETHICS_PHASE_GRAPH).toContain("phase_9");
     expect(ETHICS_PHASE_GRAPH).toContain("phase_23");
     if (effectiveFamilyConfig) {
-      expect(effectiveFamilyConfig.hardExcludedPhaseIds).toContain("phase_15b");
+      expect(effectiveFamilyConfig.hardExcludedPhaseIds).toEqual([]);
     }
     const universalPhaseIds = new Set(["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6"]);
     const ethicsOnlyPhases = ethicsGraph.filter(p => !universalPhaseIds.has(p));

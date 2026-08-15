@@ -113,11 +113,11 @@ export interface ExecutionBudget {
 
 export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
   LOW: { maxCalls: 8, maxTimeMs: 120_000 },
-  MEDIUM: { maxCalls: 18, maxTimeMs: 300_000 },
-  // Task #2404: raised from 36 → 50 to accommodate the v1 full_protocol phase
-  // route (all 36 phases, estimate = 46 minimum calls). The minimum viable
-  // correction — does not change LOW/MEDIUM or non-v1 HIGH session behavior.
-  HIGH: { maxCalls: 50, maxTimeMs: 1_800_000 },
+  // Collective plans routinely contain the shared spine plus one or more
+  // specialist overlays. Budget may not silently become a phase-selection
+  // mechanism, so MEDIUM/HIGH are sized for the largest legitimate plans.
+  MEDIUM: { maxCalls: 48, maxTimeMs: 1_800_000 },
+  HIGH: { maxCalls: 80, maxTimeMs: 3_600_000 },
 };
 
 export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs: 120_000 };
@@ -1182,6 +1182,12 @@ export interface GovernorCompositionOptions {
    * unchanged) so the additive phases are not starved. Absent/false ⇒ no floor.
    */
   isComposite?: boolean;
+  /**
+   * True when phase membership came from the deterministic collective material-
+   * value planner. In that case the governor must not perform a second,
+   * route-local content skip over the already-reviewed plan.
+   */
+  collectivePlanApplied?: boolean;
 }
 
 /**
@@ -1229,6 +1235,15 @@ export function shouldSkipPhase(
       phaseId,
       skip: false,
       reason: "Phase is mandatory for all execution tiers",
+      authority: "governor",
+    };
+  }
+
+  if (composition?.collectivePlanApplied || (phaseRoute.length > 2 && phaseRoute.includes(phaseId))) {
+    return {
+      phaseId,
+      skip: false,
+      reason: "Phase is present in the sealed substantive collective plan — second-pass route skip suppressed",
       authority: "governor",
     };
   }
@@ -1295,20 +1310,13 @@ export function authorizeRouteAdaptation(
   currentPhaseCount: number,
 ): RouteAdaptationDecision {
   const budget = TIER_BUDGETS[tier];
-  const projectedPhaseCount = currentPhaseCount + added.length - removed.length;
-
-  if (projectedPhaseCount > budget.maxCalls) {
-    return {
-      approved: false,
-      reason: `Route adaptation rejected: projected ${projectedPhaseCount} phases exceeds ${tier} tier budget of ${budget.maxCalls} calls`,
-      authority: "governor",
-      tier,
-    };
-  }
+  const projectedPhaseCount = currentPhaseCount + added.length;
 
   return {
     approved: true,
-    reason: `Route adaptation approved by governor (tier=${tier}, projected=${projectedPhaseCount}/${budget.maxCalls})`,
+    reason: projectedPhaseCount > budget.maxCalls
+      ? `Route adaptation approved: material phase count ${projectedPhaseCount} exceeds nominal ${tier} budget ${budget.maxCalls}; no phase removed by budget policy`
+      : `Route adaptation approved by governor (tier=${tier}, projected=${projectedPhaseCount}/${budget.maxCalls})`,
     authority: "governor",
     tier,
   };
@@ -1377,6 +1385,21 @@ export function governorDetectRoute(
 
   const detected = detectPhaseRoute(input, inputContentType, analysisType, goalClassification);
 
+  // The deterministic collective plan is the final phase-membership authority.
+  // Merge its exact phase-family projection into any caller-provided composition
+  // carrier so every entry point (public, admin, comparison, recovery) suppresses
+  // the legacy second-pass pruning behavior consistently.
+  const _plan = detected.collectivePhasePlan;
+  const _planFamilies = new Set<PhaseFamily>(_plan.activePhaseFamilies);
+  const effectiveComposition: GovernorCompositionOptions = {
+    activePhaseFamilies: new Set<PhaseFamily>([
+      ...(composition?.activePhaseFamilies ?? []),
+      ..._planFamilies,
+    ]),
+    isComposite: composition?.isComposite === true || _plan.activePhaseFamilies.length > 1,
+    collectivePlanApplied: composition?.collectivePlanApplied === true || !_plan.isExpress,
+  };
+
   const classification = classifyInput(input);
   // R07: when lockedRouteFamily is not yet known (most routes.ts call sites), classify
   // the route family on the fly to ensure PAR sessions get the preflight bypass even
@@ -1410,7 +1433,7 @@ export function governorDetectRoute(
   // additive active-capability phases are not starved. getExecutionBudget still
   // resolves the route profile, so EXPRESS_BUDGET_OVERRIDE keeps winning for
   // express routes. Non-composite / no-composition ⇒ unchanged.
-  const budget = getExecutionBudget(applyCompositeBudgetFloor(tier, composition), lockedRouteFamily || detected.profile);
+  const budget = getExecutionBudget(applyCompositeBudgetFloor(tier, effectiveComposition), lockedRouteFamily || detected.profile);
   let finalPhaseIds = [...detected.phaseIds];
 
   if (isDecisionSession) {
@@ -1444,7 +1467,7 @@ export function governorDetectRoute(
   if (!isDecisionSession) {
     const skipDecisions: Array<{ idx: number; phaseId: string; reason: string; skipReason?: string }> = [];
     for (let i = 0; i < finalPhaseIds.length; i++) {
-      const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds, composition);
+      const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds, effectiveComposition);
       if (skip.skip) {
         skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason, skipReason: skip.skipReason });
       }
@@ -1475,15 +1498,14 @@ export function governorDetectRoute(
   // to decision-route budget and enforcement. Clear isDecisionSession and restore
   // finalPhaseIds to the pre-enforcement state so routes.ts receives non-decision phases.
   if (isDecisionSession && domainFamily === null && _preflightFamily === "personal_advisory_reflection") {
+    // Reconcile the output contract only. The collective phase plan remains
+    // intact; a PAR label may not erase decision or shared-spine contributors.
     isDecisionSession = false;
-    finalPhaseIds = [...detected.phaseIds];
     adjustments.push(
-      "Route-authority reconciliation: decision overridden by PAR classifier " +
-      "(classifyRouteFamily=PAR, domainFamily=null) — isDecisionSession=false, phases reset to pre-enforcement",
+      "Route-authority reconciliation: PAR controls the output contract while the collective phase plan remains unchanged",
     );
     console.log(
-      `[ROUTE-AUTHORITY-RECONCILE] governor: PAR override — isDecisionSession cleared, ` +
-      `phases reset from decision enforcement`,
+      `[ROUTE-AUTHORITY-RECONCILE] governor: PAR output contract retained; collective phases preserved`,
     );
   }
 
@@ -1521,7 +1543,7 @@ export function governorDetectRoute(
         // Task #2214 (Slice 2): a hard-excluded phase belonging to an active
         // capability family is legitimate co-presence, not contamination —
         // exempt it from the preflight block. No composition context ⇒ legacy.
-        if (isActiveCapabilityPhase(phaseId, composition?.activePhaseFamilies)) {
+        if (isActiveCapabilityPhase(phaseId, effectiveComposition.activePhaseFamilies)) {
           adjustments.push(`[STRICT-PREFLIGHT] active-capability exemption: phase ${phaseId} retained for composite route despite domain=${domainFamily} hard-exclusion`);
           continue;
         }
@@ -1606,7 +1628,7 @@ export function governorAdaptRoute(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
-  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null; activePhaseFamilies?: Set<PhaseFamily>; isComposite?: boolean },
+  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null; activePhaseFamilies?: Set<PhaseFamily>; isComposite?: boolean; collectivePlanApplied?: boolean },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>; midRunEscalation: { fired: true; triggerPhase: string; reason: string; escalatedRouteLabel: string } | null } {
   // Task #2334: thread the already-resolved domain/route family into the
   // PHASE_RELEVANCE reactivation loop so it consults the canonical lock
@@ -1614,6 +1636,7 @@ export function governorAdaptRoute(
   const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, {
     ...options,
     lockedRouteFamily: options?.domainFamily ?? null,
+    collectivePlanApplied: options?.collectivePlanApplied,
   });
 
   // --- TASK T002: Adaptive Routing Enhancement ---
@@ -1623,18 +1646,15 @@ export function governorAdaptRoute(
   const domainFamily = options?.domainFamily ?? null;
   const lowerSpine = spineOutput.toLowerCase();
   const adaptiveSignals = [
-    { pattern: /\b(contradiction|conflict|discrepancy)\b/i, phase: "phase_15", reason: "Potential contradiction detected in analysis" },
-    { pattern: /\b(low confidence|uncertain|unclear|ambiguous)\b/i, phase: "phase_16", reason: "Low confidence signal in phase output" },
+    { pattern: /\b(contradiction|conflict|discrepancy|inconsistent)\b/i, phase: "phase_9b", reason: "Contradiction or evidence conflict detected" },
+    { pattern: /\b(low confidence|uncertain|unclear|ambiguous|missing context)\b/i, phase: "phase_13", reason: "Ambiguity or missing-context signal detected" },
     { pattern: /\b(weak grounding|unsupported|insufficient evidence)\b/i, phase: "phase_9b", reason: "Weak grounding or evidence gap detected" }
   ];
 
-  // Task #601: Build domain-specific hard exclusion set
+  // Collective phase membership is route-independent. The legacy hard-exclusion
+  // registry remains readable for diagnostics, but it is intentionally empty and
+  // cannot veto a phase selected by the material-value planner.
   const hardExcluded = new Set<string>();
-  if (domainFamily && _domainHardExclusions[domainFamily]) {
-    for (const phaseId of _domainHardExclusions[domainFamily]) {
-      hardExcluded.add(phaseId);
-    }
-  }
 
   for (const signal of adaptiveSignals) {
     if (signal.pattern.test(lowerSpine)) {
@@ -1654,24 +1674,10 @@ export function governorAdaptRoute(
   }
   // ----------------------------------------------
 
-  if (options?.isDecisionSession) {
-    adaptation.added = adaptation.added.filter((phaseId: string) => {
-      // Task #2214 (Slice 2): active-capability-family phases are legitimate in a
-      // composite decision route — allow them before hard-exclusion / decision-
-      // allow filtering. No composition context ⇒ legacy behavior.
-      if (isActiveCapabilityPhase(phaseId, options?.activePhaseFamilies)) {
-        return true;
-      }
-      if (hardExcluded.has(phaseId)) {
-        console.warn(`[DOMAIN-CONTAMINATION] Runtime block (decision): phase ${phaseId} hard-excluded for domain=${domainFamily}`);
-        return false;
-      }
-      if (!isAllowedForDecision(phaseId)) {
-        console.warn(`[DECISION-ROUTE-AUTHORITY] Blocking adaptation: phase ${phaseId} not allowed for decision session`);
-        return false;
-      }
-      return true;
-    });
+  if (options?.isDecisionSession && adaptation.added.length > 0) {
+    adaptation.reasons.push(
+      `Decision output contract retained while ${adaptation.added.length} newly-material collective phase(s) were added`,
+    );
   }
 
   // Task #601: Post-run contamination summary (route_contamination_summary) —
@@ -1688,16 +1694,11 @@ export function governorAdaptRoute(
   // Task #2214 (Slice 2): composite sessions adapt against at least MED budget so
   // the additive active-capability phases are not trimmed. Non-composite ⇒ unchanged.
   const budget = TIER_BUDGETS[applyCompositeBudgetFloor(tier, options)];
-  const projectedPhaseCount = currentRoute.length + adaptation.added.length - adaptation.removed.length;
+  const projectedPhaseCount = currentRoute.length + adaptation.added.length;
 
-  let effectiveAdaptation = adaptation;
+  const effectiveAdaptation = adaptation;
   if (projectedPhaseCount > budget.maxCalls) {
-    const excess = projectedPhaseCount - budget.maxCalls;
-    const trimCount = Math.min(excess, adaptation.added.length);
-    if (trimCount > 0) {
-      effectiveAdaptation = { ...adaptation, added: adaptation.added.slice(0, adaptation.added.length - trimCount) };
-      console.warn(`[GOVERNOR] Budget enforcement: projected ${projectedPhaseCount} exceeds ${tier} budget of ${budget.maxCalls} — trimmed ${trimCount} added phases`);
-    }
+    console.warn(`[GOVERNOR] Collective routing: projected ${projectedPhaseCount} exceeds nominal ${tier} budget ${budget.maxCalls}; retaining every material adaptation phase`);
   }
   const trimmedRoute = applyRouteAdaptation(currentRoute, effectiveAdaptation, completedPhaseIds);
 

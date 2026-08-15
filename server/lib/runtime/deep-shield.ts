@@ -985,19 +985,15 @@ function collectSignalMatches(
   return results;
 }
 
-// Domain-specific phases to suppress for non-symbolic/non-personal routes.
-// phase_17 (personal/trauma analysis) and phase_18 (creative packaging) are domain-specific
-// and should not run for ethics/research/diagnostic routes.
-// NOTE: phases 19, 20, 21, 22 were previously listed here but are REQUIRED_ENFORCEMENT_PHASE
-// closing-sequence phases that must run on every analysis/creative route — they are NOT
-// domain-contaminating and must never be hard-excluded for any route family.
-export const PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS = ["phase_17", "phase_18"];
+// Compatibility export retained for callers/tests. Collective cognition no
+// longer suppresses packaging/personal phases merely because ethics is active;
+// the material-value planner decides whether they add value to this prompt.
+export const PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS: string[] = [];
 
 /**
  * ROUTE_FAMILIES: canonical per-family configuration object.
- * Defines the allowed phases (explicit pass-list) and hard-excluded phases for each domain family.
- * Hard exclusions are phases that MUST NOT execute for this family — tier-based routing or
- * adaptive routing may attempt to add them, but they are blocked at all three stages.
+ * Defines route-family emphasis metadata. Phase membership is owned by the
+ * collective material-value planner; route families no longer hard-exclude cognition.
  */
 export const ROUTE_FAMILIES: Record<DomainRouteFamily, {
   label: string;
@@ -1012,10 +1008,7 @@ export const ROUTE_FAMILIES: Record<DomainRouteFamily, {
   decision_ethics_tradeoff: {
     label: "Decision Ethics / Moral Tradeoff",
     allowedPhaseCategories: ["universal", "ethics", "decision"],
-    hardExcludedPhaseIds: [
-      "phase_7", "phase_12", "phase_15", "phase_15b", "phase_16",
-      ...PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS,
-    ],
+    hardExcludedPhaseIds: [],
   },
   diagnostic_software_architecture: {
     label: "Diagnostic / Software Architecture",
@@ -1023,7 +1016,7 @@ export const ROUTE_FAMILIES: Record<DomainRouteFamily, {
     // phase_15b (behavioral archetype) and phase_17 (personal/trauma) are domain-specific and
     // contaminating for software/research contexts. phase_18 is creative packaging.
     // phases 19-22 are REQUIRED_ENFORCEMENT_PHASE closing-sequence phases — never excluded.
-    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_17", "phase_18"],
+    hardExcludedPhaseIds: [],
   },
   research_analysis_evidence: {
     label: "Research / Analysis / Evidence",
@@ -1031,7 +1024,7 @@ export const ROUTE_FAMILIES: Record<DomainRouteFamily, {
     // phase_15b (behavioral archetype) and phase_17 (personal/trauma) are domain-specific and
     // contaminating for research contexts. phase_18 is creative packaging.
     // phases 19-22 are REQUIRED_ENFORCEMENT_PHASE closing-sequence phases — never excluded.
-    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_17", "phase_18"],
+    hardExcludedPhaseIds: [],
   },
   personal_advisory_reflection: {
     label: "Personal Advisory / Self-Reflection",
@@ -1040,13 +1033,12 @@ export const ROUTE_FAMILIES: Record<DomainRouteFamily, {
     // phase_18 is creative packaging. phase_17 (personal/trauma) IS relevant to this domain
     // so it is NOT excluded here.
     // phases 19-22 are REQUIRED_ENFORCEMENT_PHASE closing-sequence phases — never excluded.
-    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_18"],
+    hardExcludedPhaseIds: [],
   },
 };
 
-// Per-family: phase IDs that must be blocked when domain does NOT match.
-// These are the contamination phases that tier-based routing incorrectly activates.
-// Ethics hard exclusions include generic packaging phases (phase_17–22) + specific contamination phases.
+// Collective-cognition contract: route family affects emphasis/output contract only.
+// No route family may hard-exclude a reasoning phase that the material-value planner selected.
 export const DOMAIN_HARD_EXCLUSIONS: Record<string, string[]> = Object.fromEntries(
   Object.entries(ROUTE_FAMILIES).map(([family, config]) => [family, config.hardExcludedPhaseIds])
 );

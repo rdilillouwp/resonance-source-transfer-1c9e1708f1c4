@@ -634,46 +634,17 @@ export const featureFlags = {
     return readBoolEnv("ADVERSARIAL_FIREWALL_ENABLED", true);
   },
   /**
-   * ADDITIVE_CAPABILITY_COMPOSITION_V1 — Task #2210 master kill switch.
+   * ADDITIVE_CAPABILITY_COMPOSITION_V1 — legacy compatibility accessor.
    *
-   * Gates additive capability composition. When ON, materially-relevant
-   * reasoning capabilities beyond the single locked route family are allowed to
-   * run, their coherent co-presence is no longer treated as cross-phase
-   * contamination, and they are composed into one synthesized answer. When OFF
-   * (default), single-lane exclusive routing is preserved byte-for-byte — every
-   * gated call site begins `if (!featureFlags.additiveCapabilityCompositionV1)
-   * return <existing behaviour>`.
-   *
-   * Default ON as of Task #2267. One-line rollback (kill switch preserved):
-   * set `ADDITIVE_CAPABILITY_COMPOSITION_V1=0` (or `false`) — no restart
-   * required (see below). Removal condition: delete this flag and its
-   * `if (!flag)` guards once composition has run on real traffic for an
-   * extended period and the exclusive-routing path is confirmed no longer
-   * needed as a fallback.
-   *
-   * Non-cached: re-read on every access so operators can flip the switch at
-   * runtime without a process restart, mirroring the synthesisNormalizationV1
-   * pattern.
-   *
-   * Task #2235 (WS7 flag triage) — originally shipped default OFF pending
-   * validation on real traffic.
-   *
-   * Task #2267 — validated via a 9-prompt multi-topic trial (4 control +
-   * 5 composite-candidate prompts) comparing ON vs OFF: routing
-   * (lockedRouteFamily/routeProfile), publicationState, and reasonCode were
-   * byte-identical between ON and OFF for every prompt. Two prompts crossed
-   * the composite-activation threshold and correctly produced merged
-   * capability documents (contentHash present, `normative_vs_empirical`
-   * tension detected) without altering downstream publication outcome. The
-   * 10-file targeted regression suite and the golden-cases suite were run
-   * with the flag ON and produced identical pass/fail results to an OFF
-   * control run (10 pre-existing failures across both suites, all
-   * unrelated to this flag — see
-   * `.local/qa/composition-trial-2267/` for full trial data and logs).
-   * Default flipped to ON with the kill switch preserved.
+   * Collective cognition is now a production invariant rather than an
+   * experiment: every substantive request receives the shared cognitive spine
+   * and every materially relevant specialist perspective. Route families may
+   * affect emphasis and output contracts, but exclusive routing is no longer a
+   * supported rollback mode. The getter remains so older call sites/tests keep
+   * compiling while the surrounding guards are removed incrementally.
    */
   get additiveCapabilityCompositionV1(): boolean {
-    return readBoolEnv("ADDITIVE_CAPABILITY_COMPOSITION_V1", true);
+    return true;
   },
   /**
    * PAR_QUALITY_GATE_ENFORCEMENT_V2 — Task #2367.

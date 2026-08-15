@@ -983,21 +983,23 @@ async function runSequentialLoop(
       // Derive activePhaseFamilies / isComposite for additive composition (Task #2214 Slice 2).
       let _seqActiveFamilies: Set<PhaseFamily> | undefined;
       let _seqIsComposite: boolean | undefined;
-      if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
-        const _seqPassView = readActiveCompositionView(_seqPassAI as unknown as Record<string, unknown>);
-        if (_seqPassView) {
-          _seqActiveFamilies = activeFamiliesAllowedSetFromView(_seqPassView);
-          _seqIsComposite = _seqPassView.isComposite;
-        }
+      const _seqPassView = readActiveCompositionView(_seqPassAI as unknown as Record<string, unknown>);
+      if (_seqPassView) {
+        _seqActiveFamilies = activeFamiliesAllowedSetFromView(_seqPassView);
+        _seqIsComposite = _seqPassView.isComposite;
       }
+      const _seqCollectivePlan = _seqPassAI.collectivePhasePlan as
+        | { isExpress?: boolean }
+        | null
+        | undefined;
 
       const _seqOpts: import("./lib/runtime/phase-controller").RunToCompletionOpts = {
-        invariantExtractMode: (!_seqIsEthicsRoute && !_seqShouldSkipInvariant)
+        invariantExtractMode: (_seqCollectivePlan?.isExpress !== true && !_seqShouldSkipInvariant)
           ? "enabled" as const
           : "disabled" as const,
         isEthicsRoute: _seqIsEthicsRoute,
         skipRouteAdaptation: _seqShouldSkipAdapt,
-        governorAdaptOptions: (!_seqShouldSkipAdapt && !_seqIsEthicsRoute) ? {
+        governorAdaptOptions: !_seqShouldSkipAdapt ? {
           tier: governorTier,
           isDecisionSession: !!_seqPassAI.isDecisionSession,
           domainFamily: (typeof _seqPassAI.routeFamily === "string" && _seqPassAI.routeFamily.length > 0)
@@ -1006,6 +1008,7 @@ async function runSequentialLoop(
           complexityTier: _seqCTVal,
           activePhaseFamilies: _seqActiveFamilies,
           isComposite: _seqIsComposite,
+          collectivePlanApplied: !!_seqCollectivePlan && _seqCollectivePlan.isExpress !== true,
           // Live budget allocation for feasibility gate inside the executor.
           budgetAllocationRef: async () => {
             const _liveSess = await storage.getSession(sessionId);
@@ -8956,37 +8959,42 @@ export async function registerRoutes(
       let routeProfile: string;
       let routeRationale: string[] = [];
       let routeComplexityTier: string = "deep";
+      let adminCollectivePlan: import("./lib/runtime/collective-phase-plan").CollectivePhasePlan | null = null;
 
       if (useFullProtocol) {
-        phaseRoute = [...ALL_PHASE_IDS];
+        const { buildCollectivePhasePlan } = await import("./lib/runtime/collective-phase-plan");
+        adminCollectivePlan = buildCollectivePhasePlan({ input, forceFullProtocol: true, expressApproved: false });
+        phaseRoute = [...adminCollectivePlan.phaseIds];
         routeProfile = "test_mode_full";
-        routeRationale = ["Admin explicit full-protocol override"];
+        routeRationale = ["Admin explicit full-protocol override", ...adminCollectivePlan.rationale];
         routeComplexityTier = "deep";
-        console.log(`[ADMIN-ROUTE] Session using FULL protocol override (${phaseRoute.length} phases)`);
+        console.log(`[ADMIN-ROUTE] Session using FULL collective protocol override (${phaseRoute.length} phases)`);
       } else {
         const inputContentType = detectInputContentType(input);
         const lowDepth = isLowDepthCandidate(input.trim());
         const detected = lowDepth
-          ? (() => {
-              const ldPhases = ["phase_1", "phase_24"];
-              const ldRationale = ["Low-depth classifier: factual one-liner, routed to low-depth"];
-              const mutLog = createInitialMutationLog("express", ldPhases, "Admin test-run: low-depth pre-router classification");
+          ? await (async () => {
+              const { buildCollectivePhasePlan } = await import("./lib/runtime/collective-phase-plan");
+              const plan = buildCollectivePhasePlan({ input, expressApproved: true });
+              const mutLog = createInitialMutationLog("express", plan.phaseIds, "Admin test-run: strict atomic path approved by collective planner");
               mutLog.lowDepthEntry = true;
               return {
                 profile: "express" as const,
-                phaseIds: ldPhases,
-                rationale: ldRationale,
+                phaseIds: [...plan.phaseIds],
+                rationale: [...plan.rationale],
                 complexityTier: "express" as ComplexityTier,
                 routeMutationLog: mutLog,
                 routeDepthLabel: getPublicRouteLabel("low-depth"),
+                collectivePhasePlan: plan,
               };
             })()
           : governorDetectRoute(input, inputContentType, null).detectionResult;
+        adminCollectivePlan = (detected.collectivePhasePlan ?? null) as import("./lib/runtime/collective-phase-plan").CollectivePhasePlan | null;
         phaseRoute = detected.phaseIds;
         routeProfile = detected.profile;
         routeRationale = detected.rationale;
         routeComplexityTier = detected.complexityTier;
-        console.log(`[ADMIN-ROUTE] Session using adaptive routing: profile=${routeProfile}, tier=${routeComplexityTier}, phases=${phaseRoute.length} (${phaseRoute.join(",")})`);
+        console.log(`[ADMIN-ROUTE] Session using collective routing: profile=${routeProfile}, tier=${routeComplexityTier}, phases=${phaseRoute.length} (${phaseRoute.join(",")})`);
       }
 
       const { applyDecisionRouteAuthority: applyDRAAdmin, logRouteAuthorityEvent: logDRAAdmin, validateDecisionRouteAuthority: validateDRAAdmin } = await import("./lib/runtime/decision-route-authority");
@@ -9059,6 +9067,7 @@ export async function registerRoutes(
           removedPhases: adminDecisionRouteAuth.removedPhases,
           addedPhases: adminDecisionRouteAuth.addedPhases,
         },
+        collectivePhasePlan: adminCollectivePlan as unknown as Record<string, unknown> | null,
       }).catch(err => console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for admin session ${session.id}:`, err));
 
       // Stamp lockedRouteFamily so TerminalizationGuard's routeFamily invariant is satisfied.
@@ -9098,7 +9107,7 @@ export async function registerRoutes(
             protocolDef.definition = { phases: newFilteredPhases };
             await storage.updateSessionPhaseRoute(session.id, phaseRoute);
             await storage.updateSessionRouteProfile(session.id, ADMIN_OVERRIDE_PROFILE);
-            console.log(`[EXECUTION-OVERRIDE] Admin session ${session.id}: decisionInevitable=true — original route DISCARDED (${adminOverrideResult.originalRoute.length} phases), injected decision_override route (${phaseRoute.length} phases)`);
+            console.log(`[EXECUTION-OVERRIDE] Admin session ${session.id}: decisionInevitable=true — collective route PRESERVED (${adminOverrideResult.originalRoute.length} phases), decision-emphasis overlay route=${phaseRoute.length} phases`);
           } else if (adminInevitabilityEval.decisionInevitable && adminOverrideResult.overrideFailureReason) {
             console.error(`[EXECUTION-OVERRIDE] Admin session ${session.id}: decisionInevitable=true but override FAILED — FAIL-CLOSED — ${adminOverrideResult.overrideFailureReason}`);
             await storage.updateSessionAdaptiveIntelligence(session.id, {
@@ -9154,7 +9163,8 @@ export async function registerRoutes(
               action: "execution_override_applied",
               details: {
                 executionOverrideApplied: true,
-                originalRouteDiscarded: true,
+                originalRouteDiscarded: false,
+                originalRoutePreserved: true,
                 originalRoute: adminOverrideResult.originalRoute,
                 injectedRoute: adminOverrideResult.injectedRoute,
                 routeProfile: adminOverrideResult.routeProfile,
@@ -14724,9 +14734,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // and phase execution governance in phase-controller.
       // initRouteAuditSession is called after session creation (requires session.id).
       // Task #1972: Route classification is a SINGLE-WRITE INVARIANT.
-      // Once _lockedRouteFamily is assigned, no downstream phase, component, or re-entry may
-      // overwrite it. The LLM classifier is authoritative when invoked — its result overrides
-      // the keyword candidate unconditionally (after enum validation).
+      // Once _lockedRouteFamily is assigned by the deterministic classifier, no downstream
+      // component may overwrite it. The LLM classifier is advisory observability only: it may
+      // report disagreement, but it cannot change the locked route or collective phase plan.
       //
       // LLM invocation logic (raised from fallback-only to threshold-based):
       //   • keyword confidence < ROUTE_LLM_CONFIDENCE_THRESHOLD (data-derived constant), OR
@@ -14788,9 +14798,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   ` (reason=${_llmInvokeReason}, keyword=${_keywordFamily}, hint=${_classifierResult.hintApplied ?? "none"})`,
                 );
                 if (_llmFamily !== _keywordFamily) {
-                  console.log(`[ROUTE-FAMILY] LLM overrides keyword: ${_keywordFamily} → ${_llmFamily}`);
+                  console.warn(`[ROUTE-FAMILY] Advisory LLM disagreed with deterministic lock: ${_keywordFamily} vs ${_llmFamily}; deterministic lock retained`);
+                  _preSessionRouteAuditEvents.push({
+                    action: "route_family_llm_advisory_disagreement",
+                    details: {
+                      deterministicFamily: _keywordFamily,
+                      advisoryLlmFamily: _llmFamily,
+                      invokeReason: _llmInvokeReason,
+                      routingAuthority: "deterministic_collective_planner",
+                    },
+                  });
                 }
-                _lockedRouteFamily = _llmFamily;
+                // Deliberately do not assign _lockedRouteFamily here.
               } else {
                 // Task #1972 step 3: invalid LLM family must emit a durable audit event, not just console.
                 // Keyword candidate stands; LLM result is discarded.
@@ -14931,7 +14950,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let _activeCapabilitySet: import("./lib/runtime/route-families").ActiveCapabilitySet | null = null;
       let _activeFamiliesOverride: Set<import("./lib/runtime/decision-route-authority").PhaseFamily> | undefined = undefined;
       let _governorCompositionOptions: import("./lib/runtime/execution-governor").GovernorCompositionOptions | undefined = undefined;
-      if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
+      {
         // Reuse the locked primary classification (no reclassification). If an LLM
         // override re-sealed the family, align the active-set primary to the sealed
         // family so composition agrees with the route that will actually run.
@@ -14949,13 +14968,24 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         _governorCompositionOptions = {
           activePhaseFamilies: new Set(_activeCapabilitySet.activePhaseFamilies),
           isComposite: _activeCapabilitySet.isComposite,
+          collectivePlanApplied: !lowDepthCandidate,
         };
       }
 
       if (lowDepthCandidate) {
-        const lowDepthPhases = ["phase_1", "phase_24"];
-        const rationale = ["Low-depth classifier: factual one-liner, routed to low-depth"];
-        const mutLog = createInitialMutationLog("express", lowDepthPhases, "Low-depth pre-router classification: simple factual prompt");
+        const { buildCollectivePhasePlan } = await import("./lib/runtime/collective-phase-plan");
+        const lowDepthPlan = buildCollectivePhasePlan({
+          input,
+          analysisType,
+          expressApproved: true,
+          primaryClassification: _classifierResult,
+        });
+        const lowDepthPhases = [...lowDepthPlan.phaseIds];
+        const rationale = [
+          "Strict low-depth classifier confirmed an atomic answer path",
+          ...lowDepthPlan.rationale,
+        ];
+        const mutLog = createInitialMutationLog("express", lowDepthPhases, "Strict atomic-answer path approved by collective planner");
         mutLog.lowDepthEntry = true;
         detected = {
           profile: "express" as const,
@@ -14964,6 +14994,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           complexityTier: "express" as ComplexityTier,
           routeMutationLog: mutLog,
           routeDepthLabel: getPublicRouteLabel("low-depth"),
+          collectivePhasePlan: lowDepthPlan,
         };
         // Task #1915 — low-depth branch bypasses detectPhaseRoute so no govResult exists.
         // Seed a structurally complete v1 trace directly so the session is never missing
@@ -14989,27 +15020,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           timestamp: null,
         };
       } else if (executionModeUser === "express") {
-        // Task #2214 (Slice 2): thread the composition carrier (undefined when the
-        // flag is OFF ⇒ byte-identical). Express overwrites phaseIds below, so the
-        // exemption is inert here; the MED floor is moot (EXPRESS budget override).
-        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW", undefined, _governorCompositionOptions);
+        // Express is a request for brevity, not permission to delete material
+        // reasoning. Because the strict low-depth gate already rejected this input,
+        // preserve the collective plan and let synthesis answer concisely.
+        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, undefined, undefined, _governorCompositionOptions);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
         _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
         if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
-        detected = {
-          ...govResult.detectionResult,
-          profile: "express",
-          phaseIds: ["phase_1", "phase_24"],
-          complexityTier: "express" as ComplexityTier,
-          routeDepthLabel: getPublicRouteLabel("low-depth"),
-        };
-        detected.rationale.push("User selected EXPRESS mode — forced express pipeline via Governor");
+        detected = govResult.detectionResult;
+        detected.rationale.push("User requested EXPRESS presentation, but the prompt was not strictly atomic; collective reasoning retained and only final presentation may be concise");
+        complexityWarning = "EXPRESS presentation was requested, but this prompt requires collective analysis. The answer will be concise without skipping material reasoning.";
         if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
-        if (govResult.detectionResult.phaseIds.length > 6) {
-          complexityWarning = "This input has significant depth. EXPRESS mode may miss important nuances. Consider ANALYZE for thorough results.";
-        }
         _initialRoutingTrace = govResult.routingDecisionTrace ?? null;
       } else if (executionModeUser === "analyze") {
         // Task #2214 (Slice 2): thread the composition carrier (undefined when the
@@ -15050,8 +15073,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         _initialRoutingTrace = govResult.routingDecisionTrace ?? null;
       }
 
+      const _collectivePlan = (detected as { collectivePhasePlan?: import("./lib/runtime/collective-phase-plan").CollectivePhasePlan }).collectivePhasePlan ?? null;
+      if (_collectivePlan) {
+        _governorCompositionOptions = {
+          activePhaseFamilies: new Set([
+            ...(_activeCapabilitySet?.activePhaseFamilies ?? []),
+            ..._collectivePlan.activePhaseFamilies,
+          ]),
+          isComposite: (_activeCapabilitySet?.isComposite === true) || _collectivePlan.activePhaseFamilies.length > 1,
+          collectivePlanApplied: !_collectivePlan.isExpress,
+        };
+      }
+
       let routeProfile = detected.profile;
-      let phaseRoute = detected.phaseIds;
+      let phaseRoute = [...detected.phaseIds];
       const routeRationale = detected.rationale;
       // Task #601: use hoisted govDomainFamily for ethics routing override
       const govDomainFamily = _govDomainFamilyCapture;
@@ -15065,41 +15100,30 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // governorDetectRoute calls). `_activeFamiliesOverride` is undefined when the
       // flag is OFF → default {decision, packaging} enforcement (byte-identical).
       const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases, _activeFamiliesOverride);
-      // Task #2401 Part 3 — Route-authority reconciliation at plan sealing.
-      // When the route-family classifier sealed PAR (personal_advisory_reflection) AND
-      // the domain classifier returned null, the pre-route decision classifier must not
-      // override them. Setting isDecisionSession=true commits a 24-phase decision plan
-      // that PAR synthesis cannot satisfy, producing knowledge_gap via phase-gate failure.
-      // _lockedRouteFamilySealed is already the LLM-classified (or fallback) route family
-      // at this point — it is the authoritative single-write route lock.
-      const _decisionBlockedByPAR =
-        _lockedRouteFamilySealed === "personal_advisory_reflection" && !govDomainFamily;
-      if (_decisionBlockedByPAR && decisionRouteAuth.classification.isDecision) {
-        routeRationale.push(
-          `[ROUTE-AUTHORITY-RECONCILE] PAR wins at plan sealing over decision classifier ` +
-          `(lockedRouteFamilySealed=PAR, domainFamily=null) — isDecisionSession=false; decision plan suppressed`,
-        );
-        console.log(
-          `[ROUTE-AUTHORITY-RECONCILE] session_construction: PAR at plan seal — ` +
-          `decision plan suppressed (domainFamily=${govDomainFamily ?? "null"})`,
-        );
-      }
-      if (decisionRouteAuth.classification.isDecision && !_decisionBlockedByPAR) {
-        isDecisionSession = true;
-        if (decisionRouteAuth.routeProfile) {
+      // Decision/ethics is a collective specialist perspective. It may be active
+      // even when another family (for example personal advisory) owns the final
+      // answer contract. Never suppress the decision overlay because a different
+      // primary route won.
+      isDecisionSession =
+        decisionRouteAuth.classification.isDecision ||
+        _collectivePlan?.decisionOverlayApplied === true;
+      if (isDecisionSession) {
+        if (_lockedRouteFamilySealed === "decision_ethics_tradeoff" && decisionRouteAuth.routeProfile) {
           routeProfile = decisionRouteAuth.routeProfile as typeof routeProfile;
         }
         if (decisionRouteAuth.enforcedPhaseIds) {
           phaseRoute = decisionRouteAuth.enforcedPhaseIds;
         }
-        // Task #2214: same override threaded into validation + re-enforcement.
         const finalValidation = validateDRA(phaseRoute, true, mainProtocolPhases, _activeFamiliesOverride);
         if (!finalValidation.valid) {
-          console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")} — re-enforcing`);
+          console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")} — re-enforcing additively`);
           const { enforceDecisionRoute: reEnforceDRAMain } = await import("./lib/runtime/decision-route-authority");
           const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases, _activeFamiliesOverride);
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
+        routeRationale.push(
+          `[COLLECTIVE-DECISION] decision perspective active; primary output contract remains ${_lockedRouteFamilySealed}`,
+        );
       }
       // Task #601/607: Ethics domain — apply locked ethics phase graph.
       // Task #607: buildEthicsPhaseGraph() from ethics-phase-graph.ts is the PRIMARY constructor
@@ -15115,31 +15139,35 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         domainFamily: govDomainFamily,
         consumerName: "routes_sessionConstruction",
       });
-      if (_sessionRouteAuthority.effectiveFamily === "decision_ethics_tradeoff") {
-        routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
-        routeRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
-
-        // PRIMARY: Build ethics graph from ethics-phase-graph.ts (10-step immutable sequence)
-        const { buildEthicsPhaseGraph, runEthicsPhasePreRunAudit } = await import("./lib/runtime/ethics-phase-graph");
-        phaseRoute = buildEthicsPhaseGraph();
-        routeRationale.push(`[DOMAIN] Ethics phase graph set via buildEthicsPhaseGraph: ${phaseRoute.join(", ")} (${phaseRoute.length} phases, legacy-excluded-suppressed)`);
-
-        // Pre-run audit to verify graph integrity (guards against future contamination in the constructor)
-        const preRunAudit = runEthicsPhasePreRunAudit(phaseRoute);
-        if (!preRunAudit.approved) {
-          routeRationale.push(`[ETHICS-PRERUN] Pre-run audit BLOCKED ${preRunAudit.blockedPhases.length} phase(s): ${preRunAudit.blockedPhases.join(", ")} — rebuilding clean graph`);
-          phaseRoute = buildEthicsPhaseGraph();
-          routeRationale.push(`[ETHICS-PRERUN] Graph rebuilt from ethics-phase-graph.ts (${phaseRoute.length} phases)`);
+      if (_collectivePlan?.decisionOverlayApplied === true || _sessionRouteAuthority.effectiveFamily === "decision_ethics_tradeoff") {
+        if (_lockedRouteFamilySealed === "decision_ethics_tradeoff") {
+          routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
+          routeRationale.push("[DOMAIN] Decision/ethics is the primary output contract");
         } else {
-          routeRationale.push(`[ETHICS-PRERUN] Pre-run audit approved all ${phaseRoute.length} phases — no legacy exclusions`);
+          routeRationale.push(`[COLLECTIVE-DECISION] Ethics/tradeoff overlay retained under primary output contract ${_lockedRouteFamilySealed}`);
         }
 
-        // Cross-check: compare against deep-shield selectEthicsPhaseGraph for consistency warning
+        // Ethics is a specialist overlay on the shared cognitive spine, never a replacement graph.
+        const { buildEthicsPhaseGraph, runEthicsPhasePreRunAudit } = await import("./lib/runtime/ethics-phase-graph");
+        const { mergeCollectivePhaseOverlay } = await import("./lib/runtime/collective-phase-plan");
+        let ethicsOverlay = buildEthicsPhaseGraph();
+
+        // Audit the specialist overlay itself; ordinary collective phases are not contamination.
+        const preRunAudit = runEthicsPhasePreRunAudit(ethicsOverlay);
+        if (!preRunAudit.approved) {
+          routeRationale.push(`[ETHICS-PRERUN] Overlay audit BLOCKED ${preRunAudit.blockedPhases.length} phase(s): ${preRunAudit.blockedPhases.join(", ")} — rebuilding overlay`);
+          ethicsOverlay = buildEthicsPhaseGraph();
+        }
+        const beforeEthicsMerge = phaseRoute.length;
+        phaseRoute = mergeCollectivePhaseOverlay(phaseRoute, ethicsOverlay);
+        routeRationale.push(`[DOMAIN] Ethics overlay merged with collective spine: +${phaseRoute.length - beforeEthicsMerge} phase(s), total=${phaseRoute.length}`);
+
+        // Cross-check only the ethics overlay catalogue, not the full collective route.
         const { selectEthicsPhaseGraph: getEthicsLegacyGraph } = await import("./lib/runtime/deep-shield");
         const legacyGraph = getEthicsLegacyGraph();
-        const divergences = phaseRoute.filter(p => !legacyGraph.includes(p)).concat(legacyGraph.filter(p => !phaseRoute.includes(p)));
+        const divergences = ethicsOverlay.filter(p => !legacyGraph.includes(p)).concat(legacyGraph.filter(p => !ethicsOverlay.includes(p)));
         if (divergences.length > 0) {
-          routeRationale.push(`[ETHICS-PRERUN] Cross-check: ethics-phase-graph.ts and deep-shield differ on: ${divergences.join(", ")}`);
+          routeRationale.push(`[ETHICS-PRERUN] Overlay catalogue cross-check differs on: ${divergences.join(", ")}`);
         }
       }
 
@@ -15161,7 +15189,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // contract): downstream active-set-aware consumers key their phase
       // expectations off `session.phaseRoute` (the real executed union), so a
       // persisted-but-suppressed family never inflates coverage or required counts.
-      if (_activeCapabilitySet && _activeCapabilitySet.isComposite) {
+      if (_activeCapabilitySet && _activeCapabilitySet.isComposite && !(detected as { collectivePhasePlan?: unknown }).collectivePhasePlan) {
         // routeProfile is statically typed to the detected-profile union but is
         // cast to "decision_ethics_tradeoff" by the ethics block above; compare via
         // string to read that runtime value without a type error.
@@ -15170,7 +15198,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const _isEthicsLocked = _sessionRouteAuthority.effectiveFamily === "decision_ethics_tradeoff";
         const _isExpressLocked = routeProfile === "express" || detected.profile === "express";
         const _isPsychPure = detected.profile === "psych";
-        if (!_isEthicsLocked && !_isExpressLocked && !_isPsychPure) {
+        if (!_isExpressLocked) {
           const _beforeLen = phaseRoute.length;
           const _widen = widenPhaseRouteWithActiveFamiliesFn(
             phaseRoute,
@@ -15580,7 +15608,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // than failing the session. Flag OFF ⇒ `_activeCapabilitySet` is null ⇒ this
         // block is skipped (byte-identical).
         try {
-          await patchAdaptiveIntelligence(session.id, { activeCapabilitySet: _activeCapabilitySet });
+          await patchAdaptiveIntelligence(session.id, {
+            activeCapabilitySet: _activeCapabilitySet,
+            collectivePhasePlan: (detected as { collectivePhasePlan?: unknown }).collectivePhasePlan ?? null,
+          });
         } catch (err) {
           console.error(`[COMPOSITION] Failed to persist activeCapabilitySet for session ${session.id}:`, err);
         }
@@ -15805,6 +15836,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             quantitativeGrounding: _qgPlanForSeal,
             preferredBudget: _preferredBudgetForSeal,
             featureEnabled: _sealFlags.executionPlanBudgetFeasibilityV1,
+            // The planner has already decided that every selected phase is
+            // materially relevant. Budget remains telemetry/capacity planning,
+            // not a second route-selection authority.
+            collectivePlanApplied: _collectivePlan?.isExpress !== true,
           });
           await storage.updateSessionAdaptiveIntelligence(session.id, {
             executionPlan: _executionPlan as unknown as Record<string, unknown>,
@@ -16078,7 +16113,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             directDecisionPathUsed = true;
             await storage.updateSessionPhaseRoute(session.id, phaseRoute);
             await storage.updateSessionRouteProfile(session.id, DECISION_OVERRIDE_ROUTE_PROFILE);
-            console.log(`[EXECUTION-OVERRIDE] Session ${session.id}: decisionInevitable=true — original route DISCARDED (${overrideResult.originalRoute.length} phases), injected decision_override route (${phaseRoute.length} phases), skipped families: ${overrideResult.skippedFamilies.join(", ") || "none"}`);
+            console.log(`[EXECUTION-OVERRIDE] Session ${session.id}: decisionInevitable=true — collective route PRESERVED (${overrideResult.originalRoute.length} phases), decision-emphasis overlay route=${phaseRoute.length} phases, skipped families=none`);
           } else if (inevitabilityEval.decisionInevitable && overrideResult.overrideFailureReason) {
             decisionInevitableLock = true;
             console.error(`[EXECUTION-OVERRIDE] Session ${session.id}: decisionInevitable=true but override FAILED — FAIL-CLOSED — ${overrideResult.overrideFailureReason}`);
@@ -16136,7 +16171,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               action: "execution_override_applied",
               details: {
                 executionOverrideApplied: true,
-                originalRouteDiscarded: true,
+                originalRouteDiscarded: false,
+                originalRoutePreserved: true,
                 originalRoute: overrideResult.originalRoute,
                 injectedRoute: overrideResult.injectedRoute,
                 routeProfile: overrideResult.routeProfile,
@@ -16311,23 +16347,37 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType) {
           const correctedRoute = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType).detectionResult;
-          const allowReroute = correctedRoute.phaseIds.length <= phaseRoute.length
-            || (detected.complexityTier === "deep");
-          if (allowReroute) {
-            activePhaseRoute = correctedRoute.phaseIds;
+          const { mergeCollectivePhaseOverlay } = await import("./lib/runtime/collective-phase-plan");
+          const beforeCorrectionRoute = [...activePhaseRoute];
+          activePhaseRoute = mergeCollectivePhaseOverlay(activePhaseRoute, correctedRoute.phaseIds);
+          if (activePhaseRoute.length !== beforeCorrectionRoute.length) {
             await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
-          } else {
-            console.log(`[ROUTE-GUARD] Session ${session.id}: Blocked self-correction route inflation (${phaseRoute.length} → ${correctedRoute.phaseIds.length} phases, tier=${detected.complexityTier}), keeping original route`);
+            const persistedPlan = _collectivePlan
+              ? {
+                  ..._collectivePlan,
+                  phaseIds: activePhaseRoute,
+                  activePhaseFamilies: (correctedRoute.collectivePhasePlan as import("./lib/runtime/collective-phase-plan").CollectivePhasePlan).activePhaseFamilies,
+                  rationale: [
+                    ..._collectivePlan.rationale,
+                    "Self-correction revealed additional material phases; collective plan widened additively",
+                  ],
+                }
+              : correctedRoute.collectivePhasePlan;
+            await storage.updateSessionAdaptiveIntelligence(session.id, {
+              collectivePhasePlan: persistedPlan as unknown as Record<string, unknown>,
+            });
           }
           await storage.createAuditLog({
             sessionId: session.id,
             action: "route_trace_self_correction",
             details: {
-              escalationOccurred: allowReroute && correctedRoute.phaseIds.length !== phaseRoute.length,
-              escalationBlocked: !allowReroute,
-              promotionSource: "self-correction",
-              phasesBefore: phaseRoute.length,
-              phasesAfter: allowReroute ? correctedRoute.phaseIds.length : phaseRoute.length,
+              escalationOccurred: activePhaseRoute.length > beforeCorrectionRoute.length,
+              escalationBlocked: false,
+              removalPermitted: false,
+              promotionSource: "self-correction_collective_additive",
+              phasesBefore: beforeCorrectionRoute.length,
+              phasesAfter: activePhaseRoute.length,
+              addedPhases: activePhaseRoute.filter((id) => !beforeCorrectionRoute.includes(id)),
               inferredAnalysisType: effectiveAnalysisType,
               forcedDeepReason: null,
             },
@@ -16339,10 +16389,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         if (goalValidation.classification !== "VALID") {
           const reRouted = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType ?? analysisType, goalValidation.classification).detectionResult;
-          if (reRouted.phaseIds.length < activePhaseRoute.length) {
-            activePhaseRoute = reRouted.phaseIds;
+          const { mergeCollectivePhaseOverlay } = await import("./lib/runtime/collective-phase-plan");
+          const beforeGoalRoute = [...activePhaseRoute];
+          activePhaseRoute = mergeCollectivePhaseOverlay(activePhaseRoute, reRouted.phaseIds);
+          if (activePhaseRoute.length !== beforeGoalRoute.length) {
             await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
-            console.log(`[Phase0] Session ${session.id}: Route adjusted by goal classification (${goalValidation.classification}) — ${reRouted.complexityTier}, ${reRouted.phaseIds.length} phases`);
+            console.log(`[Phase0] Session ${session.id}: Goal classification (${goalValidation.classification}) widened the collective route additively — ${beforeGoalRoute.length}→${activePhaseRoute.length} phases`);
           }
         }
 
@@ -16693,15 +16745,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               analysisType: effectiveAnalysisType,
               isEthicsRoute: _ieEthicsRt,
               skipRouteAdaptation: !!shouldSkipRouteAdaptation(sessionInevitableMode),
-              invariantExtractMode: (executionModeUser !== "express" && !shouldSkipInvariantStructure(sessionInevitableMode)) ? "enabled" as const : "disabled" as const,
-              governorAdaptOptions: (!shouldSkipRouteAdaptation(sessionInevitableMode) && !_ieEthicsRt) ? {
+              invariantExtractMode: (_collectivePlan?.isExpress !== true && !shouldSkipInvariantStructure(sessionInevitableMode)) ? "enabled" as const : "disabled" as const,
+              governorAdaptOptions: !shouldSkipRouteAdaptation(sessionInevitableMode) ? {
                 tier: governorSessionTier,
                 isDecisionSession,
                 domainFamily: govDomainFamily,
-                lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true,
+                lowDepthEntry: _collectivePlan?.isExpress === true || (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true,
                 complexityTier: detected.complexityTier,
-                activePhaseFamilies: _activeCapabilitySet ? new Set(_activeCapabilitySet.activePhaseFamilies) : undefined,
-                isComposite: _activeCapabilitySet?.isComposite,
+                activePhaseFamilies: _governorCompositionOptions?.activePhaseFamilies,
+                isComposite: _governorCompositionOptions?.isComposite,
+                collectivePlanApplied: _governorCompositionOptions?.collectivePlanApplied,
                 budgetAllocationRef: async () => {
                   // Re-fetch from DB: executionPlan is written by the governor during
                   // phase execution and is absent from the startup session snapshot.
@@ -17329,27 +17382,29 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const { applyDecisionRouteAuthorityToSession: applyDRAComp, buildDecisionAIMetadata: buildDRAMetaComp, logRouteAuthorityEvent: logDRAComp } = await import("./lib/runtime/decision-route-authority");
       const compProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
       const compDRA = applyDRAComp(input, phaseRoute, compProtocolPhases);
-      const compIsDecisionSession = compDRA.isDecisionSession;
+      const compCollectivePlan = detected.collectivePhasePlan as import("./lib/runtime/collective-phase-plan").CollectivePhasePlan;
+      const compIsDecisionSession = compDRA.isDecisionSession || compCollectivePlan.decisionOverlayApplied;
       if (compIsDecisionSession) {
         phaseRoute = compDRA.phaseRoute;
-        if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;
+        if (compCollectivePlan.primaryRouteFamily === "decision_ethics_tradeoff" && compDRA.routeProfile) {
+          routeProfile = compDRA.routeProfile as typeof routeProfile;
+        }
+        compRouteRationale.push(`[COLLECTIVE-DECISION] decision perspective active; primary output contract remains ${compCollectivePlan.primaryRouteFamily}`);
       }
 
       // Task #601/607: Ethics domain — comparison session path uses same authoritative constructor.
       // Task #607: buildEthicsPhaseGraph() is the PRIMARY source for ethics graph on comparison path too.
       // Comparison session runs classifier inline for behavioral symmetry with main path.
       // LLM fallback applied here too for consistency with main session path.
-      let _compLockedRouteFamily: string | null = null;
+      let _compLockedRouteFamily: string | null = compCollectivePlan.primaryRouteFamily;
       try {
-        const { classifyRouteFamily: _compClassify, SAFE_FALLBACK_ROUTE: _compSafeFallback } = await import("./lib/runtime/route-families");
-        const _compClassifyResult = _compClassify(input);
-        _compLockedRouteFamily = _compClassifyResult.routeFamily || _compSafeFallback;
+        const _compClassifyResult = compCollectivePlan.routeClassification;
         if (_compClassifyResult.fallbackUsed) {
           try {
             const { classifyRouteFamilyWithLLM: _compLLMClassify } = await import("./lib/runtime/llm-route-classifier");
             const _compLLMFamily = await _compLLMClassify(input);
-            if (_compLLMFamily) {
-              _compLockedRouteFamily = _compLLMFamily;
+            if (_compLLMFamily && _compLLMFamily !== _compLockedRouteFamily) {
+              console.warn(`[ROUTE-FAMILY] Comparison advisory LLM disagreed with deterministic lock: ${_compLockedRouteFamily} vs ${_compLLMFamily}; deterministic lock retained`);
             }
           } catch (_compLLMErr) {
             // Non-fatal — comparison path keeps regex safe fallback
@@ -17366,21 +17421,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         domainFamily: govDomainFamily,
         consumerName: "routes_compSession",
       });
-      if (_compRouteAuthority.effectiveFamily === "decision_ethics_tradeoff") {
-        routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
-        compRouteRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
+      if (compCollectivePlan.decisionOverlayApplied || _compRouteAuthority.effectiveFamily === "decision_ethics_tradeoff") {
+        if (compCollectivePlan.primaryRouteFamily === "decision_ethics_tradeoff") {
+          routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
+          compRouteRationale.push("[DOMAIN] Decision/ethics is the primary comparison output contract");
+        } else {
+          compRouteRationale.push(`[COLLECTIVE-DECISION] Ethics overlay retained under comparison output contract ${compCollectivePlan.primaryRouteFamily}`);
+        }
 
         const { buildEthicsPhaseGraph: compBuildGraph, runEthicsPhasePreRunAudit: compPreRunAudit } = await import("./lib/runtime/ethics-phase-graph");
-        phaseRoute = compBuildGraph();
-        compRouteRationale.push(`[DOMAIN] Ethics phase graph set via buildEthicsPhaseGraph (comparison): ${phaseRoute.join(", ")} (${phaseRoute.length} phases)`);
-
-        const compAudit = compPreRunAudit(phaseRoute);
+        const { mergeCollectivePhaseOverlay: compMergeOverlay } = await import("./lib/runtime/collective-phase-plan");
+        let compEthicsOverlay = compBuildGraph();
+        const compAudit = compPreRunAudit(compEthicsOverlay);
         if (!compAudit.approved) {
-          compRouteRationale.push(`[ETHICS-PRERUN] Pre-run audit blocked ${compAudit.blockedPhases.length} phase(s): ${compAudit.blockedPhases.join(", ")} — rebuilt`);
-          phaseRoute = compBuildGraph();
-        } else {
-          compRouteRationale.push(`[ETHICS-PRERUN] Pre-run audit approved all ${phaseRoute.length} phases on comparison path`);
+          compRouteRationale.push(`[ETHICS-PRERUN] Overlay audit blocked ${compAudit.blockedPhases.length} phase(s): ${compAudit.blockedPhases.join(", ")} — rebuilt`);
+          compEthicsOverlay = compBuildGraph();
         }
+        const compBeforeMerge = phaseRoute.length;
+        phaseRoute = compMergeOverlay(phaseRoute, compEthicsOverlay);
+        compRouteRationale.push(`[DOMAIN] Ethics overlay merged with collective comparison spine: +${phaseRoute.length - compBeforeMerge} phase(s), total=${phaseRoute.length}`);
       }
 
       if (runToken && !isAdminSession) {
@@ -17478,8 +17537,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         });
         sessionIds.push(session.id);
 
-        storage.updateSessionAdaptiveIntelligence(session.id, buildDRAMetaComp(compDRA)).catch(err =>
-          console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for comparison session ${session.id}:`, err)
+        storage.updateSessionAdaptiveIntelligence(session.id, {
+          ...buildDRAMetaComp(compDRA),
+          activeCapabilitySet: compCollectivePlan.activeCapabilities as unknown as Record<string, unknown>,
+          collectivePhasePlan: compCollectivePlan as unknown as Record<string, unknown>,
+          lockedRouteFamily: compCollectivePlan.primaryRouteFamily,
+        }).catch(err =>
+          console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist collective plan for comparison session ${session.id}:`, err)
         );
         logDRAComp(session.id, compDRA.decisionRouteAuth).catch(err =>
           console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log for comparison session ${session.id}:`, err)
@@ -17547,8 +17611,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         let compActivePhaseRoute = phaseRoute;
         if (compScResult.executionPath === "AUTO_CORRECTED_EXECUTION" && compEffectiveAnalysisType) {
           const correctedCompRoute = governorDetectRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType).detectionResult;
-          if (detected.complexityTier !== "express" || correctedCompRoute.phaseIds.length <= phaseRoute.length) {
-            compActivePhaseRoute = correctedCompRoute.phaseIds;
+          const { mergeCollectivePhaseOverlay } = await import("./lib/runtime/collective-phase-plan");
+          const beforeCompCorrection = [...compActivePhaseRoute];
+          compActivePhaseRoute = mergeCollectivePhaseOverlay(compActivePhaseRoute, correctedCompRoute.phaseIds);
+          if (compActivePhaseRoute.length !== beforeCompCorrection.length) {
             await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
           }
         }
@@ -17557,8 +17623,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         if (compGoalValidation.classification !== "VALID") {
           const compReRouted = governorDetectRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType ?? analysisType, compGoalValidation.classification).detectionResult;
-          if (compReRouted.phaseIds.length < compActivePhaseRoute.length) {
-            compActivePhaseRoute = compReRouted.phaseIds;
+          const { mergeCollectivePhaseOverlay } = await import("./lib/runtime/collective-phase-plan");
+          const beforeCompGoal = [...compActivePhaseRoute];
+          compActivePhaseRoute = mergeCollectivePhaseOverlay(compActivePhaseRoute, compReRouted.phaseIds);
+          if (compActivePhaseRoute.length !== beforeCompGoal.length) {
             await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
           }
         }
@@ -17653,16 +17721,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             const { runSessionToCompletion: _compRun } = await import("./lib/runtime/phase-controller");
             const _compIsEthics = compActivePhaseRoute.some((id: string) => id.startsWith("ethics_phase_"));
             const _compInitAI = ((await storage.getSession(currentSid))?.adaptiveIntelligence as Record<string, unknown> | null) ?? null;
-            const _compActiveSet = runtimeFeatureFlags.additiveCapabilityCompositionV1
-              ? readActiveCompositionView(_compInitAI)
-              : null;
+            const _compActiveSet = readActiveCompositionView(_compInitAI);
+            const _compCollectivePlan = _compInitAI?.collectivePhasePlan as
+              | { isExpress?: boolean }
+              | null
+              | undefined;
             const _compRtcOpts: import("./lib/runtime/phase-controller").RunToCompletionOpts = {
               imageData: imageData ?? undefined,
               rawUserPrompt: input,
               analysisType: compEffectiveAnalysisType ?? undefined,
-              invariantExtractMode: "enabled",
+              invariantExtractMode: _compCollectivePlan?.isExpress === true ? "disabled" : "enabled",
               isEthicsRoute: _compIsEthics || undefined,
-              governorAdaptOptions: (!_compIsEthics) ? {
+              governorAdaptOptions: {
                 tier: governorSessionTier,
                 isDecisionSession: compIsDecisionSession,
                 domainFamily: govDomainFamily,
@@ -17670,13 +17740,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 complexityTier: detected.complexityTier,
                 activePhaseFamilies: _compActiveSet ? new Set(_compActiveSet.activePhaseFamilies) : undefined,
                 isComposite: _compActiveSet?.isComposite,
+                collectivePlanApplied: !!_compCollectivePlan && _compCollectivePlan.isExpress !== true,
                 budgetAllocationRef: async () => {
                   const _compLiveSess = await storage.getSession(currentSid);
                   return ((_compLiveSess?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)
                     ?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)
                     ?.budgetAllocation ?? undefined;
                 },
-              } : undefined,
+              },
             };
             try {
               await _compRun(currentSid, protocolDef, compEnrichedInput, providerName, compActivePhaseRoute, userApiKey, inputContentType, undefined, _compRtcOpts);
