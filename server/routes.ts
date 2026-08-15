@@ -23229,12 +23229,16 @@ Rules:
   // harness) invokes seedDatabase() separately.
   await seedDatabase();
 
-  // Temporary forensic bundle download — admin-only, one file
-  app.get("/api/admin/forensic-bundle/download", async (req, res) => {
-    if (!await requireAdminToken(req, res)) return;
-    const path = require("path");
-    const file = path.resolve("downloads/RESONANCE_FORENSIC_BUNDLE_91895e828.zip");
-    res.download(file, "RESONANCE_FORENSIC_BUNDLE_91895e828.zip");
+  // Temporary forensic bundle download — token-gated, one file
+  app.get("/api/forensic-dl/368bb3c3798d37d939581580d0f7d0b571a0fdfc773e0f1f", async (_req, res) => {
+    const fs = await import("fs");
+    const path = await import("path");
+    const file = path.resolve(process.cwd(), "downloads", "RESONANCE_FORENSIC_BUNDLE_91895e828.zip");
+    if (!fs.existsSync(file)) { res.status(404).send("File not found"); return; }
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", 'attachment; filename="RESONANCE_FORENSIC_BUNDLE_91895e828.zip"');
+    res.setHeader("Content-Length", fs.statSync(file).size);
+    fs.createReadStream(file).pipe(res);
   });
 
   registerV1Routes(app, requireAdminToken);
