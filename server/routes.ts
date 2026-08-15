@@ -23229,6 +23229,14 @@ Rules:
   // harness) invokes seedDatabase() separately.
   await seedDatabase();
 
+  // Temporary forensic bundle download — admin-only, one file
+  app.get("/api/admin/forensic-bundle/download", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    const path = require("path");
+    const file = path.resolve("downloads/RESONANCE_FORENSIC_BUNDLE_91895e828.zip");
+    res.download(file, "RESONANCE_FORENSIC_BUNDLE_91895e828.zip");
+  });
+
   registerV1Routes(app, requireAdminToken);
 
   // GET /api/validation/*  — extracted to server/routers/evolution.ts
