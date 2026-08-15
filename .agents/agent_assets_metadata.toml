@@ -4408,3 +4408,17 @@ uri = "file://RESONANCE_HISTORICAL_EVIDENCE_ONLY_20260814T034049Z.zip"
 type = "unspecified"
 title = "RESONANCE Historical Evidence Export — 20260814T034049Z"
 description = "2,621 benchmark-eligible sessions · 81 prompt groups · 82.9 MB · SHA-256: 444235d88a6e049635facff57120dbcaf6a18268a70eb895726b9eb41eaf078f · Zero DB writes · Zero model calls"
+
+[[outputs]]
+id = "J9hrbMXkl4ww714zzI_uN"
+uri = "file://output/ethical-decision-responses.md"
+type = "text"
+title = "Ethical Decision — Tenant Screening Contract"
+description = "GPT-4o vs GPT-5 raw baseline responses to the CEO ethics prompt. RESONANCE run noted as incomplete."
+
+[[outputs]]
+id = "4ICEjNAyDUHGgrzY1U5hr"
+uri = "file://output/ethical-decision-responses.html"
+type = "text"
+title = "Ethical Decision — Tenant Screening Contract"
+description = "GPT-4o vs GPT-5 raw baseline responses to the CEO ethics prompt."
