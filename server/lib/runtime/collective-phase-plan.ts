@@ -62,6 +62,7 @@ export type CollectivePhaseSource =
   | "express"
   | "collective_required"
   | "material_relevance"
+  | "runtime_materiality"
   | "decision_overlay"
   | "psychological_overlay"
   | "explicit_full_protocol";
@@ -71,6 +72,17 @@ export interface PhaseMaterialDecision {
   included: boolean;
   source: CollectivePhaseSource | "not_material";
   reason: string;
+  /**
+   * Present only when a phase was added after initial planning through the
+   * explicit runtime-materiality extension contract. Ordinary route
+   * reconciliation is never allowed to synthesize this evidence.
+   */
+  extensionEvidence?: {
+    requestId: string;
+    sourceComponent: string;
+    triggeringEvidence: string[];
+    requestedAt: string;
+  };
 }
 
 export interface CollectivePhasePlan {

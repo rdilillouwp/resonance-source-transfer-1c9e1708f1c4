@@ -59,6 +59,7 @@ import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
 import { EXECUTION_HEARTBEAT_INTERVAL_MS, startExecutionHeartbeat } from "./execution-heartbeat";
+import type { CollectivePlanErrorEvidence } from "./collective-plan-authority";
 // Task #1026 — diagnostic-only Runtime Attribution recorder. All entry
 // points are no-ops when RUNTIME_ATTRIBUTION_ENABLED is OFF.
 import { recordPhaseStart as __attribRecordPhaseStart, recordPhaseEnd as __attribRecordPhaseEnd, finalizeAndPersist as __attribFinalize } from "./attribution-recorder";
@@ -640,15 +641,15 @@ async function logSessionEventDeduped(sessionId: number, action: string, details
     sessionCache = new Map();
     _auditDedupeCache.set(sessionId, sessionCache);
   }
-  
+
   const lastLogged = sessionCache.get(action);
   if (lastLogged && (now - lastLogged < AUDIT_DEDUPE_WINDOW_MS)) {
     return;
   }
-  
+
   sessionCache.set(action, now);
   await logSessionEvent(sessionId, action, details);
-  
+
   // Cleanup old entries from session cache occasionally
   if (sessionCache.size > 50) {
     for (const [key, timestamp] of sessionCache.entries()) {
@@ -1727,7 +1728,7 @@ export async function finalizeSession(
       // We use incrementSessionPhaseGateFailCount in storage to ensure atomicity.
       const priorPhaseGateFailures = await storage.incrementSessionPhaseGateFailCount(sessionId) - 1;
       const priorAdvisoryRecoveries = typeof currentAI.phaseGateAdvisoryCount === "number" ? currentAI.phaseGateAdvisoryCount : 0;
-      
+
       const capExhausted = priorPhaseGateFailures >= MAX_PHASE_GATE_RECOVERY_ATTEMPTS;
 
       await logSessionEventDeduped(sessionId, "hard_phase_gate_failed", {
@@ -3512,15 +3513,10 @@ Return ONLY the question text, nothing else.`,
     });
     _synthPhaseExecId = _synthExec.id;
     console.log(`[SYNTHESIS] Session ${sessionId}: Created _synthesis phase execution (id=${_synthPhaseExecId})`);
-    try {
-      const routeSession = await getCachedSession(sessionId);
-      const existingRoute: string[] = routeSession?.phaseRoute ?? [];
-      if (!existingRoute.includes("_synthesis")) {
-        await storage.updateSessionPhaseRoute(sessionId, [...existingRoute, "_synthesis"]);
-      }
-    } catch (routeErr: unknown) {
-      console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to append _synthesis to phaseRoute:`, routeErr instanceof Error ? routeErr.message : String(routeErr));
-    }
+    // `_synthesis` is an internal execution receipt, not a member of the
+    // collective cognitive plan. Keep it in phase_executions only; mutating
+    // sessions.phase_route here would make the persisted route disagree with
+    // collectivePhasePlan.phaseIds after a fully successful run.
   } catch (synthExecCreateErr: unknown) {
     console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to create _synthesis phase exec:`, synthExecCreateErr instanceof Error ? synthExecCreateErr.message : String(synthExecCreateErr));
   }
@@ -6754,7 +6750,6 @@ Return ONLY the question text, nothing else.`,
       sessionId,
       action: "finalization_terminal_reentry_skipped",
       details: {
-        // isTerminalSessionStatus(_preFinalizingTransitionSession.status) was true — see guard above
         observedStatus: _preFinalizingTransitionSession.status,
         reason: "concurrent_terminal_writer_won_before_finalizing_transition",
       },
@@ -10497,6 +10492,81 @@ Return ONLY the question text, nothing else.`,
     const _fatalErrMsg = _finalizationFatalErr instanceof Error
       ? _finalizationFatalErr.message
       : String(_finalizationFatalErr);
+
+    // A retryable infrastructure exception must escape to the execution
+    // coordinator BEFORE this catch stamps synthesis as skipped or invokes the
+    // advisory rescue gate. Otherwise attempt 1 can terminalize the session and
+    // make the outer durable-resume loop impossible. Completion is derived from
+    // canonical phase-attempt rows / post-semantic completion receipts — never
+    // from raw phase_passed events alone.
+    let _fatalCollectiveSnapshot: import("./collective-plan-authority").CollectivePlanExecutionSnapshot | null = null;
+    let _fatalErrorRetryable = false;
+    try {
+      const {
+        deriveCollectivePlanExecutionSnapshotFromRecords,
+        readCollectivePhasePlan,
+      } = await import("./collective-plan-authority");
+      const {
+        getRuntimeErrorDetails,
+        isRetryableTransientInfrastructureError,
+      } = await import("./transient-infrastructure-retry");
+      const _fatalSession = await storage.getSession(sessionId);
+      const _fatalPlan = readCollectivePhasePlan(_fatalSession?.adaptiveIntelligence);
+      _fatalErrorRetryable = isRetryableTransientInfrastructureError(_finalizationFatalErr);
+      if (_fatalPlan) {
+        const [_fatalExecutions, _fatalAuditEvents] = await Promise.all([
+          storage.getPhaseExecutions(sessionId),
+          storage.getAuditLogs(sessionId, 5000),
+        ]);
+        const _fatalErrorDetails = getRuntimeErrorDetails(_finalizationFatalErr);
+        _fatalCollectiveSnapshot = deriveCollectivePlanExecutionSnapshotFromRecords({
+          plan: _fatalPlan,
+          phaseExecutions: _fatalExecutions,
+          auditEvents: _fatalAuditEvents,
+          failureKind: _fatalErrorRetryable ? "infra" : "phase",
+          source: "finalizeSession_fatal_exception",
+          error: { ..._fatalErrorDetails, source: "finalizeSession" },
+        });
+        await patchAdaptiveIntelligence(sessionId, {
+          collectivePlanExecution: _fatalCollectiveSnapshot as unknown as Record<string, unknown>,
+          collectivePlanExecutionStatus: _fatalCollectiveSnapshot.status,
+          finalizationFatalErrorDetails: {
+            ..._fatalErrorDetails,
+            retryable: _fatalErrorRetryable,
+            at: new Date().toISOString(),
+          },
+        });
+      }
+    } catch (_collectiveInspectionError: unknown) {
+      console.error(
+        `[FINALIZATION] Session ${sessionId}: collective completion inspection failed while handling fatal exception — failing closed:`,
+        _collectiveInspectionError instanceof Error
+          ? _collectiveInspectionError.message
+          : String(_collectiveInspectionError),
+      );
+      throw _finalizationFatalErr;
+    }
+
+    if (
+      _fatalErrorRetryable &&
+      _fatalCollectiveSnapshot &&
+      _fatalCollectiveSnapshot.status !== "complete"
+    ) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_finalization_retry_deferred",
+        details: {
+          error: _fatalErrMsg.slice(0, 1000),
+          status: _fatalCollectiveSnapshot.status,
+          completedPhaseIds: _fatalCollectiveSnapshot.completedPhaseIds,
+          missingPhaseIds: _fatalCollectiveSnapshot.missingPhaseIds,
+          failedPhaseIds: _fatalCollectiveSnapshot.failedPhaseIds,
+          timestamp: new Date().toISOString(),
+        },
+      }).catch(() => {});
+      throw _finalizationFatalErr;
+    }
+
     console.error(
       `[FINALIZATION] Session ${sessionId}: Unhandled exception escaped finalization pipeline — falling through to advisory-recovery: ${_fatalErrMsg}`,
     );
@@ -10507,7 +10577,10 @@ Return ONLY the question text, nothing else.`,
         details: {
           error: _fatalErrMsg.slice(0, 500),
           severity: "critical",
-          recovery: "advisory_fallthrough",
+          recovery: _fatalCollectiveSnapshot && _fatalCollectiveSnapshot.status !== "complete"
+            ? "partial_collective_advisory_fallthrough"
+            : "advisory_fallthrough",
+          collectivePlanExecutionStatus: _fatalCollectiveSnapshot?.status ?? null,
           timestamp: new Date().toISOString(),
         },
       });
@@ -11088,6 +11161,12 @@ export interface RunSessionToCompletionResult {
    * Implies finalized=false and hardlocked=false.
    */
   deferredToPeer?: boolean;
+  /**
+   * True when execution ended through an honestly-labelled partial collective
+   * rescue. The answer may be deliverable advisory, but the caller must not
+   * treat the collective phase plan as complete.
+   */
+  partialCollectiveExecution?: boolean;
 }
 
 /**
@@ -11296,13 +11375,13 @@ export async function runSessionToCompletion(
   // Acquire a durable pre-phase liveness lease before any long execution-engine
   // preflight/DG/governor work.  The ghost watchdog observes this audit action
   // cross-process, so legitimate zero-phase work cannot be mistaken for a ghost.
-  const executionHeartbeat = await startExecutionHeartbeat(
+  let executionHeartbeat = await startExecutionHeartbeat(
     sessionId,
     entry => storage.createAuditLog(entry),
     { source: "runSessionToCompletion" },
   );
 
-  let firstGroupDispatchObserved = false;
+  let awaitingGroupDispatch = true;
   const callerOnGroupHeartbeat = opts?.onGroupHeartbeat;
   const heartbeatAwareOpts: RunToCompletionOpts = {
     ...(opts ?? {}),
@@ -11322,8 +11401,8 @@ export async function runSessionToCompletion(
         },
       });
 
-      if (!firstGroupDispatchObserved) {
-        firstGroupDispatchObserved = true;
+      if (awaitingGroupDispatch) {
+        awaitingGroupDispatch = false;
         executionHeartbeat.stop();
       }
 
@@ -11340,12 +11419,152 @@ export async function runSessionToCompletion(
   };
 
   try {
-    // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
-    // so concurrent sessions never contaminate each other's LLM-call tallies.
+    // Task #765: wrap each execution attempt in a per-session AsyncLocalStorage
+    // counter. A narrowly classified transient infrastructure read/stream error
+    // may resume from the durable currentPhaseIndex; application/invariant errors
+    // are never retried here.
     const { runWithLlmCallCounter } = await import("./providers");
-    return await runWithLlmCallCounter(() => runSessionToCompletionInner(
-      sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, heartbeatAwareOpts,
-    ));
+    const {
+      getRuntimeErrorDetails,
+      isRetryableTransientInfrastructureError,
+    } = await import("./transient-infrastructure-retry");
+    const {
+      computeCollectiveResumeIndex,
+      deriveCollectivePlanExecutionSnapshotFromRecords,
+      readCollectivePhasePlan,
+    } = await import("./collective-plan-authority");
+    const maxCoordinatorAttempts = 3;
+
+    return await runWithLlmCallCounter(async () => {
+      for (let attempt = 1; attempt <= maxCoordinatorAttempts; attempt++) {
+        try {
+          return await runSessionToCompletionInner(
+            sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, heartbeatAwareOpts,
+          );
+        } catch (error) {
+          const details = getRuntimeErrorDetails(error);
+          const retryable = isRetryableTransientInfrastructureError(error);
+          const aborted = signal?.aborted === true || details.errorClass === "AbortError";
+          if (!retryable || aborted) throw error;
+
+          const [live, executions, auditEvents] = await Promise.all([
+            storage.getSession(sessionId).catch(() => null),
+            storage.getPhaseExecutions(sessionId).catch(() => []),
+            storage.getAuditLogs(sessionId, 5000).catch(() => []),
+          ]);
+          const plan = readCollectivePhasePlan(live?.adaptiveIntelligence);
+          const snapshot = deriveCollectivePlanExecutionSnapshotFromRecords({
+            plan,
+            phaseExecutions: executions,
+            auditEvents,
+            failureKind: "infra",
+            source: attempt < maxCoordinatorAttempts
+              ? "collective_execution_coordinator_retry"
+              : "collective_execution_coordinator_retry_exhausted",
+            error: { ...details, source: "runSessionToCompletion" },
+          });
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            collectivePlanExecution: snapshot as unknown as Record<string, unknown>,
+            lastCollectiveInfraRetry: {
+              attempt,
+              maxAttempts: maxCoordinatorAttempts,
+              ...details,
+              at: new Date().toISOString(),
+            },
+          }).catch(() => {});
+
+          const terminal = !!live && [
+            "completed", "completed_with_errors", "failed", "hardlocked",
+            "hardlocked_reviewable", "knowledge_gap",
+          ].includes(live.status);
+          const canResume =
+            attempt < maxCoordinatorAttempts &&
+            !terminal &&
+            plan !== null &&
+            snapshot.status !== "complete";
+
+          if (!canResume) {
+            await storage.createAuditLog({
+              sessionId,
+              action: "collective_plan_infra_abort",
+              details: snapshot as unknown as Record<string, unknown>,
+            }).catch(() => {});
+
+            // Retry exhaustion is resolved before the route-level IIFE catch can
+            // misclassify a partial execution as a generic failed run. Preserve
+            // the useful phase artifact when possible, but stamp the incomplete
+            // collective execution first so CPA/finalization can only publish it
+            // as advisory rescue — never as full collective completion.
+            if (plan && snapshot.status !== "complete") {
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                collectivePlanExecution: snapshot as unknown as Record<string, unknown>,
+                collectivePlanExecutionStatus: snapshot.status,
+                synthesisStatus: "skipped_with_reason",
+                synthesisSkippedReason: "collective_plan_partial_infra_abort",
+                synthesisMs: 0,
+              }).catch(() => {});
+              try {
+                const { applyFinalizationGate } = await import("./finalization-gate");
+                await applyFinalizationGate(sessionId, { allowModelRecovery: false });
+                return {
+                  finalized: true,
+                  hardlocked: false,
+                  partialCollectiveExecution: true,
+                  phaseEvents: [],
+                };
+              } catch (partialGateError) {
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "collective_plan_partial_rescue_failed",
+                  details: {
+                    ...snapshot,
+                    error: null,
+                    rescueError: partialGateError instanceof Error
+                      ? partialGateError.message
+                      : String(partialGateError),
+                  },
+                }).catch(() => {});
+              }
+            }
+            throw error;
+          }
+
+          const resumeIndex = computeCollectiveResumeIndex(
+            plan.phaseIds,
+            snapshot.completedPhaseIds,
+          );
+          await storage.updateSessionStatus(sessionId, "in_progress", resumeIndex);
+          await storage.createAuditLog({
+            sessionId,
+            action: "collective_plan_transient_infra_retry",
+            details: {
+              attempt,
+              nextAttempt: attempt + 1,
+              maxAttempts: maxCoordinatorAttempts,
+              resumeIndex,
+              completedPhaseIds: snapshot.completedPhaseIds,
+              missingPhaseIds: snapshot.missingPhaseIds,
+              errorClass: details.errorClass,
+              errorCode: details.errorCode,
+              errorMessage: details.errorMessage.slice(0, 1000),
+              stackPreview: details.stackPreview,
+            },
+          }).catch(() => {});
+
+          clearSessionCache(sessionId);
+          executionHeartbeat.stop();
+          executionHeartbeat = await startExecutionHeartbeat(
+            sessionId,
+            entry => storage.createAuditLog(entry),
+            { source: `collective_execution_resume_${attempt + 1}` },
+          );
+          awaitingGroupDispatch = true;
+          await new Promise<void>((resolve) => setTimeout(resolve, 100 * attempt));
+        }
+      }
+      throw new Error(`[COLLECTIVE-PLAN] Session ${sessionId}: coordinator retry loop exhausted without result`);
+    });
+
   } finally {
     // Idempotent: clears the interval on every pre-dispatch return/throw and is
     // already stopped once first group dispatch transfers liveness ownership.
@@ -11373,7 +11592,191 @@ async function runSessionToCompletionInner(
   // real parallel dispatch via Promise.all without further controller changes.
   const { computeParallelGroups } = await import("./phase-dependency-map");
   const { getActiveLlmCallCount } = await import("./providers");
-  const _sessionAtLoopStart = await getCachedSession(sessionId);
+  const {
+    deriveCollectiveExecutionFacts,
+    deriveCollectivePlanExecutionSnapshotFromRecords,
+    extendCollectivePhasePlan,
+    readCollectivePhasePlan,
+    reconcilePhaseRouteToCollectivePlan,
+  } = await import("./collective-plan-authority");
+  const {
+    getRuntimeErrorDetails,
+    isRetryableTransientInfrastructureError,
+    withTransientInfrastructureRetry,
+  } = await import("./transient-infrastructure-retry");
+
+  const _readExecutionSession = async (source: string) =>
+    withTransientInfrastructureRetry(
+      async () => {
+        // Force each retry to perform a fresh durable read. A stale cache entry
+        // cannot prove liveness or execution ownership after an I/O fault.
+        clearSessionCache(sessionId);
+        return await getCachedSession(sessionId);
+      },
+      {
+        source,
+        maxAttempts: 3,
+        baseDelayMs: 75,
+        onRetry: async (details) => {
+          console.warn(
+            `[COLLECTIVE-PLAN] Session ${sessionId}: transient session read failed ` +
+            `at ${source}; retry ${details.attempt + 1}/${details.maxAttempts}: ` +
+            `${details.errorCode ?? details.errorClass}: ${details.errorMessage}`,
+          );
+          await storage.createAuditLog({
+            sessionId,
+            action: "collective_plan_session_read_retry",
+            details: {
+              source,
+              attempt: details.attempt,
+              maxAttempts: details.maxAttempts,
+              delayMs: details.delayMs,
+              errorClass: details.errorClass,
+              errorCode: details.errorCode,
+              errorMessage: details.errorMessage.slice(0, 1000),
+              stackPreview: details.stackPreview,
+            },
+          }).catch(() => {});
+        },
+      },
+    );
+
+  const _sessionAtLoopStart = await _readExecutionSession("phase_loop_start");
+  let _collectivePlanRuntime = readCollectivePhasePlan(_sessionAtLoopStart?.adaptiveIntelligence);
+  if (_collectivePlanRuntime) {
+    const _routeReconciliation = reconcilePhaseRouteToCollectivePlan(phaseRoute, _collectivePlanRuntime);
+    if (_routeReconciliation.drifted) {
+      phaseRoute = _routeReconciliation.phaseIds;
+      await storage.updateSessionPhaseRoute(sessionId, phaseRoute);
+      clearSessionCache(sessionId);
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_route_reconciled",
+        details: {
+          source: "runSessionToCompletionInner",
+          addedByAuthority: _routeReconciliation.addedByAuthority,
+          removedByAuthority: _routeReconciliation.removedByAuthority,
+          authoritativePhaseIds: phaseRoute,
+        },
+      });
+    } else {
+      phaseRoute = _routeReconciliation.phaseIds;
+    }
+  }
+
+  const [_initialPhaseExecutions, _initialAuditEvents] = await Promise.all([
+    storage.getPhaseExecutions(sessionId).catch(() => []),
+    storage.getAuditLogs(sessionId, 5000).catch(() => []),
+  ]);
+  const _initialExecutionFacts = deriveCollectiveExecutionFacts(
+    _initialPhaseExecutions,
+    _initialAuditEvents,
+  );
+  const _durablyCompletedPhaseIds = new Set(_initialExecutionFacts.completedPhaseIds);
+
+  const _buildCollectiveExecutionSnapshot = async (
+    source: string,
+    failureKind: "infra" | "phase" | null = null,
+    error: CollectivePlanErrorEvidence | null = null,
+  ) => {
+    const [executions, auditLogs] = await Promise.all([
+      storage.getPhaseExecutions(sessionId).catch(() => []),
+      storage.getAuditLogs(sessionId, 5000).catch(() => []),
+    ]);
+    return deriveCollectivePlanExecutionSnapshotFromRecords({
+      plan: _collectivePlanRuntime,
+      phaseExecutions: executions,
+      auditEvents: auditLogs,
+      failureKind,
+      source,
+      error,
+    });
+  };
+
+  const _persistCollectiveExecutionSnapshot = async (
+    source: string,
+    failureKind: "infra" | "phase" | null = null,
+    error: CollectivePlanErrorEvidence | null = null,
+  ) => {
+    const snapshot = await _buildCollectiveExecutionSnapshot(source, failureKind, error);
+    await patchAdaptiveIntelligence(sessionId, {
+      collectivePlanExecution: snapshot as unknown as Record<string, unknown>,
+    }).catch(() => {});
+    await storage.createAuditLog({
+      sessionId,
+      action: "collective_plan_execution_status",
+      details: snapshot as unknown as Record<string, unknown>,
+    }).catch(() => {});
+    return snapshot;
+  };
+
+  const _persistAuthoritativeRouteExtension = async (
+    candidateRoute: string[],
+    addedPhaseIds: string[],
+    source: string,
+    triggeringEvidence: string[],
+    reason: string,
+  ): Promise<string[]> => {
+    if (!_collectivePlanRuntime) {
+      await storage.updateSessionPhaseRoute(sessionId, candidateRoute);
+      clearSessionCache(sessionId);
+      return candidateRoute;
+    }
+    const requestedPhaseIds = [...new Set(addedPhaseIds)]
+      .filter((phaseId) => !_collectivePlanRuntime!.phaseIds.includes(phaseId));
+    if (requestedPhaseIds.length === 0) {
+      const reconciled = reconcilePhaseRouteToCollectivePlan(candidateRoute, _collectivePlanRuntime);
+      if (reconciled.drifted) {
+        await storage.updateSessionPhaseRoute(sessionId, reconciled.phaseIds);
+        clearSessionCache(sessionId);
+      }
+      return reconciled.phaseIds;
+    }
+    const nextPlan = extendCollectivePhasePlan(_collectivePlanRuntime, {
+      requestId: `session-${sessionId}-${source}-${Date.now()}`,
+      authority: "runtime_materiality",
+      sourceComponent: source,
+      phaseIds: requestedPhaseIds,
+      candidatePhaseIds: candidateRoute,
+      triggeringEvidence,
+      reason,
+      requestedAt: new Date().toISOString(),
+    });
+    // Persist the plan first. If the process dies between these writes, the next
+    // execution owner reconciles sessions.phase_route back to the plan rather
+    // than losing a newly material perspective.
+    await patchAdaptiveIntelligence(sessionId, {
+      collectivePhasePlan: nextPlan as unknown as Record<string, unknown>,
+    });
+    const reconciled = reconcilePhaseRouteToCollectivePlan(candidateRoute, nextPlan);
+    await storage.updateSessionPhaseRoute(sessionId, reconciled.phaseIds);
+    clearSessionCache(sessionId);
+    _collectivePlanRuntime = nextPlan;
+    await storage.createAuditLog({
+      sessionId,
+      action: "collective_plan_runtime_extended",
+      details: { source, addedPhaseIds: requestedPhaseIds, triggeringEvidence, reason, phaseIds: reconciled.phaseIds },
+    }).catch(() => {});
+    return reconciled.phaseIds;
+  };
+
+  const _persistCollectiveInfraAbort = async (source: string, error: unknown) => {
+    const details = getRuntimeErrorDetails(error);
+    const errorEvidence: CollectivePlanErrorEvidence = {
+      ...details,
+      source,
+    };
+    await _persistCollectiveExecutionSnapshot(source, "infra", errorEvidence);
+    await storage.createAuditLog({
+      sessionId,
+      action: "collective_plan_infra_abort",
+      details: {
+        source,
+        ...details,
+      },
+    }).catch(() => {});
+  };
+
   const _sealedPlan = ((_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
     ?.executionPlan as SessionExecutionPlan | null | undefined) ?? null;
   const _prerequisites = new Map(
@@ -11596,7 +11999,13 @@ async function runSessionToCompletionInner(
     }
     _cumulativePhaseCount = _groupCumulativeEnd;
 
-    const currentSession = await getCachedSession(sessionId);
+    let currentSession;
+    try {
+      currentSession = await _readExecutionSession(`phase_group_start:${group[0] ?? "unknown"}`);
+    } catch (error) {
+      await _persistCollectiveInfraAbort(`phase_group_start:${group[0] ?? "unknown"}`, error);
+      throw error;
+    }
     if (
       !currentSession ||
       currentSession.status === "hardlocked" ||
@@ -11622,10 +12031,15 @@ async function runSessionToCompletionInner(
     // the remaining members.  _effectiveGroup is a suffix of `group`;
     // _effectiveGroupStart is the route index of its first element.
     const _firstUnexecutedK = Math.max(0, _basePhaseIndex - _groupRouteStart);
-    const _effectiveGroup = _firstUnexecutedK > 0 ? group.slice(_firstUnexecutedK) : group;
-    const _effectiveGroupStart = _groupRouteStart + _firstUnexecutedK;
+    const _indexEligibleGroup = _firstUnexecutedK > 0 ? group.slice(_firstUnexecutedK) : group;
+    const _effectiveGroup = _indexEligibleGroup.filter(
+      (phaseId) => !_durablyCompletedPhaseIds.has(phaseId),
+    );
+    const _effectiveGroupStart = _effectiveGroup.length > 0
+      ? _groupRouteStart + group.indexOf(_effectiveGroup[0])
+      : _groupRouteStart + _firstUnexecutedK;
     if (_effectiveGroup.length === 0) {
-      // All members already completed; skip the group.
+      // Durable completion receipts outrank a stale coordinator index.
       continue;
     }
 
@@ -11661,30 +12075,30 @@ async function runSessionToCompletionInner(
       }
       if (opts.prePhaseGuard) {
         for (let _pgK = 0; _pgK < _effectiveGroup.length; _pgK++) {
-          const _pgPhaseId = _effectiveGroup[_pgK];
-          const _pgDecision = await opts.prePhaseGuard(
-            _pgPhaseId,
-            _effectiveGroupStart + _pgK,
-          ).catch(() => "continue" as const);
-          if (_pgDecision === "abort") {
-            clearSessionCache(sessionId);
-            return {
-              finalized: false,
-              hardlocked: true,
-              hardlockReason: `prePhaseGuard aborted ${_pgPhaseId}`,
-              phaseEvents,
-            };
-          }
-          if (_pgDecision === "restart") {
-            clearSessionCache(sessionId);
-            return {
-              finalized: false,
-              hardlocked: false,
-              restartRequested: true,
-              phaseEvents,
-            };
-          }
+        const _pgPhaseId = _effectiveGroup[_pgK];
+        const _pgDecision = await opts.prePhaseGuard(
+          _pgPhaseId,
+          _effectiveGroupStart + _pgK,
+        ).catch(() => "continue" as const);
+        if (_pgDecision === "abort") {
+          clearSessionCache(sessionId);
+          return {
+            finalized: false,
+            hardlocked: true,
+            hardlockReason: `prePhaseGuard aborted ${_pgPhaseId}`,
+            phaseEvents,
+          };
         }
+        if (_pgDecision === "restart") {
+          clearSessionCache(sessionId);
+          return {
+            finalized: false,
+            hardlocked: false,
+            restartRequested: true,
+            phaseEvents,
+          };
+        }
+      }
       }
     }
 
@@ -11803,6 +12217,13 @@ async function runSessionToCompletionInner(
                 groupResults.push(settled.value);
               } else {
                 const phaseErr = settled.reason;
+                // A narrowly transient infrastructure read/stream error must
+                // escape to the outer resume loop before the safety net writes
+                // any terminal state. The safety net remains authoritative for
+                // route faults and exhausted/non-retryable infrastructure faults.
+                if (isRetryableTransientInfrastructureError(phaseErr)) {
+                  throw phaseErr;
+                }
                 const outcome = await handlePhaseLoopFailure({
                   sessionId,
                   err: phaseErr,
@@ -11843,6 +12264,9 @@ async function runSessionToCompletionInner(
                 groupResults.push(_tailResult);
                 if (_tailResult.hardlocked) break;
               } catch (tailErr) {
+                if (isRetryableTransientInfrastructureError(tailErr)) {
+                  throw tailErr;
+                }
                 const outcome = await _hplf({
                   sessionId,
                   err: tailErr,
@@ -11922,7 +12346,26 @@ async function runSessionToCompletionInner(
             }
           }
         } finally {
-          await storage.releaseSessionLock(sessionId);
+          try {
+            await storage.releaseSessionLock(sessionId);
+          } catch (releaseError) {
+            const releaseDetails = getRuntimeErrorDetails(releaseError);
+            console.error(
+              `[PARALLEL-DISPATCH] Session ${sessionId}: group lock release failed after completed group: ` +
+              `${releaseDetails.errorCode ?? releaseDetails.errorClass}: ${releaseDetails.errorMessage}`,
+            );
+            await storage.createAuditLog({
+              sessionId,
+              action: "parallel_group_lock_release_failed",
+              details: {
+                group: _effectiveGroup,
+                groupStartIndex: _effectiveGroupStart,
+                ...releaseDetails,
+              },
+            }).catch(() => {});
+            // DatabaseStorage's lock is process-local and release is idempotent.
+            // Do not discard completed phase work because a cleanup hook failed.
+          }
         }
       }
     }
@@ -11948,6 +12391,9 @@ async function runSessionToCompletionInner(
       try {
         groupResults.push(await runOneSingle(phaseId));
       } catch (phaseErr: unknown) {
+        if (isRetryableTransientInfrastructureError(phaseErr)) {
+          throw phaseErr;
+        }
         const { handlePhaseLoopFailure } = await import("./phase-loop-safety-net");
         const { EnrichedInfraFailure } = await import("./phase-loop-error-classifier");
 
@@ -12004,7 +12450,10 @@ async function runSessionToCompletionInner(
         durationMs: r.durationMs,
         llmCalls: r.llmCalls,
       });
-      if (r.status === "passed") _hadAnyRealProgress = true;
+      if (r.status === "passed") {
+        _hadAnyRealProgress = true;
+        _durablyCompletedPhaseIds.add(r.phaseId);
+      }
       if (r.isLockContention) _hadLockContention = true;
       if (r.status === "failed" && !r.isLockContention) _hadAnyNonLockFailure = true;
       if (r.hardlocked) {
@@ -12044,11 +12493,16 @@ async function runSessionToCompletionInner(
         );
 
         if (_expoGroupResult.routeExtended) {
-          _expoDynamicRoute = _expoGroupResult.newRoute;
-          await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
-          // D2 cache fix: invalidate the per-phase snapshot so the next getCachedSession
-          // call reads the newly written route rather than the pre-adaptation snapshot.
-          clearSessionCache(sessionId);
+          _expoDynamicRoute = await _persistAuthoritativeRouteExtension(
+            _expoGroupResult.newRoute,
+            _expoGroupResult.additionalPhaseIds,
+            "expo_on_group_complete",
+            [
+              `completedGroup=${_expoPassedIds.join(",")}`,
+              `groupIndex=${_expoGroupsDoneCount - 1}`,
+            ],
+            "Expo convergence found additional perspectives material after the completed group.",
+          );
           // Push singleton groups for each new phase so the for...of iteration
           // picks them up. Array iterator visits newly pushed items (V8 behaviour
           // confirmed; ECMAScript Array Iterator reads array.length per step).
@@ -12086,10 +12540,16 @@ async function runSessionToCompletionInner(
             _expoRemainingBudget,
           );
           if (_expoConvResult.additionalPhaseIds.length > 0) {
-            _expoDynamicRoute = _expoConvResult.newRoute;
-            await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
-            // D2 cache fix: invalidate after convergence-gate route extension.
-            clearSessionCache(sessionId);
+            _expoDynamicRoute = await _persistAuthoritativeRouteExtension(
+              _expoConvResult.newRoute,
+              _expoConvResult.additionalPhaseIds,
+              "expo_pre_synthesis_convergence",
+              [
+                `decision=${_expoConvResult.decision}`,
+                ..._expoConvResult.disclosedUncertainties.slice(0, 8),
+              ],
+              "Pre-synthesis convergence identified unresolved material perspectives.",
+            );
             for (const pid of _expoConvResult.additionalPhaseIds) {
               // Dedup: same guard as onGroupComplete injection — never double-queue.
               if (!groups.some((g: string[]) => g.includes(pid)) && !_expoCompletedPhaseIds.has(pid)) {
@@ -12223,7 +12683,16 @@ async function runSessionToCompletionInner(
               }
             }
             if (_adaptFeasible) {
-              _expoDynamicRoute = _govResult.newRoute;
+              _expoDynamicRoute = await _persistAuthoritativeRouteExtension(
+                _govResult.newRoute,
+                _govResult.adaptation.added,
+                "governor_route_adaptation",
+                [
+                  `triggerPhase=${_r.phaseId}`,
+                  ..._govResult.adaptation.reasons.slice(0, 8),
+                ],
+                "Governor adaptation identified additional material perspectives without removing the sealed plan.",
+              );
               // Mid-run escalation trace
               if (_govResult.midRunEscalation?.fired) {
                 storage.mergeRoutingDecisionTrace(sessionId, {
@@ -12232,10 +12701,6 @@ async function runSessionToCompletionInner(
                   finalRoute: _govResult.midRunEscalation.escalatedRouteLabel,
                 }).catch((_te: unknown) => console.warn(`[EXECUTOR] mid-run escalation trace failed sid=${sessionId}:`, _te));
               }
-              await storage.updateSessionPhaseRoute(sessionId, _expoDynamicRoute);
-              // D2 cache fix: invalidate after governor mid-run route adaptation so subsequent
-              // getCachedSession reads see the updated phaseRoute rather than the pre-adapt snapshot.
-              clearSessionCache(sessionId);
               await storage.createAuditLog({
                 sessionId,
                 action: "route_adaptation",
@@ -12274,17 +12739,64 @@ async function runSessionToCompletionInner(
     }
   }
 
-  const finalSession = await getCachedSession(sessionId);
+  let finalSession;
+  try {
+    finalSession = await _readExecutionSession("phase_loop_complete_read");
+  } catch (error) {
+    await _persistCollectiveInfraAbort("phase_loop_complete_read", error);
+    throw error;
+  }
   if (!finalSession) {
     throw new Error(`[RUN-TO-COMPLETION] Session ${sessionId} not found after phase loop`);
   }
 
   if (finalSession.status === "completed") {
+    if (_collectivePlanRuntime) {
+      const _terminalCollectiveSnapshot = await _persistCollectiveExecutionSnapshot(
+        "phase_loop_terminal_session_check",
+      );
+      if (_terminalCollectiveSnapshot.status !== "complete") {
+        const _partialTerminalSnapshot = await _persistCollectiveExecutionSnapshot(
+          "phase_loop_terminal_session_incomplete",
+          "phase",
+        );
+        await patchAdaptiveIntelligence(sessionId, {
+          collectivePlanExecutionStatus: _partialTerminalSnapshot.status,
+        }).catch(() => {});
+        await storage.createAuditLog({
+          sessionId,
+          action: "collective_plan_terminal_session_incomplete",
+          details: _partialTerminalSnapshot as unknown as Record<string, unknown>,
+        }).catch(() => {});
+        return {
+          finalized: true,
+          hardlocked: false,
+          partialCollectiveExecution: true,
+          phaseEvents,
+        };
+      }
+    }
     return { finalized: true, hardlocked: false, phaseEvents };
   }
 
   if (finalSession.status !== "in_progress") {
     console.error(`[RUN-TO-COMPLETION] Session ${sessionId}: unexpected terminal status "${finalSession.status}" after phase loop — cannot finalize`);
+    if (_collectivePlanRuntime) {
+      const _partialTerminalSnapshot = await _persistCollectiveExecutionSnapshot(
+        `phase_loop_unexpected_terminal:${finalSession.status}`,
+        "phase",
+      );
+      await patchAdaptiveIntelligence(sessionId, {
+        collectivePlanExecutionStatus: _partialTerminalSnapshot.status,
+      }).catch(() => {});
+      return {
+        finalized: true,
+        hardlocked: false,
+        partialCollectiveExecution: true,
+        unexpectedStatus: finalSession.status,
+        phaseEvents,
+      };
+    }
     return { finalized: false, hardlocked: false, unexpectedStatus: finalSession.status, phaseEvents };
   }
 
@@ -12303,6 +12815,56 @@ async function runSessionToCompletionInner(
     );
     clearSessionCache(sessionId);
     return { finalized: false, hardlocked: false, deferredToPeer: true, phaseEvents };
+  }
+
+  let _preSynthesisCollectiveSnapshot = await _persistCollectiveExecutionSnapshot(
+    "phase_loop_before_synthesis",
+  );
+  if (_collectivePlanRuntime && _preSynthesisCollectiveSnapshot.status !== "complete") {
+    _preSynthesisCollectiveSnapshot = await _persistCollectiveExecutionSnapshot(
+      "phase_loop_incomplete_before_synthesis",
+      "phase",
+    );
+    console.error(
+      `[COLLECTIVE-PLAN] Session ${sessionId}: refusing full synthesis with ` +
+      `${_preSynthesisCollectiveSnapshot.missingPhaseIds.length} planned phase(s) incomplete`,
+    );
+    await patchAdaptiveIntelligence(sessionId, {
+      collectivePlanExecution: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
+      collectivePlanExecutionStatus: _preSynthesisCollectiveSnapshot.status,
+      synthesisStatus: "skipped_with_reason",
+      synthesisSkippedReason: "collective_plan_incomplete_before_synthesis",
+      synthesisMs: 0,
+    }).catch(() => {});
+    await storage.createAuditLog({
+      sessionId,
+      action: "collective_plan_incomplete_before_synthesis",
+      details: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
+    }).catch(() => {});
+    try {
+      const { applyFinalizationGate } = await import("./finalization-gate");
+      await applyFinalizationGate(sessionId, { allowModelRecovery: false });
+      return {
+        finalized: true,
+        hardlocked: false,
+        partialCollectiveExecution: true,
+        phaseEvents,
+      };
+    } catch (partialGateError) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_partial_rescue_failed",
+        details: {
+          ..._preSynthesisCollectiveSnapshot,
+          error: null,
+          source: "phase_loop_incomplete_before_synthesis",
+          rescueError: partialGateError instanceof Error
+            ? partialGateError.message
+            : String(partialGateError),
+        },
+      }).catch(() => {});
+      throw partialGateError;
+    }
   }
 
   const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, externalSignal: signal });
@@ -15275,7 +15837,7 @@ async function advanceSessionInner(
         // ensuring a write failure never silently allows an uncertified tombstone.
         await patchAdaptiveIntelligence(sessionId, { hadEcreDegradation: true });
       }
-      await storage.updatePhaseExecution(phaseExec.id, ecreDegraded ? "degraded" : "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider);
+      await storage.updatePhaseExecution(phaseExec.id, ecreDegraded ? "degraded" : "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider, undefined, undefined, undefined, "canonical");
       await legacyWritePhaseProgressStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, ecreDegraded ? "phase_degraded" : "phase_passed", {
         phaseId: "phase_9b",
@@ -15447,7 +16009,7 @@ async function advanceSessionInner(
       const outputHash15b = hashText(output);
       const phase15bStepHash = computeCanonicalStepHash(prevHash15b, "phase_15b", inputHash15b, outputHash15b, ts15b, provider);
       const phase15bStepHashTs = String(ts15b);
-      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs, inputHash15b, outputHash15b, CURRENT_PROOF_VERSION, provider);
+      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs, inputHash15b, outputHash15b, CURRENT_PROOF_VERSION, provider, undefined, undefined, undefined, "canonical");
       await legacyWritePhaseProgressStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_15b",
@@ -16353,6 +16915,7 @@ async function advanceSessionInner(
             undefined, undefined, undefined,
             semanticResult.coherenceScore,
             semanticResult.verdict,
+            "canonical",
           );
         }
 

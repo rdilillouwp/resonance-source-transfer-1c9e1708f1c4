@@ -582,7 +582,7 @@ export interface IStorage {
   repairNullPublicationStates(repairs: Array<{ id: number; targetPublicationState: string }>): Promise<number>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
-  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string): Promise<PhaseExecution>;
+  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
@@ -3277,14 +3277,26 @@ export class DatabaseStorage implements IStorage {
         providerUsed: execution.providerUsed,
         executionUnitId: execution.executionUnitId,
         executionMode: execution.executionMode,
+        phaseAttemptId: execution.phaseAttemptId,
+        executionRunId: execution.executionRunId,
+        attemptOrdinal: execution.attemptOrdinal,
+        supersededByAttemptId: execution.supersededByAttemptId,
+        terminalAttemptStatus: execution.terminalAttemptStatus,
         updatedAt: new Date(),
       },
     }).returning();
     return created;
   }
 
-  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string): Promise<PhaseExecution> {
+  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null): Promise<PhaseExecution> {
+    // A terminal-looking executor status is provisional until semantic rerun /
+    // verification and phase completion have settled.  Callers must explicitly
+    // mark the winning attempt canonical (or an earlier attempt superseded);
+    // storage must never infer that disposition from `status` alone.
     const setData: Record<string, unknown> = { status, retries, updatedAt: new Date() };
+    if (terminalAttemptStatus !== undefined) {
+      setData.terminalAttemptStatus = terminalAttemptStatus;
+    }
     if (externalConstraintRetries !== undefined) {
       setData.externalConstraintRetries = externalConstraintRetries;
     }

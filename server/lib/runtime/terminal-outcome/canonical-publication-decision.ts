@@ -76,6 +76,13 @@ import { stripUserSourcedInferredLabels } from "../output/banned-language-filter
 import { hasTrustedCompletedSynthesis, hasTrustedSynthesisStarted } from "../synthesis-state";
 import { abortSessionExecution } from "../session-execution-abort";
 import {
+  deriveCollectivePlanExecutionSnapshot,
+  deriveCollectivePlanExecutionSnapshotFromRecords,
+  readCollectivePhasePlan,
+  readCollectivePlanExecutionSnapshot,
+  type CollectivePlanExecutionSnapshot,
+} from "../collective-plan-authority";
+import {
   buildDurableDeliveryCandidate,
   readDurableDeliveryCandidate,
   readTerminalGeneration,
@@ -258,6 +265,15 @@ export interface TerminalDecisionEvidence {
    * CPA path cannot re-certify through a side-door when the legacy gate is bypassed.
    */
   hadEcreDegradation?: boolean;
+  /**
+   * Exact completion state of the persisted collective phase plan. A partial
+   * execution can still produce a useful advisory rescue, but it can never be
+   * mistaken for a fully completed or certified collective run.
+   */
+  collectivePlanExecution?: CollectivePlanExecutionSnapshot | null;
+  /** True when the session carries a persisted collective plan. Missing or
+   * untrustworthy completion evidence then fails closed instead of certifying. */
+  collectivePlanExpected?: boolean;
 }
 
 // ── Canonical publication decision ────────────────────────────────────────────
@@ -435,6 +451,13 @@ export function decideCanonicalPublication(
   evidence: TerminalDecisionEvidence,
 ): CanonicalPublicationDecision {
   const decidedAt = new Date().toISOString();
+  const _collectivePlanIncomplete =
+    evidence.collectivePlanExpected === true
+      ? !evidence.collectivePlanExecution || evidence.collectivePlanExecution.status !== "complete"
+      : evidence.collectivePlanExecution !== null &&
+        evidence.collectivePlanExecution !== undefined &&
+        evidence.collectivePlanExecution.status !== "not_applicable" &&
+        evidence.collectivePlanExecution.status !== "complete";
 
   // ── Step 1: Required safety response ─────────────────────────────────────
   if (evidence.hardSafetyBlock) {
@@ -465,8 +488,16 @@ export function decideCanonicalPublication(
     // the winning candidate's semanticClass, mirroring the structuralDegraded guard
     // in computeFinalizationGate (finalization-gate.ts ~line 5393).
     const _ecreBlocksCert = evidence.hadEcreDegradation === true;
+    // When the collective plan is complete and expected, a substantive candidate
+    // is certifiable — collective completion proof IS the certification gate for
+    // CEA sessions. Legacy (non-CEA) sessions still require semanticClass="certified".
+    const _collectiveCompletionCertifies =
+      evidence.collectivePlanExpected === true && !_collectivePlanIncomplete;
     const state: "certified" | "advisory" =
-      !_ecreBlocksCert && substantiveCandidate.semanticClass === "certified"
+      !_collectivePlanIncomplete &&
+      !_ecreBlocksCert &&
+      (substantiveCandidate.semanticClass === "certified" ||
+       (_collectiveCompletionCertifies && substantiveCandidate.semanticClass === "substantive"))
         ? "certified"
         : "advisory";
     return {
@@ -475,9 +506,11 @@ export function decideCanonicalPublication(
       selectedArtifactId: substantiveCandidate.artifactId,
       selectedArtifactSource: substantiveCandidate.source,
       selectedBody: substantiveCandidate.body ?? null,
-      reasonCode: _ecreBlocksCert
-        ? "SAFE_SUBSTANTIVE_CANDIDATE_ECRE_TOMBSTONE_ADVISORY"
-        : "SAFE_SUBSTANTIVE_CANDIDATE",
+      reasonCode: _collectivePlanIncomplete
+        ? "ADVISORY_VERIFIED_PHASE_RESCUE"
+        : _ecreBlocksCert
+          ? "SAFE_SUBSTANTIVE_CANDIDATE_ECRE_TOMBSTONE_ADVISORY"
+          : "SAFE_SUBSTANTIVE_CANDIDATE",
       terminalStatus: state === "certified" ? "completed" : "completed_with_errors",
       evidence,
       boundedBody: null,
@@ -679,6 +712,8 @@ export function emptyTerminalDecisionEvidence(
     boundedAnswerPossible: false,
     clarificationPossible: false,
     knowledgeGapSignals: [],
+    collectivePlanExecution: null,
+    collectivePlanExpected: false,
     userInput,
     sessionId,
   };
@@ -1080,6 +1115,7 @@ export function buildTerminalDecisionEvidenceFromSession(
     userInput?: string | null;
     artifactGraph?: ArtifactGraph | null;
     extraCandidates?: CandidateInventoryEntry[];
+    collectivePlanExecutionOverride?: CollectivePlanExecutionSnapshot | null;
   },
 ): TerminalDecisionEvidence {
   const s = asRecord(session) ?? {};
@@ -1368,6 +1404,23 @@ export function buildTerminalDecisionEvidenceFromSession(
   const _rfForSynthReq =
     asNonEmptyString(s.routeFamily) ?? asNonEmptyString(ai.lockedRouteFamily) ?? null;
   const synthesisRequired = _rfForSynthReq !== null || ai.synthesisAttempted === true;
+  const collectivePlan = readCollectivePhasePlan(ai);
+  const persistedCollectivePlanExecution =
+    options?.collectivePlanExecutionOverride !== undefined
+      ? options.collectivePlanExecutionOverride
+      : readCollectivePlanExecutionSnapshot(ai);
+  // Fail closed: once a collective plan exists, absence of trustworthy
+  // completion proof is evidence of an unsettled plan, not permission to
+  // certify. Async publication callers replace this conservative snapshot with
+  // a fresh DB/audit-derived one.
+  const collectivePlanExecution = persistedCollectivePlanExecution ?? (collectivePlan
+    ? deriveCollectivePlanExecutionSnapshot({
+        plan: collectivePlan,
+        completedPhaseIds: [],
+        failedPhaseIds: [],
+        source: "collective_completion_proof_missing",
+      })
+    : null);
 
   return buildTerminalDecisionEvidence({
     sessionId,
@@ -1431,6 +1484,12 @@ export function buildTerminalDecisionEvidenceFromSession(
     // check in computeFinalizationGate (finalization-gate.ts ~line 5381) so the CPA
     // path cannot re-certify a session whose ECRE run was ever degraded.
     hadEcreDegradation: ai.hadEcreDegradation === true,
+    executionSettled: collectivePlanExecution
+      ? collectivePlanExecution.status === "complete"
+      : undefined,
+    unsettledPhaseIds: collectivePlanExecution?.missingPhaseIds ?? undefined,
+    collectivePlanExecution,
+    collectivePlanExpected: collectivePlan !== null,
   });
 }
 
@@ -1684,7 +1743,12 @@ export async function persistCanonicalPublicationDecision(
         durableDeliveryCandidatePersistedAt: _phaseArtifactRescueDdc.createdAt,
         durableDeliveryCandidateSha256: _phaseArtifactRescueDdc.bodySha256,
         advisoryRecoveryOutput: finalAnswer,
-        advisoryRecoveryCause: "fix_c_phase_artifact_recovery",
+        advisoryRecoveryCause:
+          decision.evidence.collectivePlanExecution &&
+          decision.evidence.collectivePlanExecution.status !== "complete" &&
+          decision.evidence.collectivePlanExecution.status !== "not_applicable"
+            ? "partial_collective_execution_phase_artifact_recovery"
+            : "fix_c_phase_artifact_recovery",
       });
     }
 
@@ -1802,6 +1866,8 @@ export async function persistCanonicalPublicationDecision(
     terminalLockAuthority: "canonical_arbiter",
     canonicalPublicationClass: decision.publicationClass,
     canonicalPublicationDecidedAt: decision.decidedAt,
+    collectivePlanExecutionStatus: decision.evidence.collectivePlanExecution?.status ?? null,
+    collectivePlanExecution: decision.evidence.collectivePlanExecution ?? null,
     governanceContractStampedAt: new Date().toISOString(),
   };
 
@@ -1892,6 +1958,12 @@ export async function persistCanonicalPublicationDecision(
     finalStatus: tuple.finalStatus,
     outputStatus: tuple.outputStatus,
     targetStatus: tuple.targetStatus,
+    collectivePlanExecutionStatus: decision.evidence.collectivePlanExecution?.status ?? null,
+    collectivePlanPlannedCount: decision.evidence.collectivePlanExecution?.plannedPhaseIds.length ?? null,
+    collectivePlanCompletedCount: decision.evidence.collectivePlanExecution?.completedPhaseIds.length ?? null,
+    collectivePlanMissingPhaseIds: decision.evidence.collectivePlanExecution?.missingPhaseIds ?? null,
+    collectivePlanFailedPhaseIds: decision.evidence.collectivePlanExecution?.failedPhaseIds ?? null,
+    collectivePlanRerunCount: decision.evidence.collectivePlanExecution?.rerunCount ?? null,
   }).catch((e: unknown) =>
     console.warn(
       `[CPA] session=${sessionId}: canonical_publication_decision_persisted emit failed (non-fatal): ${
@@ -1901,6 +1973,38 @@ export async function persistCanonicalPublicationDecision(
   );
 
   return { sessionId, publicationState: decision.publicationState, canonicalPublicationDecisionId: decisionId };
+}
+
+async function deriveLiveCollectiveExecutionForPublication(
+  storage: IStorage,
+  sessionId: number,
+  session: Record<string, unknown> | null,
+): Promise<CollectivePlanExecutionSnapshot | null> {
+  const ai = asRecord(session?.adaptiveIntelligence) ?? {};
+  const plan = readCollectivePhasePlan(ai);
+  if (!plan) return null;
+  const prior = readCollectivePlanExecutionSnapshot(ai);
+  const [phaseExecutions, auditEvents] = await Promise.all([
+    storage.getPhaseExecutions(sessionId).catch(() => []),
+    storage.getAuditLogs(sessionId, 5000).catch(() => []),
+  ]);
+  const failureKind = prior?.status === "partial_infra_abort"
+    ? "infra"
+    : prior?.status === "partial_phase_failure"
+      ? "phase"
+      : null;
+  const snapshot = deriveCollectivePlanExecutionSnapshotFromRecords({
+    plan,
+    phaseExecutions,
+    auditEvents,
+    failureKind,
+    source: "runCanonicalPublicationForSession",
+    error: prior?.error ?? null,
+  });
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    collectivePlanExecution: snapshot as unknown as Record<string, unknown>,
+  }).catch(() => {});
+  return snapshot;
 }
 
 export async function runCanonicalPublicationForSession(
@@ -1920,10 +2024,17 @@ export async function runCanonicalPublicationForSession(
   };
 }> {
   const session = await storage.getSession(sessionId);
-  const evidence = buildTerminalDecisionEvidenceFromSession(session as unknown as Record<string, unknown> | null, {
+  const sessionRecord = session as unknown as Record<string, unknown> | null;
+  const liveCollectivePlanExecution = await deriveLiveCollectiveExecutionForPublication(
+    storage,
+    sessionId,
+    sessionRecord,
+  );
+  const evidence = buildTerminalDecisionEvidenceFromSession(sessionRecord, {
     userInput: options?.userInput ?? null,
     artifactGraph: options?.artifactGraph ?? null,
     extraCandidates: options?.extraCandidates ?? [],
+    collectivePlanExecutionOverride: liveCollectivePlanExecution,
   });
   // Task #2445 — terminalization eligibility pre-check (single-authority).
   // Uses real artifact evidence from the assembled evidence object (Finding #4).

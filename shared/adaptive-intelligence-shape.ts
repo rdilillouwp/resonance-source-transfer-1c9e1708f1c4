@@ -141,6 +141,14 @@ export interface AdaptiveIntelligenceShape {
   activeCapabilitySet?: Record<string, unknown> | null;
   /** Exact deterministic phase-membership decision used for this session. */
   collectivePhasePlan?: Record<string, unknown> | null;
+  /** Live execution accounting snapshot for the collective plan. */
+  collectivePlanExecution?: Record<string, unknown> | null;
+  /** Terminal status of the collective plan execution (mirrors snapshot.status). */
+  collectivePlanExecutionStatus?: string | null;
+  /** ISO timestamp of the last trustworthy collective completion proof check. */
+  collectiveCompletionProofCheckedAt?: string | null;
+  /** Last infra-retry metadata written by the collective execution coordinator. */
+  lastCollectiveInfraRetry?: Record<string, unknown> | null;
 
   // ─── Cognition / modeling ─────────────────────────────────────────────────
   cognitiveModelingResult?: Record<string, unknown> | null;

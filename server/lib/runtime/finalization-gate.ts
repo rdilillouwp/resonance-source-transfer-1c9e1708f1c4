@@ -133,6 +133,12 @@ import { listDegradedSubsystems } from "./adaptive-subsystem-degradation";
 export { RESCUE_ATTEMPT_FLOOR } from "./rescue-constants";
 import { RESCUE_ATTEMPT_FLOOR } from "./rescue-constants";
 import { assessMaterialFalseAuthorityOrPremise } from "./claim-provenance";
+import {
+  deriveCollectivePlanExecutionSnapshotFromRecords,
+  readCollectivePhasePlan,
+  readCollectivePlanExecutionSnapshot,
+  type CollectivePlanExecutionSnapshot,
+} from "./collective-plan-authority";
 
 /**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
@@ -370,6 +376,65 @@ export async function persistCanonicalTerminalState(
         typeof (_guardSession as unknown as Record<string, unknown>).routeExecutionGeneration === "number"
           ? (_guardSession as unknown as Record<string, unknown>).routeExecutionGeneration as number
           : null;
+
+      // Collective-plan terminal guard. Once a plan exists, missing completion
+      // proof fails closed: derive a fresh snapshot from canonical phase-attempt
+      // rows and post-semantic completion receipts before any terminal tuple is
+      // selected. Intentional optional omissions are not failures because they
+      // are absent from plan.phaseIds.
+      {
+        const {
+          deriveCollectivePlanExecutionSnapshotFromRecords,
+          readCollectivePhasePlan,
+          readCollectivePlanExecutionSnapshot,
+        } = await import("./collective-plan-authority");
+        const _collectivePlan = readCollectivePhasePlan(_guardAi);
+        if (_collectivePlan) {
+          const _priorCollective = readCollectivePlanExecutionSnapshot(_guardAi);
+          const [_collectiveExecutions, _collectiveAuditEvents] = await Promise.all([
+            storage.getPhaseExecutions(sessionId),
+            storage.getAuditLogs(sessionId, 5000),
+          ]);
+          const _failureKind = _priorCollective?.status === "partial_infra_abort"
+            ? "infra"
+            : _priorCollective?.status === "partial_phase_failure"
+              ? "phase"
+              : null;
+          const _collectiveSnapshot = deriveCollectivePlanExecutionSnapshotFromRecords({
+            plan: _collectivePlan,
+            phaseExecutions: _collectiveExecutions,
+            auditEvents: _collectiveAuditEvents,
+            failureKind: _failureKind,
+            source: "persistCanonicalTerminalState_guard",
+            error: _priorCollective?.error ?? null,
+          });
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            collectivePlanExecution: _collectiveSnapshot as unknown as Record<string, unknown>,
+            collectivePlanExecutionStatus: _collectiveSnapshot.status,
+            collectiveCompletionProofCheckedAt: new Date().toISOString(),
+          });
+          if (_collectiveSnapshot.status !== "complete") {
+            if (_effectiveFinalStatus === "certified") {
+              _effectiveFinalStatus = "degraded";
+              _effectiveOutputStatus = "delivered";
+            }
+            await storage.createAuditLog({
+              sessionId,
+              action: "collective_plan_terminal_guard_applied",
+              details: {
+                status: _collectiveSnapshot.status,
+                plannedPhaseIds: _collectiveSnapshot.plannedPhaseIds,
+                completedPhaseIds: _collectiveSnapshot.completedPhaseIds,
+                missingPhaseIds: _collectiveSnapshot.missingPhaseIds,
+                failedPhaseIds: _collectiveSnapshot.failedPhaseIds,
+                rawPhasePassedEventCount: _collectiveSnapshot.rawPhasePassedEventCount,
+                rerunCount: _collectiveSnapshot.rerunCount,
+                certificationBlocked: true,
+              },
+            });
+          }
+        }
+      }
 
       // Non-decision advisory cert guard: personal_advisory_reflection and all other
       // non-decision advisory sessions MUST NOT certify (Task #2192 broadens from PAR-only).
@@ -5911,6 +5976,38 @@ export async function applyFinalizationGate(
     };
   }
 
+  let _collectivePlanExecution: CollectivePlanExecutionSnapshot | null =
+    readCollectivePlanExecutionSnapshot(sessionAI);
+  const _collectivePlan = readCollectivePhasePlan(sessionAI);
+  if (_collectivePlan) {
+    const [phaseExecutions, auditEvents] = await Promise.all([
+      storage.getPhaseExecutions(sessionId).catch(() => []),
+      storage.getAuditLogs(sessionId, 5000).catch(() => []),
+    ]);
+    const priorFailureKind =
+      _collectivePlanExecution?.status === "partial_infra_abort"
+        ? "infra"
+        : _collectivePlanExecution?.status === "partial_phase_failure"
+          ? "phase"
+          : null;
+    _collectivePlanExecution = deriveCollectivePlanExecutionSnapshotFromRecords({
+      plan: _collectivePlan,
+      phaseExecutions,
+      auditEvents,
+      failureKind: priorFailureKind,
+      source: "applyFinalizationGate",
+      error: _collectivePlanExecution?.error ?? null,
+    });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      collectivePlanExecution: _collectivePlanExecution as unknown as Record<string, unknown>,
+    });
+    await storage.createAuditLog({
+      sessionId,
+      action: "collective_plan_finalization_reconciled",
+      details: _collectivePlanExecution as unknown as Record<string, unknown>,
+    }).catch(() => {});
+  }
+
   if (featureFlags.canonicalPublicationAuthorityV1) {
     // [Fix 2] — When the newly synthesized body has not yet been flushed to
     // the session row, runCanonicalPublicationForSession's fresh getSession()
@@ -5965,8 +6062,8 @@ export async function applyFinalizationGate(
       outputStatus: cpaOutputStatus,
       failureReason: decision.publicationState === "failed" ? decision.reasonCode : null,
       details: {
-        completedPhases: 0,
-        requiredPhases: 0,
+        completedPhases: _collectivePlanExecution?.completedPhaseIds.length ?? 0,
+        requiredPhases: _collectivePlanExecution?.plannedPhaseIds.length ?? 0,
         hasPublicDecisionOutput: typeof sessionAI.publicDecisionOutput === "string" && sessionAI.publicDecisionOutput.length > 0,
         hasSynthesizedOutput: !!session?.synthesizedOutput,
         hasStandardOutput: !!session?.standardOutput,
@@ -5977,9 +6074,37 @@ export async function applyFinalizationGate(
         evidenceAlignmentPassed: null,
         epistemicGroundingPassed: null,
         trustInputs: null,
-        executionCoverage: null,
-        certificationForbiddenReasons: decision.publicationState === "certified" ? [] : [decision.reasonCode],
-        forcedDegradedReasons: decision.publicationState === "advisory" ? [decision.reasonCode] : [],
+        executionCoverage: _collectivePlanExecution
+          ? {
+              total_expected_phases: _collectivePlanExecution.plannedPhaseIds.length,
+              executed_phase_ids: _collectivePlanExecution.completedPhaseIds,
+              skipped_phase_ids: _collectivePlanExecution.missingPhaseIds,
+              skipped_required_phase_ids: _collectivePlanExecution.missingPhaseIds,
+              skipped_optional_phase_ids: _collectivePlanExecution.intentionallyOmittedPhaseIds,
+              pre_route_skipped_phase_ids: _collectivePlanExecution.intentionallyOmittedPhaseIds,
+              coverage_ratio: _collectivePlanExecution.completionRatio ?? 0,
+              enforcement_coverage_ratio: _collectivePlanExecution.completionRatio ?? 0,
+              skip_records: [],
+              route_required_enforcement_skipped: _collectivePlanExecution.missingPhaseIds.length > 0,
+              degraded_phase_ids: [],
+            }
+          : null,
+        certificationForbiddenReasons: decision.publicationState === "certified"
+          ? []
+          : [
+              decision.reasonCode,
+              ...(_collectivePlanExecution && _collectivePlanExecution.status !== "complete"
+                ? [`collective_plan_${_collectivePlanExecution.status}`]
+                : []),
+            ],
+        forcedDegradedReasons: decision.publicationState === "advisory"
+          ? [
+              decision.reasonCode,
+              ...(_collectivePlanExecution && _collectivePlanExecution.status !== "complete"
+                ? [`collective_plan_${_collectivePlanExecution.status}`]
+                : []),
+            ]
+          : [],
       },
     };
     await storage.createAuditLog({
@@ -5998,6 +6123,11 @@ export async function applyFinalizationGate(
         eligibleCount: decision.evidence.candidateInventory.filter((c) => c.deliveryEligible).length,
         verifiedPhaseCount: decision.evidence.verifiedPhaseArtifactIds.length,
         qgeArtifactCount: decision.evidence.quantitativeArtifactIds.length,
+        collectivePlanExecutionStatus: decision.evidence.collectivePlanExecution?.status ?? null,
+        collectivePlanPlannedCount: decision.evidence.collectivePlanExecution?.plannedPhaseIds.length ?? null,
+        collectivePlanCompletedCount: decision.evidence.collectivePlanExecution?.completedPhaseIds.length ?? null,
+        collectivePlanMissingPhaseIds: decision.evidence.collectivePlanExecution?.missingPhaseIds ?? null,
+        collectivePlanRerunCount: decision.evidence.collectivePlanExecution?.rerunCount ?? null,
       },
     });
     return cpaResult;

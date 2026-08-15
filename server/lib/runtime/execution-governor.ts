@@ -56,6 +56,8 @@ export interface RouteDetectionResult {
   rationale: string[];
   complexityTier: ComplexityTier;
   routeMutationLog: Record<string, unknown> | null | undefined;
+  /** Typed collective plan; populated by governorDetectRoute when collective routing is active. */
+  collectivePhasePlan?: import("./collective-phase-plan").CollectivePhasePlan | null;
   [key: string]: unknown;
   routeDepthLabel: string;
 }

@@ -1,3 +1,4 @@
+// current reconciliation line
 import type { Express } from "express";
 import type { Server } from "http";
 import { assertSessionInputByteLimit, InputTooLargeError } from "./lib/runtime/input-guard";
@@ -212,6 +213,96 @@ import { seedOfficialBenchmarkCode } from "./lib/seed-benchmark-codes";
  *  (shared/routes.ts) and again as a defense-in-depth truncation in storage and
  *  the retry-synthesis path. Both paths must stay in sync with this value. */
 const MAX_SESSION_INPUT_CHARS = 100_000;
+
+/**
+ * Persist a route change through the collective planner authority.
+ *
+ * Once a session carries collectivePhasePlan, no legacy route builder may write
+ * sessions.phase_route directly. A runtime discovery may add newly material
+ * phases, but it cannot remove a sealed phase or re-add an optional phase that
+ * the planner deliberately omitted.
+ */
+async function persistCollectiveRouteAuthority(input: {
+  sessionId: number;
+  candidatePhaseIds: string[];
+  source: string;
+  planOverride?: import("./lib/runtime/collective-phase-plan").CollectivePhasePlan | null;
+  extensionRequest?: Omit<
+    import("./lib/runtime/collective-plan-authority").CollectivePlanExtensionRequest,
+    "candidatePhaseIds"
+  >;
+}): Promise<{
+  phaseIds: string[];
+  plan: import("./lib/runtime/collective-phase-plan").CollectivePhasePlan | null;
+  addedPhaseIds: string[];
+  removedUnauthorizedPhaseIds: string[];
+}> {
+  const {
+    extendCollectivePhasePlan,
+    readCollectivePhasePlan,
+    reconcilePhaseRouteToCollectivePlan,
+  } = await import("./lib/runtime/collective-plan-authority");
+
+  const session = await storage.getSession(input.sessionId);
+  let plan = input.planOverride ?? readCollectivePhasePlan(session?.adaptiveIntelligence);
+  if (!plan) {
+    await storage.updateSessionPhaseRoute(input.sessionId, input.candidatePhaseIds);
+    return {
+      phaseIds: [...input.candidatePhaseIds],
+      plan: null,
+      addedPhaseIds: [],
+      removedUnauthorizedPhaseIds: [],
+    };
+  }
+
+  const sealed = new Set(plan.phaseIds);
+  const candidateExtras = [...new Set(input.candidatePhaseIds.filter((phaseId) => !sealed.has(phaseId)))];
+  let addedPhaseIds: string[] = [];
+  if (input.extensionRequest) {
+    const requested = [...new Set(input.extensionRequest.phaseIds)];
+    const unauthorizedRequestIds = requested.filter((phaseId) => !candidateExtras.includes(phaseId));
+    if (unauthorizedRequestIds.length > 0) {
+      throw new Error(
+        `[COLLECTIVE_PLAN_EXTENSION_INVALID] requested phase(s) absent from candidate route: ${unauthorizedRequestIds.join(", ")}`,
+      );
+    }
+    plan = extendCollectivePhasePlan(plan, {
+      ...input.extensionRequest,
+      candidatePhaseIds: input.candidatePhaseIds,
+    });
+    addedPhaseIds = requested.filter((phaseId) => !sealed.has(phaseId));
+    await storage.updateSessionAdaptiveIntelligence(input.sessionId, {
+      collectivePhasePlan: plan as unknown as Record<string, unknown>,
+    });
+  }
+
+  const reconciliation = reconcilePhaseRouteToCollectivePlan(input.candidatePhaseIds, plan);
+  await storage.updateSessionPhaseRoute(input.sessionId, reconciliation.phaseIds);
+  await storage.createAuditLog({
+    sessionId: input.sessionId,
+    action: addedPhaseIds.length > 0
+      ? "collective_plan_runtime_extended"
+      : "collective_plan_route_reconciled",
+    details: {
+      source: input.source,
+      extensionRequest: input.extensionRequest ?? null,
+      addedPhaseIds,
+      removedUnauthorizedPhaseIds: reconciliation.removedByAuthority,
+      duplicateCandidatePhaseIds: reconciliation.duplicateCandidatePhaseIds,
+      orderMismatch: reconciliation.orderMismatch,
+      exactMatch: reconciliation.exactMatch,
+      authoritativePhaseIds: reconciliation.phaseIds,
+    },
+  }).catch(() => {});
+
+  return {
+    phaseIds: reconciliation.phaseIds,
+    plan,
+    addedPhaseIds,
+    removedUnauthorizedPhaseIds: reconciliation.removedByAuthority,
+  };
+}
+
 
 // Task #972: Admin-facing serializer for persisted explanation rows. Includes
 // metadata fields the UI needs to render visibility/regenerate controls but
@@ -841,10 +932,9 @@ async function runSequentialLoop(
   const sessionCreatedAt = session?.createdAt ? new Date(session.createdAt).getTime() : Date.now();
   const routeProfile = (session?.routeProfile as string) || "standard";
   const EXTENDED_ROUTE_PROFILES = new Set(["test_mode", "test_mode_full", "sequential_test"]);
-  const SESSION_MAX_RUNTIME_MS = EXTENDED_ROUTE_PROFILES.has(routeProfile)
-    ? 60 * 60 * 1000
-    : 30 * 60 * 1000;
-  // Activity-based inactivity cap (replaces Task #1272 wall-clock cap).
+  // Activity-based inactivity cap. Total wall-clock age is never a termination
+  // condition while durable execution/phase/synthesis/finalization liveness is
+  // fresh. This preserves the heartbeat-governed lifetime contract.
   // Uses session.updatedAt — refreshed every 120s by the phase-controller
   // heartbeat and on every phase completion via touchLastPhaseCompleted /
   // touchSessionHeartbeat. An actively-running session never appears idle.
@@ -932,19 +1022,6 @@ async function runSequentialLoop(
             return; // exit runSequentialLoop before entering the executor
           }
         }
-        if (_preSessElapsed >= SESSION_MAX_RUNTIME_MS) {
-          const _preMaxMin = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
-          console.error(`[SEQ] Session ${sessionId} exceeded maximum runtime of ${_preMaxMin} minutes before executor start — terminating`);
-          // D4 fix: use actual currentPhaseIndex and completed phases from the live session
-          // instead of the previous hardcoded phaseIndex:0, completedPhases:[].
-          const _timeoutPhaseIdx = _preSession.currentPhaseIndex ?? 0;
-          const _timeoutCompletedPhases = (_preSession.phaseRoute ?? []).slice(0, _timeoutPhaseIdx);
-          await storage.createAuditLog({ sessionId, action: "session_runtime_timeout", details: { elapsedMs: _preSessElapsed, maxRuntimeMs: SESSION_MAX_RUNTIME_MS, maxMinutes: _preMaxMin, routeProfile, phaseIndex: _timeoutPhaseIdx, completedPhases: _timeoutCompletedPhases } });
-          await storage.markSessionFailedWithRetry(sessionId, _timeoutPhaseIdx, `Session exceeded maximum runtime of ${_preMaxMin} minutes`);
-          storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: `Session exceeded maximum runtime of ${_preMaxMin} minutes`, source: "runSequentialLoop.pre_executor_max_runtime", priorStatus: _preSession.status ?? "in_progress" } }).catch(() => {});
-          await storage.restoreSessionCredits(sessionId);
-          return;
-        }
       }
     }
 
@@ -1020,8 +1097,8 @@ async function runSequentialLoop(
 
         // ── prePhaseGuard ──────────────────────────────────────────────────
         // Handles two concerns in priority order:
-        //   1. Per-group runtime-cap enforcement (mirrors the old per-iteration
-        //      inactivity / max-runtime checks from the for-loop).
+        //   1. Per-group inactivity enforcement. Fresh durable liveness keeps a
+        //      session alive regardless of total wall-clock duration.
         //   2. Override-breach enforcement (InevitableDecisionMode — IIFE parity).
         //   3. Decision-route reroute detection (sequential-path-specific; the
         //      atomicIncrementGenerationAndUpdateRoute happens AFTER the executor
@@ -1060,14 +1137,33 @@ async function runSequentialLoop(
               return "abort";
             }
           }
-          if (_guardElapsed >= SESSION_MAX_RUNTIME_MS) {
-            const _maxMin = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
-            console.error(`[SEQ] Session ${sessionId} exceeded maximum runtime of ${_maxMin} minutes (elapsed: ${Math.round(_guardElapsed / 1000)}s) — terminating`);
-            await storage.createAuditLog({ sessionId, action: "session_runtime_timeout", details: { elapsedMs: _guardElapsed, maxRuntimeMs: SESSION_MAX_RUNTIME_MS, maxMinutes: _maxMin, routeProfile, phaseIndex, completedPhases: [...completedPhaseIds] } });
-            await storage.markSessionFailedWithRetry(sessionId, phaseIndex, `Session exceeded maximum runtime of ${_maxMin} minutes`);
-            storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: `Session exceeded maximum runtime of ${_maxMin} minutes`, source: "runSequentialLoop.max_runtime", priorStatus: _guardSess?.status ?? "in_progress", priorPublicationState: _guardSess?.publicationState ?? null } }).catch(() => {});
-            await storage.restoreSessionCredits(sessionId);
-            return "abort";
+
+          // 1b. Extended total-runtime cap ──────────────────────────────────
+          // When SESSION_INACTIVITY_CAP_MS is set, also enforce a total-duration
+          // ceiling of SESSION_INACTIVITY_CAP_MS × 12. Unlike the inactivity cap
+          // (which resets on fresh liveness), this cap is based on elapsed time
+          // since session creation and provides a hard upper bound regardless of
+          // activity. CEA contract: wall-clock age alone must not kill a session
+          // with fresh liveness; only an inactivity-derived extended ceiling is
+          // used here — no env-var wall-clock cap applies.
+          if (SESSION_INACTIVITY_CAP_MS !== null) {
+            const _extendedCapMs = SESSION_INACTIVITY_CAP_MS * 12;
+            if (_guardElapsed >= _extendedCapMs) {
+              const _maxMin = Math.round(_extendedCapMs / 60000);
+              console.error(
+                `[SEQ-MAX-RUNTIME] Session ${sessionId}: elapsed ${Math.round(_guardElapsed / 1000)}s exceeds extended runtime cap of ${_maxMin} minutes — terminating`,
+              );
+              try {
+                const { persistCanonicalTerminalState: _pctsMax } = await import("./lib/runtime/finalization-gate");
+                await _pctsMax(sessionId, _guardSess?.status ?? null, "failed", "withheld", { reason: "orchestration_timeout", publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT" });
+                storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: `Session exceeded maximum runtime of ${_maxMin} minutes`, source: "runSequentialLoop.max_runtime", priorStatus: _guardSess?.status ?? "in_progress", priorPublicationState: _guardSess?.publicationState ?? null } }).catch(() => {});
+              } catch (_maxErr) {
+                console.error(`[SEQ-MAX-RUNTIME] Session ${sessionId}: V2 withheld write failed — falling back to markSessionFailedWithRetry`);
+                await storage.markSessionFailedWithRetry(sessionId, phaseIndex, "MAX_RUNTIME_EXCEEDED");
+              }
+              await storage.restoreSessionCredits(sessionId);
+              return "abort";
+            }
           }
 
           // 2. Override-breach enforcement ──────────────────────────────────
@@ -1097,7 +1193,10 @@ async function runSequentialLoop(
           // session, stop this pass cleanly ("restart"), reroute routePhases in
           // the closure, and let the outer hard-restart block do the atomic
           // generation increment + proxy emit after the executor returns.
-          if (_guardAI.isDecisionSession) {
+          if (_guardAI.isDecisionSession && !_guardAI.collectivePhasePlan) {
+            // Legacy-only guard. Once a collective plan exists, route-family hard
+            // exclusions are no longer phase-membership authority; the executor
+            // reconciles directly to collectivePhasePlan.phaseIds.
             const { validateNoForbiddenPhaseFamily, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
             const _loopPhaseDef = protocolDef.definition.phases.find((p: any) => p.id === phaseId);
             const _loopRouteFamily = (
@@ -1107,9 +1206,31 @@ async function runSequentialLoop(
                   ? _guardAI.routeFamily
                   : undefined
             ) as string | undefined;
+            const { readCollectivePhasePlan: _readLoopCollectivePlan } = await import("./lib/runtime/collective-plan-authority");
+            const _loopCollectivePlan = _readLoopCollectivePlan(_guardAI);
+            if (_loopCollectivePlan) {
+              // Once the planner has sealed membership, route-family hard
+              // exclusions and DRA rerouting are no longer execution authorities.
+              // The only valid phase is the one already present in the exact
+              // authoritative plan; runtime additions require the explicit
+              // evidence-bearing extension contract before dispatch.
+              if (!_loopCollectivePlan.phaseIds.includes(phaseId)) {
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "collective_plan_unauthorized_phase_attempt",
+                  details: {
+                    phaseId,
+                    phaseIndex,
+                    authoritativePhaseIds: _loopCollectivePlan.phaseIds,
+                    source: "runSequentialLoop.prePhaseGuard",
+                  },
+                });
+                return "abort";
+              }
+            } else {
+            // Legacy no-plan sessions retain the historical DRA family guard.
             // Task #2214 (Slice 2): widen to the active-capability union when composition is ON,
             // so legitimately activated secondary-capability phases are not misread as forbidden.
-            // Flag OFF ⇒ override undefined ⇒ byte-identical to old behavior.
             let _loopAllowedOverride: Set<PhaseFamily> | undefined = undefined;
             if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
               const _loopView = readActiveCompositionView(_guardAI as unknown as Record<string, unknown>);
@@ -1192,6 +1313,7 @@ async function runSequentialLoop(
               _seqRestartPhaseId = phaseId;
               _seqRestartPhaseIndex = phaseIndex;
               return "restart";
+            }
             }
           }
 
@@ -6556,30 +6678,70 @@ export async function registerRoutes(
 
       const trimmedInput = subjectInput.trim();
 
+      const dialogDetected = governorDetectRoute(
+        trimmedInput,
+        detectInputContentType(trimmedInput),
+        null,
+      ).detectionResult;
+      const dialogCollectivePlan = dialogDetected.collectivePhasePlan!;
+      let dialogPhaseRoute = [...dialogCollectivePlan.phaseIds];
+      const dialogPlanAuthority = {
+        authoritativePhaseIds: dialogCollectivePlan.phaseIds,
+        intentionallyOmittedPhaseIds: new Set(
+          dialogCollectivePlan.decisions
+            .filter((decision) => decision.included === false && decision.source === "not_material")
+            .map((decision) => decision.phaseId),
+        ),
+      };
+
       const { applyDecisionRouteAuthority: applyDRADialog, logRouteAuthorityEvent: logDRADialog, validateDecisionRouteAuthority: validateDRADialog } = await import("./lib/runtime/decision-route-authority");
       const dialogProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
-      const dialogDecisionRouteAuth = applyDRADialog(trimmedInput, session.phaseRoute || [], dialogProtocolPhases);
+      const dialogDecisionRouteAuth = applyDRADialog(
+        trimmedInput,
+        dialogPhaseRoute,
+        dialogProtocolPhases,
+        undefined,
+        dialogPlanAuthority,
+      );
       const dialogIsDecisionSession = dialogDecisionRouteAuth.classification.isDecision;
 
       if (dialogIsDecisionSession && dialogDecisionRouteAuth.enforcedPhaseIds) {
-        await storage.updateSessionPhaseRoute(session.id, dialogDecisionRouteAuth.enforcedPhaseIds);
+        dialogPhaseRoute = dialogDecisionRouteAuth.enforcedPhaseIds;
         if (dialogDecisionRouteAuth.routeProfile) {
           await storage.updateSessionRouteProfile(session.id, dialogDecisionRouteAuth.routeProfile);
         }
-        const dv = validateDRADialog(dialogDecisionRouteAuth.enforcedPhaseIds, true, dialogProtocolPhases);
+        const dv = validateDRADialog(
+          dialogPhaseRoute,
+          true,
+          dialogProtocolPhases,
+          undefined,
+          dialogPlanAuthority,
+        );
         if (!dv.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Dialog session ${session.id}: post-enforcement validation failed: ${dv.errors.join("; ")} — re-enforcing`);
           const { enforceDecisionRoute: reEnforceDRA } = await import("./lib/runtime/decision-route-authority");
-          const reEnforcement = reEnforceDRA(dialogDecisionRouteAuth.enforcedPhaseIds, dialogProtocolPhases);
-          await storage.updateSessionPhaseRoute(session.id, reEnforcement.enforcedPhaseIds);
-          dialogDecisionRouteAuth.enforcedPhaseIds = reEnforcement.enforcedPhaseIds;
+          dialogPhaseRoute = reEnforceDRA(
+            dialogPhaseRoute,
+            dialogProtocolPhases,
+            undefined,
+            dialogPlanAuthority,
+          ).enforcedPhaseIds;
         }
       }
+
+      const dialogRoutePersistence = await persistCollectiveRouteAuthority({
+        sessionId: session.id,
+        candidatePhaseIds: dialogPhaseRoute,
+        source: "admin_dialog_initial_route",
+        planOverride: dialogCollectivePlan,
+      });
+      dialogPhaseRoute = dialogRoutePersistence.phaseIds;
 
       storage.updateSessionAdaptiveIntelligence(session.id, {
         isDecisionSession: dialogIsDecisionSession,
         allowedPhaseFamilies: dialogDecisionRouteAuth.allowedPhaseFamilies,
         outputMode: dialogDecisionRouteAuth.outputMode,
+        collectivePhasePlan: dialogCollectivePlan as unknown as Record<string, unknown>,
         decisionRouteAuthority: {
           isDecision: dialogDecisionRouteAuth.classification.isDecision,
           confidence: dialogDecisionRouteAuth.classification.confidence,
@@ -8989,7 +9151,7 @@ export async function registerRoutes(
               };
             })()
           : governorDetectRoute(input, inputContentType, null).detectionResult;
-        adminCollectivePlan = (detected.collectivePhasePlan ?? null) as import("./lib/runtime/collective-phase-plan").CollectivePhasePlan | null;
+        adminCollectivePlan = detected.collectivePhasePlan ?? null;
         phaseRoute = detected.phaseIds;
         routeProfile = detected.profile;
         routeRationale = detected.rationale;
@@ -8999,7 +9161,17 @@ export async function registerRoutes(
 
       const { applyDecisionRouteAuthority: applyDRAAdmin, logRouteAuthorityEvent: logDRAAdmin, validateDecisionRouteAuthority: validateDRAAdmin } = await import("./lib/runtime/decision-route-authority");
       const adminProtocolPhases = protocolJson.phases;
-      const adminDecisionRouteAuth = applyDRAAdmin(input, phaseRoute, adminProtocolPhases);
+      const adminPlanAuthority = adminCollectivePlan
+        ? {
+            authoritativePhaseIds: adminCollectivePlan.phaseIds,
+            intentionallyOmittedPhaseIds: new Set(
+              adminCollectivePlan.decisions
+                .filter((decision) => decision.included === false && decision.source === "not_material")
+                .map((decision) => decision.phaseId),
+            ),
+          }
+        : undefined;
+      const adminDecisionRouteAuth = applyDRAAdmin(input, phaseRoute, adminProtocolPhases, undefined, adminPlanAuthority);
       const adminIsDecisionSession = adminDecisionRouteAuth.classification.isDecision;
 
       if (adminIsDecisionSession && adminDecisionRouteAuth.enforcedPhaseIds) {
@@ -9007,12 +9179,24 @@ export async function registerRoutes(
         if (adminDecisionRouteAuth.routeProfile) {
           routeProfile = adminDecisionRouteAuth.routeProfile;
         }
-        const av = validateDRAAdmin(phaseRoute, true, adminProtocolPhases);
+        const av = validateDRAAdmin(phaseRoute, true, adminProtocolPhases, undefined, adminPlanAuthority);
         if (!av.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Admin session: post-enforcement validation failed: ${av.errors.join("; ")} — re-enforcing`);
           const { enforceDecisionRoute: reEnforceDRAAdmin } = await import("./lib/runtime/decision-route-authority");
-          const reEnforcement = reEnforceDRAAdmin(phaseRoute, adminProtocolPhases);
+          const reEnforcement = reEnforceDRAAdmin(phaseRoute, adminProtocolPhases, undefined, adminPlanAuthority);
           phaseRoute = reEnforcement.enforcedPhaseIds;
+        }
+      }
+
+      if (adminCollectivePlan) {
+        const { reconcilePhaseRouteToCollectivePlan } = await import("./lib/runtime/collective-plan-authority");
+        const adminReconciliation = reconcilePhaseRouteToCollectivePlan(phaseRoute, adminCollectivePlan);
+        phaseRoute = adminReconciliation.phaseIds;
+        if (adminReconciliation.drifted) {
+          routeRationale.push(
+            `[COLLECTIVE-PLAN-AUTHORITY] admin route drift corrected; added=[${adminReconciliation.addedByAuthority.join(",")}] ` +
+            `removed=[${adminReconciliation.removedByAuthority.join(",")}]`,
+          );
         }
       }
 
@@ -9100,12 +9284,36 @@ export async function registerRoutes(
           const adminOverrideResult = applyDecisionExecutionOverride(adminInevitabilityEval, phaseRoute);
 
           if (adminOverrideResult.overrideApplied) {
-            phaseRoute = adminOverrideResult.injectedRoute;
+            const _adminInevitabilityAdded = adminCollectivePlan
+              ? adminOverrideResult.injectedRoute
+                  .filter((phaseId) => !adminCollectivePlan!.phaseIds.includes(phaseId))
+              : [];
+            const adminOverridePersistence = await persistCollectiveRouteAuthority({
+              sessionId: session.id,
+              candidatePhaseIds: adminOverrideResult.injectedRoute,
+              source: "admin_inevitability_overlay",
+              planOverride: adminCollectivePlan,
+              extensionRequest: _adminInevitabilityAdded.length > 0 ? {
+                requestId: `session-${session.id}-admin-inevitability-${Date.now()}`,
+                authority: "runtime_materiality",
+                sourceComponent: "admin_inevitability_overlay",
+                phaseIds: _adminInevitabilityAdded,
+                triggeringEvidence: [
+                  `inevitabilityReason=${adminInevitabilityEval.inevitabilityReason}`,
+                  ...Object.entries(adminInevitabilityEval.criteria)
+                    .filter(([, matched]) => matched === true)
+                    .map(([criterion]) => `criterion=${criterion}`),
+                ],
+                reason: "Decision inevitability evidence made additional decision perspectives material after initial planning.",
+                requestedAt: new Date().toISOString(),
+              } : undefined,
+            });
+            phaseRoute = adminOverridePersistence.phaseIds;
+            adminCollectivePlan = adminOverridePersistence.plan;
             adminDirectDecisionPathUsed = true;
-            const newRoutedSet = new Set(phaseRoute);
-            const newFilteredPhases = allProtocolPhases.filter((p: any) => newRoutedSet.has(p.id));
-            protocolDef.definition = { phases: newFilteredPhases };
-            await storage.updateSessionPhaseRoute(session.id, phaseRoute);
+            // protocolDef deliberately retains the full phase registry. The
+            // persisted collective plan owns membership; filtering the registry
+            // here would prevent later materiality extensions from executing.
             await storage.updateSessionRouteProfile(session.id, ADMIN_OVERRIDE_PROFILE);
             console.log(`[EXECUTION-OVERRIDE] Admin session ${session.id}: decisionInevitable=true — collective route PRESERVED (${adminOverrideResult.originalRoute.length} phases), decision-emphasis overlay route=${phaseRoute.length} phases`);
           } else if (adminInevitabilityEval.decisionInevitable && adminOverrideResult.overrideFailureReason) {
@@ -9810,11 +10018,21 @@ export async function registerRoutes(
         definition: { phases: protocolJson.phases },
       };
 
+      const { buildCollectivePhasePlan } = await import("./lib/runtime/collective-phase-plan");
       const { applyDecisionRouteAuthorityToSession: applyDRASeq, buildDecisionAIMetadata: buildDRAMetaSeq, logRouteAuthorityEvent: logDRASeq } = await import("./lib/runtime/decision-route-authority");
       const seqProtocolPhases = protocolJson.phases;
-      let seqPhaseRoute: string[] = ALL_PHASE_IDS;
+      const seqCollectivePlan = buildCollectivePhasePlan({ input, forceFullProtocol: true });
+      const seqPlanAuthority = {
+        authoritativePhaseIds: seqCollectivePlan.phaseIds,
+        intentionallyOmittedPhaseIds: new Set(
+          seqCollectivePlan.decisions
+            .filter((decision) => decision.included === false && decision.source === "not_material")
+            .map((decision) => decision.phaseId),
+        ),
+      };
+      let seqPhaseRoute: string[] = [...seqCollectivePlan.phaseIds];
       let seqRouteProfile = "sequential_test";
-      const seqDRA = applyDRASeq(input, seqPhaseRoute, seqProtocolPhases);
+      const seqDRA = applyDRASeq(input, seqPhaseRoute, seqProtocolPhases, seqPlanAuthority);
       if (seqDRA.isDecisionSession) {
         seqPhaseRoute = seqDRA.phaseRoute;
         if (seqDRA.routeProfile) seqRouteProfile = seqDRA.routeProfile;
@@ -9830,7 +10048,10 @@ export async function registerRoutes(
         accountId: seqAuthAccount?.id ?? null,
       });
 
-      storage.updateSessionAdaptiveIntelligence(session.id, buildDRAMetaSeq(seqDRA)).catch(err =>
+      storage.updateSessionAdaptiveIntelligence(session.id, {
+        ...buildDRAMetaSeq(seqDRA),
+        collectivePhasePlan: seqCollectivePlan as unknown as Record<string, unknown>,
+      }).catch(err =>
         console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for seq session ${session.id}:`, err)
       );
       logDRASeq(session.id, seqDRA.decisionRouteAuth).catch(err =>
@@ -9851,7 +10072,7 @@ export async function registerRoutes(
         console.error("[SEQ] Unhandled error from runSequentialLoop:", err);
       });
 
-      res.json({ sessionId: session.id, totalPhases: ALL_PHASE_IDS.length, status: "running" });
+      res.json({ sessionId: session.id, totalPhases: seqPhaseRoute.length, status: "running" });
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
@@ -9866,17 +10087,40 @@ export async function registerRoutes(
       if (!protocols.length) return res.status(503).json({ message: "No protocol available" });
       const protocol = protocols[0];
       const protocolDef = { id: protocol.id, name: protocol.name, version: protocol.version, definition: { phases: protocolJson.phases } };
+      const { buildCollectivePhasePlan } = await import("./lib/runtime/collective-phase-plan");
       const { applyDecisionRouteAuthority: applyDRA } = await import("./lib/runtime/decision-route-authority");
       const { runSessionToCompletion } = await import("./lib/runtime/phase-controller");
       const prompts: Array<{ id: string; body: string }> = req.body.prompts;
       if (!Array.isArray(prompts) || prompts.length === 0) return res.status(400).json({ message: "prompts array required" });
       const sessionIds: Record<string, number> = {};
       for (const p of prompts) {
-        const phaseRoute = ALL_PHASE_IDS.slice();
-        const dra = applyDRA(p.body, phaseRoute, protocolJson.phases);
+        const collectivePlan = buildCollectivePhasePlan({ input: p.body });
+        const planAuthority = {
+          authoritativePhaseIds: collectivePlan.phaseIds,
+          intentionallyOmittedPhaseIds: new Set(
+            collectivePlan.decisions
+              .filter((decision) => decision.included === false && decision.source === "not_material")
+              .map((decision) => decision.phaseId),
+          ),
+        };
+        const phaseRoute = [...collectivePlan.phaseIds];
+        const dra = applyDRA(p.body, phaseRoute, protocolJson.phases, undefined, planAuthority);
         const finalRoute = dra.classification.isDecision ? (dra.enforcedPhaseIds ?? phaseRoute) : phaseRoute;
         const routeProfile = (dra.classification.isDecision && dra.routeProfile) ? dra.routeProfile : "standard";
         const session = await storage.createSession({ protocolId: protocol.id, provider: "openai", phaseRoute: finalRoute, routeProfile, clientIp: "127.0.0.1", accountId: null });
+        await storage.updateSessionAdaptiveIntelligence(session.id, {
+          collectivePhasePlan: collectivePlan as unknown as Record<string, unknown>,
+          isDecisionSession: dra.classification.isDecision,
+          decisionRouteAuthority: {
+            isDecision: dra.classification.isDecision,
+            confidence: dra.classification.confidence,
+            signals: dra.classification.signals,
+            routeEnforced: dra.routeEnforced,
+            routeAuthoritySource: dra.routeAuthoritySource,
+            addedPhases: dra.addedPhases,
+            removedPhases: dra.removedPhases,
+          },
+        });
         await storage.recordSessionInput(session.id, p.body, { inputLength: p.body.length, provider: "openai", routeProfile, isDecisionSession: dra.classification.isDecision });
         sessionIds[p.id] = session.id;
         runSessionToCompletion(session.id, protocolDef, p.body, "openai", finalRoute, undefined, "factual").catch((err: any) => console.error(`[PERSONA-BATCH] session ${session.id} error:`, err?.message));
@@ -10644,7 +10888,10 @@ Rules:
         (session.userSessionId && userSession?.id === session.userSessionId) ||
         (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
       if (!owns) return res.status(404).json({ message: "Session not found" });
-      const auditLogs = await storage.getAuditLogs(sessionId);
+      const [auditLogs, phaseExecutionRows] = await Promise.all([
+        storage.getAuditLogs(sessionId),
+        storage.getPhaseExecutions(sessionId),
+      ]);
       const phaseLogs = auditLogs.filter((l) => l.action === "phase_passed");
       const models = phaseLogs
         .map((l) => (l.details as Record<string, unknown>)?.model as string | undefined)
@@ -10662,7 +10909,49 @@ Rules:
       // liveness signal so owner-scoped collectors can wait indefinitely while
       // execution/synthesis/finalization is demonstrably alive.
       const liveness = getLatestSessionLiveness(auditLogs);
-      return res.json({ models, providers, hasFallback, liveness });
+      const {
+        deriveCollectiveExecutionFacts,
+        deriveCollectivePlanExecutionSnapshotFromRecords,
+        readCollectivePhasePlan,
+        readCollectivePlanExecutionSnapshot,
+      } = await import("./lib/runtime/collective-plan-authority");
+      const collectivePhasePlan = readCollectivePhasePlan(session.adaptiveIntelligence);
+      const persistedCollectiveExecution = readCollectivePlanExecutionSnapshot(session.adaptiveIntelligence);
+      const failureKind = persistedCollectiveExecution?.status === "partial_infra_abort"
+        ? "infra"
+        : persistedCollectiveExecution?.status === "partial_phase_failure"
+          ? "phase"
+          : null;
+      const collectivePlanExecution = deriveCollectivePlanExecutionSnapshotFromRecords({
+        plan: collectivePhasePlan,
+        phaseExecutions: phaseExecutionRows,
+        auditEvents: auditLogs,
+        failureKind,
+        source: "owner_phase_models",
+        error: persistedCollectiveExecution?.error ?? null,
+      });
+      const executionFacts = deriveCollectiveExecutionFacts(phaseExecutionRows, auditLogs);
+      return res.json({
+        models,
+        providers,
+        hasFallback,
+        liveness,
+        collectivePhasePlan,
+        collectivePlanExecution,
+        phaseRoute: Array.isArray(session.phaseRoute)
+          ? session.phaseRoute.filter((phaseId) => typeof phaseId === "string" && !phaseId.startsWith("_"))
+          : [],
+        lockedRouteFamily:
+          typeof (session.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily === "string"
+            ? (session.adaptiveIntelligence as Record<string, unknown>).lockedRouteFamily
+            : session.routeFamily ?? null,
+        phaseAccounting: {
+          rawPhasePassedEventCount: phaseLogs.length,
+          distinctCompletedPhaseIds: executionFacts.completedPhaseIds,
+          failedPhaseIds: executionFacts.failedPhaseIds,
+          semanticRerunCount: executionFacts.rerunCount,
+        },
+      });
     } catch (err) {
       logApiError(req, err, "phase-models");
       return res.status(500).json({ message: "Failed to fetch phase models" });
@@ -15073,7 +15362,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         _initialRoutingTrace = govResult.routingDecisionTrace ?? null;
       }
 
-      const _collectivePlan = (detected as { collectivePhasePlan?: import("./lib/runtime/collective-phase-plan").CollectivePhasePlan }).collectivePhasePlan ?? null;
+      let _collectivePlan = (detected as { collectivePhasePlan?: import("./lib/runtime/collective-phase-plan").CollectivePhasePlan }).collectivePhasePlan ?? null;
       if (_collectivePlan) {
         _governorCompositionOptions = {
           activePhaseFamilies: new Set([
@@ -15093,13 +15382,24 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       let isDecisionSession = false;
       const mainProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
+      const _collectiveOmissions = new Set(
+        (_collectivePlan?.decisions ?? [])
+          .filter((decision) => decision.included === false && decision.source === "not_material")
+          .map((decision) => decision.phaseId),
+      );
+      const _decisionPlanAuthority = _collectivePlan
+        ? {
+            authoritativePhaseIds: _collectivePlan.phaseIds,
+            intentionallyOmittedPhaseIds: _collectiveOmissions,
+          }
+        : undefined;
 
       // Task #2214 (Slice 2): the capped active-capability set, the DRA allowed-
       // families override (`_activeFamiliesOverride`), and the governor composition
       // carrier are all computed EARLY (above, before the route-construction
       // governorDetectRoute calls). `_activeFamiliesOverride` is undefined when the
       // flag is OFF → default {decision, packaging} enforcement (byte-identical).
-      const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases, _activeFamiliesOverride);
+      const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases, _activeFamiliesOverride, _decisionPlanAuthority);
       // Decision/ethics is a collective specialist perspective. It may be active
       // even when another family (for example personal advisory) owns the final
       // answer contract. Never suppress the decision overlay because a different
@@ -15114,11 +15414,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (decisionRouteAuth.enforcedPhaseIds) {
           phaseRoute = decisionRouteAuth.enforcedPhaseIds;
         }
-        const finalValidation = validateDRA(phaseRoute, true, mainProtocolPhases, _activeFamiliesOverride);
+        const finalValidation = validateDRA(phaseRoute, true, mainProtocolPhases, _activeFamiliesOverride, _decisionPlanAuthority);
         if (!finalValidation.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")} — re-enforcing additively`);
           const { enforceDecisionRoute: reEnforceDRAMain } = await import("./lib/runtime/decision-route-authority");
-          const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases, _activeFamiliesOverride);
+          const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases, _activeFamiliesOverride, _decisionPlanAuthority);
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
         routeRationale.push(
@@ -15169,6 +15469,22 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (divergences.length > 0) {
           routeRationale.push(`[ETHICS-PRERUN] Overlay catalogue cross-check differs on: ${divergences.join(", ")}`);
         }
+      }
+
+      // The persisted collective plan is the phase-membership authority. Any
+      // secondary route family / DRA / overlay constructor is advisory and may
+      // not re-add an intentionally omitted optional phase or remove a planned
+      // perspective. Reconcile immediately before session persistence.
+      if (_collectivePlan) {
+        const { reconcilePhaseRouteToCollectivePlan } = await import("./lib/runtime/collective-plan-authority");
+        const _collectiveReconciliation = reconcilePhaseRouteToCollectivePlan(phaseRoute, _collectivePlan);
+        if (_collectiveReconciliation.drifted) {
+          routeRationale.push(
+            `[COLLECTIVE-PLAN-AUTHORITY] corrected route drift; added=[${_collectiveReconciliation.addedByAuthority.join(",")}] ` +
+            `removed=[${_collectiveReconciliation.removedByAuthority.join(",")}]`,
+          );
+        }
+        phaseRoute = _collectiveReconciliation.phaseIds;
       }
 
       // ── Task #2214 (Slice 2): additive capability composition (widen) ────────
@@ -16109,9 +16425,32 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
           if (overrideResult.overrideApplied) {
             decisionInevitableLock = true;
-            phaseRoute = overrideResult.injectedRoute;
+            const _publicInevitabilityAdded = _collectivePlan
+              ? overrideResult.injectedRoute.filter((phaseId) => !_collectivePlan!.phaseIds.includes(phaseId))
+              : [];
+            const overridePersistence = await persistCollectiveRouteAuthority({
+              sessionId: session.id,
+              candidatePhaseIds: overrideResult.injectedRoute,
+              source: "public_inevitability_overlay",
+              planOverride: _collectivePlan,
+              extensionRequest: _publicInevitabilityAdded.length > 0 ? {
+                requestId: `session-${session.id}-public-inevitability-${Date.now()}`,
+                authority: "runtime_materiality",
+                sourceComponent: "public_inevitability_overlay",
+                phaseIds: _publicInevitabilityAdded,
+                triggeringEvidence: [
+                  `inevitabilityReason=${inevitabilityEval.inevitabilityReason}`,
+                  ...Object.entries(inevitabilityEval.criteria)
+                    .filter(([, matched]) => matched === true)
+                    .map(([criterion]) => `criterion=${criterion}`),
+                ],
+                reason: "Decision inevitability evidence made additional decision perspectives material after initial planning.",
+                requestedAt: new Date().toISOString(),
+              } : undefined,
+            });
+            phaseRoute = overridePersistence.phaseIds;
+            _collectivePlan = overridePersistence.plan;
             directDecisionPathUsed = true;
-            await storage.updateSessionPhaseRoute(session.id, phaseRoute);
             await storage.updateSessionRouteProfile(session.id, DECISION_OVERRIDE_ROUTE_PROFILE);
             console.log(`[EXECUTION-OVERRIDE] Session ${session.id}: decisionInevitable=true — collective route PRESERVED (${overrideResult.originalRoute.length} phases), decision-emphasis overlay route=${phaseRoute.length} phases, skipped families=none`);
           } else if (inevitabilityEval.decisionInevitable && overrideResult.overrideFailureReason) {
@@ -16351,21 +16690,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const beforeCorrectionRoute = [...activePhaseRoute];
           activePhaseRoute = mergeCollectivePhaseOverlay(activePhaseRoute, correctedRoute.phaseIds);
           if (activePhaseRoute.length !== beforeCorrectionRoute.length) {
-            await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
-            const persistedPlan = _collectivePlan
-              ? {
-                  ..._collectivePlan,
-                  phaseIds: activePhaseRoute,
-                  activePhaseFamilies: (correctedRoute.collectivePhasePlan as import("./lib/runtime/collective-phase-plan").CollectivePhasePlan).activePhaseFamilies,
-                  rationale: [
-                    ..._collectivePlan.rationale,
-                    "Self-correction revealed additional material phases; collective plan widened additively",
-                  ],
-                }
-              : correctedRoute.collectivePhasePlan;
-            await storage.updateSessionAdaptiveIntelligence(session.id, {
-              collectivePhasePlan: persistedPlan as unknown as Record<string, unknown>,
+            const _selfCorrectionAdded = correctedRoute.collectivePhasePlan!.phaseIds
+              .filter((phaseId) => !beforeCorrectionRoute.includes(phaseId));
+            const correctionPersistence = await persistCollectiveRouteAuthority({
+              sessionId: session.id,
+              candidatePhaseIds: activePhaseRoute,
+              source: "public_self_correction",
+              planOverride: _collectivePlan ?? correctedRoute.collectivePhasePlan,
+              extensionRequest: _selfCorrectionAdded.length > 0 ? {
+                requestId: `session-${session.id}-self-correction-${Date.now()}`,
+                authority: "runtime_materiality",
+                sourceComponent: "public_self_correction",
+                phaseIds: _selfCorrectionAdded,
+                triggeringEvidence: [
+                  `executionPath=${selfCorrectionResult.executionPath}`,
+                  `analysisType=${effectiveAnalysisType?.categoryId ?? "unknown"}/${effectiveAnalysisType?.typeId ?? "unknown"}`,
+                ],
+                reason: "Self-correction changed the understood task and made additional planner-selected perspectives material.",
+                requestedAt: new Date().toISOString(),
+              } : undefined,
             });
+            activePhaseRoute = correctionPersistence.phaseIds;
+            _collectivePlan = correctionPersistence.plan;
           }
           await storage.createAuditLog({
             sessionId: session.id,
@@ -16393,7 +16739,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const beforeGoalRoute = [...activePhaseRoute];
           activePhaseRoute = mergeCollectivePhaseOverlay(activePhaseRoute, reRouted.phaseIds);
           if (activePhaseRoute.length !== beforeGoalRoute.length) {
-            await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
+            const _goalAdded = reRouted.collectivePhasePlan!.phaseIds
+              .filter((phaseId) => !beforeGoalRoute.includes(phaseId));
+            const goalPersistence = await persistCollectiveRouteAuthority({
+              sessionId: session.id,
+              candidatePhaseIds: activePhaseRoute,
+              source: "public_goal_validation",
+              planOverride: _collectivePlan ?? reRouted.collectivePhasePlan!,
+              extensionRequest: _goalAdded.length > 0 ? {
+                requestId: `session-${session.id}-goal-validation-${Date.now()}`,
+                authority: "runtime_materiality",
+                sourceComponent: "public_goal_validation",
+                phaseIds: _goalAdded,
+                triggeringEvidence: [
+                  `goalClassification=${goalValidation.classification}`,
+                  ...goalValidation.issuesDetected.slice(0, 8),
+                ],
+                reason: `Goal validation classified the request as ${goalValidation.classification} and the replanned route made additional perspectives material.`,
+                requestedAt: new Date().toISOString(),
+              } : undefined,
+            });
+            activePhaseRoute = goalPersistence.phaseIds;
+            _collectivePlan = goalPersistence.plan;
             console.log(`[Phase0] Session ${session.id}: Goal classification (${goalValidation.classification}) widened the collective route additively — ${beforeGoalRoute.length}→${activePhaseRoute.length} phases`);
           }
         }
@@ -16840,7 +17207,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 );
               }
               try {
-                await storage.updateSessionPhaseRoute(session.id, liveRoute);
+                const postLoopRoutePersistence = await persistCollectiveRouteAuthority({
+                  sessionId: session.id,
+                  candidatePhaseIds: liveRoute,
+                  source: "public_post_loop_finalization",
+                });
+                liveRoute = postLoopRoutePersistence.phaseIds;
+                _collectivePlan = postLoopRoutePersistence.plan ?? _collectivePlan;
                 const { finalizeSession } = await import("./lib/runtime/phase-controller");
                 // Task #2240: this is the main SSE execution loop (post-loop finalization) —
                 // a genuine foreground user path; wire the tag so R2 rescue (Task #2231) fires.
@@ -17381,8 +17754,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const { applyDecisionRouteAuthorityToSession: applyDRAComp, buildDecisionAIMetadata: buildDRAMetaComp, logRouteAuthorityEvent: logDRAComp } = await import("./lib/runtime/decision-route-authority");
       const compProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
-      const compDRA = applyDRAComp(input, phaseRoute, compProtocolPhases);
-      const compCollectivePlan = detected.collectivePhasePlan as import("./lib/runtime/collective-phase-plan").CollectivePhasePlan;
+      let compCollectivePlan = detected.collectivePhasePlan!;
+      const compPlanAuthority = {
+        authoritativePhaseIds: compCollectivePlan.phaseIds,
+        intentionallyOmittedPhaseIds: new Set(
+          compCollectivePlan.decisions
+            .filter((decision) => decision.included === false && decision.source === "not_material")
+            .map((decision) => decision.phaseId),
+        ),
+      };
+      const compDRA = applyDRAComp(input, phaseRoute, compProtocolPhases, compPlanAuthority);
       const compIsDecisionSession = compDRA.isDecisionSession || compCollectivePlan.decisionOverlayApplied;
       if (compIsDecisionSession) {
         phaseRoute = compDRA.phaseRoute;
@@ -17440,6 +17821,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const compBeforeMerge = phaseRoute.length;
         phaseRoute = compMergeOverlay(phaseRoute, compEthicsOverlay);
         compRouteRationale.push(`[DOMAIN] Ethics overlay merged with collective comparison spine: +${phaseRoute.length - compBeforeMerge} phase(s), total=${phaseRoute.length}`);
+      }
+
+      {
+        const { reconcilePhaseRouteToCollectivePlan } = await import("./lib/runtime/collective-plan-authority");
+        const compReconciliation = reconcilePhaseRouteToCollectivePlan(phaseRoute, compCollectivePlan!);
+        phaseRoute = compReconciliation.phaseIds;
+        if (compReconciliation.drifted) {
+          compRouteRationale.push(
+            `[COLLECTIVE-PLAN-AUTHORITY] comparison route drift corrected; added=[${compReconciliation.addedByAuthority.join(",")}] ` +
+            `removed=[${compReconciliation.removedByAuthority.join(",")}]`,
+          );
+        }
       }
 
       if (runToken && !isAdminSession) {
@@ -17539,9 +17932,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         storage.updateSessionAdaptiveIntelligence(session.id, {
           ...buildDRAMetaComp(compDRA),
-          activeCapabilitySet: compCollectivePlan.activeCapabilities as unknown as Record<string, unknown>,
+          activeCapabilitySet: compCollectivePlan!.activeCapabilities as unknown as Record<string, unknown>,
           collectivePhasePlan: compCollectivePlan as unknown as Record<string, unknown>,
-          lockedRouteFamily: compCollectivePlan.primaryRouteFamily,
+          lockedRouteFamily: compCollectivePlan!.primaryRouteFamily,
         }).catch(err =>
           console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist collective plan for comparison session ${session.id}:`, err)
         );
@@ -17615,7 +18008,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const beforeCompCorrection = [...compActivePhaseRoute];
           compActivePhaseRoute = mergeCollectivePhaseOverlay(compActivePhaseRoute, correctedCompRoute.phaseIds);
           if (compActivePhaseRoute.length !== beforeCompCorrection.length) {
-            await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
+            const _compSelfCorrectionAdded = correctedCompRoute.collectivePhasePlan!.phaseIds
+              .filter((phaseId) => !beforeCompCorrection.includes(phaseId));
+            const compCorrectionPersistence = await persistCollectiveRouteAuthority({
+              sessionId: session.id,
+              candidatePhaseIds: compActivePhaseRoute,
+              source: "comparison_self_correction",
+              planOverride: compCollectivePlan ?? correctedCompRoute.collectivePhasePlan!,
+              extensionRequest: _compSelfCorrectionAdded.length > 0 ? {
+                requestId: `session-${session.id}-comparison-self-correction-${Date.now()}`,
+                authority: "runtime_materiality",
+                sourceComponent: "comparison_self_correction",
+                phaseIds: _compSelfCorrectionAdded,
+                triggeringEvidence: [
+                  `executionPath=${compScResult.executionPath}`,
+                  `analysisType=${compEffectiveAnalysisType?.categoryId ?? "unknown"}/${compEffectiveAnalysisType?.typeId ?? "unknown"}`,
+                ],
+                reason: "Comparison self-correction changed the understood task and made additional planner-selected perspectives material.",
+                requestedAt: new Date().toISOString(),
+              } : undefined,
+            });
+            compActivePhaseRoute = compCorrectionPersistence.phaseIds;
+            compCollectivePlan = compCorrectionPersistence.plan ?? compCollectivePlan;
           }
         }
 
@@ -17627,7 +18041,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const beforeCompGoal = [...compActivePhaseRoute];
           compActivePhaseRoute = mergeCollectivePhaseOverlay(compActivePhaseRoute, compReRouted.phaseIds);
           if (compActivePhaseRoute.length !== beforeCompGoal.length) {
-            await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
+            const _compGoalAdded = compReRouted.collectivePhasePlan!.phaseIds
+              .filter((phaseId) => !beforeCompGoal.includes(phaseId));
+            const compGoalPersistence = await persistCollectiveRouteAuthority({
+              sessionId: session.id,
+              candidatePhaseIds: compActivePhaseRoute,
+              source: "comparison_goal_validation",
+              planOverride: compCollectivePlan ?? compReRouted.collectivePhasePlan!,
+              extensionRequest: _compGoalAdded.length > 0 ? {
+                requestId: `session-${session.id}-comparison-goal-validation-${Date.now()}`,
+                authority: "runtime_materiality",
+                sourceComponent: "comparison_goal_validation",
+                phaseIds: _compGoalAdded,
+                triggeringEvidence: [
+                  `goalClassification=${compGoalValidation.classification}`,
+                  ...compGoalValidation.issuesDetected.slice(0, 8),
+                ],
+                reason: `Comparison goal validation classified the request as ${compGoalValidation.classification} and made additional perspectives material.`,
+                requestedAt: new Date().toISOString(),
+              } : undefined,
+            });
+            compActivePhaseRoute = compGoalPersistence.phaseIds;
+            compCollectivePlan = compGoalPersistence.plan ?? compCollectivePlan;
           }
         }
 
@@ -18114,8 +18549,9 @@ Be specific about content differences, not process details. Do not mention inter
       const hasExplicitRoute = !!(session.phaseRoute?.length);
       const sessionPhaseRoute: string[] = hasExplicitRoute ? session.phaseRoute! : ALL_PHASE_IDS;
       const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? "full" : "derived");
-      // Exclude internal system phases (e.g. _synthesis) from regular protocol phase count.
-      // _synthesis is appended to phaseRoute when synthesis begins in phase-controller.ts.
+      // Exclude any legacy/internal system phase markers from regular protocol
+      // phase count. Current executions keep `_synthesis` in phase_executions
+      // only so phaseRoute remains identical to the collective phase plan.
       const protocolPhaseRoute = sessionPhaseRoute.filter(id => !id.startsWith("_"));
       const totalPhases = protocolPhaseRoute.length;
       const completedCount = Math.min(completedPhases.length, totalPhases);
@@ -18123,9 +18559,8 @@ Be specific about content differences, not process details. Do not mention inter
         console.error(`[STATUS-ENDPOINT] Invariant violation: session ${sessionId} has ${passedPhases.length} passed phases but canonical routePhaseCount=${totalPhases} — phaseRoute is stale`);
       }
 
-      // Synthesis is always the terminal phase (N+1). _synthesis is appended to phaseRoute
-      // in phase-controller.ts when synthesis begins; the +1 override covers the brief window
-      // before that write lands so completedCount never prematurely reaches totalPhases.
+      // Synthesis is represented as the terminal progress step (N+1) through its
+      // dedicated phase-execution receipt, not as a collective route member.
       const effectiveTotalPhases = totalPhases > 0 ? totalPhases + 1 : totalPhases;
       const effectiveCompletedCount = synthPhaseExec?.status === "passed" ? completedCount + 1 : completedCount;
 
@@ -21953,7 +22388,6 @@ Rules:
       res.status(500).json({ message: "Failed to list patent files." });
     }
   });
-
 
   app.get("/api/admin/patent/files/content", requireAdminToken, async (req, res) => {
     try {

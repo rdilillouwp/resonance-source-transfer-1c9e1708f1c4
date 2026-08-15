@@ -118,12 +118,10 @@ export const ALLOWED_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
   "psychological",
 ]);
 
-/** Minimum shared spine a decision request must retain even on legacy callers. */
-export const DECISION_CORE_PHASES = [
-  "phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6",
-  "phase_7", "phase_9", "phase_9b", "phase_13", "phase_17", "phase_19", "phase_20", "phase_21",
-  "phase_22", "phase_23", "phase_24",
-];
+/** Minimum shared spine a decision request must retain even on legacy callers.
+ *  Defined in decision-core-phases.ts and re-exported here for backward compatibility. */
+import { DECISION_CORE_PHASES } from "./decision-core-phases";
+export { DECISION_CORE_PHASES };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CANONICAL PHASE-FAMILY MARKER REGISTRY
@@ -335,6 +333,27 @@ function isAllowedForDecisionWith(
   return allowed.has(family);
 }
 
+export interface DecisionRouteEnforcementOptions {
+  /**
+   * Exact phase membership selected by the collective planner. When present,
+   * decision authority may annotate the route but may not add or remove phases.
+   */
+  authoritativePhaseIds?: readonly string[] | null;
+  /** Optional phases deliberately omitted by a materiality decision. */
+  intentionallyOmittedPhaseIds?: ReadonlySet<string>;
+}
+
+function uniquePhaseIds(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    result.push(value);
+  }
+  return result;
+}
+
 export function enforceDecisionRoute(
   currentPhaseIds: string[],
   phaseDefs?: Array<{ id: string; phaseFamily?: string }>,
@@ -344,6 +363,7 @@ export function enforceDecisionRoute(
   // DECISION_CORE_PHASES are still force-added and foreign families NOT in the
   // override are still stripped, so decision/ethics protection is preserved.
   allowedFamiliesOverride?: Set<PhaseFamily>,
+  options?: DecisionRouteEnforcementOptions,
 ): {
   enforcedPhaseIds: string[];
   removedPhases: string[];
@@ -363,11 +383,21 @@ export function enforceDecisionRoute(
   const allowed = allowedFamiliesOverride ?? ALLOWED_FAMILIES_FOR_DECISION;
 
   // Collective cognition is additive: decision authority never removes an
-  // already-planned phase. `allowed` remains in the return/audit surface for
-  // compatibility, but every canonical family is now allowed.
-  const removedPhases: string[] = [];
-  const enforcedPhaseIds = [...currentPhaseIds];
-  const addedPhases: string[] = [];
+  // already-planned phase. When an authoritative collective plan is supplied,
+  // it is the complete phase-membership source of truth; DRA may not rebuild it.
+  const authoritative = options?.authoritativePhaseIds
+    ? uniquePhaseIds(options.authoritativePhaseIds)
+    : null;
+  const current = uniquePhaseIds(currentPhaseIds);
+  const authoritativeSet = new Set(authoritative ?? []);
+  const currentSet = new Set(current);
+  const removedPhases: string[] = authoritative
+    ? current.filter((id) => !authoritativeSet.has(id))
+    : [];
+  const enforcedPhaseIds = authoritative ? [...authoritative] : [...current];
+  const addedPhases: string[] = authoritative
+    ? authoritative.filter((id) => !currentSet.has(id))
+    : [];
   const canonicalStandardOrder = [
     "phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6",
     "phase_7", "phase_8", "phase_9", "phase_9b", "phase_10", "phase_11",
@@ -377,16 +407,19 @@ export function enforceDecisionRoute(
   ];
   const order = new Map(canonicalStandardOrder.map((id, index) => [id, index]));
 
-  for (const required of DECISION_CORE_PHASES) {
-    if (enforcedPhaseIds.includes(required)) continue;
-    addedPhases.push(required);
-    const requiredOrder = order.get(required) ?? Number.MAX_SAFE_INTEGER;
-    const insertionIndex = enforcedPhaseIds.findIndex((id) => {
-      const existingOrder = order.get(id);
-      return existingOrder !== undefined && existingOrder > requiredOrder;
-    });
-    if (insertionIndex >= 0) enforcedPhaseIds.splice(insertionIndex, 0, required);
-    else enforcedPhaseIds.push(required);
+  if (!authoritative) {
+    for (const required of DECISION_CORE_PHASES) {
+      if (options?.intentionallyOmittedPhaseIds?.has(required)) continue;
+      if (enforcedPhaseIds.includes(required)) continue;
+      addedPhases.push(required);
+      const requiredOrder = order.get(required) ?? Number.MAX_SAFE_INTEGER;
+      const insertionIndex = enforcedPhaseIds.findIndex((id) => {
+        const existingOrder = order.get(id);
+        return existingOrder !== undefined && existingOrder > requiredOrder;
+      });
+      if (insertionIndex >= 0) enforcedPhaseIds.splice(insertionIndex, 0, required);
+      else enforcedPhaseIds.push(required);
+    }
   }
 
   return {
@@ -421,6 +454,7 @@ export function applyDecisionRouteAuthority(
   // Task #2214 (Slice 2) — threaded straight through to enforceDecisionRoute.
   // Absent (default) → byte-identical {decision, packaging} enforcement.
   allowedFamiliesOverride?: Set<PhaseFamily>,
+  options?: DecisionRouteEnforcementOptions,
 ): RouteAuthorityResult {
   const classification = classifyDecisionInput(input);
 
@@ -438,7 +472,7 @@ export function applyDecisionRouteAuthority(
     };
   }
 
-  const enforcement = enforceDecisionRoute(currentPhaseIds, phaseDefs, allowedFamiliesOverride);
+  const enforcement = enforceDecisionRoute(currentPhaseIds, phaseDefs, allowedFamiliesOverride, options);
 
   return {
     classification,
@@ -461,6 +495,7 @@ export function validateDecisionRouteAuthority(
   // Absent (default) → today's {decision, packaging} validation, and the error
   // string renders exactly "[decision, packaging]" as before.
   allowedFamiliesOverride?: Set<PhaseFamily>,
+  options?: DecisionRouteEnforcementOptions,
 ): { valid: boolean; errors: string[] } {
   if (!isDecisionSession) return { valid: true, errors: [] };
 
@@ -474,16 +509,39 @@ export function validateDecisionRouteAuthority(
   const allowed = allowedFamiliesOverride ?? ALLOWED_FAMILIES_FOR_DECISION;
   const errors: string[] = [];
 
-  for (const phaseId of phaseIds) {
-    const family = resolvePhaseFamily(phaseId, phaseDefMap.get(phaseId));
-    if (!family || !allowed.has(family)) {
-      errors.push(`Phase ${phaseId} (family=${family}) not in allowed families [${[...allowed].join(", ")}] for decision route`);
-    }
-  }
+  const authoritative = options?.authoritativePhaseIds
+    ? uniquePhaseIds(options.authoritativePhaseIds)
+    : null;
 
-  for (const required of DECISION_CORE_PHASES) {
-    if (!phaseIds.includes(required)) {
-      errors.push(`Required decision phase ${required} missing from route`);
+  if (authoritative) {
+    const rawActual = phaseIds.filter((id) => typeof id === "string" && id.length > 0);
+    const actual = uniquePhaseIds(rawActual);
+    const duplicates = rawActual.filter((phaseId, index) => rawActual.indexOf(phaseId) !== index);
+    if (duplicates.length > 0) {
+      errors.push(`Collective route contains duplicate phase IDs: ${[...new Set(duplicates)].join(", ")}`);
+    }
+    if (actual.length !== authoritative.length) {
+      errors.push(`Collective route length ${actual.length} does not match authoritative length ${authoritative.length}`);
+    }
+    const mismatchIndex = authoritative.findIndex((phaseId, index) => actual[index] !== phaseId);
+    if (mismatchIndex >= 0) {
+      errors.push(
+        `Collective route order mismatch at index ${mismatchIndex}: expected ${authoritative[mismatchIndex]}, got ${actual[mismatchIndex] ?? "<missing>"}`,
+      );
+    }
+  } else {
+    for (const phaseId of phaseIds) {
+      const family = resolvePhaseFamily(phaseId, phaseDefMap.get(phaseId));
+      if (!family || !allowed.has(family)) {
+        errors.push(`Phase ${phaseId} (family=${family}) not in allowed families [${[...allowed].join(", ")}] for decision route`);
+      }
+    }
+
+    for (const required of DECISION_CORE_PHASES) {
+      if (options?.intentionallyOmittedPhaseIds?.has(required)) continue;
+      if (!phaseIds.includes(required)) {
+        errors.push(`Required decision phase ${required} missing from route`);
+      }
     }
   }
 
@@ -648,8 +706,9 @@ export function applyDecisionRouteAuthorityToSession(
   input: string,
   phaseRoute: string[],
   protocolPhases?: any[],
+  options?: DecisionRouteEnforcementOptions,
 ): SessionDRAResult {
-  const decisionRouteAuth = applyDecisionRouteAuthority(input, phaseRoute, protocolPhases);
+  const decisionRouteAuth = applyDecisionRouteAuthority(input, phaseRoute, protocolPhases, undefined, options);
   const isDecisionSession = decisionRouteAuth.classification.isDecision;
   let finalPhaseRoute = phaseRoute;
   let routeProfile: string | null = null;
@@ -657,9 +716,9 @@ export function applyDecisionRouteAuthorityToSession(
   if (isDecisionSession && decisionRouteAuth.enforcedPhaseIds) {
     finalPhaseRoute = decisionRouteAuth.enforcedPhaseIds;
     routeProfile = decisionRouteAuth.routeProfile ?? "decision";
-    const validation = validateDecisionRouteAuthority(finalPhaseRoute, true, protocolPhases);
+    const validation = validateDecisionRouteAuthority(finalPhaseRoute, true, protocolPhases, undefined, options);
     if (!validation.valid) {
-      const reEnforcement = enforceDecisionRoute(finalPhaseRoute, protocolPhases);
+      const reEnforcement = enforceDecisionRoute(finalPhaseRoute, protocolPhases, undefined, options);
       finalPhaseRoute = reEnforcement.enforcedPhaseIds;
     }
   }
@@ -819,15 +878,9 @@ export function readActiveCompositionView(
     }
   }
 
-  // Return null when neither a usable stored set nor collective plan supplied any
-  // families — malformed persisted state cannot produce a valid view.
   if (activePhaseFamilies.size === 0) return null;
 
   const primaryFamilies = CAPABILITY_PHASE_FAMILIES[primaryRaw as RouteFamilyId];
-  // primaryPhaseFamilies is derived from the capability mapping (not from the
-  // stored activePhaseFamilies) so callers can distinguish primary from secondary
-  // families. We do NOT merge primaryFamilies into activePhaseFamilies: that would
-  // override the persisted narrowed set and break readback narrowing semantics.
   const primaryPhaseFamilies = new Set<PhaseFamily>(primaryFamilies);
   const hasSecondaryPlannedFamily = [...activePhaseFamilies].some(
     (family) => !primaryPhaseFamilies.has(family),
@@ -925,3 +978,9 @@ export function widenPhaseRouteWithActiveFamilies(
   ];
   return { phaseIds, addedPhases: additions };
 }
+// current reconciliation 1
+// current reconciliation 2
+// current reconciliation 3
+// current reconciliation 4
+// current reconciliation 5
+// current reconciliation 6
