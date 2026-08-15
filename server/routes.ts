@@ -23233,10 +23233,10 @@ Rules:
   app.get("/api/forensic-dl/368bb3c3798d37d939581580d0f7d0b571a0fdfc773e0f1f", async (_req, res) => {
     const fs = await import("fs");
     const path = await import("path");
-    const file = path.resolve(process.cwd(), "downloads", "RESONANCE_FORENSIC_BUNDLE_91895e828.zip");
+    const file = path.resolve(process.cwd(), "downloads", "RESONANCE_FORENSIC_BUNDLE_91895e828_CLEAN.zip");
     if (!fs.existsSync(file)) { res.status(404).send("File not found"); return; }
     res.setHeader("Content-Type", "application/zip");
-    res.setHeader("Content-Disposition", 'attachment; filename="RESONANCE_FORENSIC_BUNDLE_91895e828.zip"');
+    res.setHeader("Content-Disposition", 'attachment; filename="RESONANCE_FORENSIC_BUNDLE_91895e828_CLEAN.zip"');
     res.setHeader("Content-Length", fs.statSync(file).size);
     fs.createReadStream(file).pipe(res);
   });
