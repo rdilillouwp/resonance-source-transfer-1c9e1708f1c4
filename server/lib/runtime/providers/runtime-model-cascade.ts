@@ -451,9 +451,15 @@ function ttlFor(kind: RuntimeModelFailureKind): number {
     case "rate_limited":
       return readNonNegativeInt("MODEL_HEALTH_RATE_LIMITED_MS", 30_000);
     case "provider_transient":
-    case "transient":
     case "unknown":
       return readNonNegativeInt("MODEL_HEALTH_TRANSIENT_MS", 30_000);
+    case "transient":
+      // 90s matches the phase LLM timeout. With global promotion (see
+      // isGlobalModelFailure) the multiplier accumulates across phases:
+      // 1st timeout → 90s quarantine, 2nd → 180s, 3rd → 270s, 4th → 360s.
+      // A model that times out on every call is progressively excluded for
+      // longer windows rather than being retried on every phase.
+      return readNonNegativeInt("MODEL_HEALTH_TRANSIENT_MS", 90_000);
     case "request_invalid":
     case "cancelled":
       return 0;
@@ -493,7 +499,12 @@ function shouldPromoteEmptyOutputGlobally(
 function isGlobalModelFailure(kind: RuntimeModelFailureKind): boolean {
   // Model access and model-specific throttling apply across roles, but only
   // within the same credential scope.
-  return kind === "model_unavailable" || kind === "rate_limited";
+  // `transient` (e.g. phase timeout) is also promoted globally so consecutive
+  // failures accumulate across phases and the TTL multiplier actually kicks in.
+  // Without this, every phase has a distinct role key and the per-phase failure
+  // count never advances, so a model that times out on every call stays healthy
+  // by the time the next phase starts.
+  return kind === "model_unavailable" || kind === "rate_limited" || kind === "transient";
 }
 
 type AutomaticProviderFailureKind = Extract<
