@@ -670,6 +670,128 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
       "implementation package addition.",
     testRef: "see original persistTerminalTruthAtomic entry above",
   },
+  {
+    method: "atomicFinalizeSession (drift-addendum-2 — liveness-patch shift)",
+    sites: [
+      {
+        startLine: 2378,
+        endLine: 2595,
+        note:
+          "synthesizedOutput-missing path (outputStatus/finalStatus/publicationState=failed), " +
+          "standardOutput-missing/degraded path, and final preservedTuple write " +
+          "(outputStatus: preservedTuple.outputStatus). Same three write blocks as the " +
+          "original [2067-2081]/[2110-2120]/[2227-2250] and drift-addendum [2318-2335]/[2478-2506] " +
+          "entries; line numbers shifted by the liveness-patch insertion before this method.",
+      },
+    ],
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Same function, same guards, same write semantics as the original atomicFinalizeSession " +
+      "ledger entries and the [2318-2335]/[2478-2506] drift-addendum. Line numbers advanced by " +
+      "the liveness-patch addition (terminal-commit-effects infrastructure) inserted earlier in " +
+      "server/storage.ts. The three write blocks remain guarded by the CAS finalizing-status " +
+      "check and derivePreservedCanonicalTuple.",
+    testRef: "see original atomicFinalizeSession entries above",
+  },
+  {
+    method: "repairNullPublicationStates (drift-addendum-2 — liveness-patch shift)",
+    sites: [
+      {
+        startLine: 3568,
+        endLine: 3580,
+        note:
+          "db.update(sessions).set({ publicationState: targetPublicationState, updatedAt }) — " +
+          "same write as original [2763-2767] and drift-addendum [3218-3231] entries; line " +
+          "numbers shifted by the liveness-patch insertion.",
+      },
+    ],
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Same function, same assertCanonicalPublicationStateTuple + assertPublicationWriteAllowed " +
+      "guards as original entry. Line number advanced by liveness-patch additions.",
+    testRef: "see original repairNullPublicationStates entry above",
+  },
+  {
+    method: "cleanupStaleSessions (drift-addendum-2 — liveness-patch shift)",
+    sites: [
+      {
+        startLine: 4324,
+        endLine: 4342,
+        note:
+          "db.transaction → tx.update(sessions).set({ status='failed', " +
+          "publicationState=COALESCE(publication_state,'failed'), routeExecutionGeneration+1 }) " +
+          "— the watchdog's canonical stale-session termination write; line shifted by " +
+          "liveness-patch insertions before this method.",
+      },
+    ],
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Same function and write semantics as original [3428-3445] and drift-addendum [3882-3912] " +
+      "entries. The watchdog now uses getLatestSessionLiveness() to skip live sessions before " +
+      "committing; the write itself is a controlled atomic failure path identical to the prior " +
+      "entries. Line number shifted by liveness-patch storage additions.",
+    testRef: "see original cleanupStaleSessions entry above",
+  },
+  {
+    method: "updateSessionPublicationState (drift-addendum-2 — liveness-patch shift)",
+    sites: [
+      {
+        startLine: 5654,
+        endLine: 5672,
+        note:
+          "db.update(sessions).set({ publicationState, publicationReasonCode, r6OutcomeReason, " +
+          "synthValidationState, advisoryReason, withholdReason }) — same write block as original " +
+          "[4484-4493] and drift-addendum [5155-5176] entries; line numbers shifted by " +
+          "liveness-patch insertions.",
+      },
+    ],
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Same function, same assertCanonicalPublicationStateTuple + assertPublicationWriteAllowed " +
+      "guards as the original entry. Line number advanced by liveness-patch additions.",
+    testRef: "see original updateSessionPublicationState entry above",
+  },
+  {
+    method: "persistTerminalTruthAtomic (drift-addendum-2 — liveness-patch shift)",
+    sites: [
+      {
+        startLine: 5824,
+        endLine: 5908,
+        note:
+          "Step 1 (in-tx): publicationState, publicationReasonCode, r6OutcomeReason, " +
+          "synthValidationState, advisoryReason, withholdReason. Step 3 (in-tx): finalStatus, " +
+          "outputStatus, failureReason. Same two-step write pattern as original [4648-4666] / " +
+          "[4716-4723] and drift-addenda [5321-5341] / [5386-5401] entries; line numbers shifted " +
+          "by liveness-patch insertions (execution-generation fence advancement added inline).",
+      },
+    ],
+    classification: "canonical-writer-internal",
+    justification:
+      "persistTerminalTruthAtomic is the V2 canonical terminal-truth write implementation. " +
+      "The liveness-patch adds a durable execution-fence commit (routeExecutionGeneration+1) " +
+      "inside the same transaction; the publication-state and finalization-status writes remain " +
+      "the same semantically. Line numbers advanced from the [5321-5341] drift-addendum by the " +
+      "fence infrastructure insertion.",
+    testRef: "see original persistTerminalTruthAtomic entry above",
+  },
+  {
+    method: "updateSessionFinalizationStatus (drift-addendum-2 — liveness-patch shift)",
+    sites: [
+      {
+        startLine: 6074,
+        endLine: 6088,
+        note:
+          "db.update(sessions).set({ finalStatus, outputStatus, failureReason, ... }) — " +
+          "same write as original [4847-4856] and drift-addendum [5521-5536] entries; " +
+          "line numbers shifted by liveness-patch insertions.",
+      },
+    ],
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Same function and guards as original updateSessionFinalizationStatus entries. " +
+      "Line number advanced by liveness-patch storage additions above this method.",
+    testRef: "see original updateSessionFinalizationStatus entry above",
+  },
 ];
 
 export function isStorageTsLedgerCovered(file: string, line: number): boolean {

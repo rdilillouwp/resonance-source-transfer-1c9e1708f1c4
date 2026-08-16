@@ -367,7 +367,7 @@ fs.writeFileSync(
   `- Full benchmark: **NOT RUN BY DESIGN**\n\n` +
   `## Blocking gates\n\n${blockingGates.length ? blockingGates.map((gate) => `- ${gate}`).join("\n") : "None"}\n\n` +
   `## Static gates\n\n${gateResults.map((gate) => `- ${gate.id}: ${gate.passed ? "PASS" : "FAIL"} (exit ${gate.exit_code})`).join("\n")}\n\n` +
-  `## Runtime evidence\n\n${canarySummary ? `Session: ${String(canarySummary.session_id)}; publication: ${String(canarySummary.publication_state)}; passed phases: ${String(canarySummary.phase_passed_count)}.` : "No valid fresh canary manifest."}\n\n` +
+  `## Runtime evidence\n\n${canarySummary ? `Session: ${String(canarySummary.session_id)}; publication: ${String(canarySummary.publication_state)}; distinct completed phases: ${String(canarySummary.distinct_completed_phase_count ?? "unknown")}/${String(canarySummary.planned_phase_count ?? "unknown")}; raw phase-pass receipts: ${String(canarySummary.raw_phase_passed_event_count ?? canarySummary.phase_passed_count ?? "unknown")}; semantic reruns: ${String(canarySummary.semantic_rerun_count ?? "unknown")}; collective status: ${String(canarySummary.collective_execution_status ?? "unknown")}.` : "No valid fresh canary manifest."}\n\n` +
   `## Pilot evidence\n\n${pilotSummary ? `Fixtures: ${JSON.stringify(pilotSummary.fixture_ids ?? [])}; status: ${String(pilotSummary.result ?? "UNKNOWN")}.` : "No valid fresh pilot manifest."}\n`,
   "utf8",
 );

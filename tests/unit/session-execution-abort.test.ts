@@ -127,8 +127,20 @@ describe("isCanonicalTerminalLockAbort", () => {
     expect(isCanonicalTerminalLockAbort(err)).toBe(true);
   });
 
+  it("recognizes every canonical terminal shutdown code", () => {
+    expect(isCanonicalTerminalLockAbort({ code: "admin_force_fail", source: "x" })).toBe(true);
+    expect(isCanonicalTerminalLockAbort({ code: "stuck_session_watchdog_escalation", source: "x" })).toBe(true);
+    expect(isCanonicalTerminalLockAbort({ code: "WATCHDOG_GHOST_TERMINATION", source: "x" })).toBe(true);
+  });
+
+  it("follows Error.cause to the structured abort reason", () => {
+    const err = new Error("phase execution aborted", {
+      cause: { code: "canonical_terminal_lock_acquired", source: "terminal-commit" },
+    });
+    expect(isCanonicalTerminalLockAbort(err)).toBe(true);
+  });
+
   it("returns false for unrelated abort codes", () => {
-    expect(isCanonicalTerminalLockAbort({ code: "admin_force_fail", source: "x" })).toBe(false);
     expect(isCanonicalTerminalLockAbort("network_timeout")).toBe(false);
     expect(isCanonicalTerminalLockAbort(null)).toBe(false);
     expect(isCanonicalTerminalLockAbort(undefined)).toBe(false);

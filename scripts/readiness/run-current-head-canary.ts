@@ -27,6 +27,11 @@ import {
   readCookie,
 } from "./http";
 import type { SessionLivenessSnapshot } from "../../shared/session-liveness";
+import {
+  assertCollectiveCanaryComplete,
+  parseCollectiveCanaryAccounting,
+  type CollectiveCanaryAccounting,
+} from "./collective-plan-accounting";
 
 interface LoginResponse {
   requires2FA?: boolean;
@@ -49,6 +54,11 @@ interface AuditTraceResponse {
   publicationState?: unknown;
   outputStatus?: unknown;
   status?: unknown;
+  phaseRoute?: unknown;
+  lockedRouteFamily?: unknown;
+  collectivePhasePlan?: unknown;
+  collectivePlanExecution?: unknown;
+  phaseAccounting?: unknown;
 }
 
 interface OutputProvenanceResponse {
@@ -146,6 +156,7 @@ let requestId: string | null = null;
 let finalPoll: PollResponse | null = null;
 let failure: string | null = null;
 let phasePassedCount = 0;
+let collectiveAccounting: CollectiveCanaryAccounting | null = null;
 let phaseExecutorPassedCount = 0;
 let attributedPhaseCount = 0;
 let timingRecordCount = 0;
@@ -493,6 +504,11 @@ try {
   phasePassedCount = phasePassedRecords.length;
   if (phasePassedCount === 0) throw new Error("Audit trace contains no phase_passed record");
 
+  // Collective readiness is based on distinct canonical logical completion,
+  // never the raw count of phase_passed receipts (semantic reruns add receipts).
+  collectiveAccounting = parseCollectiveCanaryAccounting(audit.json);
+  assertCollectiveCanaryComplete(collectiveAccounting);
+
   // A few auxiliary subsystems emit phase_passed-shaped rows without going
   // through the canonical PhaseExecutor.  Timing/model attribution is required
   // only for real executor rows, identified by their stable failureLocation
@@ -619,6 +635,17 @@ const manifest = {
   publication_id: finalPoll?.publication?.publicationId ?? null,
   public_answer_sha256: finalPoll?.publicResponse?.answer ? sha256Text(finalPoll.publicResponse.answer) : null,
   phase_passed_count: phasePassedCount,
+  raw_phase_passed_event_count: collectiveAccounting?.rawPhasePassedEventCount ?? phasePassedCount,
+  semantic_rerun_count: collectiveAccounting?.semanticRerunCount ?? 0,
+  planned_phase_count: collectiveAccounting?.plannedPhaseIds.length ?? 0,
+  distinct_completed_phase_count: collectiveAccounting?.completedPhaseIds.length ?? 0,
+  degraded_phase_ids: collectiveAccounting?.degradedPhaseIds ?? [],
+  failed_phase_ids: collectiveAccounting?.failedPhaseIds ?? [],
+  missing_phase_ids: collectiveAccounting?.missingPhaseIds ?? [],
+  intentionally_omitted_phase_ids: collectiveAccounting?.intentionallyOmittedPhaseIds ?? [],
+  collective_execution_status: collectiveAccounting?.executionStatus ?? null,
+  collective_plan_complete: collectiveAccounting?.complete ?? false,
+  phase_route_matches_plan: collectiveAccounting?.routeMatchesPlan ?? false,
   phase_executor_passed_count: phaseExecutorPassedCount,
   attributed_phase_record_count: attributedPhaseCount,
   timing_record_count: timingRecordCount,

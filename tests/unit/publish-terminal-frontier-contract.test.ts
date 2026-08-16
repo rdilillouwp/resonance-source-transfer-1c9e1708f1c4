@@ -124,41 +124,54 @@ describe("routes.ts — ghost watchdog ownership checks", () => {
 // ─── routes.ts — stuck-watchdog escalation B-2 ordering ───────────────────────
 
 describe("routes.ts — stuck-watchdog escalation durability ordering (B-2)", () => {
-  // Anchor: the unique variable name introduced by the B-2 fix.
-  const blockMarker = "_escalationClosureResult";
-  const blockStart = routes.indexOf(`let ${blockMarker}`);
+  // Anchor: the escalation claim is atomically acquired via the shared helper,
+  // which replaced the earlier ensureCanonicalTerminalClosure + abortSessionExecution
+  // pattern. The helper encapsulates the durable write AND the abort broadcast in
+  // the correct order so neither can be omitted or reordered.
+  const claimMarker = "const _escalationClaim = await ensureStaleWatchdogTerminalClosure";
+  const resultMarker = "_escalationClosureResult";
+  const blockStart = routes.indexOf(claimMarker);
 
-  // Upper bound: the createAuditLog for stuck_session_escalated_fail that
-  // immediately follows the abort broadcast.
-  const blockEnd = routes.indexOf('"stuck_session_escalated_fail"', blockStart);
+  // Upper bound: stuckEscalationEmailClaimed follows the terminalClosurePersisted
+  // field inside the stuck_session_escalated_fail audit details. Using the email
+  // const as the anchor captures the full details object (including the persisted field).
+  const blockEnd = routes.indexOf("stuckEscalationEmailClaimed", blockStart);
   const escalationBlock =
     blockStart >= 0 && blockEnd > blockStart
       ? routes.slice(blockStart, blockEnd)
       : "";
 
-  it("escalation closure-result variable exists in routes.ts", () => {
-    expect(blockStart).toBeGreaterThanOrEqual(0);
+  it("escalation claim uses ensureStaleWatchdogTerminalClosure (durable write + abort encapsulated)", () => {
+    expect(
+      blockStart,
+      "escalation block must use ensureStaleWatchdogTerminalClosure for the atomic closure",
+    ).toBeGreaterThanOrEqual(0);
   });
 
-  it("ensureCanonicalTerminalClosure is awaited before abortSessionExecution in escalation block (post-persistence ordering)", () => {
-    const closurePos = escalationBlock.indexOf("ensureCanonicalTerminalClosure(");
-    const abortPos = escalationBlock.indexOf("abortSessionExecution(s.id");
-    expect(closurePos).toBeGreaterThanOrEqual(0);
-    // abort must follow the durable write — never precede it
-    expect(abortPos).toBeGreaterThan(closurePos);
+  it("escalation only proceeds when claim.claimed is true (early-exit on lost claim)", () => {
+    expect(
+      escalationBlock,
+      "escalation block must guard on _escalationClaim.claimed before proceeding",
+    ).toContain("_escalationClaim.claimed");
   });
 
-  it("abort in escalation block is gated on _escalationClosureResult?.persisted === true", () => {
-    expect(escalationBlock).toContain("_escalationClosureResult?.persisted === true");
+  it("escalation closure result is captured and its persisted flag surfaced in the audit", () => {
+    expect(
+      escalationBlock,
+      "escalation block must capture _escalationClosureResult from _escalationClaim.closure",
+    ).toContain(`const ${resultMarker}`);
+    expect(
+      escalationBlock,
+      "escalation block must surface _escalationClosureResult?.persisted in the audit details",
+    ).toContain(`${resultMarker}?.persisted`);
   });
 
-  it("no abortSessionExecution appears before ensureCanonicalTerminalClosure in escalation block", () => {
-    const firstAbort = escalationBlock.indexOf("abortSessionExecution(s.id");
-    const closurePos = escalationBlock.indexOf("ensureCanonicalTerminalClosure(");
-    // Both must be present; abort must come after closure
-    expect(firstAbort).toBeGreaterThanOrEqual(0);
-    expect(closurePos).toBeGreaterThanOrEqual(0);
-    expect(firstAbort).toBeGreaterThan(closurePos);
+  it("no abortSessionExecution appears in escalation block (abort now inside helper)", () => {
+    // The helper encapsulates the abort broadcast so there must be no raw
+    // abortSessionExecution call at the call site — that would be a double-abort.
+    expect(
+      escalationBlock,
+    ).not.toContain("abortSessionExecution(s.id");
   });
 });
 

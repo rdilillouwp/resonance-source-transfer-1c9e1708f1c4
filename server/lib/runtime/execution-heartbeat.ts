@@ -26,6 +26,18 @@ export type ExecutionHeartbeatWriter = (
   entry: ExecutionHeartbeatAuditEntry,
 ) => Promise<unknown>;
 
+export class ExecutionHeartbeatLeaseLostError extends Error {
+  constructor(public readonly sessionId: number, public readonly source: string) {
+    super(`[EXECUTION_HEARTBEAT_LEASE_LOST] session=${sessionId} source=${source}`);
+    this.name = "ExecutionHeartbeatLeaseLostError";
+  }
+}
+
+function writeWasRejected(result: unknown): boolean {
+  return !!result && typeof result === "object" &&
+    "written" in result && (result as { written?: unknown }).written === false;
+}
+
 export interface ExecutionHeartbeatHandle {
   stop(): void;
   isStopped(): boolean;
@@ -35,6 +47,8 @@ export interface StartExecutionHeartbeatOptions {
   intervalMs?: number;
   source?: string;
   now?: () => number;
+  /** Called when the durable generation fence rejects a heartbeat. */
+  onLeaseLost?: (error: ExecutionHeartbeatLeaseLostError) => void | Promise<void>;
 }
 
 export async function startExecutionHeartbeat(
@@ -53,6 +67,13 @@ export async function startExecutionHeartbeat(
   let stopped = false;
   let sequence = 0;
   let refreshInFlight = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    if (timer !== null) clearInterval(timer);
+  };
 
   const emit = async (initial: boolean): Promise<void> => {
     if (stopped) return;
@@ -70,10 +91,20 @@ export async function startExecutionHeartbeat(
     };
 
     try {
-      await writeAuditLog(entry);
+      const result = await writeAuditLog(entry);
+      if (writeWasRejected(result)) {
+        const leaseLost = new ExecutionHeartbeatLeaseLostError(sessionId, source);
+        stop();
+        await options.onLeaseLost?.(leaseLost);
+        throw leaseLost;
+      }
       sequence = nextSequence;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof ExecutionHeartbeatLeaseLostError) {
+        stop();
+        throw error;
+      }
       if (initial) {
         throw new Error(
           `[EXECUTION-HEARTBEAT] Initial durable heartbeat failed for session ${sessionId}: ${message}`,
@@ -89,21 +120,24 @@ export async function startExecutionHeartbeat(
   // pre-phase work until it is durably visible to the watchdog.
   await emit(true);
 
-  const timer = setInterval(() => {
+  timer = setInterval(() => {
     if (stopped || refreshInFlight) return;
     refreshInFlight = true;
-    void emit(false).finally(() => {
+    void emit(false).catch((error) => {
+      if (!(error instanceof ExecutionHeartbeatLeaseLostError)) {
+        console.warn(
+          `[EXECUTION-HEARTBEAT] Refresh loop failed for session ${sessionId}:`,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }).finally(() => {
       refreshInFlight = false;
     });
   }, intervalMs);
   (timer as ReturnType<typeof setInterval> & { unref?: () => void }).unref?.();
 
   return {
-    stop(): void {
-      if (stopped) return;
-      stopped = true;
-      clearInterval(timer);
-    },
+    stop,
     isStopped(): boolean {
       return stopped;
     },

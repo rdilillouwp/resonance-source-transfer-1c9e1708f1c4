@@ -15,6 +15,7 @@ describe("readiness collective-plan accounting", () => {
     collectivePlanExecution: {
       status: "complete",
       completedPhaseIds: ["phase_1", "phase_2", "ethics_phase_1"],
+      degradedPhaseIds: ["phase_2"],
       missingPhaseIds: [],
       failedPhaseIds: [],
       rawPhasePassedEventCount: 5,
@@ -31,6 +32,7 @@ describe("readiness collective-plan accounting", () => {
     const parsed = parseCollectiveCanaryAccounting(completePayload);
     expect(parsed.rawPhasePassedEventCount).toBe(5);
     expect(parsed.completedPhaseIds).toHaveLength(3);
+    expect(parsed.degradedPhaseIds).toEqual(["phase_2"]);
     expect(parsed.semanticRerunCount).toBe(2);
     expect(parsed.intentionallyOmittedPhaseIds).toEqual(["phase_7"]);
     expect(parsed.complete).toBe(true);

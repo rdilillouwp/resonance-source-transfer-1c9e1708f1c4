@@ -319,6 +319,25 @@ export interface AdaptiveIntelligenceShape {
   ambiguityReason?: string | null;
   isDecisionSession?: boolean | null;
   routeExecutionGeneration?: number | null;
+  /**
+   * Durable receipt written after a canonical terminal commit invalidates the
+   * live execution generation.  It is diagnostic evidence only; the sessions
+   * status/route_execution_generation columns remain authoritative.
+   */
+  terminalExecutionFence?: {
+    /** Row generation after the terminal commit invalidated live workers. */
+    generation: number | null;
+    /** Generation that produced the terminal artifacts/DDC. */
+    executionGeneration?: number | null;
+    /** Explicit alias for the row generation advanced by terminal commit. */
+    invalidatedGeneration?: number | null;
+    appliedAt: string;
+    source: string;
+    targetStatus?: string | null;
+    publicationState?: string | null;
+    controllerCountBefore?: number;
+    controllersSignalled?: number;
+  } | null;
 
   // ─── Governor / DG budget ─────────────────────────────────────────────────
   governorClassification?: Record<string, unknown> | null;

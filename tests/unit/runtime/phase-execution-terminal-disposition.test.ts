@@ -22,6 +22,9 @@ describe("phase execution terminal disposition", () => {
 
   it("marks the post-semantic winning attempt canonical explicitly", () => {
     expect(controllerSource).toContain('semanticResult.verdict,\n            "canonical",');
-    expect(controllerSource).toContain('CURRENT_PROOF_VERSION, provider, undefined, undefined, undefined, "canonical"');
+    // The patch replaced the positional computeCanonicalStepHash call with
+    // updatePhaseExecution; the generation-fence parameter (_capturedRouteGeneration)
+    // now immediately follows "canonical" to ensure no stale write can succeed.
+    expect(controllerSource).toContain('"canonical",\n            _capturedRouteGeneration,');
   });
 });

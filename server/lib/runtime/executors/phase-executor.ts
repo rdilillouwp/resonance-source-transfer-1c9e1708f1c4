@@ -45,6 +45,7 @@ function stripMusicVocabularyFromPrompt(prompt: string): string {
 }
 import { computeCanonicalStepHash, computeCanonicalStepHashLegacy, computeLogicalPhaseHash, hashText, hashStructuredData, genesisHash, CURRENT_PROOF_VERSION, PROOF_VERSION_LOGICAL_PHASE, PROOF_VERSION_PROVIDER_AWARE } from "../proof/step-hash";
 import { isCanonicalTerminalLockAbort } from "../session-execution-abort";
+import { SessionExecutionFenceLostError, throwIfAbortRequested } from "../execution-generation-fence";
 import { CURRENT_EXECUTION_VERSION, CURRENT_PROTOCOL_VERSION, isLegacySession } from "../types";
 
 export function computeStepHash(previousStepHash: string, phaseId: string, phaseInput: string, phaseOutput: string, timestamp: number): string {
@@ -792,7 +793,25 @@ export async function executePhase(
     stepHashTimestamp = String(timestamp);
   }
 
-  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, proofVersion, result.provider, result.infrastructureRetries);
+  throwIfAbortRequested(ctx.signal, `phase-executor.before-persist:${phase.id}`);
+  await storage.updatePhaseExecution(
+    phaseExec.id,
+    finalStatus,
+    result.retries,
+    result.externalConstraintRetries,
+    stepHash,
+    stepHashTimestamp,
+    inputHashValue,
+    outputHashValue,
+    proofVersion,
+    result.provider,
+    result.infrastructureRetries,
+    undefined,
+    undefined,
+    undefined,
+    ctx.capturedGeneration,
+  );
+  throwIfAbortRequested(ctx.signal, `phase-executor.after-persist:${phase.id}`);
 
   // Task #2768 — If the session execution was aborted by a cross-process
   // canonical terminal lock (another instance won the lock and terminated this
@@ -823,15 +842,43 @@ export async function executePhase(
   // longer matches, logPhaseExecution emits stale_generation_result_discarded
   // and returns without writing a phase_passed row, leaving the new-generation
   // route with a clean prerequisite-satisfaction slate.
-  await logPhaseExecution(ctx.sessionId, phaseExec.id, result, ctx.capturedGeneration, _phaseAttemptId, _executionRunId, 1);
+  const phaseAuditWritten = await logPhaseExecution(
+    ctx.sessionId,
+    phaseExec.id,
+    result,
+    ctx.capturedGeneration,
+    _phaseAttemptId,
+    _executionRunId,
+    1,
+  );
+  if (!phaseAuditWritten && ctx.capturedGeneration !== undefined) {
+    throw new SessionExecutionFenceLostError(
+      ctx.sessionId,
+      ctx.capturedGeneration,
+      `phase-executor.phase-audit:${phase.id}`,
+    );
+  }
+  throwIfAbortRequested(ctx.signal, `phase-executor.after-audit:${phase.id}`);
 
   // Touch lastPhaseCompletedAt on every phase pass so the watchdog's stall
   // detector sees a live session throughout execution — not just during
   // synthesis/finalization where the existing touch calls live.
   if (result.status === "passed") {
-    storage.touchLastPhaseCompleted(ctx.sessionId).catch((e: unknown) =>
-      console.warn(`[PHASE-EXECUTOR] touchLastPhaseCompleted failed for session ${ctx.sessionId}:`, (e instanceof Error ? e.message : String(e)))
-    );
+    if (ctx.capturedGeneration !== undefined) {
+      const touched = await storage.touchLastPhaseCompletedIfGenerationMatches(
+        ctx.sessionId,
+        ctx.capturedGeneration,
+      );
+      if (!touched) {
+        throw new SessionExecutionFenceLostError(
+          ctx.sessionId,
+          ctx.capturedGeneration,
+          `phase-executor.last-phase-touch:${phase.id}`,
+        );
+      }
+    } else {
+      await storage.touchLastPhaseCompleted(ctx.sessionId);
+    }
   }
 
   return result;

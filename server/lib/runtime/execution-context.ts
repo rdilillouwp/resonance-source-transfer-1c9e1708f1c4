@@ -45,6 +45,7 @@ import { randomUUID } from "node:crypto";
 import type { Session } from "@shared/schema";
 import { storage, ADAPTIVE_INTELLIGENCE_NARROW_FIELDS } from "../../storage";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { SessionExecutionFenceLostError } from "./execution-generation-fence";
 
 // BUG-006: Per-process-instance unique ID for finalization claim tokens.
 // Using process.pid alone is unsafe in containerised/multi-replica environments
@@ -64,6 +65,8 @@ const _aiPatchMutex = new Map<number, Promise<void>>();
 
 export interface PhaseExecutionContext {
   sessionId: number;
+  /** Durable execution generation captured before this worker began. */
+  capturedGeneration: number | null;
   /** Mutable holder so wrappers can re-prime / invalidate the snapshot in place. */
   snapshotRef: { current: Session | null };
   dbReadCount: { value: number };
@@ -86,6 +89,12 @@ export function bumpPhaseDbReads(n: number = 1): void {
 /** Read the current DB read counter (0 when no context). */
 export function getPhaseDbReadCount(): number {
   return phaseExecutionContext.getStore()?.dbReadCount.value ?? 0;
+}
+
+/** Return the active worker generation for this session, when inside a phase. */
+export function getActivePhaseExecutionGeneration(sessionId: number): number | null {
+  const ctx = phaseExecutionContext.getStore();
+  return ctx && ctx.sessionId === sessionId ? ctx.capturedGeneration : null;
 }
 
 /**
@@ -161,9 +170,27 @@ export async function patchAdaptiveIntelligence(
   const useNarrowPath =
     keys.length === 1 && ADAPTIVE_INTELLIGENCE_NARROW_FIELDS.has(keys[0]);
 
+  const activeGeneration = getActivePhaseExecutionGeneration(sessionId);
+
   if (useNarrowPath) {
     const field = keys[0];
-    await storage.updateSessionAdaptiveIntelligenceField(sessionId, field, patch[field]);
+    if (activeGeneration !== null) {
+      const written = await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+        sessionId,
+        activeGeneration,
+        field,
+        patch[field],
+      );
+      if (!written) {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          activeGeneration,
+          `execution-context.patchAdaptiveIntelligence:${field}`,
+        );
+      }
+    } else {
+      await storage.updateSessionAdaptiveIntelligenceField(sessionId, field, patch[field]);
+    }
   } else {
     // BUG-005: serialise concurrent non-narrow writes via a per-session promise chain.
     // Each caller waits for the previous chain entry to settle before starting its write,
@@ -187,7 +214,11 @@ export async function patchAdaptiveIntelligence(
       // Previous holder failed; proceed anyway so we don't deadlock.
     }
     try {
-      await storage.updateSessionAdaptiveIntelligence(sessionId, patch);
+      await storage.updateSessionAdaptiveIntelligence(
+        sessionId,
+        patch,
+        activeGeneration === null ? undefined : activeGeneration,
+      );
     } finally {
       resolveLock(); // unblock the next queued caller
       // Cleanup: if we are still the tail (no new waiter queued after us), drop the entry.
@@ -243,12 +274,16 @@ export async function runWithPhaseContext<T>(
   sessionId: number,
   initialSnapshot: Session | null,
   fn: () => Promise<T>,
+  capturedGeneration: number | null =
+    typeof (initialSnapshot as unknown as Record<string, unknown> | null)?.routeExecutionGeneration === "number"
+      ? (initialSnapshot as unknown as { routeExecutionGeneration: number }).routeExecutionGeneration
+      : null,
 ): Promise<T> {
   const startTs = Date.now();
   const dbReadCount = { value: initialSnapshot !== null ? 1 : 0 };
   const snapshotRef = { current: initialSnapshot };
   return phaseExecutionContext.run(
-    { sessionId, snapshotRef, dbReadCount, startTs },
+    { sessionId, capturedGeneration, snapshotRef, dbReadCount, startTs },
     async () => {
       try {
         return await fn();

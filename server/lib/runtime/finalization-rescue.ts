@@ -16,6 +16,11 @@
 // atomicFinalizeSession paths have been permanently removed.
 
 import { storage } from "../../storage";
+import {
+  evaluateSessionLiveness,
+  getLatestSessionLiveness,
+  type SessionLivenessSnapshot,
+} from "../../../shared/session-liveness";
 import { runCanonicalPublicationForSession } from "./terminal-outcome/canonical-publication-decision";
 
 export interface FinalizationRescueDeps {
@@ -65,20 +70,59 @@ export async function runFinalizationRescueTick(
 
   for (const s of finalizingSessions) {
     result.considered += 1;
-    const ageMs = now - new Date(s.updatedAt).getTime();
-    if (ageMs < staleThresholdMs) {
-      result.skippedFresh += 1;
+    const updatedAtMs = new Date(s.updatedAt).getTime();
+    const rawCreatedAtMs = new Date(s.createdAt).getTime();
+    const createdAtMs = Number.isFinite(rawCreatedAtMs) ? rawCreatedAtMs : updatedAtMs;
+    const stageAgeMs = Number.isFinite(updatedAtMs) ? Math.max(0, now - updatedAtMs) : 0;
+    const sessionAgeMs = Number.isFinite(createdAtMs) ? Math.max(0, now - createdAtMs) : stageAgeMs;
+    const hasSynth = !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0);
+
+    // Finalization rescue follows the same heartbeat-governed lifetime contract
+    // as every other watchdog.  `updatedAt` remains a legacy activity fallback
+    // only when no durable liveness audit exists; total session age never grants
+    // terminal authority.  No-synthesis finalization receives the existing 30m
+    // inactivity window, while a synthesized candidate uses the normal stale
+    // threshold.
+    const getAuditLogs = (storage as unknown as {
+      getAuditLogs?: (sessionId?: number, limit?: number) => Promise<Array<{ action?: unknown; createdAt?: unknown }>>;
+    }).getAuditLogs;
+    const auditLogs = typeof getAuditLogs === "function"
+      ? (await Promise.resolve(getAuditLogs.call(storage, s.id, 500)).catch(() => [])) ?? []
+      : [];
+    const durableLatest = getLatestSessionLiveness(auditLogs, now);
+    const legacyUpdatedAt: SessionLivenessSnapshot | null = Number.isFinite(updatedAtMs)
+      ? {
+          action: "finalization_started",
+          at: new Date(updatedAtMs).toISOString(),
+          ageMs: stageAgeMs,
+        }
+      : null;
+    // Once any durable liveness receipt exists, it is authoritative.  `updatedAt`
+    // is only a compatibility fallback for old rows that have no heartbeat or
+    // progress audit at all; unrelated row writes must not keep a dead session
+    // alive or hide a stale durable lease.
+    const latest = durableLatest ?? legacyUpdatedAt;
+    const livenessThresholdMs = hasSynth
+      ? staleThresholdMs
+      : Math.max(staleThresholdMs, 30 * 60 * 1000);
+    const liveness = evaluateSessionLiveness({
+      status: s.status,
+      sessionAgeMs,
+      latest,
+      staleAfterMs: livenessThresholdMs,
+    });
+
+    if (!liveness.shouldTerminate) {
+      if (hasSynth) result.skippedFresh += 1;
+      else result.skippedNoSynth += 1;
       continue;
     }
 
-    const hasSynth = !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0);
+    const ageMs = latest?.ageMs ?? sessionAgeMs;
     if (!hasSynth) {
-      // Sessions stuck in `finalizing` with no synthesizedOutput are intentionally
-      // skipped at the short stale threshold so we don't race an active synthesis call.
-      // After a hard-stuck threshold (30 min), these sessions will never produce
-      // output and must be resolved via the canonical arbiter to prevent permanent
-      // stuck sessions.
-      const HARD_STUCK_THRESHOLD_MS = 30 * 60 * 1000;
+      // No-synthesis recovery is based on 30 minutes of missing durable
+      // liveness, not 30 minutes of total wall-clock age.
+      const HARD_STUCK_THRESHOLD_MS = Math.max(staleThresholdMs, 30 * 60 * 1000);
       if (ageMs >= HARD_STUCK_THRESHOLD_MS) {
         try {
           const { decision } = await runCanonicalPublicationForSession(storage, s.id, {
@@ -86,7 +130,7 @@ export async function runFinalizationRescueTick(
           });
           result.rescued += 1;
           console.warn(
-            `[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck (${Math.round(ageMs / 60000)} min, no synthesizedOutput) — CPA resolved to '${decision.publicationState}'`,
+            `[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck (${Math.round(ageMs / 60000)} min without durable liveness, no synthesizedOutput) — CPA resolved to '${decision.publicationState}'`,
           );
         } catch (hardStuckErr: unknown) {
           console.warn(

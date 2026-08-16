@@ -132,7 +132,7 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type PublicationRecord,
   type InsertPublicationRecord,
 } from "@shared/schema";
-import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum, notExists } from "drizzle-orm";
+import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum, notExists, inArray } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
 import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, assertCanonicalPublicationStateTuple, type SessionStatus } from "@shared/session-state-machine";
 import { assertStrictWithholdCodeForWrite } from "@shared/decision-recovery-contract";
@@ -148,11 +148,13 @@ import { isTerminalOutcomeV2Enabled } from "./lib/runtime/terminal-outcome/featu
 import { normalizeSynthValidationStateTuple, isPublicationTupleContradictory } from "./lib/runtime/terminal-outcome/publication-tuple-integrity";
 import { checkExecutionCoverageOverwrite, checkV1MirrorLegacyWriter } from "./lib/runtime/adaptive-intelligence-guards";
 import type { MergedCapabilityDocument } from "./lib/runtime/merged-capability-document";
+import { SessionExecutionFenceLostError } from "./lib/runtime/execution-generation-fence";
 import {
   deriveTerminalAssessmentFromSession,
   type TerminalAssessmentSourceRow,
 } from "./lib/runtime/terminal-assessment-helpers";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { evaluateSessionLiveness, getLatestSessionLiveness, SESSION_LIVENESS_ACTIONS } from "@shared/session-liveness";
 
 /**
  * Performance Sweep Phase 2 (Task #1187, Step 2) — narrow allow-list.
@@ -498,6 +500,19 @@ export interface IStorage {
    */
   tryClaimFinalization(sessionId: number, claimerId: string): Promise<boolean>;
   /**
+   * Watchdog-only stale-liveness claim. Atomically verifies that no recognized
+   * durable liveness event exists at or after `freshAfter`, claims finalization,
+   * and advances the execution generation so a late worker cannot race the
+   * terminal writer. Returns the invalidated/new generation on success.
+   */
+  tryClaimStaleSessionForTerminalization(params: {
+    sessionId: number;
+    claimerId: string;
+    expectedGeneration: number;
+    freshAfter: Date;
+    source: string;
+  }): Promise<{ claimed: boolean; invalidatedGeneration: number | null }>;
+  /**
    * BUG-006 watchdog: Reclaim a stale finalization claim for a session whose
    * prior claimer crashed or was killed. ONLY for watchdog/recovery paths —
    * NOT for the regular persistTerminalOutcome finalization path.
@@ -576,13 +591,34 @@ export interface IStorage {
   setSessionClarification(id: number, question: string | null, deadline: Date | null): Promise<void>;
   touchSessionHeartbeat(id: number): Promise<void>;
   touchLastPhaseCompleted(id: number): Promise<void>;
+  /**
+   * Generation-fenced execution writes.  These are the only allowed worker-side
+   * mutations after a run has captured routeExecutionGeneration.  Canonical
+   * terminal persistence advances the generation in the same transaction as
+   * the terminal tuple, so stale workers receive `false` and must stop.
+   */
+  touchSessionHeartbeatIfGenerationMatches(id: number, capturedGeneration: number): Promise<boolean>;
+  touchLastPhaseCompletedIfGenerationMatches(id: number, capturedGeneration: number, includeFinalizationStatuses?: boolean): Promise<boolean>;
+  updateSessionProgressIfGenerationMatches(id: number, capturedGeneration: number, phaseIndex: number): Promise<boolean>;
+  updateCollectivePlanExecutionIfGenerationMatches(
+    id: number,
+    capturedGeneration: number,
+    snapshot: Record<string, unknown>,
+    status: string,
+  ): Promise<boolean>;
+  updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+    id: number,
+    capturedGeneration: number,
+    field: string,
+    value: unknown,
+  ): Promise<boolean>;
   restoreSessionCredits(sessionId: number): Promise<boolean>;
   markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries?: number): Promise<boolean>;
   // Task #1611: batch-repair null publication_state on terminal sessions.
   repairNullPublicationStates(repairs: Array<{ id: number; targetPublicationState: string }>): Promise<number>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
-  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null): Promise<PhaseExecution>;
+  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
@@ -779,7 +815,7 @@ export interface IStorage {
   getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]>;
 
   updateSessionStandardOutput(sessionId: number, output: string, sourceType?: string, request?: Record<string, unknown>): Promise<void>;
-  updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<{ written: boolean }>;
+  updateSessionSynthesizedOutput(sessionId: number, output: string, capturedGeneration?: number): Promise<{ written: boolean }>;
   /**
    * Task #2666 / publication-authority hardening — Output finalization ledger.
    * Atomically merges provenance fields into the existing JSONB document.
@@ -1254,7 +1290,7 @@ export interface IStorage {
     data: Partial<Omit<InsertPsychHypothesis, "accountId" | "familyKey">>,
   ): Promise<PsychHypothesis | null>;
 
-  updateSessionAdaptiveIntelligence(sessionId: number, data: Partial<AdaptiveIntelligenceShape>): Promise<void>;
+  updateSessionAdaptiveIntelligence(sessionId: number, data: Partial<AdaptiveIntelligenceShape>, capturedGeneration?: number): Promise<void>;
   /**
    * T004 (auto-resume safety): re-stamp a session's execution/protocol version
    * columns. Used only by the restart-fresh resume path, when a version-drifted
@@ -1671,7 +1707,8 @@ export interface IStorage {
   createAuditLogIfGenerationMatches(
     sessionId: number,
     capturedGeneration: number,
-    log: Pick<AuditLog, "action"> & Partial<Omit<AuditLog, "id" | "createdAt" | "sessionId">>
+    log: Pick<AuditLog, "action"> & Partial<Omit<AuditLog, "id" | "createdAt" | "sessionId">>,
+    includeFinalizationStatuses?: boolean,
   ): Promise<{ written: boolean }>;
 
   // Task #2392: Durable publication record store.
@@ -2314,8 +2351,31 @@ export class DatabaseStorage implements IStorage {
     const _afs_prevStatus = (current.status as string | null | undefined) ?? null;
     const _afs_prevPubState = ((current as { publicationState?: string | null }).publicationState as string | null | undefined) ?? null;
 
+    const _afterAtomicTerminalCommit = async (
+      targetStatus: string,
+      publicationState: string | null,
+      source: string,
+    ): Promise<void> => {
+      try {
+        const { afterCanonicalTerminalCommit } = await import(
+          "./lib/runtime/terminal-commit-effects"
+        );
+        await afterCanonicalTerminalCommit(this, {
+          sessionId: id,
+          source,
+          targetStatus,
+          publicationState,
+        });
+      } catch (error) {
+        console.warn(
+          `[ATOMIC-FINALIZE] Session ${id}: post-commit execution fence effects failed (terminal row already committed):`,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    };
+
     if (!current.synthesizedOutput || current.synthesizedOutput.trim().length === 0) {
-      await db.update(sessions)
+      const [_failedWrite] = await db.update(sessions)
         .set({
           status: "failed",
           outputStatus: "failed",
@@ -2327,9 +2387,18 @@ export class DatabaseStorage implements IStorage {
           // matrix allows to pair with status="failed".
           publicationState: "failed",
           failureReason: "synthesizedOutput is NULL or empty at finalization",
+          routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
           updatedAt: new Date(),
         })
-        .where(eq(sessions.id, id));
+        .where(and(eq(sessions.id, id), eq(sessions.status, "finalizing")))
+        .returning();
+      if (!_failedWrite) {
+        const [refreshed] = await db.select().from(sessions).where(eq(sessions.id, id));
+        if (!refreshed) {
+          throw new Error(`Session ${id} disappeared while resolving atomic failure ownership loss`);
+        }
+        return { success: false, session: refreshed, reason: "Atomic failure update lost finalization ownership" };
+      }
       // Task #1648 — emit terminal transition for synthesized-output-missing failure.
       emitTerminalStateTransition(this, {
         sessionId: id,
@@ -2348,7 +2417,15 @@ export class DatabaseStorage implements IStorage {
         orchestrationCapInvolved: false,
         timestamp: new Date().toISOString(),
       });
+      await _afterAtomicTerminalCommit(
+        "failed",
+        "failed",
+        "storage.atomicFinalizeSession.synthesized_output_missing",
+      );
       const [failedSession] = await db.select().from(sessions).where(eq(sessions.id, id));
+      if (!failedSession) {
+        throw new Error(`Session ${id} disappeared after atomic synthesized-output failure commit`);
+      }
       return { success: false, session: failedSession, reason: "synthesizedOutput is NULL or empty" };
     }
 
@@ -2358,7 +2435,7 @@ export class DatabaseStorage implements IStorage {
     // would fail the sessions_completed_requires_standard_output CHECK
     // constraint at the DB level.
     if ((!current.standardOutput || current.standardOutput.trim().length === 0) && current.finalStatus !== "hardlocked") {
-      await db.update(sessions)
+      const [_degradedWrite] = await db.update(sessions)
         .set({
           status: "degraded",
           outputStatus: "degraded",
@@ -2366,9 +2443,18 @@ export class DatabaseStorage implements IStorage {
           failureReason: "baseline_missing_at_completion",
           currentPhaseIndex: phaseIndex,
           ...(finalPhaseRoute && finalPhaseRoute.length > 0 ? { phaseRoute: finalPhaseRoute } : {}),
+          routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
           updatedAt: new Date(),
         })
-        .where(eq(sessions.id, id));
+        .where(and(eq(sessions.id, id), eq(sessions.status, "finalizing")))
+        .returning();
+      if (!_degradedWrite) {
+        const [refreshed] = await db.select().from(sessions).where(eq(sessions.id, id));
+        if (!refreshed) {
+          throw new Error(`Session ${id} disappeared while resolving atomic degraded ownership loss`);
+        }
+        return { success: false, session: refreshed, reason: "Atomic degraded update lost finalization ownership" };
+      }
       // Task #1648 — emit terminal transition for baseline-missing downgrade.
       emitTerminalStateTransition(this, {
         sessionId: id,
@@ -2387,7 +2473,15 @@ export class DatabaseStorage implements IStorage {
         orchestrationCapInvolved: false,
         timestamp: new Date().toISOString(),
       });
+      await _afterAtomicTerminalCommit(
+        "degraded",
+        _afs_prevPubState ?? "advisory",
+        "storage.atomicFinalizeSession.baseline_missing",
+      );
       const [degraded] = await db.select().from(sessions).where(eq(sessions.id, id));
+      if (!degraded) {
+        throw new Error(`Session ${id} disappeared after atomic baseline-missing commit`);
+      }
       return { success: false, session: degraded, reason: "baseline_missing_at_completion" };
     }
 
@@ -2490,6 +2584,7 @@ export class DatabaseStorage implements IStorage {
         // fallback) this is the fix that satisfies the constraint.
         publicationState: preservedTuple.publicationState,
         phaseRoute: finalPhaseRoute,
+        routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
         updatedAt: new Date(),
       } : {
         status: preservedTuple.status,
@@ -2497,6 +2592,7 @@ export class DatabaseStorage implements IStorage {
         outputStatus: preservedTuple.outputStatus,
         finalStatus: preservedTuple.finalStatus,
         publicationState: preservedTuple.publicationState,
+        routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
         updatedAt: new Date(),
       })
       .where(and(
@@ -2524,10 +2620,18 @@ export class DatabaseStorage implements IStorage {
         orchestrationCapInvolved: false,
         timestamp: new Date().toISOString(),
       });
+      await _afterAtomicTerminalCommit(
+        updated.status,
+        ((updated as { publicationState?: string | null }).publicationState as string | null | undefined) ?? null,
+        "storage.atomicFinalizeSession.success",
+      );
       return { success: true, session: updated };
     }
 
     const [refreshed] = await db.select().from(sessions).where(eq(sessions.id, id));
+    if (!refreshed) {
+      throw new Error(`Session ${id} disappeared while resolving atomic finalization CAS loss`);
+    }
     return { success: false, session: refreshed, reason: "Atomic update failed — status may have changed concurrently" };
   }
 
@@ -2569,6 +2673,118 @@ export class DatabaseStorage implements IStorage {
       ));
     }
     return claimed;
+  }
+
+  /**
+   * Atomically convert an expired durable liveness lease into a watchdog-owned
+   * terminalization claim. The transaction first takes an exclusive row lock.
+   * Any heartbeat already holding the shared generation lock must finish before
+   * that lock is granted; the following liveness SELECT then receives a fresh
+   * READ COMMITTED snapshot and observes it. While the exclusive lock is held,
+   * no later heartbeat can pass its generation check. This closes both sides of
+   * the read→terminal-write race that killed session 43096.
+   */
+  async tryClaimStaleSessionForTerminalization(params: {
+    sessionId: number;
+    claimerId: string;
+    expectedGeneration: number;
+    freshAfter: Date;
+    source: string;
+  }): Promise<{ claimed: boolean; invalidatedGeneration: number | null }> {
+    const result = await db.transaction(async (tx) => {
+      const lockResult = await tx.execute(sql`
+        SELECT id, status, route_execution_generation, finalization_claimed_at
+          FROM sessions
+         WHERE id = ${params.sessionId}
+         FOR UPDATE
+      `);
+      const locked = lockResult.rows?.[0] as {
+        id?: number;
+        status?: string;
+        route_execution_generation?: number;
+        finalization_claimed_at?: Date | string | null;
+      } | undefined;
+      if (
+        !locked ||
+        locked.status !== "in_progress" ||
+        Number(locked.route_execution_generation ?? -1) !== params.expectedGeneration ||
+        locked.finalization_claimed_at != null
+      ) {
+        return null;
+      }
+
+      // This statement runs after the row lock is acquired, so it sees every
+      // heartbeat that completed before the claim and blocks any new writer.
+      const freshLiveness = await tx.select({
+        id: auditLogs.id,
+        action: auditLogs.action,
+        createdAt: auditLogs.createdAt,
+      })
+        .from(auditLogs)
+        .where(and(
+          eq(auditLogs.sessionId, params.sessionId),
+          inArray(auditLogs.action, Array.from(SESSION_LIVENESS_ACTIONS)),
+          gte(auditLogs.createdAt, params.freshAfter),
+        ))
+        .orderBy(desc(auditLogs.createdAt))
+        .limit(1);
+      if (freshLiveness.length > 0) return null;
+
+      const claimedAt = new Date();
+      const invalidatedGeneration = params.expectedGeneration + 1;
+      const claimReceipt = JSON.stringify({
+        claimId: params.claimerId,
+        source: params.source,
+        claimedAt: claimedAt.toISOString(),
+        freshAfter: params.freshAfter.toISOString(),
+        executionGeneration: params.expectedGeneration,
+        invalidatedGeneration,
+      });
+      const rows = await tx.update(sessions)
+        .set({
+          finalizationClaimedAt: claimedAt,
+          finalizationClaimedBy: params.claimerId,
+          routeExecutionGeneration: invalidatedGeneration,
+          adaptiveIntelligence: sql`jsonb_set(
+            jsonb_set(
+              COALESCE(${sessions.adaptiveIntelligence}, '{}'::jsonb),
+              '{routeExecutionGeneration}',
+              to_jsonb(${invalidatedGeneration}::int),
+              true
+            ),
+            '{watchdogExecutionClaim}',
+            ${claimReceipt}::jsonb,
+            true
+          )`,
+          updatedAt: claimedAt,
+        })
+        .where(and(
+          eq(sessions.id, params.sessionId),
+          eq(sessions.status, "in_progress"),
+          eq(sessions.routeExecutionGeneration, params.expectedGeneration),
+          isNull(sessions.finalizationClaimedAt),
+        ))
+        .returning({ generation: sessions.routeExecutionGeneration });
+      if (rows.length === 0) return null;
+
+      await tx.insert(auditLogs).values({
+        sessionId: params.sessionId,
+        action: "watchdog_stale_liveness_claim_acquired",
+        details: {
+          claimerId: params.claimerId,
+          source: params.source,
+          freshAfter: params.freshAfter.toISOString(),
+          expectedGeneration: params.expectedGeneration,
+          invalidatedGeneration: rows[0].generation,
+          claimedAt: claimedAt.toISOString(),
+        },
+      });
+      return rows[0].generation;
+    });
+
+    return result === null
+      ? { claimed: false, invalidatedGeneration: null }
+      : { claimed: true, invalidatedGeneration: result };
   }
 
   // BUG-006 watchdog path: Reclaim a finalization claim that has gone stale.
@@ -2952,6 +3168,113 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sessions.id, id));
   }
 
+  async touchSessionHeartbeatIfGenerationMatches(
+    id: number,
+    capturedGeneration: number,
+  ): Promise<boolean> {
+    const rows = await db.update(sessions)
+      .set({ updatedAt: new Date() })
+      .where(and(
+        eq(sessions.id, id),
+        eq(sessions.routeExecutionGeneration, capturedGeneration),
+        inArray(sessions.status, ["in_progress", "running"]),
+      ))
+      .returning({ id: sessions.id });
+    return rows.length > 0;
+  }
+
+  async touchLastPhaseCompletedIfGenerationMatches(
+    id: number,
+    capturedGeneration: number,
+    includeFinalizationStatuses = false,
+  ): Promise<boolean> {
+    const activeStatuses = includeFinalizationStatuses
+      ? ["in_progress", "running", "synthesizing", "finalizing"]
+      : ["in_progress", "running"];
+    const rows = await db.update(sessions)
+      .set({ lastPhaseCompletedAt: new Date(), updatedAt: new Date() })
+      .where(and(
+        eq(sessions.id, id),
+        eq(sessions.routeExecutionGeneration, capturedGeneration),
+        inArray(sessions.status, activeStatuses),
+      ))
+      .returning({ id: sessions.id });
+    return rows.length > 0;
+  }
+
+  async updateSessionProgressIfGenerationMatches(
+    id: number,
+    capturedGeneration: number,
+    phaseIndex: number,
+  ): Promise<boolean> {
+    const rows = await db.update(sessions)
+      .set({ status: "in_progress", currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+      .where(and(
+        eq(sessions.id, id),
+        eq(sessions.routeExecutionGeneration, capturedGeneration),
+        inArray(sessions.status, ["in_progress", "running"]),
+      ))
+      .returning({ id: sessions.id });
+    return rows.length > 0;
+  }
+
+  async updateCollectivePlanExecutionIfGenerationMatches(
+    id: number,
+    capturedGeneration: number,
+    snapshot: Record<string, unknown>,
+    status: string,
+  ): Promise<boolean> {
+    const snapshotJson = JSON.stringify(snapshot);
+    const statusJson = JSON.stringify(status);
+    const rows = await db.execute(sql`
+      UPDATE sessions
+         SET adaptive_intelligence = jsonb_set(
+               jsonb_set(
+                 COALESCE(adaptive_intelligence, '{}'::jsonb),
+                 '{collectivePlanExecution}',
+                 ${snapshotJson}::jsonb,
+                 true
+               ),
+               '{collectivePlanExecutionStatus}',
+               ${statusJson}::jsonb,
+               true
+             ),
+             updated_at = NOW()
+       WHERE id = ${id}
+         AND route_execution_generation = ${capturedGeneration}
+         AND status IN ('in_progress', 'running')
+       RETURNING id
+    `);
+    return (rows.rows?.length ?? 0) > 0;
+  }
+
+  async updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+    id: number,
+    capturedGeneration: number,
+    field: string,
+    value: unknown,
+  ): Promise<boolean> {
+    if (!/^[A-Za-z0-9_]+$/.test(field)) {
+      throw new Error(`[storage:updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches] invalid field '${field}'`);
+    }
+    const valueJson = JSON.stringify(value ?? null);
+    const rows = await db.execute(sql`
+      UPDATE sessions
+         SET adaptive_intelligence = jsonb_set(
+               COALESCE(adaptive_intelligence, '{}'::jsonb),
+               ARRAY[${field}]::text[],
+               ${valueJson}::jsonb,
+               true
+             ),
+             updated_at = NOW()
+       WHERE id = ${id}
+         AND route_execution_generation = ${capturedGeneration}
+         AND status IN ('in_progress', 'running', 'synthesizing', 'finalizing')
+       RETURNING id
+    `);
+    return (rows.rows?.length ?? 0) > 0;
+  }
+
   async restoreSessionCredits(sessionId: number): Promise<boolean> {
     return retryQuery(async () => {
       const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
@@ -3077,7 +3400,14 @@ export class DatabaseStorage implements IStorage {
         // Failing phase executions before the session claim causes spurious phase
         // failures when a concurrent canonical writer wins the session claim.
         const _msfwr_updatedRows = await db.update(sessions)
-          .set(failureFields)
+          .set({
+            ...failureFields,
+            // Direct failure fallback is still a terminal execution-fence
+            // commit. Advancing the generation invalidates every worker that
+            // captured the prior generation, even when canonical V2 persistence
+            // itself was unavailable and this compatibility path had to run.
+            routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
+          })
           .where(and(
             eq(sessions.id, sessionId),
             sql`NOT (
@@ -3085,7 +3415,7 @@ export class DatabaseStorage implements IStorage {
               AND publication_state IS NOT NULL
             )`,
           ))
-          .returning({ id: sessions.id });
+          .returning({ id: sessions.id, routeExecutionGeneration: sessions.routeExecutionGeneration });
 
         if (_msfwr_updatedRows.length === 0) {
           // The WHERE guard fired: the session is already in a successful terminal state with
@@ -3127,6 +3457,23 @@ export class DatabaseStorage implements IStorage {
           orchestrationCapInvolved: _msfwr_orchCap,
           timestamp: new Date().toISOString(),
         });
+
+        try {
+          const { afterCanonicalTerminalCommit } = await import(
+            "./lib/runtime/terminal-commit-effects"
+          );
+          await afterCanonicalTerminalCommit(this, {
+            sessionId,
+            source: "storage.markSessionFailedWithRetry",
+            targetStatus: "failed",
+            publicationState: "failed",
+          });
+        } catch (terminalEffectError) {
+          console.warn(
+            `[markSessionFailedWithRetry] Session ${sessionId}: post-commit execution fence effects failed (terminal row already committed):`,
+            terminalEffectError instanceof Error ? terminalEffectError.message : String(terminalEffectError),
+          );
+        }
 
         return true;
       } catch (err) {
@@ -3288,7 +3635,7 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null): Promise<PhaseExecution> {
+  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution> {
     // A terminal-looking executor status is provisional until semantic rerun /
     // verification and phase completion have settled.  Callers must explicitly
     // mark the winning attempt canonical (or an earlier attempt superseded);
@@ -3327,11 +3674,55 @@ export class DatabaseStorage implements IStorage {
     if (semanticVerdict !== undefined) {
       setData.semanticVerdict = semanticVerdict;
     }
-    const [updated] = await db.update(phaseExecutions)
-      .set(setData)
-      .where(eq(phaseExecutions.id, id))
-      .returning();
-    return updated;
+    if (capturedGeneration === undefined) {
+      const [updated] = await db.update(phaseExecutions)
+        .set(setData)
+        .where(eq(phaseExecutions.id, id))
+        .returning();
+      if (!updated) {
+        throw new Error(`[storage.updatePhaseExecution] phase execution ${id} not found`);
+      }
+      return updated;
+    }
+
+    // Serialize the phase-attempt write against canonical terminal persistence.
+    // The shared row lock means either the worker wins first and commits its
+    // provisional attempt before terminalization, or the terminal writer wins
+    // and this transaction observes the advanced generation/terminal status and
+    // refuses the late write.  A snapshot-only EXISTS check is insufficient
+    // because it can race an uncommitted terminal UPDATE in another process.
+    return db.transaction(async (tx: TransactionDB) => {
+      const fence = await tx.execute(sql`
+        SELECT id
+          FROM sessions
+         WHERE id = (
+           SELECT session_id FROM phase_executions WHERE id = ${id}
+         )
+           AND route_execution_generation = ${capturedGeneration}
+           AND status IN ('in_progress', 'running')
+         FOR SHARE
+      `);
+      if ((fence.rows?.length ?? 0) === 0) {
+        const existing = await tx.select({ sessionId: phaseExecutions.sessionId })
+          .from(phaseExecutions)
+          .where(eq(phaseExecutions.id, id))
+          .limit(1);
+        throw new SessionExecutionFenceLostError(
+          existing[0]?.sessionId ?? -1,
+          capturedGeneration,
+          `storage.updatePhaseExecution:${id}`,
+        );
+      }
+
+      const [updated] = await tx.update(phaseExecutions)
+        .set(setData)
+        .where(eq(phaseExecutions.id, id))
+        .returning();
+      if (!updated) {
+        throw new Error(`[storage.updatePhaseExecution] phase execution ${id} not found`);
+      }
+      return updated;
+    });
   }
 
   async getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]> {
@@ -3840,18 +4231,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async cleanupStaleSessions(): Promise<number> {
-    // Rule 1a: 15 min silence — the ONLY kill signal for user sessions.
-    // Synthesis heartbeat fires every 30s, so 15 min of silence = genuinely frozen.
-    // The old 20-min hard wall-clock upper bound (Rule 1b) is removed — it killed sessions
-    // that were actively working (e.g. session 88's synthesis was at ~120s when killed).
-    const progressCutoff = new Date(Date.now() - 15 * 60 * 1000);  // 15 min no phase/synthesis progress
-    const testCutoff = new Date(Date.now() - 30 * 60 * 1000);      // 30 min for test-mode sessions
-    const seqCutoff  = new Date(Date.now() - 8 * 60 * 60 * 1000);  // 8 hr for sequential_test sessions
+    // Candidate selection remains coarse and index-friendly, but a candidate is
+    // never terminalized from timestamps alone.  Every row is re-read and
+    // evaluated against the same durable heartbeat/progress lease used by the
+    // runtime watchdogs immediately before the terminal claim.
+    const USER_STALE_MS = 15 * 60 * 1000;
+    const TEST_STALE_MS = 30 * 60 * 1000;
+    const SEQUENTIAL_TEST_STALE_MS = 8 * 60 * 60 * 1000;
+    const progressCutoff = new Date(Date.now() - USER_STALE_MS);
+    const testCutoff = new Date(Date.now() - TEST_STALE_MS);
+    const seqCutoff = new Date(Date.now() - SEQUENTIAL_TEST_STALE_MS);
 
-    // 1a. User sessions: no phase/synthesis activity in 15+ min (uses lastPhaseCompletedAt, falls back to createdAt)
-    // benchmark_eligible sessions are excluded — they run via automated scripts that
-    // can take much longer than the 15-min silence window, and killing them destroys
-    // the audit evidence that benchmarks exist to collect (Task #1838).
     const staleUserSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
@@ -3861,7 +4251,6 @@ export class DatabaseStorage implements IStorage {
         sql`COALESCE(last_phase_completed_at, created_at) < ${progressCutoff.toISOString()}`
       ));
 
-    // 1c. Mark stale test-mode sessions older than 30 min as failed
     const staleTestSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
@@ -3870,7 +4259,6 @@ export class DatabaseStorage implements IStorage {
         sql`route_profile = 'test_mode'`
       ));
 
-    // 1d. Mark stale sequential_test sessions older than 8 hr as failed
     const staleSeqSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
@@ -3880,91 +4268,163 @@ export class DatabaseStorage implements IStorage {
       ));
 
     const uniqueIds = new Set<number>();
-    for (const s of [...staleUserSessions, ...staleTestSessions, ...staleSeqSessions]) {
-      uniqueIds.add(s.id);
+    for (const candidate of [...staleUserSessions, ...staleTestSessions, ...staleSeqSessions]) {
+      uniqueIds.add(candidate.id);
     }
 
     const { isSessionActive } = await import("./lib/runtime/session-tracker");
-    const staleSessions = Array.from(uniqueIds)
-      .filter(id => {
+    let cleanedCount = 0;
+
+    for (const id of uniqueIds) {
+      try {
         if (isSessionActive(id)) {
           console.log(`[stale-cleanup] Skipping session ${id} — currently active in session-tracker`);
-          return false;
+          continue;
         }
-        return true;
-      })
-      .map(id => ({ id }));
 
-    for (const { id } of staleSessions) {
-      try {
-        // Task #1716: inline the failure marking + audit log inside a db.transaction
-        // so both writes are atomic — either both commit or both roll back.
-        // markSessionFailedWithRetry is NOT called here because nested transactions
-        // require savepoints; the canonical failure marking is reproduced inline.
-        // The tx.update must include publicationState (COALESCE guard) so the session
-        // is never left publication-orphaned.
-        await db.transaction(async (tx) => {
-          // Mark session failed inside the transaction.
-          await tx.update(sessions)
+        const live = await this.getSession(id);
+        if (!live || live.status !== "in_progress") continue;
+        const routeProfile = live.routeProfile ?? null;
+        const staleAfterMs = routeProfile === "test_mode"
+          ? TEST_STALE_MS
+          : routeProfile === "sequential_test"
+            ? SEQUENTIAL_TEST_STALE_MS
+            : USER_STALE_MS;
+        const nowMs = Date.now();
+        const recentAuditLogs = await this.getAuditLogs(id, 500).catch(() => []);
+        const latest = getLatestSessionLiveness(
+          recentAuditLogs as unknown as Array<{ action?: unknown; createdAt?: unknown }>,
+          nowMs,
+        );
+        const liveness = evaluateSessionLiveness({
+          status: live.status,
+          sessionAgeMs: Math.max(0, nowMs - new Date(live.createdAt).getTime()),
+          latest,
+          staleAfterMs,
+        });
+        if (!liveness.shouldTerminate) {
+          await this.createAuditLog({
+            sessionId: id,
+            action: "stale_cleanup_live_session_skipped",
+            details: {
+              livenessState: liveness.state,
+              livenessReason: liveness.reason,
+              latestLivenessAction: latest?.action ?? null,
+              latestLivenessAt: latest?.at ?? null,
+              latestLivenessAgeMs: latest?.ageMs ?? null,
+              staleAfterMs,
+            },
+          }).catch(() => {});
+          continue;
+        }
+
+        // Re-read under the transaction claim.  The UPDATE requires the row to
+        // remain in_progress and advances the execution generation in the same
+        // commit that writes terminal failure.  A late heartbeat cannot make a
+        // stale batch snapshot authoritative, and stale workers lose their lease.
+        const committed = await db.transaction(async (tx) => {
+          const claimedRows = await tx.update(sessions)
             .set({
               status: "failed",
               standardError: "WATCHDOG_STUCK_SESSION",
               publicationState: sql`COALESCE(publication_state, 'failed')`,
+              routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
               updatedAt: new Date(),
             })
             .where(and(
               eq(sessions.id, id),
+              eq(sessions.status, "in_progress"),
+              // OCC guard: routeExecutionGeneration is incremented by every terminal write
+              // via _afterAtomicTerminalCommit, so a concurrent terminal write always bumps
+              // it. updatedAt is intentionally omitted: Drizzle round-trips JS Date at
+              // millisecond precision while Postgres stores microseconds, so the equality
+              // check would silently fail on every session regardless of concurrent writes.
+              eq(sessions.routeExecutionGeneration, live.routeExecutionGeneration ?? 0),
+              notExists(
+                tx.select({ id: auditLogs.id })
+                  .from(auditLogs)
+                  .where(and(
+                    eq(auditLogs.sessionId, id),
+                    inArray(auditLogs.action, Array.from(SESSION_LIVENESS_ACTIONS)),
+                    gte(auditLogs.createdAt, new Date(nowMs - staleAfterMs)),
+                  )),
+              ),
               sql`NOT (
                 status IN ('completed','completed_with_errors','knowledge_gap','hardlocked','hardlocked_reviewable')
                 AND publication_state IS NOT NULL
               )`,
-            ));
+            ))
+            .returning({ id: sessions.id });
 
-          // Write audit log inside the same transaction — either both commit or both roll back.
+          if (claimedRows.length === 0) return false;
+
           await tx.insert(auditLogs).values({
             sessionId: id,
             action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
             details: {
               reason: "WATCHDOG_STUCK_SESSION",
-              humanReason: "Session stuck — cleaned up by watchdog",
+              humanReason: liveness.reason,
               source: "cleanupStaleSessions",
               priorStatus: "in_progress",
-              priorPublicationState: null,
+              priorPublicationState: live.publicationState ?? null,
+              latestLivenessAction: latest?.action ?? null,
+              latestLivenessAt: latest?.at ?? null,
+              latestLivenessAgeMs: latest?.ageMs ?? null,
+              staleAfterMs,
             },
           });
 
-          // BUG B - H6: Immediately fail any executing phases for this session
           await tx.update(phaseExecutions)
             .set({ status: "failed", updatedAt: new Date() })
             .where(and(
               eq(phaseExecutions.sessionId, id),
-              eq(phaseExecutions.status, "executing")
+              sql`status IN ('executing','retrying','running')`,
             ));
+          return true;
         });
 
-        // Credit restore runs after the transaction commits — it's a separate
-        // concern and should not roll back the failure marking if it fails.
+        if (!committed) continue;
+
+        try {
+          const { afterCanonicalTerminalCommit } = await import(
+            "./lib/runtime/terminal-commit-effects"
+          );
+          await afterCanonicalTerminalCommit(this, {
+            sessionId: id,
+            source: "storage.cleanupStaleSessions",
+            targetStatus: "failed",
+            publicationState: "failed",
+            abortCode: "stuck_session_watchdog_escalation",
+          });
+        } catch (terminalEffectError) {
+          console.warn(
+            `[stale-cleanup] Session ${id}: post-commit execution-fence effects failed (terminal row already committed):`,
+            terminalEffectError instanceof Error ? terminalEffectError.message : String(terminalEffectError),
+          );
+        }
+
         await this.restoreSessionCredits(id).catch((creditErr: unknown) => {
           console.error(`[stale-cleanup] Failed to restore credits for session ${id}:`, creditErr instanceof Error ? creditErr.message : String(creditErr));
         });
 
-        console.log(`[stale-cleanup] Cleaned up stuck session ${id}`);
+        cleanedCount += 1;
+        console.log(`[stale-cleanup] Cleaned up stale session ${id}`);
       } catch (cleanupErr) {
         console.error(`[stale-cleanup] Failed to clean up session ${id}:`, cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr));
       }
     }
 
-    // 2. Fix phase_executions stuck in retrying/executing for already-terminal sessions
+    // Repair already-terminal phase rows only. This is not a liveness decision.
     const oldTerminalCutoff = new Date(Date.now() - 30 * 60 * 1000);
     await db.update(phaseExecutions)
       .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
       .where(sql`status IN ('executing','retrying') AND session_id IN (
-        SELECT id FROM sessions 
+        SELECT id FROM sessions
         WHERE status IN ('failed','completed','hardlocked')
         AND updated_at < ${oldTerminalCutoff.toISOString()}
       )`);
 
-    return staleSessions.length;
+    return cleanedCount;
   }
 
   async cleanupStaleInviteCodes(): Promise<number> {
@@ -4997,12 +5457,22 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<{ written: boolean }> {
+  async updateSessionSynthesizedOutput(sessionId: number, output: string, capturedGeneration?: number): Promise<{ written: boolean }> {
     // Task #834: tail-cleanup at synthesizer→storage boundary. Pure, idempotent,
     // conservative pass that strips stop-token residue (e.g. <|endoftext|>) and
     // trailing assistant-style coda lines ("I hope this helps.", etc.) from the
     // very end of the document. Runs BEFORE the existing internal-section strip
     // so the chokepoint covers every code path that writes synthesized output.
+    if (capturedGeneration !== undefined) {
+      const generationCurrent = await this.checkRouteExecutionGeneration(sessionId, capturedGeneration);
+      if (!generationCurrent) {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          capturedGeneration,
+          "storage.updateSessionSynthesizedOutput.preflight",
+        );
+      }
+    }
     const tailCleaned = cleanOutputTail(output);
     const clean = stripInternalCritique(tailCleaned);
     if (clean === null) {
@@ -5050,13 +5520,30 @@ export class DatabaseStorage implements IStorage {
       // withhold envelope when both gate slots are empty.
       return { written: false };
     }
+    let written = false;
     await retryQuery(async () => {
-      await db.update(sessions)
+      const whereCondition = capturedGeneration === undefined
+        ? eq(sessions.id, sessionId)
+        : and(
+            eq(sessions.id, sessionId),
+            eq(sessions.routeExecutionGeneration, capturedGeneration),
+            inArray(sessions.status, ["in_progress", "running", "synthesizing", "finalizing"]),
+          );
+      const rows = await db.update(sessions)
         // pipeline-verifier-allow: Task #834 synthesizer→storage chokepoint writer. This is the upstream synth-output write that records the synthesizer's raw output BEFORE the truth-integrity gate (Task #1168) decides whether the published body should come from synth or recovery. Task #1215 (F-002 — Baseline Authority Lock): baseline is no longer a gate slot; chosenSource is `synth | recovery | none`. The chosenSource/synthMode gating lives in persistTerminalTruthAtomic (line ~3102) which runs AFTER this writer; this method is called from the synthesizer pipeline itself.
         .set({ synthesizedOutput: clean })
-        .where(eq(sessions.id, sessionId));
+        .where(whereCondition)
+        .returning({ id: sessions.id });
+      written = rows.length > 0;
     }, 3, `updateSessionSynthesizedOutput(${sessionId})`);
-    return { written: true };
+    if (!written && capturedGeneration !== undefined) {
+      throw new SessionExecutionFenceLostError(
+        sessionId,
+        capturedGeneration,
+        "storage.updateSessionSynthesizedOutput.commit",
+      );
+    }
+    return { written };
   }
 
   async writeOutputFinalizationLedger(sessionId: number, data: Record<string, unknown>): Promise<void> {
@@ -5332,6 +5819,11 @@ export class DatabaseStorage implements IStorage {
       payload.synthValidationState,
     );
 
+    // Canonical terminal commits are also durable execution-fence commits.
+    // Advancing the generation in the SAME transaction invalidates every worker
+    // that captured the prior generation before it can persist another phase,
+    // heartbeat, completion signal, or coordinator update.
+    const _terminalFenceAppliedAt = new Date().toISOString();
     await db.transaction(async (tx) => {
       // ── Step 1 — publication-state columns. ───────────────────────
       // BUG-001: Use _safeValidationState (normalized) instead of payload.synthValidationState.
@@ -5427,11 +5919,18 @@ export class DatabaseStorage implements IStorage {
         payload.outputStatus,
         payload.publicationState,
       );
-      await tx
+      const [_terminalStatusRow] = await tx
         .update(sessions)
-        .set({ status: payload.targetStatus })
-        .where(eq(sessions.id, payload.sessionId));
-
+        .set({
+          status: payload.targetStatus,
+          routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(eq(sessions.id, payload.sessionId))
+        .returning({ routeExecutionGeneration: sessions.routeExecutionGeneration });
+      if (!_terminalStatusRow) {
+        throw new Error(`[storage:${ctx}] terminal status/fence write affected no row`);
+      }
       // ── Step 5 — AI-envelope mirror with drift guard. ─────────────
       // Read the row back inside the tx to confirm the column write is
       // observable, then enforce mirror.publicationState === column.
@@ -5442,7 +5941,32 @@ export class DatabaseStorage implements IStorage {
       if (!row) {
         throw new Error(`[storage:${ctx}] session row vanished mid-tx`);
       }
-      const incoming = { ...payload.mirror };
+      const existing =
+        row.adaptiveIntelligence && typeof row.adaptiveIntelligence === "object"
+          ? (row.adaptiveIntelligence as AdaptiveIntelligenceShape)
+          : {};
+      const _producerExecutionGeneration =
+        typeof existing.routeExecutionGeneration === "number"
+          ? existing.routeExecutionGeneration
+          : Math.max(0, row.routeExecutionGeneration - 1);
+      const incoming: Record<string, unknown> = {
+        ...payload.mirror,
+        // Do NOT advance the AI-envelope routeExecutionGeneration here.  That
+        // value identifies the execution generation that produced the DDC and
+        // other terminal artifacts.  The sessions row generation is advanced
+        // atomically above to fence live workers; terminalExecutionFence records
+        // both values without invalidating a generation-valid delivery body.
+        routeExecutionGeneration: _producerExecutionGeneration,
+        terminalExecutionFence: {
+          generation: row.routeExecutionGeneration,
+          executionGeneration: _producerExecutionGeneration,
+          invalidatedGeneration: row.routeExecutionGeneration,
+          appliedAt: _terminalFenceAppliedAt,
+          source: "storage.persistTerminalTruthAtomic",
+          targetStatus: payload.targetStatus,
+          publicationState: payload.publicationState,
+        },
+      };
       if (typeof incoming.publicationState === "string") {
         const columnPub =
           (row as { publicationState?: string | null }).publicationState ?? null;
@@ -5453,16 +5977,33 @@ export class DatabaseStorage implements IStorage {
           );
         }
       }
-      const existing =
-        row.adaptiveIntelligence && typeof row.adaptiveIntelligence === "object"
-          ? (row.adaptiveIntelligence as AdaptiveIntelligenceShape)
-          : {};
       const merged = { ...existing, ...incoming };
       await tx
         .update(sessions)
         .set({ adaptiveIntelligence: merged })
         .where(eq(sessions.id, payload.sessionId));
     });
+
+    // Post-commit shutdown is centralized here so EVERY terminal writer — CPA,
+    // watchdog, legacy compatibility, invariant reroute, and failure envelope —
+    // receives the same local-controller abort and durable generation fence.
+    // This hook is deliberately non-throwing: terminal truth already committed.
+    try {
+      const { afterCanonicalTerminalCommit } = await import(
+        "./lib/runtime/terminal-commit-effects"
+      );
+      await afterCanonicalTerminalCommit(this, {
+        sessionId: payload.sessionId,
+        source: "storage.persistTerminalTruthAtomic",
+        targetStatus: payload.targetStatus,
+        publicationState: payload.publicationState,
+      });
+    } catch (error) {
+      console.warn(
+        `[TERMINAL-EXECUTION-FENCE] session=${payload.sessionId}: post-commit abort/audit failed (terminal truth already committed):`,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
   }
 
   async updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void> {
@@ -7770,7 +8311,7 @@ export class DatabaseStorage implements IStorage {
     return rows[0] ?? null;
   }
 
-  async updateSessionAdaptiveIntelligence(sessionId: number, data: Partial<AdaptiveIntelligenceShape>): Promise<void> {
+  async updateSessionAdaptiveIntelligence(sessionId: number, data: Partial<AdaptiveIntelligenceShape>, capturedGeneration?: number): Promise<void> {
     const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
     if (!session) return;
     const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
@@ -7998,12 +8539,30 @@ export class DatabaseStorage implements IStorage {
     // Cast back to ::json to match the column type (adaptive_intelligence is json, not jsonb).
     // The `||` operator requires jsonb operands; jsonb_set (used in the narrow-field writer)
     // does the same cast. The final ::json ensures the column type is preserved on write.
-    await db.execute(sql`
-      UPDATE sessions
-      SET adaptive_intelligence = (COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb) || ${JSON.stringify(incoming)}::jsonb)::json,
-          updated_at = NOW()
-      WHERE id = ${sessionId}
-    `);
+    const writeResult = capturedGeneration === undefined
+      ? await db.execute(sql`
+          UPDATE sessions
+          SET adaptive_intelligence = (COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb) || ${JSON.stringify(incoming)}::jsonb)::json,
+              updated_at = NOW()
+          WHERE id = ${sessionId}
+          RETURNING id
+        `)
+      : await db.execute(sql`
+          UPDATE sessions
+          SET adaptive_intelligence = (COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb) || ${JSON.stringify(incoming)}::jsonb)::json,
+              updated_at = NOW()
+          WHERE id = ${sessionId}
+            AND route_execution_generation = ${capturedGeneration}
+            AND status IN ('in_progress', 'running', 'synthesizing', 'finalizing')
+          RETURNING id
+        `);
+    if (capturedGeneration !== undefined && (writeResult.rows?.length ?? 0) === 0) {
+      throw new SessionExecutionFenceLostError(
+        sessionId,
+        capturedGeneration,
+        "storage.updateSessionAdaptiveIntelligence",
+      );
+    }
 
     if (coverageOverwriteAudit) {
       try {
@@ -10097,7 +10656,8 @@ export class DatabaseStorage implements IStorage {
   async createAuditLogIfGenerationMatches(
     sessionId: number,
     capturedGeneration: number,
-    log: Pick<AuditLog, "action"> & Partial<Omit<AuditLog, "id" | "createdAt" | "sessionId">>
+    log: Pick<AuditLog, "action"> & Partial<Omit<AuditLog, "id" | "createdAt" | "sessionId">>,
+    includeFinalizationStatuses = false,
   ): Promise<{ written: boolean }> {
     // Single CTE-based INSERT that checks route_execution_generation in the same
     // SQL statement as the audit_logs insert, eliminating the TOCTOU window between
@@ -10108,11 +10668,33 @@ export class DatabaseStorage implements IStorage {
     const outputVal = log.output ?? null;
     const promptVal = log.prompt ?? null;
     const detailsStr = log.details != null ? JSON.stringify(log.details) : null;
-    const result = await db.execute(sql`
+    const result = includeFinalizationStatuses
+      ? await db.execute(sql`
+          WITH gen_ok AS (
+            SELECT id FROM sessions
+            WHERE id = ${sessionId}
+              AND route_execution_generation = ${capturedGeneration}
+              AND status IN ('in_progress', 'running', 'synthesizing', 'finalizing')
+            FOR SHARE
+          )
+          INSERT INTO audit_logs (session_id, action, phase_execution_id, output, prompt, details)
+          SELECT
+            ${sessionId},
+            ${log.action},
+            ${phaseExecId},
+            ${outputVal},
+            ${promptVal},
+            ${detailsStr}::jsonb
+          WHERE EXISTS (SELECT 1 FROM gen_ok)
+          RETURNING id
+        `)
+      : await db.execute(sql`
       WITH gen_ok AS (
         SELECT id FROM sessions
         WHERE id = ${sessionId}
           AND route_execution_generation = ${capturedGeneration}
+          AND status IN ('in_progress', 'running')
+        FOR SHARE
       )
       INSERT INTO audit_logs (session_id, action, phase_execution_id, output, prompt, details)
       SELECT

@@ -36,23 +36,55 @@ class SemanticVerificationTimeoutError extends Error {
   }
 }
 
+function throwExternalAbort(signal: AbortSignal | undefined, source: string): void {
+  if (!signal?.aborted) return;
+  if (signal.reason instanceof Error) throw signal.reason;
+  const error = new Error(`Semantic verification aborted at ${source}`);
+  error.name = "AbortError";
+  (error as Error & { cause?: unknown }).cause = signal.reason;
+  throw error;
+}
+
+function isExternalAbort(error: unknown, signal: AbortSignal | undefined): boolean {
+  if (signal?.aborted) return true;
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: unknown; code?: unknown };
+  return candidate.name === "AbortError" || candidate.code === "ABORT_ERR";
+}
+
 async function runWithAbortTimeout<T>(
   execute: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number,
+  externalSignal?: AbortSignal,
 ): Promise<T> {
+  throwExternalAbort(externalSignal, "before_start");
+
   const controller = new AbortController();
   let timedOut = false;
+  let externallyAborted = false;
+  const onExternalAbort = () => {
+    externallyAborted = true;
+    controller.abort(externalSignal?.reason);
+  };
+  externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
+
   const timer = setTimeout(() => {
     timedOut = true;
-    controller.abort();
+    controller.abort(new SemanticVerificationTimeoutError(timeoutMs));
   }, timeoutMs);
+
   try {
     return await execute(controller.signal);
   } catch (err) {
+    if (externallyAborted || externalSignal?.aborted) {
+      throwExternalAbort(externalSignal, "provider_call");
+      throw err;
+    }
     if (timedOut) throw new SemanticVerificationTimeoutError(timeoutMs);
     throw err;
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
 }
 
@@ -151,7 +183,12 @@ export async function runInterPhaseSemanticVerification(
   // is true, major_failure from structural divergence is downgraded to
   // repairable. Omitting this parameter preserves existing behaviour.
   policyContext?: ParPolicyContext,
+  // Session-level execution cancellation. This is composed with the verifier's
+  // own 15-second provider timeout so terminalization aborts verification and
+  // semantic reruns immediately instead of allowing post-terminal writes.
+  externalSignal?: AbortSignal,
 ): Promise<SemanticVerificationResult> {
+  throwExternalAbort(externalSignal, "entry");
   if (totalPhasesInRoute <= MIN_PHASES_FOR_VERIFICATION - 1) {
     return {
       coherenceScore: 10,
@@ -184,10 +221,26 @@ export async function runInterPhaseSemanticVerification(
       `(outputHash=${outputHash}). Awaiting existing promise without re-running verification.`,
     );
     rawResult = await inflight;
+    throwExternalAbort(externalSignal, "joined_flight_complete");
   } else {
-    const verificationPromise = _runVerification(sessionId, currentPhaseId, currentOutput, priorOutputsSummary, userInput, userApiKey);
+    const verificationPromise = _runVerification(
+      sessionId,
+      currentPhaseId,
+      currentOutput,
+      priorOutputsSummary,
+      userInput,
+      userApiKey,
+      externalSignal,
+    );
     _verificationCache.set(idempotencyKey, verificationPromise);
-    verificationPromise.finally(() => _verificationCache.delete(idempotencyKey));
+    // `finally()` creates a second promise that would reject when a canonical
+    // terminal abort rejects the shared verifier flight. Use both `then`
+    // branches so cleanup itself is always fulfilled and cannot surface an
+    // unhandled rejection after terminalization.
+    void verificationPromise.then(
+      () => { _verificationCache.delete(idempotencyKey); },
+      () => { _verificationCache.delete(idempotencyKey); },
+    );
     rawResult = await verificationPromise;
   }
 
@@ -227,13 +280,24 @@ async function _runVerification(
   priorOutputsSummary: string,
   userInput: string,
   userApiKey?: string,
+  externalSignal?: AbortSignal,
 ): Promise<SemanticVerificationResult> {
   const truncatedPrior = priorOutputsSummary.slice(0, 4000);
   const truncatedCurrent = currentOutput.slice(0, 3000);
   const truncatedInput = userInput.slice(0, 1000);
 
   try {
-    const firstResult = await callWithTimeout(truncatedInput, truncatedPrior, truncatedCurrent, currentPhaseId, undefined, userApiKey);
+    throwExternalAbort(externalSignal, "before_initial_call");
+    const firstResult = await callWithTimeout(
+      truncatedInput,
+      truncatedPrior,
+      truncatedCurrent,
+      currentPhaseId,
+      undefined,
+      userApiKey,
+      externalSignal,
+    );
+    throwExternalAbort(externalSignal, "after_initial_call");
 
     if (firstResult.verdict === "pass") {
       console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: coherence=${firstResult.coherenceScore}/10, verdict=pass`);
@@ -251,7 +315,9 @@ async function _runVerification(
           currentPhaseId,
           firstResult.reason,
           userApiKey,
+          externalSignal,
         );
+        throwExternalAbort(externalSignal, "after_retry_call");
 
         console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: retry coherence=${retryResult.coherenceScore}/10, verdict=${retryResult.verdict}`);
 
@@ -264,6 +330,10 @@ async function _runVerification(
           verdict: retryResult.verdict === "major_failure" ? "major_failure" : "repairable",
         };
       } catch (retryErr: unknown) {
+        if (isExternalAbort(retryErr, externalSignal)) {
+          throwExternalAbort(externalSignal, "retry_catch");
+          throw retryErr;
+        }
         const retryMsg = retryErr instanceof Error ? retryErr.message?.slice(0, 100) : String(retryErr).slice(0, 100);
         console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Retry failed (fail-open to degraded) — ${retryMsg}`);
         // Task #753: required-enforcement degradation — verifier retry fell back.
@@ -291,6 +361,10 @@ async function _runVerification(
 
     return firstResult;
   } catch (err: unknown) {
+    if (isExternalAbort(err, externalSignal)) {
+      throwExternalAbort(externalSignal, "verification_catch");
+      throw err;
+    }
     const errMsg = err instanceof Error ? err.message : String(err);
     const isTimeout = errMsg.includes("timed out") || errMsg.includes("timeout");
     console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Verification failed (fail-open, skip) — ${isTimeout ? "timeout" : errMsg.slice(0, 200)}`);
@@ -332,7 +406,9 @@ async function callWithTimeout(
   // forwarded to callModel so the call is billed to the user rather than the
   // operator. Anthropic/Gemini keys must never reach this parameter.
   userApiKey?: string,
+  externalSignal?: AbortSignal,
 ): Promise<SemanticVerificationResult> {
+  throwExternalAbort(externalSignal, "before_call_model");
   const userContent = failureContext
     ? `RETRY — previous verification found: ${failureContext}\n\nRe-evaluate with this context.\n\nUSER INPUT:\n${truncatedInput}\n\nPRIOR PHASE OUTPUTS (summary):\n${truncatedPrior}\n\nCURRENT PHASE OUTPUT (${currentPhaseId}):\n${truncatedCurrent}`
     : `USER INPUT:\n${truncatedInput}\n\nPRIOR PHASE OUTPUTS (summary):\n${truncatedPrior}\n\nCURRENT PHASE OUTPUT (${currentPhaseId}):\n${truncatedCurrent}`;
@@ -358,7 +434,9 @@ async function callWithTimeout(
       ...(effectiveOpenAiUserApiKey ? { openAiUserApiKey: effectiveOpenAiUserApiKey } : {}),
     }),
     SEMANTIC_VERIFICATION_TIMEOUT_MS,
+    externalSignal,
   );
+  throwExternalAbort(externalSignal, "after_call_model");
 
   const evalResult = parseStructuredEvaluatorResponse<Record<string, unknown>>(result, {
     evaluatorType: "semantic_verifier",

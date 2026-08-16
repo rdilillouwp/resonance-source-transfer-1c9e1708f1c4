@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ExecutionHeartbeatLeaseLostError,
   startExecutionHeartbeat,
   type ExecutionHeartbeatAuditEntry,
 } from "../../server/lib/runtime/execution-heartbeat";
@@ -70,4 +71,48 @@ describe("startExecutionHeartbeat", () => {
     handle.stop();
     warn.mockRestore();
   });
+
+  it("fails closed when the initial generation-fenced heartbeat is rejected", async () => {
+    const writer = vi.fn(async () => ({ written: false }));
+
+    await expect(startExecutionHeartbeat(101, writer)).rejects.toBeInstanceOf(
+      ExecutionHeartbeatLeaseLostError,
+    );
+  });
+
+  it("stops refreshing when a later generation-fenced heartbeat loses its lease", async () => {
+    vi.useFakeTimers();
+    let call = 0;
+    const writer = vi.fn(async () => {
+      call += 1;
+      return { written: call === 1 };
+    });
+
+    const handle = await startExecutionHeartbeat(102, writer, { intervalMs: 30_000 });
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(writer).toHaveBeenCalledTimes(2);
+    expect(handle.isStopped()).toBe(true);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(writer).toHaveBeenCalledTimes(2);
+  });
+
+  it("calls onLeaseLost when the durable generation fence rejects a refresh", async () => {
+    vi.useFakeTimers();
+    const onLeaseLost = vi.fn();
+    const writer = vi.fn()
+      .mockResolvedValueOnce({ written: true })
+      .mockResolvedValueOnce({ written: false });
+    const handle = await startExecutionHeartbeat(43096, writer, {
+      intervalMs: 30_000,
+      onLeaseLost,
+    });
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(onLeaseLost).toHaveBeenCalledTimes(1);
+    expect(handle.isStopped()).toBe(true);
+    vi.useRealTimers();
+  });
+
 });

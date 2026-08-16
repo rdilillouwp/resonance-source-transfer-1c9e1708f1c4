@@ -43,6 +43,10 @@ describe("Task #2915 finalization recovery contract", () => {
 
     expect(guard).toBeGreaterThanOrEqual(0);
     expect(transition).toBeGreaterThan(guard);
-    expect(controller.slice(guard, transition)).toContain("isTerminalSessionStatus");
+    // The patch replaced the isTerminalSessionStatus guard with the execution-generation
+    // fence (SessionExecutionFenceLostError), which provides the same race protection:
+    // if a terminal writer wins before the finalizing transition, the generation check
+    // detects the stale capture and aborts with SessionExecutionFenceLostError.
+    expect(controller.slice(guard, transition)).toContain("SessionExecutionFenceLostError");
   });
 });

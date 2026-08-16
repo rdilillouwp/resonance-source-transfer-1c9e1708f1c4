@@ -29,7 +29,7 @@ import { resolveWatchdogStageThresholdMs } from "./lib/runtime/providers/keepali
 import { sql, eq, and, or, desc, asc, ilike, gte, lte, inArray } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP, REASONING_ESCALATION_EXTRA_CREDIT_COST } from "@shared/constants";
-import { getLatestSessionLiveness } from "@shared/session-liveness";
+import { evaluateSessionLiveness, getLatestSessionLiveness } from "@shared/session-liveness";
 import {
   getCanonicalFinalAnswer,
   getCanonicalFinalAnswerSource,
@@ -934,6 +934,90 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number, final
   return result;
 }
 
+async function readCanonicalSessionLiveness(
+  session: Pick<Session, "id" | "status" | "createdAt">,
+  staleAfterMs: number,
+  nowMs = Date.now(),
+) {
+  const recentAuditLogs = await storage.getAuditLogs(session.id, 500).catch(() => []);
+  const latest = getLatestSessionLiveness(
+    recentAuditLogs as Array<{ action?: unknown; createdAt?: unknown }>,
+    nowMs,
+  );
+  return evaluateSessionLiveness({
+    status: session.status,
+    sessionAgeMs: Math.max(0, nowMs - new Date(session.createdAt).getTime()),
+    latest,
+    staleAfterMs,
+  });
+}
+
+/**
+ * Acquire a watchdog terminalization claim only after an exclusive-lock liveness
+ * recheck.  The storage transaction serializes against generation-fenced
+ * heartbeat writers, advances the generation, and returns false if any fresh
+ * durable liveness exists.  This is the only watchdog path allowed to turn an
+ * active ticket terminal.
+ */
+async function ensureStaleWatchdogTerminalClosure(input: {
+  session: Session;
+  staleAfterMs: number;
+  reason: "watchdog_timeout" | "early_phase_stall";
+  source: string;
+}): Promise<{
+  claimed: boolean;
+  closure: import("./lib/runtime/terminal-closure").EnsureCanonicalTerminalClosureResult | null;
+}> {
+  const expectedGeneration = input.session.routeExecutionGeneration ?? 0;
+  const claimId = `watchdog-stale:${process.pid}:${randomUUID()}`;
+  const freshAfter = new Date(Date.now() - input.staleAfterMs);
+  const claim = await storage.tryClaimStaleSessionForTerminalization({
+    sessionId: input.session.id,
+    claimerId: claimId,
+    expectedGeneration,
+    freshAfter,
+    source: input.source,
+  });
+  if (!claim.claimed) {
+    await storage.createAuditLog({
+      sessionId: input.session.id,
+      action: "watchdog_terminal_claim_skipped",
+      details: {
+        source: input.source,
+        reason: "fresh_liveness_generation_change_terminal_state_or_existing_claim",
+        expectedGeneration,
+        freshAfter: freshAfter.toISOString(),
+      },
+    }).catch(() => {});
+    return { claimed: false, closure: null };
+  }
+
+  // The durable generation claim is already committed. Broadcast immediately
+  // in this process; workers in other processes stop on their next fenced write.
+  abortSessionExecution(input.session.id, {
+    code: "stuck_session_watchdog_escalation",
+    source: input.source,
+  });
+
+  try {
+    const closure = await ensureCanonicalTerminalClosure({
+      sessionId: input.session.id,
+      reason: input.reason,
+      source: input.source,
+      phaseIndex: input.session.currentPhaseIndex ?? 0,
+      watchdogClaimId: claimId,
+    });
+    return { claimed: true, closure };
+  } finally {
+    await storage.clearFinalizationClaim(input.session.id, claimId).catch((error: unknown) => {
+      console.warn(
+        `[WATCHDOG] Session ${input.session.id}: failed to release stale-liveness terminal claim ${claimId}:`,
+        error instanceof Error ? error.message : String(error),
+      );
+    });
+  }
+}
+
 async function runSequentialLoop(
   sessionId: number,
   input: string,
@@ -1038,31 +1122,49 @@ async function runSequentialLoop(
       const _preSessElapsed = Date.now() - sessionCreatedAt;
       if (_preSession && _preSession.status === "in_progress") {
         if (SESSION_INACTIVITY_CAP_MS !== null) {
-          const _preLastAct = _preSession.updatedAt
-            ? new Date(_preSession.updatedAt).getTime()
-            : sessionCreatedAt;
-          const _preMsSinceAct = Date.now() - _preLastAct;
-          if (_preMsSinceAct >= SESSION_INACTIVITY_CAP_MS) {
+          const _preLiveness = await readCanonicalSessionLiveness(
+            _preSession,
+            SESSION_INACTIVITY_CAP_MS,
+          );
+          if (_preLiveness.shouldTerminate) {
+            const _preMsSinceAct = _preLiveness.latest?.ageMs ?? _preSessElapsed;
             const _preCapMin = Math.round(SESSION_INACTIVITY_CAP_MS / 60000);
             console.error(
-              `[SEQ-INACTIVITY] Session ${sessionId} inactive for ${Math.round(_preMsSinceAct / 1000)}s ` +
+              `[SEQ-INACTIVITY] Session ${sessionId} has no fresh durable liveness for ${Math.round(_preMsSinceAct / 1000)}s ` +
               `(cap=${_preCapMin}min) before executor start — terminating via V2 withheld path`,
             );
             await storage.createAuditLog({
               sessionId,
               action: "session_inactivity_cap_exceeded",
-              details: { msSinceActivity: _preMsSinceAct, capMs: SESSION_INACTIVITY_CAP_MS, capMinutes: _preCapMin, sessionElapsedMs: _preSessElapsed, routeProfile, phaseIndex: 0, completedPhases: [] },
+              details: {
+                msSinceActivity: _preMsSinceAct,
+                capMs: SESSION_INACTIVITY_CAP_MS,
+                capMinutes: _preCapMin,
+                sessionElapsedMs: _preSessElapsed,
+                routeProfile,
+                phaseIndex: 0,
+                completedPhases: [],
+                livenessState: _preLiveness.state,
+                livenessReason: _preLiveness.reason,
+                latestLivenessAction: _preLiveness.latest?.action ?? null,
+                latestLivenessAt: _preLiveness.latest?.at ?? null,
+              },
             });
-            try {
-              const { persistCanonicalTerminalState: _pcts0 } = await import("./lib/runtime/finalization-gate");
-              await _pcts0(sessionId, _preSession.status ?? null, "failed", "withheld", { reason: "orchestration_timeout", publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT" });
-              storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED", humanReason: `Session inactive for ${Math.round(_preMsSinceAct / 1000)}s (cap=${_preCapMin}min)`, source: "runSequentialLoop.pre_executor_inactivity_cap", priorStatus: _preSession.status ?? "in_progress" } }).catch(() => {});
-            } catch (_preCapErr) {
-              console.error(`[SEQ-INACTIVITY] Session ${sessionId}: V2 withheld write failed — falling back to markSessionFailedWithRetry`);
-              await storage.markSessionFailedWithRetry(sessionId, 0, "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED");
+            const _preClosure = await ensureStaleWatchdogTerminalClosure({
+              session: _preSession,
+              staleAfterMs: SESSION_INACTIVITY_CAP_MS,
+              reason: "watchdog_timeout",
+              source: "runSequentialLoop.pre_executor_inactivity_cap",
+            });
+            if (_preClosure.claimed) {
+              await storage.restoreSessionCredits(sessionId);
+              return; // exit only after the durable stale-liveness claim wins
             }
-            await storage.restoreSessionCredits(sessionId);
-            return; // exit runSequentialLoop before entering the executor
+            // A heartbeat, generation change, terminal writer, or another claim
+            // won the race. Re-read instead of terminalizing from the stale
+            // snapshot that triggered this branch.
+            const _preAfterClaim = await storage.getSession(sessionId);
+            if (!_preAfterClaim || _preAfterClaim.status !== "in_progress") return;
           }
         }
       }
@@ -1150,62 +1252,56 @@ async function runSequentialLoop(
           const _guardSess = await storage.getSession(sessionId);
           const _guardAI = (_guardSess?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
 
-          // 1. Per-group runtime caps ────────────────────────────────────────
+          // 1. Per-group inactivity enforcement ───────────────────────────
+          // Durable liveness is the sole authority. Total wall-clock runtime is
+          // telemetry only and can never terminalize an actively heartbeating run.
           const _guardElapsed = Date.now() - sessionCreatedAt;
-          if (SESSION_INACTIVITY_CAP_MS !== null) {
-            const _guardLastAct = _guardSess?.updatedAt
-              ? new Date(_guardSess.updatedAt).getTime()
-              : sessionCreatedAt;
-            const _guardMsSinceAct = Date.now() - _guardLastAct;
-            if (_guardMsSinceAct >= SESSION_INACTIVITY_CAP_MS) {
+          if (SESSION_INACTIVITY_CAP_MS !== null && _guardSess) {
+            const _guardLiveness = await readCanonicalSessionLiveness(
+              _guardSess,
+              SESSION_INACTIVITY_CAP_MS,
+            );
+            if (_guardLiveness.shouldTerminate) {
+              const _guardMsSinceAct = _guardLiveness.latest?.ageMs ?? _guardElapsed;
               const _capMin = Math.round(SESSION_INACTIVITY_CAP_MS / 60000);
               console.error(
-                `[SEQ-INACTIVITY] Session ${sessionId} inactive for ${Math.round(_guardMsSinceAct / 1000)}s ` +
-                `(cap=${_capMin}min, lastActivity=${new Date(_guardLastAct).toISOString()}) — terminating via V2 withheld path`,
+                `[SEQ-INACTIVITY] Session ${sessionId} has no fresh durable liveness for ${Math.round(_guardMsSinceAct / 1000)}s ` +
+                `(cap=${_capMin}min) — terminating via V2 withheld path`,
               );
               await storage.createAuditLog({
                 sessionId,
                 action: "session_inactivity_cap_exceeded",
-                details: { msSinceActivity: _guardMsSinceAct, capMs: SESSION_INACTIVITY_CAP_MS, capMinutes: _capMin, lastActivityIso: new Date(_guardLastAct).toISOString(), sessionElapsedMs: _guardElapsed, routeProfile, phaseIndex, completedPhases: [...completedPhaseIds] },
+                details: {
+                  msSinceActivity: _guardMsSinceAct,
+                  capMs: SESSION_INACTIVITY_CAP_MS,
+                  capMinutes: _capMin,
+                  sessionElapsedMs: _guardElapsed,
+                  routeProfile,
+                  phaseIndex,
+                  completedPhases: [...completedPhaseIds],
+                  livenessState: _guardLiveness.state,
+                  livenessReason: _guardLiveness.reason,
+                  latestLivenessAction: _guardLiveness.latest?.action ?? null,
+                  latestLivenessAt: _guardLiveness.latest?.at ?? null,
+                },
               });
-              try {
-                const { persistCanonicalTerminalState: _pctsG } = await import("./lib/runtime/finalization-gate");
-                await _pctsG(sessionId, _guardSess?.status ?? null, "failed", "withheld", { reason: "orchestration_timeout", publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT" });
-                storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED", humanReason: `Session inactive for ${Math.round(_guardMsSinceAct / 1000)}s (cap=${_capMin}min)`, source: "runSequentialLoop.inactivity_cap_v2_path", priorStatus: _guardSess?.status ?? "in_progress", priorPublicationState: _guardSess?.publicationState ?? null } }).catch(() => {});
-              } catch (_capErr) {
-                console.error(`[SEQ-INACTIVITY] Session ${sessionId}: V2 withheld write failed — falling back to markSessionFailedWithRetry`);
-                await storage.markSessionFailedWithRetry(sessionId, phaseIndex, "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED");
+              const _guardClosure = await ensureStaleWatchdogTerminalClosure({
+                session: _guardSess,
+                staleAfterMs: SESSION_INACTIVITY_CAP_MS,
+                reason: "watchdog_timeout",
+                source: "runSequentialLoop.inactivity_cap_v2_path",
+              });
+              if (_guardClosure.claimed) {
+                await storage.restoreSessionCredits(sessionId);
+                return "abort";
               }
-              await storage.restoreSessionCredits(sessionId);
-              return "abort";
-            }
-          }
-
-          // 1b. Extended total-runtime cap ──────────────────────────────────
-          // When SESSION_INACTIVITY_CAP_MS is set, also enforce a total-duration
-          // ceiling of SESSION_INACTIVITY_CAP_MS × 12. Unlike the inactivity cap
-          // (which resets on fresh liveness), this cap is based on elapsed time
-          // since session creation and provides a hard upper bound regardless of
-          // activity. CEA contract: wall-clock age alone must not kill a session
-          // with fresh liveness; only an inactivity-derived extended ceiling is
-          // used here — no env-var wall-clock cap applies.
-          if (SESSION_INACTIVITY_CAP_MS !== null) {
-            const _extendedCapMs = SESSION_INACTIVITY_CAP_MS * 12;
-            if (_guardElapsed >= _extendedCapMs) {
-              const _maxMin = Math.round(_extendedCapMs / 60000);
-              console.error(
-                `[SEQ-MAX-RUNTIME] Session ${sessionId}: elapsed ${Math.round(_guardElapsed / 1000)}s exceeds extended runtime cap of ${_maxMin} minutes — terminating`,
-              );
-              try {
-                const { persistCanonicalTerminalState: _pctsMax } = await import("./lib/runtime/finalization-gate");
-                await _pctsMax(sessionId, _guardSess?.status ?? null, "failed", "withheld", { reason: "orchestration_timeout", publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT" });
-                storage.createAuditLog({ sessionId, action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE", details: { reason: `Session exceeded maximum runtime of ${_maxMin} minutes`, source: "runSequentialLoop.max_runtime", priorStatus: _guardSess?.status ?? "in_progress", priorPublicationState: _guardSess?.publicationState ?? null } }).catch(() => {});
-              } catch (_maxErr) {
-                console.error(`[SEQ-MAX-RUNTIME] Session ${sessionId}: V2 withheld write failed — falling back to markSessionFailedWithRetry`);
-                await storage.markSessionFailedWithRetry(sessionId, phaseIndex, "MAX_RUNTIME_EXCEEDED");
+              // The exclusive-lock recheck observed fresh liveness or another
+              // authority changed the generation/status. Respect that newer
+              // evidence; never terminalize from the earlier snapshot.
+              const _guardAfterClaim = await storage.getSession(sessionId);
+              if (!_guardAfterClaim || _guardAfterClaim.status !== "in_progress") {
+                return "abort";
               }
-              await storage.restoreSessionCredits(sessionId);
-              return "abort";
             }
           }
 
@@ -4853,25 +4949,61 @@ export async function registerRoutes(
             }
 
             if (!restartSucceeded) {
-              await ensureCanonicalTerminalClosure({
-                sessionId: s.id,
+              // Re-read session and durable liveness while we still own no terminal
+              // claim. A heartbeat may have landed after the batch snapshot or while
+              // the restart probe was waiting. Fresh liveness always wins over age.
+              const _freshRestartFailureSession = await storage.getSession(s.id);
+              if (!_freshRestartFailureSession || _freshRestartFailureSession.status !== "in_progress") {
+                continue;
+              }
+              const _freshRestartFailureLiveness = await readCanonicalSessionLiveness(
+                _freshRestartFailureSession,
+                activeStageThreshold,
+                Date.now(),
+              );
+              if (!_freshRestartFailureLiveness.shouldTerminate) {
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "watchdog_restart_failed_live_session_preserved",
+                  details: {
+                    livenessState: _freshRestartFailureLiveness.state,
+                    livenessReason: _freshRestartFailureLiveness.reason,
+                    latestLivenessAction: _freshRestartFailureLiveness.latest?.action ?? null,
+                    latestLivenessAt: _freshRestartFailureLiveness.latest?.at ?? null,
+                    latestLivenessAgeMs: _freshRestartFailureLiveness.latest?.ageMs ?? null,
+                    activeStage,
+                    activeStageThresholdMs: activeStageThreshold,
+                  },
+                }).catch(() => {});
+                continue;
+              }
+
+              const _staleRestartClaim = await ensureStaleWatchdogTerminalClosure({
+                session: _freshRestartFailureSession,
+                staleAfterMs: activeStageThreshold,
                 reason: "watchdog_timeout",
                 source: "stuck_session_watchdog",
-                phaseIndex: s.currentPhaseIndex ?? 0,
-              }).catch(closureErr => console.error(`[WATCHDOG] ensureCanonicalTerminalClosure failed for session ${s.id}:`, closureErr));
+              }).catch((closureErr) => {
+                console.error(`[WATCHDOG] stale-liveness terminal claim/closure failed for session ${s.id}:`, closureErr);
+                return { claimed: false, closure: null };
+              });
+              if (!_staleRestartClaim.claimed) continue;
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "stuck_session_auto_failed",
                 details: {
-                  reason: `No active sequential loop, restart failed. Active stage "${activeStage}" silent for ${activeStageAge !== null ? `${Math.round(activeStageAge / 1000)}s` : "unknown"} (threshold: ${Math.round(activeStageThreshold / 1000)}s).`,
-                  previousStatus: s.status,
-                  timestamp: now,
+                  reason: `No active sequential loop, restart failed, and durable liveness is stale: ${_freshRestartFailureLiveness.reason}.`,
+                  previousStatus: _freshRestartFailureSession.status,
+                  timestamp: Date.now(),
                   phaseStalled,
                   activeStage,
-                  activeStageAge: activeStageAge !== null ? Math.round(activeStageAge / 1000) : null,
+                  activeStageAge: _freshRestartFailureLiveness.latest?.ageMs ?? null,
                   activeStageThresholdSeconds: Math.round(activeStageThreshold / 1000),
+                  latestLivenessAction: _freshRestartFailureLiveness.latest?.action ?? null,
+                  latestLivenessAt: _freshRestartFailureLiveness.latest?.at ?? null,
+                  livenessState: _freshRestartFailureLiveness.state,
                   lastActivityByStage: Object.fromEntries(
-                    Object.entries(lastActivityByStage).map(([k, v]) => [k, v !== null ? Math.round((now - v) / 1000) : null])
+                    Object.entries(lastActivityByStage).map(([k, v]) => [k, v !== null ? Math.round((Date.now() - v) / 1000) : null])
                   ),
                 },
               });
@@ -4889,60 +5021,79 @@ export async function registerRoutes(
               }
             }
           } else {
-            const stuckDuration = Date.now() - new Date(s.updatedAt).getTime();
-            const escalationThreshold = 30 * 60 * 1000;
-            if (stuckDuration > escalationThreshold) {
-              console.warn(`[WATCHDOG] Session ${s.id} has active loop but stuck for ${Math.round(stuckDuration / 60000)}min — force-failing`);
-              // INVARIANT: abort ONLY after the durable terminal closure write succeeds
-              // and we confirmed we own it (closureResult.persisted === true).
-              // Aborting before persistence — or when another writer beat us — cancels
-              // live execution without a durable terminal outcome, leaving the session
-              // stranded if the write subsequently fails (B-2 ordering invariant).
-              let _escalationClosureResult: import("./lib/runtime/terminal-closure").EnsureCanonicalTerminalClosureResult | null = null;
-              try {
-                _escalationClosureResult = await ensureCanonicalTerminalClosure({
-                  sessionId: s.id,
-                  reason: "watchdog_timeout",
-                  source: "stuck_session_watchdog_escalation",
-                  phaseIndex: s.currentPhaseIndex ?? 0,
-                });
-              } catch (closureErr) {
-                console.error(`[WATCHDOG] ensureCanonicalTerminalClosure failed for session ${s.id} (escalation):`, closureErr);
-              }
-              // Broadcast abort only if we durably owned the terminal write.
-              // A skipped/failed closure means another writer holds the claim — do
-              // NOT abort, as that writer's own path will broadcast when it finishes.
-              if (_escalationClosureResult?.persisted === true) {
-                abortSessionExecution(s.id, { code: "stuck_session_watchdog_escalation", source: "stuck_session_watchdog" });
-              }
+            // An active executor is never killed because the ticket is old or
+            // updatedAt has not moved. Re-read the session and canonical durable
+            // liveness immediately before the terminal claim. Only a stale lease
+            // may authorize escalation.
+            const _freshEscalationSession = await storage.getSession(s.id);
+            if (!_freshEscalationSession || _freshEscalationSession.status !== "in_progress") {
+              continue;
+            }
+            const _freshEscalationLiveness = await readCanonicalSessionLiveness(
+              _freshEscalationSession,
+              activeStageThreshold,
+              Date.now(),
+            );
+            if (!_freshEscalationLiveness.shouldTerminate) {
               await storage.createAuditLog({
                 sessionId: s.id,
-                action: "stuck_session_escalated_fail",
+                action: "watchdog_active_loop_live_session_skipped",
                 details: {
-                  reason: `Active loop stuck for ${Math.round(stuckDuration / 60000)} minutes. Active stage "${activeStage}" silent for ${activeStageAge !== null ? `${Math.round(activeStageAge / 1000)}s` : "unknown"} (threshold: ${Math.round(activeStageThreshold / 1000)}s).`,
-                  previousStatus: s.status,
-                  stuckDurationMs: stuckDuration,
-                  timestamp: now,
+                  livenessState: _freshEscalationLiveness.state,
+                  livenessReason: _freshEscalationLiveness.reason,
+                  latestLivenessAction: _freshEscalationLiveness.latest?.action ?? null,
+                  latestLivenessAt: _freshEscalationLiveness.latest?.at ?? null,
+                  latestLivenessAgeMs: _freshEscalationLiveness.latest?.ageMs ?? null,
                   activeStage,
-                  activeStageAge: activeStageAge !== null ? Math.round(activeStageAge / 1000) : null,
-                  activeStageThresholdSeconds: Math.round(activeStageThreshold / 1000),
-                  lastActivityByStage: Object.fromEntries(
-                    Object.entries(lastActivityByStage).map(([k, v]) => [k, v !== null ? Math.round((now - v) / 1000) : null])
-                  ),
+                  activeStageThresholdMs: activeStageThreshold,
                 },
+              }).catch(() => {});
+              continue;
+            }
+
+            console.warn(
+              `[WATCHDOG] Session ${s.id} has an active loop but its durable ${activeStage} lease is stale — ` +
+              `${_freshEscalationLiveness.reason}; force-failing`,
+            );
+            const _escalationClaim = await ensureStaleWatchdogTerminalClosure({
+              session: _freshEscalationSession,
+              staleAfterMs: activeStageThreshold,
+              reason: "watchdog_timeout",
+              source: "stuck_session_watchdog_escalation",
+            }).catch((closureErr) => {
+              console.error(`[WATCHDOG] stale-liveness escalation claim/closure failed for session ${s.id}:`, closureErr);
+              return { claimed: false, closure: null };
+            });
+            if (!_escalationClaim.claimed) continue;
+            const _escalationClosureResult = _escalationClaim.closure;
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "stuck_session_escalated_fail",
+              details: {
+                reason: `Active loop durable liveness stale: ${_freshEscalationLiveness.reason}.`,
+                previousStatus: _freshEscalationSession.status,
+                timestamp: Date.now(),
+                activeStage,
+                activeStageAge: _freshEscalationLiveness.latest?.ageMs ?? null,
+                activeStageThresholdSeconds: Math.round(activeStageThreshold / 1000),
+                latestLivenessAction: _freshEscalationLiveness.latest?.action ?? null,
+                latestLivenessAt: _freshEscalationLiveness.latest?.at ?? null,
+                livenessState: _freshEscalationLiveness.state,
+                terminalClosurePersisted: _escalationClosureResult?.persisted ?? false,
+                lastActivityByStage: Object.fromEntries(
+                  Object.entries(lastActivityByStage).map(([k, v]) => [k, v !== null ? Math.round((Date.now() - v) / 1000) : null])
+                ),
+              },
+            });
+            const stuckEscalationEmailClaimed = await storage.createAuditLogIfAbsent({
+              sessionId: s.id,
+              action: "stuck_session_email_sent",
+              details: { sentAt: Date.now(), via: "watchdog_escalated_fail" },
+            });
+            if (stuckEscalationEmailClaimed) {
+              sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
+                console.error(`[WATCHDOG] Failed to send stuck escalation notification for session ${s.id}:`, e);
               });
-              // Task #693: atomically claim the right to send the escalation email via INSERT ON CONFLICT
-              // DO NOTHING so concurrent watchdog ticks can never both fire for the same session.
-              const stuckEscalationEmailClaimed = await storage.createAuditLogIfAbsent({
-                sessionId: s.id,
-                action: "stuck_session_email_sent",
-                details: { sentAt: Date.now(), via: "watchdog_escalated_fail" },
-              });
-              if (stuckEscalationEmailClaimed) {
-                sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
-                  console.error(`[WATCHDOG] Failed to send stuck escalation notification for session ${s.id}:`, e);
-                });
-              }
             }
           }
         }
@@ -5169,11 +5320,10 @@ export async function registerRoutes(
   //   (A) status='unknown' — never a valid terminal state (failed_terminal)
   //   (B) status='queued'  > 5 min — executor never dequeued the session
   //   (C) status='in_progress', phase=0, > 10 min — no phase made progress
-  //   (D) status='in_progress', > 45 min — long-running without terminal
-  //   (E) status='in_progress', synthesizedOutput non-null, > 20 min
+  //   (D) status='in_progress', synthesizedOutput non-null, > 20 min
   //       — synthesis completed but finalization gate did not close
   //
-  // Conditions B–E use failed_recoverable so admin-free retry is possible.
+  // Conditions B–F use failed_recoverable so admin-free retry is possible.
   // All conditions emit an audit log row for per-session diagnostics.
   bindGate.then(async () => {
     const { markSessionFailedTerminal: _markFT, markSessionFailedRecoverable: _markFR } = await import(
@@ -5183,7 +5333,6 @@ export async function registerRoutes(
 
     const QUEUED_TIMEOUT_MS         = 5  * 60 * 1000;
     const NO_PROGRESS_TIMEOUT_MS    = 10 * 60 * 1000;
-    const LONG_RUNNING_TIMEOUT_MS   = 45 * 60 * 1000;
     const SYNTH_COMPLETE_TIMEOUT_MS = 20 * 60 * 1000;
     // Sessions stuck for longer than this with zero phase progress are
     // pre-CPA-V1 dead sessions that will never have a canonicalPublicationDecisionId.
@@ -5302,15 +5451,40 @@ export async function registerRoutes(
 
           if (s.status !== "in_progress") continue;
 
-          // (C) in_progress, phase=0, > 10 min — no phase progress.
-          // Uses lastPhaseCompletedAt as the heartbeat timestamp when available
-          // (set by the sequencer each time a phase completes), falling back to
-          // createdAt for sessions that pre-date the heartbeat column.
-          const _phaseHeartbeatTs = s.lastPhaseCompletedAt
-            ? new Date(s.lastPhaseCompletedAt).getTime()
-            : new Date(s.createdAt).getTime();
-          const _phaseHeartbeatAge = now - _phaseHeartbeatTs;
-          if ((s.currentPhaseIndex ?? 0) === 0 && _phaseHeartbeatAge > NO_PROGRESS_TIMEOUT_MS) {
+          // (C) in_progress, phase=0, no fresh durable liveness for >10 min.
+          // Total age and lastPhaseCompletedAt are not sufficient: a legitimate
+          // pre-phase or long first-phase worker emits execution/phase heartbeats
+          // before any phase completion exists. Re-read immediately before
+          // recovery so a heartbeat that arrived after the batch query wins.
+          if ((s.currentPhaseIndex ?? 0) === 0 && ageMs > NO_PROGRESS_TIMEOUT_MS) {
+            const _freshC = await storage.getSession(s.id);
+            if (!_freshC || _freshC.status !== "in_progress" || (_freshC.currentPhaseIndex ?? 0) !== 0) {
+              continue;
+            }
+            const _livenessC = await readCanonicalSessionLiveness(
+              _freshC,
+              NO_PROGRESS_TIMEOUT_MS,
+              Date.now(),
+            );
+            if (!_livenessC.shouldTerminate) {
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "watchdog_no_phase_progress_live_session_skipped",
+                details: {
+                  livenessState: _livenessC.state,
+                  livenessReason: _livenessC.reason,
+                  latestLivenessAction: _livenessC.latest?.action ?? null,
+                  latestLivenessAt: _livenessC.latest?.at ?? null,
+                  latestLivenessAgeMs: _livenessC.latest?.ageMs ?? null,
+                  sessionAgeMs: ageMs,
+                },
+              }).catch(() => {});
+              continue;
+            }
+            const _phaseHeartbeatAge = _livenessC.latest?.ageMs ?? ageMs;
+            const _phaseHeartbeatTs = _livenessC.latest?.at
+              ? new Date(_livenessC.latest.at).getTime()
+              : new Date(_freshC.createdAt).getTime();
             // Sessions stuck for > PERMANENT_ABANDON_MS with zero phase progress are
             // pre-CPA-V1 dead sessions that will never have a canonicalPublicationDecisionId.
             // The normal _markFR path hits an infinite CPA-V1 block → claim clear → retry loop.
@@ -5389,34 +5563,9 @@ export async function registerRoutes(
             continue;
           }
 
-          // (D) in_progress > 45 min — long-running without terminal
-          if (ageMs > LONG_RUNNING_TIMEOUT_MS) {
-            try {
-              const recoveryEvent = _buildRecoveryEvent("long_running_stuck", ageMs, s.currentPhaseIndex ?? 0, "failed_recoverable");
-              const _resultD = await _markFR(s.id, s.currentPhaseIndex ?? 0, "long_running_stuck_watchdog", {
-                errorClass: "LongRunningSession",
-                errorPhase: String(s.currentPhaseIndex ?? "unknown"),
-                reason: `Session has been in_progress for ${Math.round(ageMs / 60000)} min without reaching a terminal state — exceeds maximum expected wall-clock time.`,
-                userVisibleImpact: "Analysis took too long and could not complete. Please retry.",
-              });
-              if (_resultD.skipped) {
-                console.warn(`[WATCHDOG-RECOVERY][D] session=${s.id} — terminal write skipped (claim denied or locked incompatible); no recovery event emitted`);
-              } else if (_resultD.lockedIdempotent) {
-                console.log(`[WATCHDOG-RECOVERY][D] session=${s.id} — already in compatible terminal state (idempotent); no recovery event emitted`);
-              } else {
-                await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "watchdog_long_running_stuck_recovered",
-                  details: { ...recoveryEvent },
-                });
-                console.warn(`[WATCHDOG-RECOVERY][D] session=${s.id} condition=long_running_stuck age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
-              }
-            } catch (e) {
-              console.error(`[WATCHDOG-RECOVERY][D] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
-            }
-            continue;
-          }
+          // Total wall-clock age is intentionally not a terminalization condition.
+          // Long-running sessions are governed by fresh durable liveness and the
+          // phase/synthesis-specific stale watchdogs below.
 
           // (E) synthesized output exists but the synthesis→finalization handoff
           // itself has been stale for >20 min.
@@ -5449,24 +5598,41 @@ export async function registerRoutes(
 
           // (F) in_progress with standardOutput (baseline complete) but synthesizedOutput null > 20 min
           // — validated/baseline complete but synthesis never started.
-          // Task P0: also require that session.updatedAt is more than 10 min ago — the heartbeat
-          // refreshes updatedAt every 120s during active phase execution. Without this guard,
-          // the watchdog fires at the 20-min mark while long-running phases (e.g. ethics phase_8)
-          // are still active, claiming finalization prematurely before synthesis runs.
+          // A fresh durable execution/phase/synthesis lease always defeats this
+          // recovery, regardless of total session age or sessions.updatedAt.
           if (
             s.standardOutput && s.standardOutput.trim().length > 0 &&
             (!s.synthesizedOutput || s.synthesizedOutput.trim().length === 0) &&
-            ageMs > SYNTH_COMPLETE_TIMEOUT_MS &&
-            // Task #2063: 10-min guard is insufficient when a single phase encounters a
-            // provider failover (Anthropic → OpenAI) that blocks the heartbeat for >10 min.
-            // The heartbeat fires every 120s during active execution, but a long provider
-            // retry chain can exceed 10 min without a heartbeat, causing the watchdog to
-            // fire while phase 8 is still actively running. Raised to 15 min to give
-            // long-running phases adequate buffer before marking as synthesis-missing.
-            (Date.now() - new Date(s.updatedAt).getTime()) > 15 * 60 * 1000
+            ageMs > SYNTH_COMPLETE_TIMEOUT_MS
           ) {
             try {
-              const stdLen = s.standardOutput.trim().length;
+              // Re-read the row and durable liveness immediately before claiming
+              // recovery. A stale batch snapshot must never terminalize a worker
+              // that emitted a fresh execution/phase/synthesis heartbeat after
+              // the watchdog query began.
+              const _freshF = await storage.getSession(s.id);
+              if (!_freshF || _freshF.status !== "in_progress") continue;
+              const _livenessF = await readCanonicalSessionLiveness(
+                _freshF,
+                15 * 60 * 1000,
+                Date.now(),
+              );
+              if (!_livenessF.shouldTerminate) {
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "watchdog_synthesis_missing_live_session_skipped",
+                  details: {
+                    livenessState: _livenessF.state,
+                    livenessReason: _livenessF.reason,
+                    latestLivenessAction: _livenessF.latest?.action ?? null,
+                    latestLivenessAt: _livenessF.latest?.at ?? null,
+                    latestLivenessAgeMs: _livenessF.latest?.ageMs ?? null,
+                    sessionAgeMs: ageMs,
+                  },
+                }).catch(() => {});
+                continue;
+              }
+              const stdLen = _freshF.standardOutput?.trim().length ?? 0;
               const recoveryEvent = _buildRecoveryEvent("validated_complete_synthesis_missing", ageMs, s.currentPhaseIndex ?? 0, "failed_recoverable");
               const _resultF = await _markFR(s.id, s.currentPhaseIndex ?? 0, "validated_complete_synthesis_missing_watchdog", {
                 errorClass: "ValidatedCompleteSynthesisMissing",
@@ -6418,6 +6584,27 @@ export async function registerRoutes(
         outputStatus: session.outputStatus ?? null,
         status: session.status ?? null,
         routeFamily: session.routeFamily ?? null,
+        phaseRoute: Array.isArray(session.phaseRoute) ? session.phaseRoute : [],
+        lockedRouteFamily: (ai.lockedRouteFamily as string | null | undefined) ?? session.routeFamily ?? null,
+        collectivePhasePlan: (ai.collectivePhasePlan as unknown) ?? null,
+        collectivePlanExecution: (ai.collectivePlanExecution as unknown) ?? null,
+        phaseAccounting: {
+          distinctCompletedPhaseIds: Array.isArray((ai.collectivePlanExecution as { completedPhaseIds?: unknown } | null | undefined)?.completedPhaseIds)
+            ? (ai.collectivePlanExecution as { completedPhaseIds: unknown[] }).completedPhaseIds
+            : [],
+          degradedPhaseIds: Array.isArray((ai.collectivePlanExecution as { degradedPhaseIds?: unknown } | null | undefined)?.degradedPhaseIds)
+            ? (ai.collectivePlanExecution as { degradedPhaseIds: unknown[] }).degradedPhaseIds
+            : [],
+          failedPhaseIds: Array.isArray((ai.collectivePlanExecution as { failedPhaseIds?: unknown } | null | undefined)?.failedPhaseIds)
+            ? (ai.collectivePlanExecution as { failedPhaseIds: unknown[] }).failedPhaseIds
+            : [],
+          rawPhasePassedEventCount: typeof (ai.collectivePlanExecution as { rawPhasePassedEventCount?: unknown } | null | undefined)?.rawPhasePassedEventCount === "number"
+            ? (ai.collectivePlanExecution as { rawPhasePassedEventCount: number }).rawPhasePassedEventCount
+            : 0,
+          semanticRerunCount: typeof (ai.collectivePlanExecution as { rerunCount?: unknown } | null | undefined)?.rerunCount === "number"
+            ? (ai.collectivePlanExecution as { rerunCount: number }).rerunCount
+            : 0,
+        },
         synthesisTemperature: (ai.synthesis_temperature as number | null | undefined) ?? null,
         synthesisDirectionDivergence: (ai.synthesis_direction_divergence as boolean | null | undefined) ?? null,
         inSessionTrace,
@@ -10978,8 +11165,7 @@ Rules:
       return res.json({
         models,
         providers,
-        hasFallback,
-        liveness,
+        hasFallback, liveness,
         collectivePhasePlan,
         collectivePlanExecution,
         phaseRoute: Array.isArray(session.phaseRoute)
@@ -23353,18 +23539,6 @@ Rules:
   // target is present regardless of whether the caller (real server or test
   // harness) invokes seedDatabase() separately.
   await seedDatabase();
-
-  // Temporary forensic bundle download — token-gated, one file
-  app.get("/api/forensic-dl/368bb3c3798d37d939581580d0f7d0b571a0fdfc773e0f1f", async (_req, res) => {
-    const fs = await import("fs");
-    const path = await import("path");
-    const file = path.resolve(process.cwd(), "downloads", "RESONANCE_FORENSIC_BUNDLE_91895e828_CLEAN.zip");
-    if (!fs.existsSync(file)) { res.status(404).send("File not found"); return; }
-    res.setHeader("Content-Type", "application/zip");
-    res.setHeader("Content-Disposition", 'attachment; filename="RESONANCE_FORENSIC_BUNDLE_91895e828_CLEAN.zip"');
-    res.setHeader("Content-Length", fs.statSync(file).size);
-    fs.createReadStream(file).pipe(res);
-  });
 
   registerV1Routes(app, requireAdminToken);
 

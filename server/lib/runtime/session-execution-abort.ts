@@ -14,21 +14,19 @@
  * This file has no module-level side effects and may be safely imported from
  * any server module without circular-dependency risk.
  *
- * ── Cross-process cancellation (Task #2764) ──────────────────────────────────
- * This registry is in-process only. When the deployment runs multiple Node
- * instances (autoscale), a runner in process B receives no signal when process
- * A acquires the canonical terminal lock. Correctness is still guaranteed by
- * the write-once `terminalStateLocked` DB flag in persistCanonicalPublicationDecision
- * — process B cannot write a second terminal outcome. The cross-process guard is
- * a COST guard only: it prevents unnecessary provider API calls and audit noise.
+ * ── Cross-process cancellation and fencing ───────────────────────────────────
+ * This registry is in-process only.  The durable cross-process correctness
+ * boundary is `sessions.route_execution_generation`: canonical terminal
+ * persistence advances it in the same transaction as the terminal tuple, and
+ * every worker-side heartbeat, phase-attempt, completion, progress, and live
+ * collective-snapshot write is conditional on the generation captured when the
+ * worker started.  A worker in another process therefore receives a rejected
+ * write (`STALE_EXECUTION_GENERATION`) and stops quietly even though it cannot
+ * receive this process-local AbortController signal.
  *
- * Cross-process detection is implemented as a between-group short-poll in
- * runSessionToCompletionInner (phase-controller.ts). Between each phase group
- * the loop calls getCachedSession(), which — outside any phase AsyncLocalStorage
- * context — falls through to storage.getSession() and therefore reflects the
- * latest DB state written by any process. If adaptiveIntelligence.terminalStateLocked
- * is true in the DB row, the loop stops and calls abortSessionExecution() to
- * also signal any in-process controller registered for the session.
+ * The in-process broadcast remains the fast cancellation path for provider
+ * calls and semantic verification.  The durable generation fence is the final
+ * authority that prevents any late worker from mutating a terminal ticket.
  * ──────────────────────────────────────────────────────────────────────────────
  */
 
@@ -129,9 +127,12 @@ export function clearSessionAbortController(
  * Accepts either a structured reason object or a plain string for backward
  * compatibility with callers that pass string reasons directly.
  *
- * INVARIANT: must be called only AFTER persistTerminalTruthAtomic resolves.
- * Aborting before durable persistence cancels live execution without a terminal
- * outcome, leaving the session stuck if the write subsequently fails.
+ * INVARIANT: call only after one of these durable boundaries succeeds:
+ *   1. persistTerminalTruthAtomic commits the terminal tuple; or
+ *   2. the watchdog atomically claims an expired liveness lease and advances
+ *      routeExecutionGeneration.
+ * Aborting before either durable boundary would cancel live work without a
+ * recoverable ownership record.
  */
 export function abortSessionExecution(
   sessionId: number,
@@ -165,16 +166,24 @@ export function abortSessionExecution(
  *  3. Plain string "canonical_terminal_lock_acquired"
  */
 export function isCanonicalTerminalLockAbort(reason: unknown): boolean {
-  if (
-    reason !== null &&
-    typeof reason === "object" &&
-    "code" in reason &&
-    (reason as { code?: unknown }).code === "canonical_terminal_lock_acquired"
-  ) {
-    return true;
+  if (reason !== null && typeof reason === "object" && "code" in reason) {
+    const code = (reason as { code?: unknown }).code;
+    if (
+      code === "canonical_terminal_lock_acquired" ||
+      code === "stuck_session_watchdog_escalation" ||
+      code === "admin_force_fail" ||
+      code === "WATCHDOG_GHOST_TERMINATION"
+    ) {
+      return true;
+    }
   }
   if (reason instanceof Error) {
-    return reason.message === "canonical_terminal_lock_acquired";
+    if (reason.message === "canonical_terminal_lock_acquired") return true;
+    const cause = (reason as Error & { cause?: unknown }).cause;
+    if (cause !== undefined && cause !== reason) {
+      return isCanonicalTerminalLockAbort(cause);
+    }
+    return false;
   }
   return reason === "canonical_terminal_lock_acquired";
 }

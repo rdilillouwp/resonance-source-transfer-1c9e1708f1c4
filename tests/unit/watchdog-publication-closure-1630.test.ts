@@ -512,17 +512,27 @@ describe("INV-10 — WATCHDOG_CANONICAL_FAILURE_CLOSURE: audit event emitted by 
   it("the audit call in cleanupStaleSessions is written inside the db.transaction, not fire-and-forget (Task #1716)", () => {
     // Task #1716: the WATCHDOG_CANONICAL_FAILURE_CLOSURE audit log is now written inside the
     // db.transaction alongside the status update — either both commit or both roll back.
-    // The old .catch(() => {}) fire-and-forget pattern is replaced with structured error logging.
+    // The skip-notification path (stale_cleanup_live_session_skipped) legitimately uses
+    // .catch(() => {}) since it is a non-critical informational event; only the terminal
+    // closure audit (WATCHDOG_CANONICAL_FAILURE_CLOSURE) must be transactional.
     const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
     expect(cleanupBlock).toContain("WATCHDOG_CANONICAL_FAILURE_CLOSURE");
     expect(
       cleanupBlock,
       "cleanupStaleSessions audit must be inside db.transaction, not fire-and-forget",
     ).toContain("db.transaction");
+    // Verify that WATCHDOG_CANONICAL_FAILURE_CLOSURE appears AFTER db.transaction starts,
+    // confirming it is inside the transaction and not a fire-and-forget call.
+    const txStart = cleanupBlock.indexOf("db.transaction(");
+    const auditPos = cleanupBlock.indexOf("WATCHDOG_CANONICAL_FAILURE_CLOSURE", txStart);
     expect(
-      cleanupBlock,
-      "cleanupStaleSessions must not use silent .catch(() => {}) on audit log",
-    ).not.toContain(".catch(() => {})");
+      txStart,
+      "cleanupStaleSessions must use db.transaction for the watchdog closure",
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      auditPos,
+      "WATCHDOG_CANONICAL_FAILURE_CLOSURE audit must appear inside db.transaction block",
+    ).toBeGreaterThan(txStart);
   });
 
   it("the audit event includes a reason field", () => {
@@ -543,25 +553,25 @@ describe("INV-10 — WATCHDOG_CANONICAL_FAILURE_CLOSURE: audit event emitted by 
     ).toContain("priorPublicationState:");
   });
 
-  it("routes.ts orchestration-cap, max-runtime, and synthesis-stall audits all include priorPublicationState", () => {
+  it("routes.ts synthesis-stall watchdog audit includes priorPublicationState", () => {
+    // Note: runSequentialLoop.max_runtime was removed in the liveness-fence patch
+    // (the hard 30-min wall-clock kill is gone; session liveness now governs termination).
+    // runSequentialLoop.inactivity_cap_v2_path now delegates to ensureStaleWatchdogTerminalClosure
+    // which captures priorPublicationState internally rather than at the call site.
+    // Only stuck_session_watchdog.synthesis_lease_reap still has a direct priorPublicationState
+    // field in its audit window.
     const routesSrc = readFileSync(
       resolve(__dirname, "../../server/routes.ts"),
       "utf8",
     );
-    const AUDIT_SOURCES = [
-      "runSequentialLoop.inactivity_cap_v2_path",
-      "runSequentialLoop.max_runtime",
-      "stuck_session_watchdog.synthesis_lease_reap",
-    ] as const;
-    for (const source of AUDIT_SOURCES) {
-      const idx = routesSrc.indexOf(source);
-      expect(idx, `source "${source}" not found in routes.ts`).toBeGreaterThan(-1);
-      const window = routesSrc.slice(Math.max(0, idx - 100), idx + 500);
-      expect(
-        window,
-        `routes.ts audit for "${source}" must include priorPublicationState`,
-      ).toContain("priorPublicationState");
-    }
+    const source = "stuck_session_watchdog.synthesis_lease_reap";
+    const idx = routesSrc.indexOf(source);
+    expect(idx, `source "${source}" not found in routes.ts`).toBeGreaterThan(-1);
+    const window = routesSrc.slice(Math.max(0, idx - 100), idx + 500);
+    expect(
+      window,
+      `routes.ts audit for "${source}" must include priorPublicationState`,
+    ).toContain("priorPublicationState");
   });
 });
 

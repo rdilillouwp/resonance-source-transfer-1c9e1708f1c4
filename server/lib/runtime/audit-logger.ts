@@ -431,7 +431,7 @@ export async function logPhaseExecution(
   executionRunId?: string | null,
   attemptOrdinal?: number | null,
   supersedesAttemptId?: string | null,
-): Promise<void> {
+): Promise<boolean> {
   // Task #836: enrich symbolic-interpretation AND packaging phase audit
   // entries with the full tone classification. Each family is tagged with
   // its CORRECT phaseFamily label so downstream consumers don't conflate
@@ -597,7 +597,7 @@ export async function logPhaseExecution(
         `[REGEN] Session ${sessionId}: phase ${result.phaseId} conditional write discarded — ` +
         `capturedGeneration=${capturedGeneration} no longer current (hard-restart occurred)`,
       );
-      return; // Skip fire-and-forget hooks — result is stale for this route
+      return false; // Skip fire-and-forget hooks — result is stale for this route
     }
   } else {
     await storage.createAuditLog({
@@ -692,14 +692,35 @@ export async function logPhaseExecution(
       length: result.output.length,
       capturedAt: Date.now(),
     };
-    // Use storage directly — importing patchAdaptiveIntelligence from execution-context
-    // would create a circular dependency (execution-context imports logSessionEvent here).
-    storage.updateSessionAdaptiveIntelligence(sessionId, { [_fixCKey]: _fixCEntry })
-      .catch((e: unknown) => console.warn(
+    // Use a generation-fenced JSONB field write. A terminal commit advances
+    // routeExecutionGeneration in the same transaction, so a late phase can no
+    // longer stamp an advisory-recovery artifact after the ticket is closed.
+    if (capturedGeneration !== undefined) {
+      storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+        sessionId,
+        capturedGeneration,
+        _fixCKey,
+        _fixCEntry,
+      ).then((written) => {
+        if (!written) {
+          console.warn(
+            `[FIX-C] Session ${sessionId}: skipped stale phaseOut stamp for ${result.phaseId}`,
+          );
+        }
+      }).catch((e: unknown) => console.warn(
         `[FIX-C] Session ${sessionId}: phaseOut stamp failed for ${result.phaseId}:`,
         e instanceof Error ? e.message : String(e),
       ));
+    } else {
+      storage.updateSessionAdaptiveIntelligence(sessionId, { [_fixCKey]: _fixCEntry })
+        .catch((e: unknown) => console.warn(
+          `[FIX-C] Session ${sessionId}: phaseOut stamp failed for ${result.phaseId}:`,
+          e instanceof Error ? e.message : String(e),
+        ));
+    }
   }
+
+  return true;
 }
 
 export async function logHardlock(

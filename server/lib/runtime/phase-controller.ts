@@ -10,6 +10,8 @@ import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { storage } from "../../storage";
+import { abortSessionExecution, isCanonicalTerminalLockAbort } from "./session-execution-abort";
+import { SessionExecutionFenceLostError, isSessionExecutionFenceLostError, throwIfAbortRequested } from "./execution-generation-fence";
 import { randomUUID } from "node:crypto";
 import {
   getCachedSession,
@@ -58,7 +60,7 @@ import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEf
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
-import { EXECUTION_HEARTBEAT_INTERVAL_MS, startExecutionHeartbeat } from "./execution-heartbeat";
+import { EXECUTION_HEARTBEAT_INTERVAL_MS, ExecutionHeartbeatLeaseLostError, startExecutionHeartbeat, type ExecutionHeartbeatHandle } from "./execution-heartbeat";
 import type { CollectivePlanErrorEvidence } from "./collective-plan-authority";
 import {
   classifySchedulerGroupDisposition,
@@ -1261,6 +1263,54 @@ export async function finalizeSession(
   finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string; foregroundCaller?: boolean; capturedGeneration?: number; externalSignal?: AbortSignal },
 ): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
   clearSessionAnthropicFailoverBudget(sessionId);
+  const _finalizeCapturedGeneration = finalizeCtx?.capturedGeneration;
+  const _finalizeExternalSignal = finalizeCtx?.externalSignal;
+
+  const _assertFinalizationExecutionAlive = (source: string): void => {
+    throwIfAbortRequested(_finalizeExternalSignal, source);
+  };
+
+  const _touchFinalizationLiveness = async (source: string): Promise<void> => {
+    _assertFinalizationExecutionAlive(source);
+    if (_finalizeCapturedGeneration === undefined) {
+      await storage.touchLastPhaseCompleted(sessionId);
+      return;
+    }
+    const written = await storage.touchLastPhaseCompletedIfGenerationMatches(
+      sessionId,
+      _finalizeCapturedGeneration,
+      true,
+    );
+    if (!written) {
+      throw new SessionExecutionFenceLostError(sessionId, _finalizeCapturedGeneration, source);
+    }
+  };
+
+  const _logFinalizationLiveness = async (
+    action: string,
+    details: Record<string, unknown>,
+  ): Promise<void> => {
+    _assertFinalizationExecutionAlive(`finalization-audit:${action}`);
+    if (_finalizeCapturedGeneration === undefined) {
+      await storage.createAuditLog({ sessionId, action, details });
+      return;
+    }
+    const { written } = await storage.createAuditLogIfGenerationMatches(
+      sessionId,
+      _finalizeCapturedGeneration,
+      { action, details },
+      true,
+    );
+    if (!written) {
+      throw new SessionExecutionFenceLostError(
+        sessionId,
+        _finalizeCapturedGeneration,
+        `finalization-audit:${action}`,
+      );
+    }
+  };
+
+  _assertFinalizationExecutionAlive("finalizeSession.entry");
   // ── TASK #521: DECOUPLED DELIVERY ARCHITECTURE ────────────────────────────
   // DELIVERY-CRITICAL (blocking):
   //   1. Synthesis pipeline
@@ -1344,7 +1394,23 @@ export async function finalizeSession(
 
   // Task #521: Emit "processing" state at finalization entry point (first authoritative
   // delivery lifecycle state — marks that synthesis is about to begin).
-  await patchAdaptiveIntelligence(sessionId, { deliveryState: "processing" as DeliveryState });
+  if (_finalizeCapturedGeneration === undefined) {
+    await patchAdaptiveIntelligence(sessionId, { deliveryState: "processing" as DeliveryState });
+  } else {
+    const _deliveryStateWritten = await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+      sessionId,
+      _finalizeCapturedGeneration,
+      "deliveryState",
+      "processing" as DeliveryState,
+    );
+    if (!_deliveryStateWritten) {
+      throw new SessionExecutionFenceLostError(
+        sessionId,
+        _finalizeCapturedGeneration,
+        "finalizeSession.deliveryState",
+      );
+    }
+  }
 
   // Stage-scoped liveness: "finalization" channel.
   // The heartbeat is intentionally started AFTER synthesis completes so the two stage
@@ -1704,7 +1770,7 @@ export async function finalizeSession(
                 _tsOf(l) > _gateTs,
             );
             if (_freshWork) {
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              await patchAdaptiveIntelligence(sessionId, {
                 phaseGateFailCount: 0,
                 phaseGateAdvisoryCount: 0,
               });
@@ -2252,9 +2318,10 @@ export async function finalizeSession(
         }
         try {
           if (_advisoryToStore2389.length >= 300) {
-            await storage.updateSessionSynthesizedOutput(sessionId, _advisoryToStore2389);
+            await storage.updateSessionSynthesizedOutput(sessionId, _advisoryToStore2389, _finalizeCapturedGeneration);
           }
         } catch (synthOutErr) {
+          if (isSessionExecutionFenceLostError(synthOutErr) || isCanonicalTerminalLockAbort(synthOutErr)) throw synthOutErr;
           console.error(`[TASK995] Session ${sessionId}: phase-gate advisory synthesizedOutput write failed —`,
             synthOutErr instanceof Error ? synthOutErr.message : String(synthOutErr));
         }
@@ -2617,7 +2684,7 @@ export async function finalizeSession(
               safetyCompatible: true,
               publicationState: "advisory",
             });
-            await storage.updateSessionSynthesizedOutput(sessionId, capExhaustedRecoveryRendered);
+            await storage.updateSessionSynthesizedOutput(sessionId, capExhaustedRecoveryRendered, _finalizeCapturedGeneration);
             await patchAdaptiveIntelligence(sessionId, {
               durableDeliveryCandidate: _capDdc,
               durableDeliveryCandidatePersistedAt: _capDdc.createdAt,
@@ -3909,7 +3976,7 @@ Return ONLY the question text, nothing else.`,
           // synthesis succeeds, it overwrites this with higher-quality integrated
           // output. Either way the session is not hard-withheld here: finalization
           // decides the final publication state.
-          await storage.updateSessionSynthesizedOutput(sessionId, _bestTerminalRescue.stripped);
+          await storage.updateSessionSynthesizedOutput(sessionId, _bestTerminalRescue.stripped, _finalizeCapturedGeneration);
           invalidatePhaseSnapshot(sessionId);
           // ── D-1 defense-in-depth: verified-phase rescue DDC ──────────────
           // Body is already written to synthesizedOutput above; persist a DDC
@@ -4458,7 +4525,7 @@ Return ONLY the question text, nothing else.`,
               leanSynthesisUsed = true;
 
               const leanSynthOutput = `[Lean synthesis — direct field generation from progressive state]\n\n${leanPublicOutput}`;
-              await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput);
+              await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput, _finalizeCapturedGeneration);
               // Task #1243 — invalidate the AsyncLocalStorage phase snapshot
               // so subsequent getCachedSession() reads observe the freshly
               // written synthesizedOutput instead of returning a stale (null)
@@ -4572,8 +4639,9 @@ Return ONLY the question text, nothing else.`,
           if (_pgAdvisoryTrimmed.length >= 300) {
             _parGroundedAdvisoryGenerated = true;
             try {
-              await storage.updateSessionSynthesizedOutput(sessionId, _pgAdvisoryTrimmed);
+              await storage.updateSessionSynthesizedOutput(sessionId, _pgAdvisoryTrimmed, _finalizeCapturedGeneration);
             } catch (_pgSynthErr: unknown) {
+              if (isSessionExecutionFenceLostError(_pgSynthErr) || isCanonicalTerminalLockAbort(_pgSynthErr)) throw _pgSynthErr;
               console.warn(
                 `[PAR-GROUNDED] Session ${sessionId}: synthesizedOutput write failed (non-fatal): ` +
                 (_pgSynthErr instanceof Error ? _pgSynthErr.message : String(_pgSynthErr)),
@@ -4742,7 +4810,7 @@ Return ONLY the question text, nothing else.`,
 
       let synthPhaseOutputsWithDiscard = synthPhaseOutputs;
       if (synthProgressiveState?.constraintSelection) {
-        await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+        await _touchFinalizationLiveness("finalizeSession.pre_synthesis_enforcement");
         try {
           const { runPreSynthesisEnforcementSequence } = await import("./constraint-selection-engine");
           const preSynthMode = createActiveModeFromAI(synthAIForTier as unknown as Record<string, unknown>);
@@ -5018,7 +5086,7 @@ Return ONLY the question text, nothing else.`,
       }
 
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
-      await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+      await _touchFinalizationLiveness("finalizeSession.synthesis_start");
       // Pre-synthesis durable stamp: written BEFORE the LLM call begins so any subsequent
       // re-entry (watchdog, CPA arbitration, persist-terminal-outcome OCG path) can
       // distinguish "synthesis never started" (no synthesisStartedAt) from "synthesis
@@ -5037,11 +5105,10 @@ Return ONLY the question text, nothing else.`,
       });
       // synthesis_started is emitted immediately so the watchdog attributes this stage correctly
       // even if synthesis becomes silent before the first 30s heartbeat fires.
-      storage.createAuditLog({
-        sessionId,
-        action: "synthesis_started",
-        details: { stage: "synthesis", timestamp: Date.now() },
-      }).catch((e: unknown) => console.warn(`[SYNTHESIS] synthesis_started audit failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+      await _logFinalizationLiveness("synthesis_started", {
+        stage: "synthesis",
+        timestamp: Date.now(),
+      });
       // Heartbeat at 60s so lastPhaseCompletedAt stays fresh and audit logs show continuous activity.
       // Per-call timeouts inside callSynthesis (120s each) protect against genuinely hung network calls.
       // No outer wall-clock kill — synthesis runs until it finishes or individual API calls time out.
@@ -5050,26 +5117,31 @@ Return ONLY the question text, nothing else.`,
       // This ensures healthVerdict="healthy" whenever the heartbeat fires regardless of total synthesis elapsed time.
       let lastSynthHeartbeatTs = synthStartTs;
       const synthHeartbeatInterval = setInterval(() => {
-        const now = Date.now();
-        // silenceDurationMs = time since last heartbeat (approximately the interval cadence).
-        // healthVerdict is always "healthy" when the heartbeat fires — the mere presence of this
-        // log entry confirms synthesis is active and not in silence.
-        const silenceDurationMs = now - lastSynthHeartbeatTs;
-        lastSynthHeartbeatTs = now;
-        const healthVerdict = "healthy";
-        storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-        storage.createAuditLog({
-          sessionId,
-          action: "synthesis_heartbeat",
-          details: {
-            stage: "synthesis",
-            stageId: "synthesis_recovery_ladder",
-            timestamp: now,
-            silenceDurationMs,
-            healthVerdict,
-          },
-        }).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+        void (async () => {
+          const now = Date.now();
+          const silenceDurationMs = now - lastSynthHeartbeatTs;
+          lastSynthHeartbeatTs = now;
+          try {
+            await _touchFinalizationLiveness("finalizeSession.synthesis_heartbeat");
+            await _logFinalizationLiveness("synthesis_heartbeat", {
+              stage: "synthesis",
+              stageId: "synthesis_recovery_ladder",
+              timestamp: now,
+              silenceDurationMs,
+              healthVerdict: "healthy",
+            });
+          } catch (heartbeatErr: unknown) {
+            clearInterval(synthHeartbeatInterval);
+            if (!isSessionExecutionFenceLostError(heartbeatErr) && !isCanonicalTerminalLockAbort(heartbeatErr)) {
+              console.warn(
+                `[SYNTH-HEARTBEAT] liveness write failed for session ${sessionId}:`,
+                heartbeatErr instanceof Error ? heartbeatErr.message : String(heartbeatErr),
+              );
+            }
+          }
+        })();
       }, 60_000);
+      synthHeartbeatInterval.unref?.();
       // Task #1622 — Governing-State Drift: _synthDriftResult and _driftMeta
       // are declared at function scope (see declaration below canonicalDecision)
       // so they survive into the post-synthesis enforcement block. Only
@@ -6136,7 +6208,7 @@ Return ONLY the question text, nothing else.`,
           );
         }
       }
-      const _synthWriteResult = await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+      const _synthWriteResult = await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput, _finalizeCapturedGeneration);
       // Bug-2 fix: detect the silent no-op case where updateSessionSynthesizedOutput
       // returns { written: false } because post-strip output was < 100 chars. If the
       // write was dropped, synthesizedOutput remains null and atomicFinalizeSession
@@ -6390,7 +6462,7 @@ Return ONLY the question text, nothing else.`,
       ));
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from finalizeSession`);
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
-      await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+      await _touchFinalizationLiveness("finalizeSession.synthesis_complete");
 
       try {
         const { classifySynthesisClaims } = await import("./evidence-grounding");
@@ -6695,6 +6767,9 @@ Return ONLY the question text, nothing else.`,
       console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs and no standard output available for synthesis`);
     }
   } catch (synthErr: unknown) {
+    if (isSessionExecutionFenceLostError(synthErr) || isCanonicalTerminalLockAbort(synthErr)) {
+      throw synthErr;
+    }
     const synthErrMsg = synthErr instanceof Error ? synthErr.message : String(synthErr);
     console.error(`[SYNTHESIS] All recovery steps failed for session ${sessionId}:`, synthErrMsg);
     await storage.createAuditLog({
@@ -6711,9 +6786,22 @@ Return ONLY the question text, nothing else.`,
     await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${synthErrMsg.slice(0, 500)}`).catch((e: unknown) => console.warn(`[SYNTH] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
     // Mark the synthesis phase execution as failed — it genuinely failed, not passed.
     if (_synthPhaseExecId !== null) {
-      await storage.updatePhaseExecution(_synthPhaseExecId, "failed", 0).catch((e: unknown) =>
-        console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to mark _synthesis exec as failed:`, e instanceof Error ? e.message : String(e))
-      );
+      try {
+        await storage.updatePhaseExecution(
+          _synthPhaseExecId,
+          "failed",
+          0,
+          undefined, undefined, undefined, undefined, undefined, undefined,
+          undefined, undefined, undefined, undefined, undefined,
+          _finalizeCapturedGeneration,
+        );
+      } catch (phaseExecErr: unknown) {
+        if (isSessionExecutionFenceLostError(phaseExecErr) || isCanonicalTerminalLockAbort(phaseExecErr)) throw phaseExecErr;
+        console.warn(
+          `[SYNTHESIS] Session ${sessionId}: Failed to mark _synthesis exec as failed:`,
+          phaseExecErr instanceof Error ? phaseExecErr.message : String(phaseExecErr),
+        );
+      }
       console.warn(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as failed (stage=synthesis)`);
     }
     // Task #1358 hardened — stamp synthesisStatus:"skipped_with_reason" so the
@@ -6738,9 +6826,22 @@ Return ONLY the question text, nothing else.`,
   // Only mark _synthesis as "passed" if synthesis actually succeeded.
   // Failure path above already marks it "failed". Skip if already handled.
   if (_synthPhaseExecId !== null && _synthSucceeded) {
-    await storage.updatePhaseExecution(_synthPhaseExecId, "passed", 0).catch((e: unknown) =>
-      console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to mark _synthesis exec as passed:`, e instanceof Error ? e.message : String(e))
-    );
+    try {
+      await storage.updatePhaseExecution(
+        _synthPhaseExecId,
+        "passed",
+        0,
+        undefined, undefined, undefined, undefined, undefined, undefined,
+        undefined, undefined, undefined, undefined, undefined,
+        _finalizeCapturedGeneration,
+      );
+    } catch (phaseExecErr: unknown) {
+      if (isSessionExecutionFenceLostError(phaseExecErr) || isCanonicalTerminalLockAbort(phaseExecErr)) throw phaseExecErr;
+      console.warn(
+        `[SYNTHESIS] Session ${sessionId}: Failed to mark _synthesis exec as passed:`,
+        phaseExecErr instanceof Error ? phaseExecErr.message : String(phaseExecErr),
+      );
+    }
     console.log(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as passed`);
   }
   // Task #2915 — defense-in-depth for concurrent terminal writers.
@@ -6763,6 +6864,20 @@ Return ONLY the question text, nothing else.`,
     return { ecpeSummary };
   }
 
+  _assertFinalizationExecutionAlive("finalizeSession.before_finalizing_transition");
+  if (_finalizeCapturedGeneration !== undefined) {
+    const _generationStillCurrent = await storage.checkRouteExecutionGeneration(
+      sessionId,
+      _finalizeCapturedGeneration,
+    );
+    if (!_generationStillCurrent) {
+      throw new SessionExecutionFenceLostError(
+        sessionId,
+        _finalizeCapturedGeneration,
+        "finalizeSession.before_finalizing_transition",
+      );
+    }
+  }
   await setSessionStatusTracked(sessionId, "finalizing", -1);
   // Task #2454 — FIX 1: arm bounded-execution deadline for the finalization stage.
   // cancelFinalizationDeadline is called in the finally block below on all exit paths.
@@ -6774,19 +6889,33 @@ Return ONLY the question text, nothing else.`,
   // Synthesis is done — start the finalization-stage heartbeat now.
   // This ensures synthesis_heartbeat and finalization_heartbeat never fire simultaneously,
   // so the watchdog can unambiguously identify the active stage.
-  storage.createAuditLog({
-    sessionId,
-    action: "finalization_started",
-    details: { stage: "finalization", timestamp: Date.now() },
-  }).catch((e: unknown) => console.warn(`[FINALIZE] finalization_started audit failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+  await _logFinalizationLiveness("finalization_started", {
+    stage: "finalization",
+    timestamp: Date.now(),
+  });
   _finalizationHeartbeatInterval = setInterval(() => {
-    storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[FINALIZE-HEARTBEAT] touch failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-    storage.createAuditLog({
-      sessionId,
-      action: "finalization_heartbeat",
-      details: { stage: "finalization", timestamp: Date.now() },
-    }).catch((e: unknown) => console.warn(`[FINALIZE-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+    void (async () => {
+      try {
+        await _touchFinalizationLiveness("finalizeSession.finalization_heartbeat");
+        await _logFinalizationLiveness("finalization_heartbeat", {
+          stage: "finalization",
+          timestamp: Date.now(),
+        });
+      } catch (heartbeatErr: unknown) {
+        if (_finalizationHeartbeatInterval !== null) {
+          clearInterval(_finalizationHeartbeatInterval);
+          _finalizationHeartbeatInterval = null;
+        }
+        if (!isSessionExecutionFenceLostError(heartbeatErr) && !isCanonicalTerminalLockAbort(heartbeatErr)) {
+          console.warn(
+            `[FINALIZE-HEARTBEAT] liveness write failed for session ${sessionId}:`,
+            heartbeatErr instanceof Error ? heartbeatErr.message : String(heartbeatErr),
+          );
+        }
+      }
+    })();
   }, 30_000);
+  _finalizationHeartbeatInterval.unref?.();
 
   let postSynthSession = await getCachedSession(sessionId);
 
@@ -6931,7 +7060,7 @@ Return ONLY the question text, nothing else.`,
               );
             }
           }
-          await storage.updateSessionSynthesizedOutput(sessionId, _r2Result.recoveredBody);
+          await storage.updateSessionSynthesizedOutput(sessionId, _r2Result.recoveredBody, _finalizeCapturedGeneration);
           await patchAdaptiveIntelligence(sessionId, {
             recoverySucceeded: true,
             recoverySource: _r2Result.recoveredSource,
@@ -7109,7 +7238,7 @@ Return ONLY the question text, nothing else.`,
         emergencyOutput.includes("Advisory Notice — Analysis Incomplete") || emergencyOutput.includes("was received and processing was attempted") ? "session_specific_fallback" :
         "standard_output";
 
-      await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput);
+      await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput, _finalizeCapturedGeneration);
       // Task #1243 — root-cause invalidation for the grief-painting repro:
       // the emergency contract enforcer fires only after the primary
       // synthesis writer no-op'd (post-strip < 100 chars), leaving the
@@ -7318,7 +7447,7 @@ Return ONLY the question text, nothing else.`,
             "",
             scenarioBContent,
           ].join("\n");
-          await storage.updateSessionSynthesizedOutput(sessionId, reshapedOutput);
+          await storage.updateSessionSynthesizedOutput(sessionId, reshapedOutput, _finalizeCapturedGeneration);
           // Task #1243 — keep the phase snapshot in sync with the DB after
           // the ADES scenario-split rewrite so the delivery-gate read
           // observes the reshaped body, not the stale pre-rewrite value.
@@ -7351,7 +7480,7 @@ Return ONLY the question text, nothing else.`,
     }
 
     if (enforcement.passed && !enforcement.adesRecovery && adesOutput !== adesTargetOutput) {
-      await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
+      await storage.updateSessionSynthesizedOutput(sessionId, adesOutput, _finalizeCapturedGeneration);
       // Task #1243 — same snapshot-mirror discipline for the ADES repair
       // path so the delivery-gate sees the repaired body, not stale.
       invalidatePhaseSnapshot(sessionId);
@@ -7364,7 +7493,7 @@ Return ONLY the question text, nothing else.`,
       // Per ADES spec: enforcement artifact text must never replace user-facing content on
       // a session that does not have a defined decision envelope.
       if (isDecisionForAdes) {
-        await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
+        await storage.updateSessionSynthesizedOutput(sessionId, adesOutput, _finalizeCapturedGeneration);
         // Task #1243 — invalidate the phase snapshot after the ADES
         // hard-fail blob is persisted so downstream gate / publication
         // reads observe the just-written value rather than stale cache.
@@ -7623,11 +7752,12 @@ Return ONLY the question text, nothing else.`,
           adesHardFailResolved.finalPublicAnswer.length >= 300
         ) {
           try {
-            await storage.updateSessionSynthesizedOutput(sessionId, adesHardFailResolved.finalPublicAnswer);
+            await storage.updateSessionSynthesizedOutput(sessionId, adesHardFailResolved.finalPublicAnswer, _finalizeCapturedGeneration);
             console.log(
               `[ADES][Bug-H] Session ${sessionId}: advisory_recovery body (${adesHardFailResolved.finalPublicAnswer.length} chars) mirrored to synthesized_output for finalization gate evaluation`,
             );
           } catch (bugHErr) {
+            if (isSessionExecutionFenceLostError(bugHErr) || isCanonicalTerminalLockAbort(bugHErr)) throw bugHErr;
             console.warn(
               `[ADES][Bug-H] Session ${sessionId}: failed to mirror advisory body to synthesized_output (non-blocking):`,
               bugHErr instanceof Error ? bugHErr.message : String(bugHErr),
@@ -8191,15 +8321,19 @@ Return ONLY the question text, nothing else.`,
         // markers leaving only the 201-char canned withhold envelope), then writes
         // THAT 201-char body back — overwriting the repaired content. The
         // finalization gate then sees bodyLen=201 and routes to withheld.
-        await storage.updateSessionSynthesizedOutput(
-          sessionId,
-          finalGateResult.repairedSynthesizedOutput,
-        ).catch((foqgWriteErr: unknown) => {
+        try {
+          await storage.updateSessionSynthesizedOutput(
+            sessionId,
+            finalGateResult.repairedSynthesizedOutput,
+            _finalizeCapturedGeneration,
+          );
+        } catch (foqgWriteErr: unknown) {
+          if (isSessionExecutionFenceLostError(foqgWriteErr) || isCanonicalTerminalLockAbort(foqgWriteErr)) throw foqgWriteErr;
           console.warn(
             `[FOQG][Fix-A] Session ${sessionId}: FOQG repair DB write failed (non-blocking): ` +
             `${foqgWriteErr instanceof Error ? foqgWriteErr.message : String(foqgWriteErr)}`,
           );
-        });
+        }
       }
       if (finalGateResult.repairedPublicDecisionOutput) {
         (deliveryAI as Record<string, unknown>).publicDecisionOutput =
@@ -11378,14 +11512,37 @@ export async function runSessionToCompletion(
   signal?: AbortSignal,
   opts?: RunToCompletionOpts,
 ): Promise<RunSessionToCompletionResult> {
+  // Capture the durable execution generation before acquiring the heartbeat
+  // lease. Canonical terminal persistence advances this generation atomically;
+  // every subsequent heartbeat/write from this worker must match it.
+  const executionGeneration = await storage.getRouteExecutionGeneration(sessionId);
+  const writeGenerationFencedHeartbeat = (entry: Parameters<typeof storage.createAuditLog>[0]) =>
+    storage.createAuditLogIfGenerationMatches(sessionId, executionGeneration, entry);
+
   // Acquire a durable pre-phase liveness lease before any long execution-engine
   // preflight/DG/governor work.  The ghost watchdog observes this audit action
   // cross-process, so legitimate zero-phase work cannot be mistaken for a ghost.
-  let executionHeartbeat = await startExecutionHeartbeat(
-    sessionId,
-    entry => storage.createAuditLog(entry),
-    { source: "runSessionToCompletion" },
-  );
+  let executionHeartbeat: ExecutionHeartbeatHandle;
+  try {
+    executionHeartbeat = await startExecutionHeartbeat(
+      sessionId,
+      writeGenerationFencedHeartbeat,
+      {
+        source: "runSessionToCompletion",
+        onLeaseLost: () => {
+          abortSessionExecution(sessionId, {
+            code: "canonical_terminal_lock_acquired",
+            source: "execution_heartbeat_generation_fence",
+          });
+        },
+      },
+    );
+  } catch (error) {
+    if (error instanceof ExecutionHeartbeatLeaseLostError) {
+      return { finalized: true, hardlocked: false, phaseEvents: [] };
+    }
+    throw error;
+  }
 
   let awaitingGroupDispatch = true;
   const callerOnGroupHeartbeat = opts?.onGroupHeartbeat;
@@ -11395,17 +11552,27 @@ export async function runSessionToCompletion(
       // Handoff the liveness lease to the phase contract before any serial or
       // parallel member can dispatch. Keep the pre-phase lease alive until this
       // durable write succeeds so there is no zero-heartbeat transition gap.
-      await storage.createAuditLog({
+      const heartbeatWrite = await storage.createAuditLogIfGenerationMatches(
         sessionId,
-        action: "phase_heartbeat",
-        details: {
-          phaseIndex: firstIndex,
-          phaseIds: groupPhaseIds,
-          stage: "pre_group_dispatch",
-          source: "runSessionToCompletion",
-          timestamp: Date.now(),
+        executionGeneration,
+        {
+          action: "phase_heartbeat",
+          details: {
+            phaseIndex: firstIndex,
+            phaseIds: groupPhaseIds,
+            stage: "pre_group_dispatch",
+            source: "runSessionToCompletion",
+            timestamp: Date.now(),
+          },
         },
-      });
+      );
+      if (!heartbeatWrite.written) {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          executionGeneration,
+          "runSessionToCompletion.phase_heartbeat",
+        );
+      }
 
       if (awaitingGroupDispatch) {
         awaitingGroupDispatch = false;
@@ -11448,6 +11615,15 @@ export async function runSessionToCompletion(
             sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, heartbeatAwareOpts,
           );
         } catch (error) {
+          if (
+            isSessionExecutionFenceLostError(error) ||
+            error instanceof ExecutionHeartbeatLeaseLostError ||
+            isCanonicalTerminalLockAbort(error) ||
+            (signal?.aborted === true && isCanonicalTerminalLockAbort(signal.reason))
+          ) {
+            executionHeartbeat.stop();
+            return { finalized: true, hardlocked: false, phaseEvents: [] };
+          }
           const details = getRuntimeErrorDetails(error);
           const retryable = isRetryableTransientInfrastructureError(error);
           const aborted = signal?.aborted === true || details.errorClass === "AbortError";
@@ -11477,7 +11653,9 @@ export async function runSessionToCompletion(
               ...details,
               at: new Date().toISOString(),
             },
-          }).catch(() => {});
+          }, executionGeneration).catch((error) => {
+            if (isSessionExecutionFenceLostError(error)) throw error;
+          });
 
           const terminal = !!live && [
             "completed", "completed_with_errors", "failed", "hardlocked",
@@ -11508,7 +11686,9 @@ export async function runSessionToCompletion(
                 synthesisStatus: "skipped_with_reason",
                 synthesisSkippedReason: "collective_plan_partial_infra_abort",
                 synthesisMs: 0,
-              }).catch(() => {});
+              }, executionGeneration).catch((error) => {
+                if (isSessionExecutionFenceLostError(error)) throw error;
+              });
               try {
                 const { applyFinalizationGate } = await import("./finalization-gate");
                 await applyFinalizationGate(sessionId, { allowModelRecovery: false });
@@ -11539,7 +11719,18 @@ export async function runSessionToCompletion(
             plan.phaseIds,
             snapshot.completedPhaseIds,
           );
-          await storage.updateSessionStatus(sessionId, "in_progress", resumeIndex);
+          const resumePersisted = await storage.updateSessionProgressIfGenerationMatches(
+            sessionId,
+            executionGeneration,
+            resumeIndex,
+          );
+          if (!resumePersisted) {
+            throw new SessionExecutionFenceLostError(
+              sessionId,
+              executionGeneration,
+              "collective-execution-resume",
+            );
+          }
           await storage.createAuditLog({
             sessionId,
             action: "collective_plan_transient_infra_retry",
@@ -11562,8 +11753,16 @@ export async function runSessionToCompletion(
           executionHeartbeat.stop();
           executionHeartbeat = await startExecutionHeartbeat(
             sessionId,
-            entry => storage.createAuditLog(entry),
-            { source: `collective_execution_resume_${attempt + 1}` },
+            writeGenerationFencedHeartbeat,
+            {
+              source: `collective_execution_resume_${attempt + 1}`,
+              onLeaseLost: () => {
+                abortSessionExecution(sessionId, {
+                  code: "canonical_terminal_lock_acquired",
+                  source: "execution_heartbeat_resume_generation_fence",
+                });
+              },
+            },
           );
           awaitingGroupDispatch = true;
           await new Promise<void>((resolve) => setTimeout(resolve, 100 * attempt));
@@ -11658,6 +11857,10 @@ async function runSessionToCompletionInner(
   if (!_sessionAtLoopStart) {
     throw new Error(`[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} does not exist`);
   }
+  const _coordinatorGeneration =
+    (typeof (_sessionAtLoopStart as unknown as Record<string, unknown>).routeExecutionGeneration === "number"
+      ? (_sessionAtLoopStart as unknown as Record<string, unknown>).routeExecutionGeneration as number
+      : 0);
   const _loopStartAI = (_sessionAtLoopStart.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
   const _collectivePlanRequired = _loopStartAI.collectivePlanRequired === true;
   const _persistedCollectivePlanId = typeof _loopStartAI.collectivePlanId === "string"
@@ -11896,15 +12099,35 @@ async function runSessionToCompletionInner(
     error: CollectivePlanErrorEvidence | null = null,
   ) => {
     const snapshot = await _buildCollectiveExecutionSnapshot(source, failureKind, error);
-    await patchAdaptiveIntelligence(sessionId, {
-      collectivePlanExecution: snapshot as unknown as Record<string, unknown>,
-      collectivePlanExecutionStatus: snapshot.status,
-    }).catch(() => {});
-    await storage.createAuditLog({
+    const snapshotRecord = snapshot as unknown as Record<string, unknown>;
+    const persisted = await storage.updateCollectivePlanExecutionIfGenerationMatches(
       sessionId,
-      action: "collective_plan_execution_status",
-      details: snapshot as unknown as Record<string, unknown>,
-    }).catch(() => {});
+      _coordinatorGeneration,
+      snapshotRecord,
+      snapshot.status,
+    );
+    if (!persisted) {
+      throw new SessionExecutionFenceLostError(
+        sessionId,
+        _coordinatorGeneration,
+        `collective-plan-snapshot:${source}`,
+      );
+    }
+    const auditWrite = await storage.createAuditLogIfGenerationMatches(
+      sessionId,
+      _coordinatorGeneration,
+      {
+        action: "collective_plan_execution_status",
+        details: snapshotRecord,
+      },
+    );
+    if (!auditWrite.written) {
+      throw new SessionExecutionFenceLostError(
+        sessionId,
+        _coordinatorGeneration,
+        `collective-plan-snapshot-audit:${source}`,
+      );
+    }
     return snapshot;
   };
 
@@ -12447,6 +12670,7 @@ async function runSessionToCompletionInner(
                 // escape to the outer resume loop before the safety net writes
                 // any terminal state. The safety net remains authoritative for
                 // route faults and exhausted/non-retryable infrastructure faults.
+                if (isSessionExecutionFenceLostError(phaseErr)) throw phaseErr;
                 if (isRetryableTransientInfrastructureError(phaseErr)) {
                   throw phaseErr;
                 }
@@ -12494,6 +12718,7 @@ async function runSessionToCompletionInner(
                 groupResults.push(_tailResult);
                 if (_tailResult.hardlocked) break;
               } catch (tailErr) {
+                if (isSessionExecutionFenceLostError(tailErr)) throw tailErr;
                 if (isRetryableTransientInfrastructureError(tailErr)) {
                   throw tailErr;
                 }
@@ -12554,9 +12779,21 @@ async function runSessionToCompletionInner(
             const groupFinalIndex = _groupRouteStart + group.length;
             if (!anyGroupHardlocked && _coordinatorDisposition === "continue") {
               try {
-                await storage.updateSessionStatus(sessionId, "in_progress", groupFinalIndex);
+                const coordinatorWrite = await storage.updateSessionProgressIfGenerationMatches(
+                  sessionId,
+                  _coordinatorGeneration,
+                  groupFinalIndex,
+                );
+                if (!coordinatorWrite) {
+                  throw new SessionExecutionFenceLostError(
+                    sessionId,
+                    _coordinatorGeneration,
+                    `parallel-group-coordinator:${groupFinalIndex}`,
+                  );
+                }
                 console.log(`[PARALLEL-DISPATCH] Session ${sessionId}: Coordinator wrote currentPhaseIndex=${groupFinalIndex} after group [${_effectiveGroup.join(", ")}]`);
               } catch (coordWriteErr) {
+                if (isSessionExecutionFenceLostError(coordWriteErr)) throw coordWriteErr;
                 console.warn(`[PARALLEL-DISPATCH] Session ${sessionId}: Coordinator currentPhaseIndex write failed (index=${groupFinalIndex}):`, coordWriteErr instanceof Error ? coordWriteErr.message : String(coordWriteErr));
               }
             } else {
@@ -12566,13 +12803,24 @@ async function runSessionToCompletionInner(
             try {
               const aiSnap = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined;
               const existing = (aiSnap?.parallelGroupsUsed as Array<{ group: string[]; durationMs: number; baseIndex: number; phases?: unknown[] }>) || [];
-              await patchAdaptiveIntelligence(sessionId, {
-                parallelGroupsUsed: [
+              const telemetryWritten = await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+                sessionId,
+                _coordinatorGeneration,
+                "parallelGroupsUsed",
+                [
                   ...existing,
                   { group: [..._effectiveGroup], durationMs: groupDurationMs, baseIndex: _effectiveGroupStart, parallelSlots: _parallelCount, phases: _perPhaseLog },
                 ],
-              });
+              );
+              if (!telemetryWritten) {
+                throw new SessionExecutionFenceLostError(
+                  sessionId,
+                  _coordinatorGeneration,
+                  "parallel-group-telemetry",
+                );
+              }
             } catch (telemetryErr) {
+              if (isSessionExecutionFenceLostError(telemetryErr)) throw telemetryErr;
               console.warn(`[PARALLEL-DISPATCH] Session ${sessionId}: Failed to record parallelGroupsUsed telemetry:`, telemetryErr);
             }
           }
@@ -12624,6 +12872,7 @@ async function runSessionToCompletionInner(
       try {
         groupResults.push(await runOneSingle(phaseId, phaseIdx));
       } catch (phaseErr: unknown) {
+        if (isSessionExecutionFenceLostError(phaseErr)) throw phaseErr;
         if (isRetryableTransientInfrastructureError(phaseErr)) {
           throw phaseErr;
         }
@@ -12744,6 +12993,11 @@ async function runSessionToCompletionInner(
 
     // Only a durably disposed group advances the Expo queue counter.
     _expoGroupsDoneCount++;
+
+    // Persist the live progress board after every durably disposed group. The
+    // snapshot is generation-fenced, so a terminal commit cannot be followed by
+    // a stale worker overwriting the completed/degraded/missing phase ledger.
+    await _persistCollectiveExecutionSnapshot("phase_group_completed", null, null);
 
     await new Promise<void>(resolve => setImmediate(resolve));
 
@@ -13315,11 +13569,13 @@ export async function advanceSession(
   // broadcast a cancellation signal to every in-flight advanceSession call
   // for this session via abortSessionExecution().
   const executionAbort = new AbortController();
+  let upstreamAbortListener: (() => void) | null = null;
   if (signal?.aborted) {
     // Upstream already aborted before we started — propagate reason immediately.
     executionAbort.abort(signal.reason);
   } else if (signal) {
-    signal.addEventListener("abort", () => executionAbort.abort(signal!.reason), { once: true });
+    upstreamAbortListener = () => executionAbort.abort(signal.reason);
+    signal.addEventListener("abort", upstreamAbortListener, { once: true });
   }
   registerSessionAbortController(sessionId, executionAbort);
 
@@ -13332,10 +13588,18 @@ export async function advanceSession(
     // to subsequent snapshot reads in the same pass continue to mirror
     // their patches via Object.assign (existing pattern at L5733).
     const initialSnapshot = await getCachedSession(sessionId);
+    const contextGeneration =
+      typeof (initialSnapshot as unknown as Record<string, unknown> | null)?.routeExecutionGeneration === "number"
+        ? (initialSnapshot as unknown as { routeExecutionGeneration: number }).routeExecutionGeneration
+        : null;
     return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
       advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, executionAbort.signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex, _internalGroupStartIndex, _beforePhaseExecutionPersistHook),
+      contextGeneration,
     );
   } finally {
+    if (signal && upstreamAbortListener) {
+      signal.removeEventListener("abort", upstreamAbortListener);
+    }
     clearSessionAbortController(sessionId, executionAbort);
     decrementActiveSessions(sessionId);
     if (!_internalSkipLock) {
@@ -13905,20 +14169,48 @@ async function advanceSessionInner(
   }
   const heartbeatInterval = setInterval(async () => {
     try {
-      await storage.touchSessionHeartbeat(sessionId);
+      const touched = await storage.touchSessionHeartbeatIfGenerationMatches(
+        sessionId,
+        _capturedRouteGeneration,
+      );
+      if (!touched) {
+        clearInterval(heartbeatInterval);
+        console.warn(
+          `[HEARTBEAT] Session ${sessionId}: execution fence lost during ${currentPhase.id}; stopping heartbeat`,
+        );
+        abortSessionExecution(sessionId, {
+          code: "canonical_terminal_lock_acquired",
+          source: `phase_heartbeat_generation_fence:${currentPhase.id}`,
+        });
+        return;
+      }
       const currentSess = await getCachedSession(sessionId);
       const phaseIdx = currentSess?.currentPhaseIndex ?? currentPhaseIndex;
-      console.log(`[HEARTBEAT] Session ${sessionId} alive — phase_index=${phaseIdx}, phase_id=${currentPhase.id}, pipeline=${pipeline}`);
-      await storage.createAuditLog({
+      const heartbeatWrite = await storage.createAuditLogIfGenerationMatches(
         sessionId,
-        action: "phase_heartbeat",
-        details: {
-          phaseIndex: phaseIdx,
-          phaseId: currentPhase.id,
-          pipeline,
-          timestamp: Date.now(),
+        _capturedRouteGeneration,
+        {
+          action: "phase_heartbeat",
+          details: {
+            phaseIndex: phaseIdx,
+            phaseId: currentPhase.id,
+            pipeline,
+            timestamp: Date.now(),
+          },
         },
-      });
+      );
+      if (!heartbeatWrite.written) {
+        clearInterval(heartbeatInterval);
+        console.warn(
+          `[HEARTBEAT] Session ${sessionId}: audit fence lost during ${currentPhase.id}; stopping heartbeat`,
+        );
+        abortSessionExecution(sessionId, {
+          code: "canonical_terminal_lock_acquired",
+          source: `phase_heartbeat_audit_generation_fence:${currentPhase.id}`,
+        });
+        return;
+      }
+      console.log(`[HEARTBEAT] Session ${sessionId} alive — phase_index=${phaseIdx}, phase_id=${currentPhase.id}, pipeline=${pipeline}`);
     } catch (err) {
       console.error(`[HEARTBEAT] Failed to touch session ${sessionId}:`, err);
     }
@@ -13973,7 +14265,7 @@ async function advanceSessionInner(
         dependencyViolation: true,
         blockReason: `Prerequisite ${priorPhase.id} (${priorPhase.name}) has not passed`,
       };
-      await logPhaseCompletionSignal(sessionId, blockSignal);
+      await logPhaseCompletionSignal(sessionId, blockSignal, _capturedRouteGeneration);
       return {
         success: false,
         hardlocked: false,
@@ -15338,7 +15630,7 @@ async function advanceSessionInner(
       failureReason: adapterResult.rejectionReason || "Attempt to rewrite Phase I required headings rejected.",
       adapterNote: adapterResult.rejectionReason,
     };
-    await logPhaseCompletionSignal(sessionId, rejSignal);
+    await logPhaseCompletionSignal(sessionId, rejSignal, _capturedRouteGeneration);
     return {
       success: false,
       hardlocked: false,
@@ -16002,11 +16294,17 @@ async function advanceSessionInner(
       const { validatePhase9BOutput } = await import("./validators/index");
       const validation = validatePhase9BOutput(phase9bResult);
       if (validation.warnings.length > 0) {
-        await logSessionEvent(sessionId, "phase_9b_validation_warnings", { warnings: validation.warnings });
+        await logGenerationFencedWorkerEvent(
+          sessionId, _capturedRouteGeneration, "phase_9b_validation_warnings",
+          { warnings: validation.warnings },
+        );
       }
       if (!validation.valid) {
-        await logSessionEvent(sessionId, "phase_9b_validation_failed", { errors: validation.errors, warnings: validation.warnings });
-        await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
+        await logGenerationFencedWorkerEvent(
+          sessionId, _capturedRouteGeneration, "phase_9b_validation_failed",
+          { errors: validation.errors, warnings: validation.warnings },
+        );
+        await updateWorkerPhaseExecution(phaseExec.id, "failed", 0, _capturedRouteGeneration);
         const failSignal: PhaseCompletionSignal = {
           phase: currentPhaseIndex + 1,
           phaseId: "phase_9b",
@@ -16020,7 +16318,7 @@ async function advanceSessionInner(
           dependenciesVerified: true,
           failureReason: `Phase IX-B validation failed: ${validation.errors.join("; ")}`,
         };
-        await logPhaseCompletionSignal(sessionId, failSignal);
+        await logPhaseCompletionSignal(sessionId, failSignal, _capturedRouteGeneration);
         return {
           success: false,
           hardlocked: false,
@@ -16077,21 +16375,30 @@ async function advanceSessionInner(
             )
           );
         });
-        await logSessionEvent(sessionId, "ecre_phase_complete", {
-          totalConflictPairs: ecreReport.totalConflictPairs,
-          resolvedCount: ecreReport.resolvedCount,
-          unresolvedCount: ecreReport.unresolvedCount,
-          quarantinedClaims: ecreReport.quarantinedClaims,
-          memoryBlockedClaims: ecreReport.memoryBlockedClaims,
-        });
+        await logGenerationFencedWorkerEvent(
+          sessionId,
+          _capturedRouteGeneration,
+          "ecre_phase_complete",
+          {
+            totalConflictPairs: ecreReport.totalConflictPairs,
+            resolvedCount: ecreReport.resolvedCount,
+            unresolvedCount: ecreReport.unresolvedCount,
+            quarantinedClaims: ecreReport.quarantinedClaims,
+            memoryBlockedClaims: ecreReport.memoryBlockedClaims,
+          },
+        );
       } catch (ecreErr: unknown) {
         const ecreErrMsg = ecreErr instanceof Error ? ecreErr.message : String(ecreErr);
         ({ ecreTimedOut, ecreAborted } = computeEcreFlags(ecreErrMsg));
-        await logSessionEvent(sessionId, "ecre_error", {
-          error: ecreErrMsg,
-          timedOut: ecreTimedOut,
-          aborted: ecreAborted,
-        });
+        if (signal?.aborted) {
+          throwIfAbortRequested(signal, "phase_9b.ecre-aborted");
+        }
+        await logGenerationFencedWorkerEvent(
+          sessionId,
+          _capturedRouteGeneration,
+          "ecre_error",
+          { error: ecreErrMsg, timedOut: ecreTimedOut, aborted: ecreAborted },
+        );
         // Task #2730: After ECRE timeout the 60-second wait can give the
         // ghost-session watchdog enough time to externally terminate this session.
         // If the session is now in a terminal state, abort phase_9b cleanly instead
@@ -16111,7 +16418,7 @@ async function advanceSessionInner(
                 sessionStatus: _ecrePostStatus,
                 reason: "session reached terminal state during ECRE timeout window — aborting phase_9b",
               });
-              await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
+              await updateWorkerPhaseExecution(phaseExec.id, "failed", 0, _capturedRouteGeneration);
               const _ecreAbortSignal: PhaseCompletionSignal = {
                 phase: currentPhaseIndex + 1,
                 phaseId: "phase_9b",
@@ -16125,7 +16432,7 @@ async function advanceSessionInner(
                 dependenciesVerified: true,
                 failureReason: `Phase IX-B aborted: session already in terminal state (${_ecrePostStatus}) after ECRE timeout`,
               };
-              await logPhaseCompletionSignal(sessionId, _ecreAbortSignal);
+              await logPhaseCompletionSignal(sessionId, _ecreAbortSignal, _capturedRouteGeneration);
               return {
                 success: false,
                 hardlocked: false,
@@ -16170,17 +16477,48 @@ async function advanceSessionInner(
       if (ecreDegraded) {
         // Propagates on failure — the outer try/catch marks the phase as failed,
         // ensuring a write failure never silently allows an uncertified tombstone.
-        await patchAdaptiveIntelligence(sessionId, { hadEcreDegradation: true });
+        const tombstoneWritten = await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+          sessionId,
+          _capturedRouteGeneration,
+          "hadEcreDegradation",
+          true,
+        );
+        if (!tombstoneWritten) {
+          throw new SessionExecutionFenceLostError(
+            sessionId,
+            _capturedRouteGeneration,
+            "phase_9b.ecre-degradation-tombstone",
+          );
+        }
       }
-      await storage.updatePhaseExecution(phaseExec.id, ecreDegraded ? "degraded" : "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider, undefined, undefined, undefined, "canonical");
-      await legacyWritePhaseProgressStatus(sessionId, session.status, currentPhaseIndex + 1);
-      await logSessionEvent(sessionId, ecreDegraded ? "phase_degraded" : "phase_passed", {
-        phaseId: "phase_9b",
-        phaseName: currentPhase.name,
-        pipeline: "core",
-        phaseAttemptId: _phase9bAttemptId,
-        ...(ecreDegraded ? { degradationReason: ecreTimedOut ? "ECRE_TIMEOUT" : ecreAborted ? "ECRE_ABORTED" : "ECRE_UNAVAILABLE" } : {}),
+      await updateWorkerPhaseExecution(phaseExec.id, ecreDegraded ? "degraded" : "passed", 0, _capturedRouteGeneration, {
+        stepHash: phase9bStepHash,
+        stepHashTimestamp: phase9bStepHashTs,
+        phaseInputHash: inputHash9b,
+        phaseOutputHash: outputHash9b,
+        proofVersion: CURRENT_PROOF_VERSION,
+        providerUsed: provider,
+        terminalAttemptStatus: "canonical",
       });
+      await persistWorkerPhaseProgress(
+        sessionId,
+        _capturedRouteGeneration,
+        currentPhaseIndex + 1,
+        `dedicated-phase-progress:${currentPhase.id}`,
+      );
+      await logGenerationFencedWorkerEvent(
+        sessionId,
+        _capturedRouteGeneration,
+        ecreDegraded ? "phase_degraded" : "phase_passed",
+        {
+          phaseId: "phase_9b",
+          phaseName: currentPhase.name,
+          pipeline: "core",
+          phaseAttemptId: _phase9bAttemptId,
+          ...(ecreDegraded ? { degradationReason: ecreTimedOut ? "ECRE_TIMEOUT" : ecreAborted ? "ECRE_ABORTED" : "ECRE_UNAVAILABLE" } : {}),
+        },
+        output,
+      );
       const phase9bSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_9b",
@@ -16234,7 +16572,7 @@ async function advanceSessionInner(
         // Mirror the generic H8 call site: result.ecreStatus ?? null
         degradedReason: phase9bResultShard.ecreStatus ?? null,
       });
-      await logPhaseCompletionSignal(sessionId, phase9bSignal);
+      await logPhaseCompletionSignal(sessionId, phase9bSignal, _capturedRouteGeneration);
       return {
         success: true,
         hardlocked: false,
@@ -16247,8 +16585,11 @@ async function advanceSessionInner(
       };
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
-      await logSessionEvent(sessionId, "phase_9b_controller_error", { error: errMsg });
+      await updateWorkerPhaseExecution(phaseExec.id, "failed", 0, _capturedRouteGeneration);
+      if (isSessionExecutionFenceLostError(err) || signal?.aborted) throw err;
+      await logGenerationFencedWorkerEvent(
+        sessionId, _capturedRouteGeneration, "phase_9b_controller_error", { error: errMsg },
+      );
       const failSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_9b",
@@ -16262,7 +16603,7 @@ async function advanceSessionInner(
         dependenciesVerified: true,
         failureReason: errMsg,
       };
-      await logPhaseCompletionSignal(sessionId, failSignal);
+      await logPhaseCompletionSignal(sessionId, failSignal, _capturedRouteGeneration);
       return {
         success: false,
         hardlocked: false,
@@ -16344,14 +16685,33 @@ async function advanceSessionInner(
       const outputHash15b = hashText(output);
       const phase15bStepHash = computeCanonicalStepHash(prevHash15b, "phase_15b", inputHash15b, outputHash15b, ts15b, provider);
       const phase15bStepHashTs = String(ts15b);
-      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs, inputHash15b, outputHash15b, CURRENT_PROOF_VERSION, provider, undefined, undefined, undefined, "canonical");
-      await legacyWritePhaseProgressStatus(sessionId, session.status, currentPhaseIndex + 1);
-      await logSessionEvent(sessionId, "phase_passed", {
-        phaseId: "phase_15b",
-        phaseName: currentPhase.name,
-        pipeline: "core",
-        phaseAttemptId: _phase15bAttemptId,
+      await updateWorkerPhaseExecution(phaseExec.id, "passed", 0, _capturedRouteGeneration, {
+        stepHash: phase15bStepHash,
+        stepHashTimestamp: phase15bStepHashTs,
+        phaseInputHash: inputHash15b,
+        phaseOutputHash: outputHash15b,
+        proofVersion: CURRENT_PROOF_VERSION,
+        providerUsed: provider,
+        terminalAttemptStatus: "canonical",
       });
+      await persistWorkerPhaseProgress(
+        sessionId,
+        _capturedRouteGeneration,
+        currentPhaseIndex + 1,
+        `dedicated-phase-progress:${currentPhase.id}`,
+      );
+      await logGenerationFencedWorkerEvent(
+        sessionId,
+        _capturedRouteGeneration,
+        "phase_passed",
+        {
+          phaseId: "phase_15b",
+          phaseName: currentPhase.name,
+          pipeline: "core",
+          phaseAttemptId: _phase15bAttemptId,
+        },
+        output,
+      );
       const p15bSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_15b",
@@ -16364,7 +16724,7 @@ async function advanceSessionInner(
         outputSize: output.length,
         dependenciesVerified: true,
       };
-      await logPhaseCompletionSignal(sessionId, p15bSignal);
+      await logPhaseCompletionSignal(sessionId, p15bSignal, _capturedRouteGeneration);
       return {
         success: true,
         hardlocked: false,
@@ -16375,8 +16735,11 @@ async function advanceSessionInner(
       };
     } catch (err: unknown) {
       const errMsg15b = err instanceof Error ? err.message : String(err);
-      await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
-      await logSessionEvent(sessionId, "phase_15b_controller_error", { error: errMsg15b });
+      await updateWorkerPhaseExecution(phaseExec.id, "failed", 0, _capturedRouteGeneration);
+      if (isSessionExecutionFenceLostError(err) || signal?.aborted) throw err;
+      await logGenerationFencedWorkerEvent(
+        sessionId, _capturedRouteGeneration, "phase_15b_controller_error", { error: errMsg15b },
+      );
       const failSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_15b",
@@ -16390,7 +16753,7 @@ async function advanceSessionInner(
         dependenciesVerified: true,
         failureReason: errMsg15b,
       };
-      await logPhaseCompletionSignal(sessionId, failSignal);
+      await logPhaseCompletionSignal(sessionId, failSignal, _capturedRouteGeneration);
       return {
         success: false,
         hardlocked: false,
@@ -16706,7 +17069,12 @@ async function advanceSessionInner(
           const phaseExecs = await storage.getPhaseExecutions(sessionId);
           const corruptedExec = phaseExecs.find(pe => pe.phaseId === currentPhase.id && pe.status === "passed");
           if (corruptedExec) {
-            await storage.updatePhaseExecution(corruptedExec.id, "failed", 0);
+            await updateWorkerPhaseExecution(
+              corruptedExec.id,
+              "failed",
+              0,
+              _capturedRouteGeneration,
+            );
             console.log(`[CORRUPTION] Session ${sessionId}: Phase execution ${corruptedExec.id} status corrected from passed → failed`);
           }
         } catch (fixErr: unknown) {
@@ -17047,8 +17415,18 @@ async function advanceSessionInner(
         }).catch(() => { /* non-fatal */ });
       }
 
-      // Task #1957: hoisted before try so catch block can access for PAR-aware phase classification.
+      // Task #1957: hoisted before try so catch/finally blocks can access
+      // PAR-aware phase classification and the generation-fenced audit writer.
       let _semCanonicalAuth: CanonicalRouteAuthority | null = null;
+      const _logSemanticExecutionEvent = (
+        action: string,
+        details: Record<string, unknown>,
+      ): Promise<void> => logGenerationFencedWorkerEvent(
+        sessionId,
+        _capturedRouteGeneration,
+        action,
+        details,
+      );
       try {
         // ROOT-CAUSE NOTE (session 73 / phase_16 duplicate verify):
         // `runInterPhaseSemanticVerification` was observed to be called twice
@@ -17152,12 +17530,15 @@ async function advanceSessionInner(
             totalPhasesInRoute,
             provider === "openai" ? userApiKey : undefined,
             _parPolicyCtx,
+            signal,
           );
+          throwIfAbortRequested(signal, `semantic-verifier.initial-complete:${currentPhase.id}`);
         }
 
         if ((semanticResult.verdict === "repairable" || semanticResult.verdict === "major_failure") && result.output) {
+          throwIfAbortRequested(signal, `semantic-rerun.before-trigger:${currentPhase.id}`);
           console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: verdict=${semanticResult.verdict} — triggering phase rerun with coherence context`);
-          await logSessionEvent(sessionId, "semantic_phase_rerun_triggered", {
+          await _logSemanticExecutionEvent("semantic_phase_rerun_triggered", {
             phaseId: currentPhase.id,
             originalVerdict: semanticResult.verdict,
             coherenceScore: semanticResult.coherenceScore,
@@ -17169,7 +17550,9 @@ async function advanceSessionInner(
               ...ctx,
               userInput: `[COHERENCE CORRECTION CONTEXT: The previous output for this phase had semantic issues: ${semanticResult.reason}. Ensure your output is logically consistent with prior analysis phases and grounded in the user's input.]\n\n${processedInput}`,
             };
+            throwIfAbortRequested(signal, `semantic-rerun.before-execute:${currentPhase.id}`);
             const retryResult = await executePhase(semanticRetryCtx);
+            throwIfAbortRequested(signal, `semantic-rerun.after-execute:${currentPhase.id}`);
 
             // Task #1984: Provider refusal guard — detect refusal in retryResult.output
             // before trusting retryResult.status === "passed". A provider refusal embedded
@@ -17190,7 +17573,7 @@ async function advanceSessionInner(
                 `[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: ` +
                 `Rerun output is provider refusal — original output preserved (provider_refusal_guard)`,
               );
-              await logSessionEvent(sessionId, "semantic_rerun_provider_refusal", {
+              await _logSemanticExecutionEvent("semantic_rerun_provider_refusal", {
                 phaseId: currentPhase.id,
                 originalVerdict: semanticResult.verdict,
                 refusalPrefix: _retryRawOutput.trimStart().slice(0, 120),
@@ -17209,20 +17592,22 @@ async function advanceSessionInner(
                 totalPhasesInRoute,
                 provider === "openai" ? userApiKey : undefined,
                 _parPolicyCtxForRerun,
+                signal,
               );
+              throwIfAbortRequested(signal, `semantic-rerun.verify-complete:${currentPhase.id}`);
 
               if (retryVerification.verdict === "pass" || retryVerification.coherenceScore > semanticResult.coherenceScore) {
                 console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun improved coherence (${semanticResult.coherenceScore}/10 → ${retryVerification.coherenceScore}/10)`);
                 result = retryResult;
                 semanticResult = retryVerification;
-                await logSessionEvent(sessionId, "semantic_phase_rerun_succeeded", {
+                await _logSemanticExecutionEvent("semantic_phase_rerun_succeeded", {
                   phaseId: currentPhase.id,
                   newCoherence: retryVerification.coherenceScore,
                   newVerdict: retryVerification.verdict,
                 });
               } else {
                 console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun did not improve coherence — keeping original`);
-                await logSessionEvent(sessionId, "semantic_phase_rerun_no_improvement", {
+                await _logSemanticExecutionEvent("semantic_phase_rerun_no_improvement", {
                   phaseId: currentPhase.id,
                   retryCoherence: retryVerification.coherenceScore,
                   retryVerdict: retryVerification.verdict,
@@ -17230,11 +17615,15 @@ async function advanceSessionInner(
               }
             }
           } catch (rerunErr: unknown) {
+            if (isSessionExecutionFenceLostError(rerunErr) || signal?.aborted) {
+              throw rerunErr;
+            }
             const rerunErrMsg = rerunErr instanceof Error ? rerunErr.message : String(rerunErr);
             console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun failed (fail-open) — ${rerunErrMsg.slice(0, 150)}`);
           }
         }
 
+        throwIfAbortRequested(signal, `semantic-verifier.before-persist:${currentPhase.id}`);
         const phaseExecsForSemantic = await storage.getPhaseExecutions(sessionId);
         const currentPhaseExec = phaseExecsForSemantic.find(pe => pe.phaseId === currentPhase.id);
         if (currentPhaseExec) {
@@ -17251,22 +17640,20 @@ async function advanceSessionInner(
             semanticResult.coherenceScore,
             semanticResult.verdict,
             "canonical",
+            _capturedRouteGeneration,
           );
+          throwIfAbortRequested(signal, `semantic-verifier.after-persist:${currentPhase.id}`);
         }
 
         if (semanticResult.verdict === "repairable" || semanticResult.verdict === "major_failure") {
           const severity = semanticResult.verdict === "major_failure" ? "critical" : "warning";
-          await storage.createAuditLog({
-            sessionId,
-            action: `semantic_verification_${semanticResult.verdict}`,
-            details: {
-              phaseId: currentPhase.id,
-              coherenceScore: semanticResult.coherenceScore,
-              contradictionDetected: semanticResult.contradictionDetected,
-              unsupportedInference: semanticResult.unsupportedInference,
-              reason: semanticResult.reason,
-              phaseRerunAttempted: true,
-            },
+          await _logSemanticExecutionEvent(`semantic_verification_${semanticResult.verdict}`, {
+            phaseId: currentPhase.id,
+            coherenceScore: semanticResult.coherenceScore,
+            contradictionDetected: semanticResult.contradictionDetected,
+            unsupportedInference: semanticResult.unsupportedInference,
+            reason: semanticResult.reason,
+            phaseRerunAttempted: true,
           });
           const currentAIForDegraded = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
           await patchAdaptiveIntelligence(sessionId, {
@@ -17282,7 +17669,8 @@ async function advanceSessionInner(
           });
         }
 
-        await logSessionEvent(sessionId, "semantic_verification_complete", {
+        throwIfAbortRequested(signal, `semantic-verifier.before-complete-event:${currentPhase.id}`);
+        await _logSemanticExecutionEvent("semantic_verification_complete", {
           phaseId: currentPhase.id,
           coherenceScore: semanticResult.coherenceScore,
           verdict: semanticResult.verdict,
@@ -17385,6 +17773,14 @@ async function advanceSessionInner(
           }).catch(() => { /* non-fatal */ });
         }
       } catch (semErr: unknown) {
+        // A canonical terminal commit aborts the live phase controller and
+        // advances the durable execution generation.  That is not a semantic
+        // verification failure and must never be converted into an
+        // enforcement-gate failure or advisory rescue.  Propagate it to the
+        // scheduler, which treats the ticket as terminal/fenced.
+        if (isSessionExecutionFenceLostError(semErr) || signal?.aborted) {
+          throw semErr;
+        }
         const semErrMsg = semErr instanceof Error ? semErr.message : String(semErr);
         // Task #1957: use PAR-aware classification in the error path.
         const phaseRequired = (_semCanonicalAuth !== null)
@@ -17421,36 +17817,41 @@ async function advanceSessionInner(
         // This finally block is guaranteed to run even when the try throws, ensuring
         // finalizeSession never deadlocks waiting for a barrier that will never resolve.
         if (_settlementBarrierResolve) {
-          const _remainingPlannedPhaseIds = ((session?.phaseRoute as string[] | null) ?? [])
-            .slice(currentPhaseIndex + 1);
-          if (_remainingPlannedPhaseIds.length > 0) {
-            const _settlementLogs = await storage.getAuditLogs(sessionId);
-            const _settledIds = new Set(
-              _settlementLogs
-                .filter(l =>
-                  l.action === "phase_passed" ||
-                  l.action === "phase_failed" ||
-                  l.action === "phase_skipped_psych_irrelevant" ||
-                  l.action === "phase_skipped_irrelevant" ||
-                  l.action === "phase_skipped_sufficiency" ||
-                  l.action === "route_contamination_blocked" ||
-                  (l.action === "phase_completion_signal" &&
-                    l.details?.status === "BLOCKED" &&
-                    l.details?.dependencyViolation === true),
-                )
-                .map(l => l.details?.phaseId)
-                .filter((id): id is string => typeof id === "string"),
-            );
-            const _unexecutedAfterBarrier = _remainingPlannedPhaseIds.filter(
-              id => !_settledIds.has(id),
-            );
-            if (_unexecutedAfterBarrier.length > 0) {
-              await logSessionEvent(sessionId, "par_barrier_resolved_early", {
-                phaseId: currentPhase.id,
-                currentPhaseIndex,
-                unexecutedPhaseIds: _unexecutedAfterBarrier,
-                unexecutedCount: _unexecutedAfterBarrier.length,
-              });
+          // Always release the in-process barrier, even on abort, so no waiter
+          // deadlocks.  But after a terminal abort/fence loss, do not perform
+          // another DB read or audit write from the stale worker.
+          if (!signal?.aborted) {
+            const _remainingPlannedPhaseIds = ((session?.phaseRoute as string[] | null) ?? [])
+              .slice(currentPhaseIndex + 1);
+            if (_remainingPlannedPhaseIds.length > 0) {
+              const _settlementLogs = await storage.getAuditLogs(sessionId);
+              const _settledIds = new Set(
+                _settlementLogs
+                  .filter(l =>
+                    l.action === "phase_passed" ||
+                    l.action === "phase_failed" ||
+                    l.action === "phase_skipped_psych_irrelevant" ||
+                    l.action === "phase_skipped_irrelevant" ||
+                    l.action === "phase_skipped_sufficiency" ||
+                    l.action === "route_contamination_blocked" ||
+                    (l.action === "phase_completion_signal" &&
+                      l.details?.status === "BLOCKED" &&
+                      l.details?.dependencyViolation === true),
+                  )
+                  .map(l => l.details?.phaseId)
+                  .filter((id): id is string => typeof id === "string"),
+              );
+              const _unexecutedAfterBarrier = _remainingPlannedPhaseIds.filter(
+                id => !_settledIds.has(id),
+              );
+              if (_unexecutedAfterBarrier.length > 0) {
+                await _logSemanticExecutionEvent("par_barrier_resolved_early", {
+                  phaseId: currentPhase.id,
+                  currentPhaseIndex,
+                  unexecutedPhaseIds: _unexecutedAfterBarrier,
+                  unexecutedCount: _unexecutedAfterBarrier.length,
+                });
+              }
             }
           }
           _settlementBarrierResolve();
@@ -17462,18 +17863,49 @@ async function advanceSessionInner(
     if (phaseIsCorrupted) {
       console.warn(`[MERGE-PROTECTION] Session ${sessionId} phase ${currentPhase.id}: Corrupted phase — MERGE_SKIPPED`);
       await logSessionEvent(sessionId, "corrupted_merge_blocked", { phaseId: currentPhase.id });
-      storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+      const corruptionTouch = await storage.touchLastPhaseCompletedIfGenerationMatches(
+        sessionId,
+        _capturedRouteGeneration,
+      );
+      if (!corruptionTouch) {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          _capturedRouteGeneration,
+          `corrupted-phase-touch:${currentPhase.id}`,
+        );
+      }
     } else if (phaseEnforcementFailed) {
       console.warn(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate failed on REQUIRED phase — MERGE_SKIPPED, output degraded`);
       await logSessionEvent(sessionId, "enforcement_gate_merge_blocked",
         buildFinalEnforcementBlockPayload(currentPhase.id));
-      storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-      await patchAdaptiveIntelligence(sessionId, {
-        enforcementGateFailures: [
-          ...((((await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape)?.enforcementGateFailures as string[]) || []),
-          currentPhase.id,
-        ],
-      }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: patchAdaptiveIntelligence failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+      const enforcementTouch = await storage.touchLastPhaseCompletedIfGenerationMatches(
+        sessionId,
+        _capturedRouteGeneration,
+      );
+      if (!enforcementTouch) {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          _capturedRouteGeneration,
+          `enforcement-phase-touch:${currentPhase.id}`,
+        );
+      }
+      const _enforcementFailures = [
+        ...((((await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape)?.enforcementGateFailures as string[]) || []),
+        currentPhase.id,
+      ];
+      const _enforcementFailureWritten = await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+        sessionId,
+        _capturedRouteGeneration,
+        "enforcementGateFailures",
+        _enforcementFailures,
+      );
+      if (!_enforcementFailureWritten) {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          _capturedRouteGeneration,
+          `enforcement-gate-failure:${currentPhase.id}`,
+        );
+      }
     } else {
       const pdAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       const pdIsDecision = resolveCanonicalRouteAuthority({
@@ -17679,6 +18111,20 @@ async function advanceSessionInner(
       // currentPhaseIndex (groupStartIndex + groupSize) after Promise.all
       // resolves, preventing the "last writer wins" race. Hardlocked phases
       // still write immediately so the hardlock is visible right away.
+    } else if (newStatus === "in_progress") {
+      const progressWritten = await storage.updateSessionProgressIfGenerationMatches(
+        sessionId,
+        _capturedRouteGeneration,
+        nextPhaseIndex,
+      );
+      if (!progressWritten) {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          _capturedRouteGeneration,
+          `phase-progress:${currentPhase.id}`,
+        );
+      }
+      invalidatePhaseSnapshot(sessionId);
     } else {
       await legacyWriteSessionStatusColumns(sessionId, newStatus, nextPhaseIndex);
     }
@@ -17752,7 +18198,7 @@ async function advanceSessionInner(
       ? "phase_enforcement_failed"
       : (result.ecreStatus ?? null),
   });
-  await logPhaseCompletionSignal(sessionId, completionSignal);
+  await logPhaseCompletionSignal(sessionId, completionSignal, _capturedRouteGeneration);
 
   // ── Task #906: record validated phase output into the reuse cache ───────
   // Only record when this attempt produced a clean canonical pass that
@@ -17988,18 +18434,121 @@ function buildEcpeSummary(ecpeReports: Array<{ evidenceId: number; sourceType: s
   };
 }
 
-async function logPhaseCompletionSignal(sessionId: number, signal: PhaseCompletionSignal): Promise<void> {
+interface WorkerPhaseExecutionUpdateOptions {
+  externalConstraintRetries?: number;
+  stepHash?: string;
+  stepHashTimestamp?: string;
+  phaseInputHash?: string;
+  phaseOutputHash?: string;
+  proofVersion?: number;
+  providerUsed?: string;
+  infrastructureRetries?: number;
+  coherenceScore?: number;
+  semanticVerdict?: string;
+  terminalAttemptStatus?: "canonical" | "superseded" | null;
+}
+
+/**
+ * Canonical generation-fenced phase-attempt update used by the live execution
+ * worker.  Keeping the positional storage contract behind this object-shaped
+ * helper prevents one call site from accidentally omitting the captured
+ * generation and writing after another process terminalizes the session.
+ */
+async function updateWorkerPhaseExecution(
+  phaseExecutionId: number,
+  status: string,
+  retries: number,
+  capturedGeneration: number,
+  options: WorkerPhaseExecutionUpdateOptions = {},
+): Promise<void> {
+  await storage.updatePhaseExecution(
+    phaseExecutionId,
+    status,
+    retries,
+    options.externalConstraintRetries,
+    options.stepHash,
+    options.stepHashTimestamp,
+    options.phaseInputHash,
+    options.phaseOutputHash,
+    options.proofVersion,
+    options.providerUsed,
+    options.infrastructureRetries,
+    options.coherenceScore,
+    options.semanticVerdict,
+    options.terminalAttemptStatus,
+    capturedGeneration,
+  );
+}
+
+async function logGenerationFencedWorkerEvent(
+  sessionId: number,
+  capturedGeneration: number,
+  action: string,
+  details: Record<string, unknown>,
+  output?: string,
+): Promise<void> {
+  const { written } = await storage.createAuditLogIfGenerationMatches(
+    sessionId,
+    capturedGeneration,
+    { action, details, ...(output === undefined ? {} : { output }) },
+  );
+  if (!written) {
+    throw new SessionExecutionFenceLostError(
+      sessionId,
+      capturedGeneration,
+      `worker-audit:${action}`,
+    );
+  }
+}
+
+async function persistWorkerPhaseProgress(
+  sessionId: number,
+  capturedGeneration: number,
+  nextPhaseIndex: number,
+  source: string,
+): Promise<void> {
+  const written = await storage.updateSessionProgressIfGenerationMatches(
+    sessionId,
+    capturedGeneration,
+    nextPhaseIndex,
+  );
+  if (!written) {
+    throw new SessionExecutionFenceLostError(sessionId, capturedGeneration, source);
+  }
+  invalidatePhaseSnapshot(sessionId);
+}
+
+async function logPhaseCompletionSignal(
+  sessionId: number,
+  signal: PhaseCompletionSignal,
+  capturedGeneration?: number,
+): Promise<void> {
   const phaseElapsedMs = Number.isFinite(signal.started) && Number.isFinite(signal.finished)
     ? Math.max(0, signal.finished - signal.started)
     : null;
-  await storage.createAuditLog({
-    sessionId,
+  const entry = {
     action: "phase_completion_signal",
     details: {
       ...(signal as unknown as Record<string, unknown>),
       phaseElapsedMs,
     },
-  });
+  } as const;
+  if (capturedGeneration === undefined) {
+    await storage.createAuditLog({ sessionId, ...entry });
+    return;
+  }
+  const { written } = await storage.createAuditLogIfGenerationMatches(
+    sessionId,
+    capturedGeneration,
+    entry,
+  );
+  if (!written) {
+    throw new SessionExecutionFenceLostError(
+      sessionId,
+      capturedGeneration,
+      `phase-completion-signal:${signal.phaseId}`,
+    );
+  }
 }
 
 async function gatherPriorSpines(

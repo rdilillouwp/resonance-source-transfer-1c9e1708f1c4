@@ -4,6 +4,7 @@ export interface CollectiveCanaryAccounting {
   plannedPhaseIds: string[];
   intentionallyOmittedPhaseIds: string[];
   completedPhaseIds: string[];
+  degradedPhaseIds: string[];
   failedPhaseIds: string[];
   missingPhaseIds: string[];
   rawPhasePassedEventCount: number;
@@ -47,6 +48,7 @@ export function parseCollectiveCanaryAccounting(payload: unknown): CollectiveCan
   const plannedPhaseIds = strings(plan?.phaseIds);
   const phaseRoute = strings(root.phaseRoute).filter((phaseId) => !phaseId.startsWith("_"));
   const completedPhaseIds = strings(execution?.completedPhaseIds ?? accounting?.distinctCompletedPhaseIds);
+  const degradedPhaseIds = strings(execution?.degradedPhaseIds ?? accounting?.degradedPhaseIds);
   const failedPhaseIds = strings(execution?.failedPhaseIds ?? accounting?.failedPhaseIds);
   const missingPhaseIds = strings(execution?.missingPhaseIds);
   const decisions = Array.isArray(plan?.decisions) ? plan.decisions : [];
@@ -81,6 +83,7 @@ export function parseCollectiveCanaryAccounting(payload: unknown): CollectiveCan
     plannedPhaseIds,
     intentionallyOmittedPhaseIds,
     completedPhaseIds,
+    degradedPhaseIds,
     failedPhaseIds,
     missingPhaseIds: effectiveMissing,
     rawPhasePassedEventCount: numberOrZero(execution?.rawPhasePassedEventCount ?? accounting?.rawPhasePassedEventCount),

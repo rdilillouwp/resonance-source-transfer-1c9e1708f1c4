@@ -37,6 +37,7 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 
 const {
   mockGetSessionsByStatuses,
+  mockGetAuditLogs,
   mockCreateAuditLog,
   mockPersistTerminalOutcome,
   mockPersistTerminalTruthAtomic,
@@ -45,6 +46,7 @@ const {
   mockResolveTerminalOutcome,
 } = vi.hoisted(() => ({
   mockGetSessionsByStatuses: vi.fn(),
+  mockGetAuditLogs: vi.fn(),
   mockCreateAuditLog: vi.fn(),
   mockPersistTerminalOutcome: vi.fn(),
   mockPersistTerminalTruthAtomic: vi.fn(),
@@ -83,6 +85,7 @@ vi.mock("../../server/lib/runtime/terminal-outcome/legacy-fallback", () => ({
 vi.mock("../../server/storage", () => ({
   storage: {
     getSessionsByStatuses: mockGetSessionsByStatuses,
+    getAuditLogs: mockGetAuditLogs,
     createAuditLog: mockCreateAuditLog,
     atomicFinalizeSession: vi.fn().mockResolvedValue({ success: true }),
     persistTerminalTruthAtomic: mockPersistTerminalTruthAtomic,
@@ -335,6 +338,7 @@ describe("REGRESSION-LOCK Bug-B — substantive standardOutput salvage (failed �
   beforeEach(() => {
     vi.clearAllMocks();
     mockCreateAuditLog.mockResolvedValue({});
+    mockGetAuditLogs.mockResolvedValue([]);
     mockUpdateSessionSynthesizedOutput.mockResolvedValue({});
     mockPersistTerminalOutcome.mockResolvedValue({ sessionId: SESSION_ID, publicationState: "advisory" as const });
     mockResolveTerminalOutcome.mockReturnValue({
@@ -674,6 +678,7 @@ describe("REGRESSION-LOCK Bug-H — finalization-rescue routes stale synth sessi
   beforeEach(() => {
     vi.clearAllMocks();
     mockCreateAuditLog.mockResolvedValue({});
+    mockGetAuditLogs.mockResolvedValue([]);
     mockUpdateSessionSynthesizedOutput.mockResolvedValue({});
     mockPersistTerminalOutcome.mockResolvedValue({
       sessionId: 1,
@@ -710,6 +715,28 @@ describe("REGRESSION-LOCK Bug-H — finalization-rescue routes stale synth sessi
     expect(result.skippedNoSynth).toBe(0);
     expect(mockPersistTerminalTruthAtomic).toHaveBeenCalledTimes(1);
     expect(mockPersistTerminalOutcome).not.toHaveBeenCalled();
+  });
+
+  it("does not rescue an old finalizing session while a durable finalization heartbeat is fresh", async () => {
+    const staleSession = makeFinalizingSession({
+      synthesizedOutput: SUBSTANTIVE_360,
+      ageMs: STALE_THRESHOLD_MS + 120_000,
+    });
+    mockGetSessionsByStatuses.mockResolvedValueOnce([staleSession]);
+    mockGetAuditLogs.mockResolvedValueOnce([{
+      action: "finalization_heartbeat",
+      createdAt: new Date(Date.now() - 10_000),
+    }]);
+
+    const result = await runFinalizationRescueTick({
+      staleThresholdMs: STALE_THRESHOLD_MS,
+      now: () => Date.now(),
+    });
+
+    expect(result.errors).toBe(0);
+    expect(result.rescued).toBe(0);
+    expect(result.skippedFresh).toBe(1);
+    expect(mockPersistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 
   it("stale finalizing session WITHOUT synthesizedOutput is skipped (skippedNoSynth=1, persistTerminalOutcome NOT called)", async () => {

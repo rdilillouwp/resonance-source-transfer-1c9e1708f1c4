@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  evaluateSessionLiveness,
   getLatestSessionLiveness,
   isSessionLivenessFresh,
 } from "../../shared/session-liveness";
@@ -26,6 +27,12 @@ describe("session liveness", () => {
     for (const action of [
       "execution_heartbeat",
       "phase_heartbeat",
+      "phase_started",
+      "phase_passed",
+      "phase_completion_signal",
+      "semantic_phase_rerun_triggered",
+      "semantic_phase_rerun_succeeded",
+      "semantic_verification_complete",
       "synthesis_started",
       "synthesis_heartbeat",
       "final_synthesis_completed",
@@ -43,7 +50,7 @@ describe("session liveness", () => {
 
   it("ignores unrelated audit rows and invalid timestamps", () => {
     expect(getLatestSessionLiveness([
-      { action: "phase_passed", createdAt: "2026-08-13T21:59:59.000Z" },
+      { action: "unrelated_diagnostic", createdAt: "2026-08-13T21:59:59.000Z" },
       { action: "phase_heartbeat", createdAt: "not-a-date" },
     ], now)).toBeNull();
   });
@@ -57,4 +64,54 @@ describe("session liveness", () => {
     expect(isSessionLivenessFresh({ ...fresh!, ageMs: 180_001 }, 180_000)).toBe(false);
     expect(isSessionLivenessFresh(null, 180_000)).toBe(false);
   });
+
+  it("never terminalizes an old session while durable liveness remains fresh", () => {
+    const latest = getLatestSessionLiveness(
+      [{ action: "phase_heartbeat", createdAt: "2026-08-13T21:59:41.000Z" }],
+      now,
+    );
+    const evaluation = evaluateSessionLiveness({
+      status: "in_progress",
+      sessionAgeMs: 70 * 60 * 1000,
+      latest,
+      staleAfterMs: 120_000,
+    });
+
+    expect(evaluation.shouldTerminate).toBe(false);
+    expect(evaluation.state).toBe("alive_phase_execution");
+    expect(evaluation.sessionAgeMs).toBe(70 * 60 * 1000);
+  });
+
+  it("recognizes semantic rerun activity as a live execution lease", () => {
+    const latest = getLatestSessionLiveness(
+      [{ action: "semantic_phase_rerun_triggered", createdAt: "2026-08-13T21:59:45.000Z" }],
+      now,
+    );
+    const evaluation = evaluateSessionLiveness({
+      status: "in_progress",
+      sessionAgeMs: 50 * 60 * 1000,
+      latest,
+      staleAfterMs: 120_000,
+    });
+
+    expect(evaluation.shouldTerminate).toBe(false);
+    expect(evaluation.state).toBe("alive_semantic_verification");
+  });
+
+  it("terminalizes only when durable liveness itself is stale", () => {
+    const latest = getLatestSessionLiveness(
+      [{ action: "phase_heartbeat", createdAt: "2026-08-13T21:55:00.000Z" }],
+      now,
+    );
+    const evaluation = evaluateSessionLiveness({
+      status: "in_progress",
+      sessionAgeMs: 70 * 60 * 1000,
+      latest,
+      staleAfterMs: 120_000,
+    });
+
+    expect(evaluation.shouldTerminate).toBe(true);
+    expect(evaluation.state).toBe("stale");
+  });
+
 });
