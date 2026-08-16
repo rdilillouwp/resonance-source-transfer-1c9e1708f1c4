@@ -4436,3 +4436,24 @@ uri = "file://downloads/RESONANCE_FORENSIC_BUNDLE_91895e828.zip"
 type = "unspecified"
 title = "RESONANCE Forensic Diagnostic Bundle — 91895e828"
 description = "612 MB · 8,029 files · SHA-256: c1c3e32bbc94e791ce35fc76c2128c45ef0d235c566d1c2429f8641403a61d77"
+
+[[outputs]]
+id = "opbTfoAqCWE5rhm8cAYi9"
+uri = "file://.local/downloads/forensic-bundle/PART_01A_SERVER_SHARED_CLIENT_SCRIPTS_81c9d2217_20260816T183806Z.zip"
+type = "unspecified"
+title = "Part 1A — Server / Shared / Client / Scripts / Schema / History"
+description = "server/, shared/, client/, scripts/, migrations/, benchmarks/, docs/, DATABASE_SCHEMA/, HISTORY/ — 19 MB"
+
+[[outputs]]
+id = "SVDnu54gtYbHNv_SxpGAG"
+uri = "file://.local/downloads/forensic-bundle/PART_01B_TESTS_FOCUS_SOURCE_81c9d2217_20260816T183813Z.zip"
+type = "unspecified"
+title = "Part 1B — Tests / Focus Source / Focus Tests"
+description = "tests/ (source), FOCUS_SOURCE/ (watchdog+completion files), FOCUS_TESTS/ (195 test files), TEST_INDEX/ — 4.7 MB"
+
+[[outputs]]
+id = "QXqXrv3I2KtzL8pwUpvdA"
+uri = "file://.local/downloads/forensic-bundle/PART_02_SESSION_EVIDENCE_REPORTS_81c9d2217_20260816T183815Z.zip"
+type = "unspecified"
+title = "Part 2 — Sessions / Forensics / Reports / Inventories"
+description = "SESSIONS/ (6 sessions + audit logs), FORENSICS_43096/, INVENTORIES/, REPORTS/ (8 reports), CURRENT_CONTRACT/, COMPARISON/, METADATA/ — 2.7 MB"
