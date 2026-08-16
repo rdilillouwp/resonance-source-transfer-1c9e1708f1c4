@@ -502,6 +502,10 @@ export async function onGroupComplete(
           domainFamily: domainFamily ?? null,
           originalInput: userInput,
           isDecisionSession: aiRaw.isDecisionSession === true,
+          // A persisted collective plan is already the phase-membership decision.
+          // Governor prose heuristics may not silently add optional phases; only
+          // explicit evidence-bearing Expo signals / collective-plan extensions may.
+          collectivePlanApplied: aiRaw.collectivePhasePlan != null,
         },
       );
     } catch (_govErr) {
@@ -743,6 +747,41 @@ export async function runConvergenceGate(
     _pendingNonExecutable.filter(i => i.priority === "high").length;
 
   if (point === "pre_synthesis") {
+    const incompleteRoutePhaseIds = currentRoute.filter((phaseId) => !completedPhaseIds.has(phaseId));
+    if (incompleteRoutePhaseIds.length > 0) {
+      const decision: ExpoConvergenceDecision = "proceed_with_uncertainty";
+      const reason = `route_execution_incomplete:${incompleteRoutePhaseIds.join(",")}`;
+      const uncertainty = `Execution ended before ${incompleteRoutePhaseIds.length} planned phase(s) completed: ${incompleteRoutePhaseIds.join(", ")}`;
+      if (!caseFile.disclosedUncertainties.includes(uncertainty)) {
+        caseFile.disclosedUncertainties.push(uncertainty);
+        appendAudit(caseFile, {
+          ts: Date.now(),
+          event: "uncertainty_disclosed",
+          data: { reason: "route_execution_incomplete", incompleteRoutePhaseIds },
+        });
+      }
+      _recordConvergence(caseFile, {
+        point,
+        groupIdx,
+        unresolvedCritical,
+        unresolvedHigh,
+        budgetRemaining: remainingBudget,
+        decision,
+        scheduledItemIds: [],
+        disclosedUncertaintyIds: [],
+        reason,
+      });
+      await persistCaseFile(sessionId, caseFile);
+      return {
+        decision,
+        additionalPhaseIds: [],
+        newRoute: currentRoute,
+        disclosedUncertainties: caseFile.disclosedUncertainties,
+        reason,
+        blockCertification: true,
+      };
+    }
+
     const canSchedule = remainingBudget > 0 &&
       caseFile.additionalPhasesAdded < EXPO_MAX_ADDITIONAL_PHASES &&
       pendingCapabilityItems.length > 0;

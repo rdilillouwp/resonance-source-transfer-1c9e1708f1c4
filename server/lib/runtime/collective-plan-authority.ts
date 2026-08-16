@@ -31,6 +31,8 @@ export interface CollectivePlanExecutionSnapshot {
   planVersion: string | null;
   plannedPhaseIds: string[];
   completedPhaseIds: string[];
+  /** Completed phases whose terminal disposition was intentionally degraded/PARTIAL. Optional for legacy persisted snapshots. */
+  degradedPhaseIds?: string[];
   missingPhaseIds: string[];
   failedPhaseIds: string[];
   intentionallyOmittedPhaseIds: string[];
@@ -346,11 +348,22 @@ function normalizePhaseOutcome(value: unknown): "completed" | "failed" | null {
     case "hardlocked":
     case "blocked":
     case "skipped":
-    case "partial":
       return "failed";
+    // PARTIAL is a terminal degraded completion, not a missing/failed phase.
+    // The dedicated phase_9b ECRE timeout path intentionally emits PARTIAL
+    // while allowing downstream execution to continue. Certification posture
+    // is handled separately by degradation evidence (e.g. hadEcreDegradation).
+    case "partial":
+      return "completed";
     default:
       return null;
   }
+}
+
+function isDegradedPhaseOutcome(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "degraded" || normalized === "partial" || normalized === "timed_out";
 }
 
 function auditOutcome(event: CollectiveAuditEventLike): "completed" | "failed" | null {
@@ -395,12 +408,14 @@ export function deriveCollectiveExecutionFacts(
   auditEvents: readonly CollectiveAuditEventLike[],
 ): {
   completedPhaseIds: string[];
+  degradedPhaseIds: string[];
   failedPhaseIds: string[];
   rawPhasePassedEventCount: number;
   rerunCount: number;
 } {
   type OutcomeReceipt = {
     outcome: "completed" | "failed";
+    degraded: boolean;
     timestampMs: number;
     order: number;
     source: "canonical_phase_execution" | "phase_completion_signal" | "phase_failure_audit";
@@ -422,6 +437,7 @@ export function deriveCollectiveExecutionFacts(
       : 0;
     const receipt: OutcomeReceipt = {
       outcome,
+      degraded: isDegradedPhaseOutcome(execution.status),
       timestampMs,
       order: ordinal * 1_000_000 + index,
       source: "canonical_phase_execution",
@@ -449,8 +465,10 @@ export function deriveCollectiveExecutionFacts(
     }
     const outcome = auditOutcome(event);
     if (!outcome) continue;
+    const details = asRecord(event.details);
     const receipt: OutcomeReceipt = {
       outcome,
+      degraded: event.action === "phase_completion_signal" && isDegradedPhaseOutcome(details?.status),
       timestampMs: auditTimestampMs(event, index),
       order: index,
       source: event.action === "phase_completion_signal"
@@ -469,6 +487,7 @@ export function deriveCollectiveExecutionFacts(
     ...auditEvents.map((event) => readAuditPhaseId(event.details)),
   ]);
   const completedPhaseIds: string[] = [];
+  const degradedPhaseIds: string[] = [];
   const failedPhaseIds: string[] = [];
   for (const phaseId of orderedPhaseIds) {
     const dbReceipt = canonicalDbOutcomeByPhase.get(phaseId) ?? null;
@@ -486,7 +505,10 @@ export function deriveCollectiveExecutionFacts(
             ? auditReceipt
             : dbReceipt;
     }
-    if (receipt?.outcome === "completed") completedPhaseIds.push(phaseId);
+    if (receipt?.outcome === "completed") {
+      completedPhaseIds.push(phaseId);
+      if (receipt.degraded) degradedPhaseIds.push(phaseId);
+    }
     if (receipt?.outcome === "failed") failedPhaseIds.push(phaseId);
   }
 
@@ -496,7 +518,7 @@ export function deriveCollectiveExecutionFacts(
     .reduce((total, count) => total + Math.max(0, count - 1), 0);
   const rerunCount = Math.max(semanticRerunTriggeredCount, passEventRerunFallback);
 
-  return { completedPhaseIds, failedPhaseIds, rawPhasePassedEventCount, rerunCount };
+  return { completedPhaseIds, degradedPhaseIds, failedPhaseIds, rawPhasePassedEventCount, rerunCount };
 }
 
 export function deriveCollectivePlanExecutionSnapshotFromRecords(input: {
@@ -512,6 +534,7 @@ export function deriveCollectivePlanExecutionSnapshotFromRecords(input: {
   return deriveCollectivePlanExecutionSnapshot({
     plan: input.plan,
     completedPhaseIds: facts.completedPhaseIds,
+    degradedPhaseIds: facts.degradedPhaseIds,
     failedPhaseIds: facts.failedPhaseIds,
     rawPhasePassedEventCount: facts.rawPhasePassedEventCount,
     rerunCount: facts.rerunCount,
@@ -525,6 +548,7 @@ export function deriveCollectivePlanExecutionSnapshotFromRecords(input: {
 export interface DeriveCollectivePlanExecutionInput {
   plan: CollectivePhasePlan | null | undefined;
   completedPhaseIds: readonly string[];
+  degradedPhaseIds?: readonly string[];
   failedPhaseIds?: readonly string[];
   rawPhasePassedEventCount?: number;
   rerunCount?: number;
@@ -544,6 +568,7 @@ export function deriveCollectivePlanExecutionSnapshot(
       planVersion: null,
       plannedPhaseIds: [],
       completedPhaseIds: [],
+      degradedPhaseIds: [],
       missingPhaseIds: [],
       failedPhaseIds: [],
       intentionallyOmittedPhaseIds: [],
@@ -563,6 +588,10 @@ export function deriveCollectivePlanExecutionSnapshot(
   );
   const completedPhaseIds = plannedPhaseIds.filter((id) => observedCompletedSet.has(id));
   const completedSet = new Set(completedPhaseIds);
+  const observedDegradedSet = new Set(
+    uniqueStrings(input.degradedPhaseIds ?? []).filter((id) => completedSet.has(id)),
+  );
+  const degradedPhaseIds = plannedPhaseIds.filter((id) => observedDegradedSet.has(id));
   const observedFailedSet = new Set(
     uniqueStrings(input.failedPhaseIds ?? []).filter((id) => plannedSet.has(id)),
   );
@@ -589,6 +618,7 @@ export function deriveCollectivePlanExecutionSnapshot(
     planVersion: typeof input.plan.version === "string" ? input.plan.version : null,
     plannedPhaseIds,
     completedPhaseIds,
+    degradedPhaseIds,
     missingPhaseIds,
     failedPhaseIds,
     intentionallyOmittedPhaseIds: [...getIntentionalOmissionIds(input.plan)],

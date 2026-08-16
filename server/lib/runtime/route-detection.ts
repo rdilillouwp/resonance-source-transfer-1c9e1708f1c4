@@ -821,6 +821,20 @@ export function evaluateRouteAdaptation(
     }
   };
 
+  // Once a non-express collective plan is sealed, generated phase prose is
+  // evidence for synthesis, not authority to rewrite phase membership. Re-running
+  // prompt-level optional-phase regexes over model output caused false-positive
+  // activation of phase_7/phase_8/phase_12 (e.g. a phase merely mentioning a
+  // "report", "platform", or "tone"). Runtime additions for a sealed plan must
+  // arrive through the explicit evidence-bearing collective-plan extension
+  // contract (for example a structured ExpoSignal with a targetPhaseId).
+  if (options?.collectivePlanApplied === true && !isExpressRoute) {
+    result.reasons.push(
+      `${completedPhaseId} findings observed; sealed collective plan unchanged — generated phase prose is not runtime-materiality authority`,
+    );
+    return result;
+  }
+
   if (isExpressRoute) {
     const hiddenMateriality =
       PROTECTED_CATEGORY_SIGNALS.some((rx) => rx.test(combinedEvidence)) ||

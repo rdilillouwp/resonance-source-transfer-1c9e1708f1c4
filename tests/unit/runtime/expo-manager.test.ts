@@ -391,6 +391,25 @@ describe("runConvergenceGate", () => {
     expect(result.additionalPhaseIds).toHaveLength(0);
   });
 
+  it("pre_synthesis: never reports queue convergence while planned route phases are incomplete", async () => {
+    const ai = makeAIWithCase(freshCaseFile(205));
+    const result = await expo.runConvergenceGate(
+      205,
+      "pre_synthesis",
+      ["phase_1", "phase_2", "phase_3"],
+      new Set(["phase_1"]),
+      1,
+      ai,
+      "LOW",
+      5,
+    );
+
+    expect(result.decision).toBe("proceed_with_uncertainty");
+    expect(result.blockCertification).toBe(true);
+    expect(result.reason).toContain("route_execution_incomplete:phase_2,phase_3");
+    expect(result.additionalPhaseIds).toEqual([]);
+  });
+
   it("pre_synthesis: schedules pending capability phases when budget available", async () => {
     mockAuthorizeRouteAdaptation.mockReturnValue({ approved: true, reason: "ok", authority: "governor", tier: "LOW" });
 

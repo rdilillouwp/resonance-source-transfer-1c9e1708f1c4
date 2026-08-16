@@ -1384,7 +1384,10 @@ async function runSequentialLoop(
       // Populate them from the executor's phaseEvents so the post-loop logic
       // (telemetry, finalization status, constraint engine) behaves the same as before.
       for (const _ev of _seqFinalResult.phaseEvents) {
-        if (_ev.status === "passed") {
+        if (_ev.status === "passed" || _ev.status === "degraded") {
+          // Degraded/PARTIAL is terminal scheduler progress (for example
+          // phase_9b after an ECRE timeout). It satisfies downstream execution
+          // while independent degradation evidence still blocks certification.
           completedPhaseIds.add(_ev.phaseId);
           governorModelCallCount += _ev.llmCalls ?? 0;
         } else if (_ev.status === "failed" && !_seqHardRestartNeeded) {
@@ -1502,12 +1505,11 @@ async function runSequentialLoop(
     // a "timed_out" status and short-circuits before the LLM result arrives.
     //
     // Migration note (Task #2714): the old `hadLockContention` sentinel came from
-    // advanceSession's nextPhaseIndex===-1 return.  With runSessionToCompletion,
-    // the executor now explicitly signals this case via deferredToPeer=true: it
-    // detected that every phase attempt was rejected by lock contention (another
-    // process holds the session lock) and returned WITHOUT calling finalizeSession.
-    // Using the explicit signal is safe and race-free; the old heuristic of
-    // "finalized=false AND zero phases" was ambiguous on inactivity-cap aborts.
+    // advanceSession's nextPhaseIndex===-1 return. With runSessionToCompletion,
+    // the executor now explicitly signals deferredToPeer=true whenever another
+    // execution owner takes over a planned phase and no genuine non-lock failure
+    // occurred. Earlier phases may already have completed; this owner still must
+    // not race the peer to finalization.
     const _deferredToAutoRun = _seqFinalResult !== null && !!_seqFinalResult.deferredToPeer;
 
     if (!_deferredToAutoRun) {
@@ -1522,13 +1524,12 @@ async function runSequentialLoop(
 
     const finalSession = await storage.getSession(sessionId);
     if (finalSession && finalSession.status === "in_progress") {
-      // If this loop instance acquired no locks at all (every advanceSession call returned the
-      // lock-contention sentinel) and completed zero phases, a concurrent loop — e.g. the
-      // auto_run — owns execution.  Finalising here would race with that loop and produce
-      // an advisory result from zero phase outputs.  Skip; the owning loop handles completion.
+      // If the canonical executor deferred to a peer, that peer owns the contended
+      // phase and remaining execution. Finalizing here would race it, regardless of
+      // whether this owner completed earlier phases before the handoff.
       const deferredToAutoRun = _deferredToAutoRun;
       if (deferredToAutoRun) {
-        console.log(`[SEQ] Session ${sessionId}: deferring finalization — lock contention with 0 phases completed, auto_run owns execution`);
+        console.log(`[SEQ] Session ${sessionId}: deferring finalization — peer executor owns remaining work`);
       } else if (coreFailed) {
         console.log(`[SEQ] Session ${sessionId} completed with core phase failures — marking as completed_with_errors`);
         await degradeSession(sessionId, routePhases.length, "Routes terminal write (route_degraded)");
@@ -17175,7 +17176,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             );
             // Populate completedIds for downstream compatibility (refund check reads DB, not this set)
             for (const _ev of _execResult.phaseEvents) {
-              if (_ev.status === "passed") {
+              if (_ev.status === "passed" || _ev.status === "degraded") {
                 completedIds.add(_ev.phaseId);
                 lastPhaseIndex = Math.max(lastPhaseIndex, liveRoute.indexOf(_ev.phaseId));
               }

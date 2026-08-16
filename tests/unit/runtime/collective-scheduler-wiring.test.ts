@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const source = readFileSync(
+  join(process.cwd(), "server/lib/runtime/phase-controller.ts"),
+  "utf8",
+);
+
+describe("collective scheduler wiring", () => {
+  it("serial dispatch executes the scheduler-selected phase index", () => {
+    expect(source).toContain("const runOneSingle = async (phaseId: string, phaseIdx: number)");
+    expect(source).toMatch(/opts\?\.rawUserPrompt,\s*phaseIdx, false, undefined,/s);
+    expect(source).toContain("runOneSingle(phaseId, phaseIdx)");
+    expect(source).toContain("runOneParallel(_tailPhaseId, _tailPhaseIdx)");
+  });
+
+  it("only parallel-group invocations delegate progress writes to the coordinator", () => {
+    expect(source).toMatch(/const _coordinatorOwnsProgress =\s*_internalGroupPhaseIndex !== undefined && _internalGroupStartIndex !== undefined;/s);
+    expect(source).toContain("else if (_coordinatorOwnsProgress && !isHardlocked)");
+  });
+
+
+  it("uses durable completion rather than a stale coordinator index for collective resume", () => {
+    expect(source).toContain("const _groupDurablyComplete = group.every((phaseId) => _durablyCompletedPhaseIds.has(phaseId))");
+    expect(source).toMatch(/const _indexEligibleGroup = _collectivePlanRuntime\s*\? group\s*:/s);
+  });
+
+  it("does not advance the parallel coordinator past a failed group", () => {
+    expect(source).toContain("const _coordinatorDisposition = classifySchedulerGroupDisposition(groupResults)");
+    expect(source).toContain('if (!anyGroupHardlocked && _coordinatorDisposition === "continue")');
+  });
+
+  it("serial tails reuse the group lock instead of contending with their own coordinator", () => {
+    expect(source).toContain("const _tailResult = await runOneParallel(_tailPhaseId, _tailPhaseIdx)");
+  });
+
+  it("stops scheduling after an undisposed non-lock phase failure", () => {
+    expect(source).toContain('action: "phase_group_execution_stopped"');
+    expect(source).toContain('if (_groupDisposition === "stop_failure")');
+  });
+
+  it("does not count a group done until after successful/degraded disposition", () => {
+    const loopStart = source.indexOf("for (const group of groups)");
+    const disposition = source.indexOf("const _groupDisposition = classifySchedulerGroupDisposition", loopStart);
+    const increment = source.indexOf("_expoGroupsDoneCount++;", disposition);
+    expect(loopStart).toBeGreaterThanOrEqual(0);
+    expect(disposition).toBeGreaterThan(loopStart);
+    expect(increment).toBeGreaterThan(disposition);
+  });
+  it("counts degraded terminal progress as completed in route-level compatibility accounting", () => {
+    const routesSource = readFileSync(join(process.cwd(), "server/routes.ts"), "utf8");
+    expect(routesSource.match(/_ev\.status === "passed" \|\| _ev\.status === "degraded"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
+});

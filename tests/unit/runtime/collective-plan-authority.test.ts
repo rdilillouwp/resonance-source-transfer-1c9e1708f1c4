@@ -76,6 +76,21 @@ describe("collective plan runtime authority", () => {
   });
 
 
+  it("treats a post-semantic PARTIAL receipt as completed-with-degradation", () => {
+    const facts = deriveCollectiveExecutionFacts(
+      [
+        { phaseId: "phase_9b", status: "degraded", terminalAttemptStatus: "canonical", attemptOrdinal: 1 },
+      ],
+      [
+        { action: "phase_degraded", details: { phaseId: "phase_9b", degradationReason: "ECRE_TIMEOUT" } },
+        { action: "phase_completion_signal", details: { phaseId: "phase_9b", status: "PARTIAL" } },
+      ],
+    );
+    expect(facts.completedPhaseIds).toEqual(["phase_9b"]);
+    expect(facts.degradedPhaseIds).toEqual(["phase_9b"]);
+    expect(facts.failedPhaseIds).toEqual([]);
+  });
+
   it("uses the newest durable terminal receipt regardless of audit row ordering", () => {
     const facts = deriveCollectiveExecutionFacts(
       [],

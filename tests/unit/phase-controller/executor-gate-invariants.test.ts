@@ -196,39 +196,28 @@ describe("_computeIsLockContention", () => {
 });
 
 describe("_shouldDeferToPeer", () => {
-  // (e) Peer-deferral decision: defer ONLY when ALL of:
-  //   1. At least one phase saw the lock-contention sentinel (nextPhaseIndex=-1).
-  //   2. Zero phases passed (no real progress).
-  //   3. No phase failed for a non-contention reason (dep-violation, prereq gap, etc.).
-  // Guards #2 and #3 ensure mixed-outcome runs are never misclassified as peer-owned.
+  // Peer-deferral decision: another execution owner may take over a later
+  // phase after this owner already made progress. The current owner must still
+  // yield instead of racing that peer to finalization. A genuine non-lock
+  // failure is the only blocker because peer ownership cannot repair it.
 
-  it("returns true when all attempts were lock-contention, zero completed, and no non-lock failures (true peer-deferral case)", () => {
+  it("returns true when the first attempted phase is lock-contended", () => {
     expect(_shouldDeferToPeer(true, false, false)).toBe(true);
   });
 
-  it("returns false when hadLockContention is false — zero-progress dep-violation run must NOT defer", () => {
-    // Every phase failed with nextPhaseIndex >= 0 (dependency violation or prereq gap).
-    // hadLockContention=false so this is definitively NOT a peer-owned session.
+  it("returns false when no lock contention occurred", () => {
     expect(_shouldDeferToPeer(false, false, false)).toBe(false);
   });
 
-  it("returns false for a mixed-outcome run: one lock-contention + one dep-violation, zero passes", () => {
-    // This is the critical new invariant: hadLockContention=true because one phase
-    // contended, but hadAnyNonLockFailure=true because another phase failed for a
-    // different reason.  No peer owns this session — it must finalize normally.
+  it("returns false for a mixed contention + non-lock failure", () => {
     expect(_shouldDeferToPeer(true, false, true)).toBe(false);
   });
 
-  it("returns false when hadAnyRealProgress is true — partial runs with lock-contention must not defer", () => {
-    expect(_shouldDeferToPeer(true, true, false)).toBe(false);
+  it("returns true when a later phase is peer-owned after earlier real progress", () => {
+    expect(_shouldDeferToPeer(true, true, false)).toBe(true);
   });
 
-  it("returns false when both contention flags are false and no progress", () => {
-    expect(_shouldDeferToPeer(false, false, false)).toBe(false);
-  });
-
-  it("returns false when hadAnyRealProgress is true even with no non-lock failures", () => {
-    // At least one phase passed; the session made progress, peer deferral is wrong.
-    expect(_shouldDeferToPeer(true, true, false)).toBe(false);
+  it("non-lock failure prevents deferral even after earlier progress", () => {
+    expect(_shouldDeferToPeer(true, true, true)).toBe(false);
   });
 });

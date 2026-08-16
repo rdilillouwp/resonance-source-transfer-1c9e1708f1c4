@@ -6126,7 +6126,9 @@ export async function applyFinalizationGate(
         collectivePlanExecutionStatus: decision.evidence.collectivePlanExecution?.status ?? null,
         collectivePlanPlannedCount: decision.evidence.collectivePlanExecution?.plannedPhaseIds.length ?? null,
         collectivePlanCompletedCount: decision.evidence.collectivePlanExecution?.completedPhaseIds.length ?? null,
+        collectivePlanDegradedPhaseIds: decision.evidence.collectivePlanExecution?.degradedPhaseIds ?? null,
         collectivePlanMissingPhaseIds: decision.evidence.collectivePlanExecution?.missingPhaseIds ?? null,
+        collectivePlanFailedPhaseIds: decision.evidence.collectivePlanExecution?.failedPhaseIds ?? null,
         collectivePlanRerunCount: decision.evidence.collectivePlanExecution?.rerunCount ?? null,
       },
     });

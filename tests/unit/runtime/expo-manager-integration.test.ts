@@ -94,6 +94,23 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("collective plan governor handoff", () => {
+  it("marks governor adaptation as collective when a persisted collective plan exists", async () => {
+    const ai = makeAIWithCase(freshCaseFile(99), {
+      collectivePhasePlan: { version: "collective-phase-plan-v2", phaseIds: ["phase_1", "phase_2"] },
+    });
+
+    await expo.onGroupComplete(
+      99, ["phase_1"], ["phase_1", "phase_2"], new Set(["phase_1"]),
+      0, ai, "LOW", "Explain this decision.",
+    );
+
+    expect(mockGovernorAdaptRoute).toHaveBeenCalled();
+    const options = mockGovernorAdaptRoute.mock.calls[0][6] as Record<string, unknown>;
+    expect(options.collectivePlanApplied).toBe(true);
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // REGRESSION 1: Claim in later phase triggers validation / secondary research
 // ─────────────────────────────────────────────────────────────────────────────

@@ -60,6 +60,12 @@ import { incrementActiveSessions, decrementActiveSessions } from "./session-trac
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
 import { EXECUTION_HEARTBEAT_INTERVAL_MS, startExecutionHeartbeat } from "./execution-heartbeat";
 import type { CollectivePlanErrorEvidence } from "./collective-plan-authority";
+import {
+  classifySchedulerGroupDisposition,
+  classifySchedulerPhaseResult,
+  isSatisfiedPrerequisiteAuditEvent,
+  type SchedulerPhaseStatus,
+} from "./phase-scheduler-semantics";
 // Task #1026 — diagnostic-only Runtime Attribution recorder. All entry
 // points are no-ops when RUNTIME_ATTRIBUTION_ENABLED is OFF.
 import { recordPhaseStart as __attribRecordPhaseStart, recordPhaseEnd as __attribRecordPhaseEnd, finalizeAndPersist as __attribFinalize } from "./attribution-recorder";
@@ -11120,7 +11126,7 @@ export interface PhaseControllerResult {
 
 export interface RunSessionToCompletionPhaseEvent {
   phaseId: string;
-  status: "passed" | "hardlocked" | "failed";
+  status: SchedulerPhaseStatus;
   durationMs: number;
   /** Task #765 — number of LLM calls made during this phase (for latency profiling). */
   llmCalls?: number;
@@ -11345,20 +11351,20 @@ export function _computeIsLockContention(nextPhaseIndex: number): boolean {
 
 /**
  * Peer-deferral decision (test-exported mirror of the inline logic in runSessionToCompletionInner).
- * Returns true when every phase attempt was rejected by lock contention AND no phase
- * produced a real result AND no phase failed for a non-contention reason.
+ * Returns true when this owner encountered lock contention and no phase failed for
+ * a non-contention reason. Real progress earlier in the run does not make it safe
+ * to finalize: the contended phase is now owned by a peer executor, so this owner
+ * must yield instead of racing that peer's remaining work/finalization.
  *
- * Guard rationale:
- *  - hadLockContention alone is NOT sufficient: a mixed-failure run (one dep-violation
- *    + one lock-contention, zero passes) must NOT defer, because no peer loop owns it.
- *  - hadAnyNonLockFailure blocks deferral for exactly that mixed case.
+ * A mixed non-lock failure still blocks deferral because no healthy peer handoff can
+ * make a genuinely failed planned phase complete.
  */
 export function _shouldDeferToPeer(
   hadLockContention: boolean,
-  hadAnyRealProgress: boolean,
+  _hadAnyRealProgress: boolean,
   hadAnyNonLockFailure: boolean,
 ): boolean {
-  return hadLockContention && !hadAnyRealProgress && !hadAnyNonLockFailure;
+  return hadLockContention && !hadAnyNonLockFailure;
 }
 
 export async function runSessionToCompletion(
@@ -11950,7 +11956,8 @@ async function runSessionToCompletionInner(
   let _expoDynamicRoute: string[] = [...phaseRoute];
   // Tracks phase IDs that passed this run — for deduplication in the coordinator.
   const _expoCompletedPhaseIds = new Set<string>();
-  // Counts every group iteration (including resume-skipped) for convergence gate.
+  // Counts groups that were actually disposed (durably complete or explicitly
+  // resume-skipped). A merely-attempted/BLOCKED group is never "done".
   let _expoGroupsDoneCount = 0;
   // Prevents the convergence gate from firing more than once.
   let _expoConvergenceRan = false;
@@ -11977,23 +11984,20 @@ async function runSessionToCompletionInner(
   let _hadAnyNonLockFailure = false;   // set true when any phase fails for a non-contention reason (dep-violation etc.)
 
   for (const group of groups) {
-    // Expo Manager: count every iteration (including resume-skipped groups) so
-    // the convergence gate correctly detects when all currently-known work is done.
-    _expoGroupsDoneCount++;
     // Task #1403 CR fix: capture _groupRouteStart BEFORE incrementing
     // _cumulativePhaseCount.  This is the deterministic route offset of the
     // first phase in this group and is used as groupStartIndex below.
     const _groupRouteStart = _cumulativePhaseCount;
     const _groupCumulativeEnd = _cumulativePhaseCount + group.length;
-    if (_groupCumulativeEnd <= _basePhaseIndex) {
-      // All phases in this group are below the session's current index — skip.
-      // Pre-populate the expo completed set so the convergence gate sees phases
-      // completed in prior runs (fixes resume gap: _expoCompletedPhaseIds was
-      // previously empty for all pre-resume work, causing the gate to treat
-      // completed phases as unresolved and incorrectly block certification).
+    const _groupDurablyComplete = group.every((phaseId) => _durablyCompletedPhaseIds.has(phaseId));
+    if (_groupCumulativeEnd <= _basePhaseIndex && (!_collectivePlanRuntime || _groupDurablyComplete)) {
+      // Legacy sessions may still use currentPhaseIndex as their resume receipt.
+      // Collective-plan sessions are stricter: an advanced/stale coordinator index
+      // can never skip a phase without durable canonical completion evidence.
       if (_expoEnabled) {
         for (const _skipPid of group) _expoCompletedPhaseIds.add(_skipPid);
       }
+      _expoGroupsDoneCount++;
       _cumulativePhaseCount = _groupCumulativeEnd;
       continue;
     }
@@ -12026,20 +12030,31 @@ async function runSessionToCompletionInner(
     // wrong protocol phase and corrupting downstream phase execution.
     const groupStartIndex = _groupRouteStart;
 
-    // Partial-group resume guard: if _basePhaseIndex falls inside this group
-    // (i.e. some members were already completed in a prior run), only dispatch
-    // the remaining members.  _effectiveGroup is a suffix of `group`;
-    // _effectiveGroupStart is the route index of its first element.
+    // Resume authority differs by session generation:
+    //   - collective-plan sessions use durable canonical completion receipts;
+    //     currentPhaseIndex is only a coordinator hint and may be stale/ahead.
+    //   - legacy/unplanned sessions retain the historical index-based fallback.
+    // This prevents a coordinator write from silently skipping a planned phase
+    // after an infrastructure fault or mixed parallel-group result.
     const _firstUnexecutedK = Math.max(0, _basePhaseIndex - _groupRouteStart);
-    const _indexEligibleGroup = _firstUnexecutedK > 0 ? group.slice(_firstUnexecutedK) : group;
+    const _indexEligibleGroup = _collectivePlanRuntime
+      ? group
+      : (_firstUnexecutedK > 0 ? group.slice(_firstUnexecutedK) : group);
     const _effectiveGroup = _indexEligibleGroup.filter(
       (phaseId) => !_durablyCompletedPhaseIds.has(phaseId),
     );
     const _effectiveGroupStart = _effectiveGroup.length > 0
       ? _groupRouteStart + group.indexOf(_effectiveGroup[0])
-      : _groupRouteStart + _firstUnexecutedK;
+      : _groupRouteStart + (_collectivePlanRuntime ? group.length : _firstUnexecutedK);
     if (_effectiveGroup.length === 0) {
-      // Durable completion receipts outrank a stale coordinator index.
+      // Durable completion receipts outrank a stale coordinator index. Keep
+      // Expo's completed set aligned with those receipts on coordinator retry.
+      if (_expoEnabled) {
+        for (const _skipPid of group) {
+          if (_durablyCompletedPhaseIds.has(_skipPid)) _expoCompletedPhaseIds.add(_skipPid);
+        }
+      }
+      _expoGroupsDoneCount++;
       continue;
     }
 
@@ -12048,11 +12063,10 @@ async function runSessionToCompletionInner(
     //   1. Acquire the session lock once for the whole group.
     //   2. Dispatch each phase concurrently via advanceSession with
     //      _internalSkipLock=true and an explicit _internalGroupPhaseIndex.
-    //   3. The existing `isStale` check in advanceSessionInner handles any
-    //      concurrent DB write races: the last phase to finish writes the
-    //      highest currentPhaseIndex; earlier finishers see a stale
-    //      refreshedSession and skip the redundant write.
-    //   4. Release the session lock after Promise.all resolves.
+    //   3. Group members never write currentPhaseIndex individually; the group
+    //      coordinator advances it once only after every member is durably
+    //      passed/degraded. A failed member leaves the coordinator index in place.
+    //   4. Release the session lock after Promise.all/serial-tail work resolves.
     //   5. Record telemetry in adaptiveIntelligence.parallelGroupsUsed.
     // If the kill switch is active or group.length === 1 we fall through to
     // the existing serial path below (no behaviour change).
@@ -12102,18 +12116,24 @@ async function runSessionToCompletionInner(
       }
     }
 
-    const runOneSingle = async (phaseId: string) => {
+    const runOneSingle = async (phaseId: string, phaseIdx: number) => {
       const startTs = Date.now();
       const llmCallsBefore = getActiveLlmCallCount();
+      // Serial dispatch must execute the phase selected by the group scheduler,
+      // not whatever stale currentPhaseIndex happens to remain in the session.
+      // _internalGroupStartIndex stays undefined here, so advanceSessionInner
+      // still owns the ordinary serial progress write.
       const result = await advanceSession(
         sessionId, protocol, userInput, provider, userApiKey, inputContentType,
         opts?.imageData, opts?.analysisType, signal,
         undefined, opts?.attachmentDocumentId, opts?.rawUserPrompt,
+        phaseIdx, false, undefined,
       );
       const llmCallsAfter = getActiveLlmCallCount();
+      const executionStatus = classifySchedulerPhaseResult(result);
       return {
         phaseId,
-        status: (result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed") as "passed" | "hardlocked" | "failed",
+        status: executionStatus,
         durationMs: Date.now() - startTs,
         llmCalls: llmCallsAfter - llmCallsBefore,
         hardlocked: result.hardlocked,
@@ -12138,9 +12158,10 @@ async function runSessionToCompletionInner(
         phaseIdx, true, _effectiveGroupStart,
       );
       const llmCallsAfter = getActiveLlmCallCount();
+      const executionStatus = classifySchedulerPhaseResult(result);
       return {
         phaseId,
-        status: (result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed") as "passed" | "hardlocked" | "failed",
+        status: executionStatus,
         durationMs: Date.now() - startTs,
         llmCalls: llmCallsAfter - llmCallsBefore,
         hardlocked: result.hardlocked,
@@ -12260,7 +12281,11 @@ async function runSessionToCompletionInner(
               const _tailPhaseIdx = _effectiveGroupStart + _parallelCount + ki;
               _phaseStartTimes[_parallelCount + ki] = Date.now();
               try {
-                const _tailResult = await runOneSingle(_tailPhaseId);
+                // The outer parallel-group session lock is still held here.
+                // Reuse the group-member execution path so the serial tail bypasses
+                // re-acquiring our own non-reentrant lock and leaves progress writes
+                // to the group coordinator.
+                const _tailResult = await runOneParallel(_tailPhaseId, _tailPhaseIdx);
                 groupResults.push(_tailResult);
                 if (_tailResult.hardlocked) break;
               } catch (tailErr) {
@@ -12320,8 +12345,9 @@ async function runSessionToCompletionInner(
             // groupFinalIndex uses _groupRouteStart + group.length (the full group's
             // terminal route offset) so partial-group resume also advances correctly.
             const anyGroupHardlocked = groupResults.some(r => r.hardlocked);
+            const _coordinatorDisposition = classifySchedulerGroupDisposition(groupResults);
             const groupFinalIndex = _groupRouteStart + group.length;
-            if (!anyGroupHardlocked) {
+            if (!anyGroupHardlocked && _coordinatorDisposition === "continue") {
               try {
                 await storage.updateSessionStatus(sessionId, "in_progress", groupFinalIndex);
                 console.log(`[PARALLEL-DISPATCH] Session ${sessionId}: Coordinator wrote currentPhaseIndex=${groupFinalIndex} after group [${_effectiveGroup.join(", ")}]`);
@@ -12387,9 +12413,11 @@ async function runSessionToCompletionInner(
     // Uses _effectiveGroup (not group) so partial-group resume only executes
     // the phases that are not yet complete, matching the parallel path behaviour.
     if (!useParallel || groupResults.length === 0) {
-    for (const phaseId of _effectiveGroup) {
+    for (let _serialK = 0; _serialK < _effectiveGroup.length; _serialK++) {
+      const phaseId = _effectiveGroup[_serialK];
+      const phaseIdx = _effectiveGroupStart + _serialK;
       try {
-        groupResults.push(await runOneSingle(phaseId));
+        groupResults.push(await runOneSingle(phaseId, phaseIdx));
       } catch (phaseErr: unknown) {
         if (isRetryableTransientInfrastructureError(phaseErr)) {
           throw phaseErr;
@@ -12450,7 +12478,7 @@ async function runSessionToCompletionInner(
         durationMs: r.durationMs,
         llmCalls: r.llmCalls,
       });
-      if (r.status === "passed") {
+      if (r.status === "passed" || r.status === "degraded") {
         _hadAnyRealProgress = true;
         _durablyCompletedPhaseIds.add(r.phaseId);
       }
@@ -12467,6 +12495,51 @@ async function runSessionToCompletionInner(
       }
     }
 
+    const _groupDisposition = classifySchedulerGroupDisposition(groupResults);
+    const _nonLockFailedGroupPhaseIds = groupResults
+      .filter((r) => r.status === "failed" && !r.isLockContention)
+      .map((r) => r.phaseId);
+    const _lockContendedGroupPhaseIds = groupResults
+      .filter((r) => r.isLockContention)
+      .map((r) => r.phaseId);
+
+    if (_groupDisposition === "stop_failure") {
+      // A failed intended phase means the current sealed plan is not complete.
+      // Stop here instead of burning through later groups while repeatedly
+      // dispatching a stale currentPhaseIndex. Finalization/CEA will classify
+      // and, when possible, deliver an honestly-labelled partial advisory.
+      await _persistCollectiveExecutionSnapshot("phase_group_failed", "phase", null);
+      await storage.createAuditLog({
+        sessionId,
+        action: "phase_group_execution_stopped",
+        details: {
+          group: _effectiveGroup,
+          failedPhaseIds: _nonLockFailedGroupPhaseIds,
+          groupStartIndex: _effectiveGroupStart,
+          reason: "non_lock_phase_failure",
+        },
+      }).catch(() => {});
+      break;
+    }
+
+    if (_groupDisposition === "defer_peer") {
+      // Another execution owner has the session lock. Do not count the group as
+      // disposed and do not schedule later dependent groups in this owner.
+      await storage.createAuditLog({
+        sessionId,
+        action: "phase_group_execution_deferred_to_peer",
+        details: {
+          group: _effectiveGroup,
+          contendedPhaseIds: _lockContendedGroupPhaseIds,
+          groupStartIndex: _effectiveGroupStart,
+        },
+      }).catch(() => {});
+      break;
+    }
+
+    // Only a durably disposed group advances the Expo queue counter.
+    _expoGroupsDoneCount++;
+
     await new Promise<void>(resolve => setImmediate(resolve));
 
     // ── Expo Manager: ingest group results and extend route ─────────────────
@@ -12475,7 +12548,9 @@ async function runSessionToCompletionInner(
     if (_expoEnabled) {
       try {
         const _expoAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape ?? {};
-        const _expoPassedIds = groupResults.filter(r => r.status === "passed").map(r => r.phaseId);
+        const _expoPassedIds = groupResults
+          .filter((r) => r.status === "passed" || r.status === "degraded")
+          .map((r) => r.phaseId);
         for (const pid of _expoPassedIds) _expoCompletedPhaseIds.add(pid);
 
         const { onGroupComplete: _expoOGC, runConvergenceGate: _expoRCG } = await import("./expo-manager");
@@ -12801,17 +12876,13 @@ async function runSessionToCompletionInner(
   }
 
   // ── Lock-contention deferral guard ────────────────────────────────────────
-  // Defer to a peer loop (IIFE / auto-run) only when ALL of the following hold:
-  //  1. At least one phase saw the nextPhaseIndex=-1 lock-contention sentinel.
-  //  2. Zero phases passed (no real progress was made).
-  //  3. No phase failed for a non-contention reason (dep-violation, prereq gap,
-  //     etc.) — a mixed-failure run must finalize normally, not skip cleanup.
-  // Without guard #3, a session where one phase sees contention and another sees
-  // a soft failure would incorrectly defer and remain in_progress with no owner.
-  if (_hadLockContention && !_hadAnyRealProgress && !_hadAnyNonLockFailure) {
+  // Once another execution owner holds a planned phase, this owner must not race
+  // it to synthesis/finalization. Prior real progress is compatible with a healthy
+  // handoff; only a genuine non-lock phase failure prevents peer deferral.
+  if (_shouldDeferToPeer(_hadLockContention, _hadAnyRealProgress, _hadAnyNonLockFailure)) {
     console.log(
-      `[RUN-TO-COMPLETION] Session ${sessionId}: all phases had lock contention, ` +
-      `zero phases completed, no non-contention failures — deferring to peer loop`,
+      `[RUN-TO-COMPLETION] Session ${sessionId}: lock contention handed remaining work to a peer; ` +
+      `no non-contention phase failure observed — deferring without finalization`,
     );
     clearSessionCache(sessionId);
     return { finalized: false, hardlocked: false, deferredToPeer: true, phaseEvents };
@@ -12990,10 +13061,11 @@ export async function advanceSession(
    *  When omitted (backward-compat callers) `userInput` is used as the fallback. */
   rawUserPrompt?: string,
   /**
-   * Task #1403 — internal-only: when set, this phase index is used instead of
-   * `session.currentPhaseIndex` for phase selection. ONLY used by the parallel
-   * group dispatcher in `runSessionToCompletionInner`. Must never be set by
-   * external callers (routes, tests, etc.).
+   * Task #1403 / collective scheduler fix — internal-only: when set, this
+   * phase index is used instead of `session.currentPhaseIndex` for phase
+   * selection. The unified run-to-completion scheduler supplies it for both
+   * serial and parallel group members so a blocked/stale coordinator index can
+   * never cause the wrong phase to execute. External callers must not set it.
    */
   _internalGroupPhaseIndex?: number,
   /**
@@ -13082,7 +13154,7 @@ async function advanceSessionInner(
   attachmentDocumentId?: number,
   /** Task #1325E — raw pre-enrichment prompt; see advanceSession JSDoc. */
   rawUserPrompt?: string,
-  /** Task #1403 — explicit phase index override for parallel group dispatch. */
+  /** Internal explicit phase index selected by the run-to-completion scheduler. */
   _internalGroupPhaseIndex?: number,
   /**
    * Task #1573 — route index of the first phase in the current parallel group.
@@ -13513,10 +13585,11 @@ async function advanceSessionInner(
     ? sessionPhaseRoute.map(id => allPhasesById.get(id)).filter(Boolean) as typeof allPhases
     : allPhases;
 
-  // Task #1403: when parallel group dispatch provides an explicit phase index,
-  // use it instead of session.currentPhaseIndex. The group coordinator (in
-  // runSessionToCompletionInner) holds the session lock for the whole group and
-  // will write the final currentPhaseIndex after all members complete.
+  // The run-to-completion scheduler supplies an explicit phase index for both
+  // serial and parallel dispatch so phase selection follows the scheduler's
+  // intended ticket rather than a potentially stale session.currentPhaseIndex.
+  // Only a true parallel group (identified separately by groupStartIndex)
+  // delegates its progress write to the group coordinator.
   const currentPhaseIndex =
     _internalGroupPhaseIndex !== undefined
       ? _internalGroupPhaseIndex
@@ -13661,18 +13734,9 @@ async function advanceSessionInner(
   // runtime was always going to skip; otherwise a single domain-hard
   // exclusion (e.g. phase_15b for personal_advisory_reflection) cascades
   // into BLOCKED for every dependent phase and forces FAILED_PHASE_GATE.
-  const SATISFIED_PREREQ_ACTIONS = new Set([
-    "phase_passed",
-    "phase_skipped_irrelevant",
-    "phase_skipped_sufficiency",
-    "phase_skipped_psych_irrelevant",
-    "route_contamination_blocked",
-    "phase_skipped_governor",
-    "phase_skipped_pre_governor",
-  ]);
   const passedPhaseIds = new Set(
     priorLogs
-      .filter(l => SATISFIED_PREREQ_ACTIONS.has(l.action))
+      .filter((l) => isSatisfiedPrerequisiteAuditEvent(l))
       .map(l => l.details?.phaseId)
       .filter(Boolean)
   );
@@ -17320,7 +17384,9 @@ async function advanceSessionInner(
   // stale-execution guard here would silently drop logPhaseCompletionSignal,
   // progressiveDecisionStateMerge, and all other per-phase audit writes for the
   // "late-finishing" phase in the group.
-  const isStale = _internalGroupPhaseIndex === undefined
+  const _coordinatorOwnsProgress =
+    _internalGroupPhaseIndex !== undefined && _internalGroupStartIndex !== undefined;
+  const isStale = !_coordinatorOwnsProgress
     && !!refreshedSession
     && (refreshedSession.currentPhaseIndex ?? 0) > currentPhaseIndex;
   if (isStale) {
@@ -17336,7 +17402,7 @@ async function advanceSessionInner(
     // Non-terminal lifecycle transitions still write directly (via helper).
     if (isHardlocked && legacyTerminalWriteShouldBypass()) {
       // V2 active: defer hardlocked status write to the V2 chokepoint.
-    } else if (_internalGroupPhaseIndex !== undefined && !isHardlocked) {
+    } else if (_coordinatorOwnsProgress && !isHardlocked) {
       // Task #1403: parallel group mode — skip currentPhaseIndex write for
       // successful phases. The group coordinator writes the consolidated
       // currentPhaseIndex (groupStartIndex + groupSize) after Promise.all
@@ -17652,10 +17718,16 @@ function buildEcpeSummary(ecpeReports: Array<{ evidenceId: number; sourceType: s
 }
 
 async function logPhaseCompletionSignal(sessionId: number, signal: PhaseCompletionSignal): Promise<void> {
+  const phaseElapsedMs = Number.isFinite(signal.started) && Number.isFinite(signal.finished)
+    ? Math.max(0, signal.finished - signal.started)
+    : null;
   await storage.createAuditLog({
     sessionId,
     action: "phase_completion_signal",
-    details: signal as unknown as Record<string, unknown>,
+    details: {
+      ...(signal as unknown as Record<string, unknown>),
+      phaseElapsedMs,
+    },
   });
 }
 

@@ -19,13 +19,17 @@ describe("collective route adaptation", () => {
     expect(adapted).toContain("phase_13");
   });
 
-  it("runtime evidence may add newly material perspectives but cannot remove the sealed plan", () => {
+  it("does not let generated phase prose self-authorize optional additions to a sealed collective plan", () => {
     const input = "Explain why my database migration is deadlocking.";
     const planned = buildCollectivePhasePlan({ input });
+    expect(planned.phaseIds).not.toContain("phase_7");
+    expect(planned.phaseIds).not.toContain("phase_8");
+    expect(planned.phaseIds).not.toContain("phase_12");
+
     const completed = new Set([planned.phaseIds[0]]);
     const adaptation = evaluateRouteAdaptation(
       planned.phaseIds[0],
-      "The deployment also faces an unresolved privacy compliance risk and ambiguous legal obligations.",
+      "Write a report for our platform using a persuasive brand tone and public-facing distribution plan.",
       planned.phaseIds,
       completed,
       "standard",
@@ -33,9 +37,24 @@ describe("collective route adaptation", () => {
     );
 
     expect(adaptation.removed).toEqual([]);
+    expect(adaptation.added).toEqual([]);
     const result = applyRouteAdaptation(planned.phaseIds, adaptation, completed);
-    for (const phaseId of planned.phaseIds) expect(result).toContain(phaseId);
-    expect(result).toContain("phase_4");
+    expect(result).toEqual(planned.phaseIds);
+  });
+
+  it("still allows legacy/non-collective adaptation to discover newly material optional phases", () => {
+    const input = "Explain why my database migration is deadlocking.";
+    const planned = buildCollectivePhasePlan({ input });
+    const adaptation = evaluateRouteAdaptation(
+      planned.phaseIds[0],
+      "Write a report for our platform using a persuasive brand tone and public-facing distribution plan.",
+      planned.phaseIds,
+      new Set([planned.phaseIds[0]]),
+      "standard",
+      { originalInput: input, collectivePlanApplied: false },
+    );
+
+    expect(adaptation.added).toEqual(expect.arrayContaining(["phase_7", "phase_8", "phase_12"]));
   });
 
   it("keeps closing phases at the tail after additions", () => {
