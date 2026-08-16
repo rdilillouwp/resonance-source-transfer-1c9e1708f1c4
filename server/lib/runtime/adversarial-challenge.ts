@@ -143,10 +143,19 @@ function validateFragility(raw: unknown): AssumedFragility | null {
   };
 }
 
+function throwIfAdversarialAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  if (signal.reason instanceof Error) throw signal.reason;
+  const error = new Error("Adversarial challenge aborted");
+  error.name = "AbortError";
+  throw error;
+}
+
 export async function runAdversarialChallenge(
   userInput: string,
   problemModel: ProblemModel,
   hypothesisResult: HypothesisGenerationResult,
+  signal?: AbortSignal,
 ): Promise<AdversarialChallengeResult> {
   const leadingHyp = hypothesisResult.hypotheses.find(
     h => h.id === hypothesisResult.selectedLeading
@@ -191,6 +200,7 @@ export async function runAdversarialChallenge(
     // model samples; coalescing two concurrent probes would weaken the
     // protocol by reusing one execution as if it were two perspectives.
     noCoalesce: true,
+    signal,
   });
 
   // Task #856: aggregate provider receipts across primary + all multi-angle calls.
@@ -245,7 +255,7 @@ export async function runAdversarialChallenge(
     const ALL_REQUIRED_TYPES: MultiAngleAttackType[] = ["contradiction_injection", "hidden_variable_attack", "incentive_misalignment", "data_integrity_attack"];
 
     const multiAngleReceipts: string[] = [];
-    const leadingAttacks = await runMultiAngleAttacks(userInput, problemModel, leadingHyp, hypothesisResult);
+    const leadingAttacks = await runMultiAngleAttacks(userInput, problemModel, leadingHyp, hypothesisResult, signal);
     allAttacks.push(...leadingAttacks.attacks);
     perHypothesisComplete.push(leadingAttacks.all_attack_types_present);
     if (leadingAttacks.providerReceipts) {
@@ -261,7 +271,7 @@ export async function runAdversarialChallenge(
     );
     for (const competitor of strongCompetitors.slice(0, 2)) {
       try {
-        const competitorAttacks = await runMultiAngleAttacks(userInput, problemModel, competitor, hypothesisResult);
+        const competitorAttacks = await runMultiAngleAttacks(userInput, problemModel, competitor, hypothesisResult, signal);
         allAttacks.push(...competitorAttacks.attacks);
         perHypothesisComplete.push(competitorAttacks.all_attack_types_present);
         if (competitorAttacks.providerReceipts) {
@@ -271,7 +281,8 @@ export async function runAdversarialChallenge(
         if (!competitorAttacks.all_attack_types_present) {
           console.warn(`[adversarial-challenge] Competitor ${competitor.id} missing attack types: ${competitorAttacks.missing_attack_types.join(", ")}`);
         }
-      } catch {
+      } catch (error) {
+        throwIfAdversarialAborted(signal);
         perHypothesisComplete.push(false);
         console.warn(`[adversarial-challenge] Multi-angle attacks failed for competitor ${competitor.id}`);
       }
@@ -299,6 +310,7 @@ export async function runAdversarialChallenge(
       challengeImpactedDownstream = true;
     }
   } catch (maErr: unknown) {
+    throwIfAdversarialAborted(signal);
     const maErrMsg = maErr instanceof Error ? maErr.message : String(maErr);
     console.error("[adversarial-challenge] Multi-angle attacks failed:", maErrMsg);
     const ALL_REQUIRED_TYPES_ERR: MultiAngleAttackType[] = ["contradiction_injection", "hidden_variable_attack", "incentive_misalignment", "data_integrity_attack"];
@@ -524,7 +536,9 @@ async function runMultiAngleAttacks(
   problemModel: ProblemModel,
   leadingHyp: Hypothesis,
   hypothesisResult: HypothesisGenerationResult,
+  signal?: AbortSignal,
 ): Promise<MultiAngleAdversarialResult> {
+  throwIfAdversarialAborted(signal);
   const otherHyps = hypothesisResult.hypotheses
     .filter(h => h.id !== leadingHyp.id)
     .map(h => `[${h.id}] ${h.label}: ${h.summary}`)
@@ -557,6 +571,7 @@ async function runMultiAngleAttacks(
     skipInspection: true,
     // Task #907 — multi-angle attacks must remain independent samples.
     noCoalesce: true,
+    signal,
   });
 
   let parsed: { attacks?: unknown[] };

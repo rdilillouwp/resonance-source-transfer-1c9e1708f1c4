@@ -99,6 +99,7 @@ export async function generateHypotheses(
   userInput: string,
   problemModel: ProblemModel,
   maxHypotheses: number,
+  signal?: AbortSignal,
 ): Promise<HypothesisGenerationResult> {
   const requiredMinimum = Math.max(2, Math.min(maxHypotheses, 4));
   const modelContext = [
@@ -122,6 +123,7 @@ export async function generateHypotheses(
     ],
     maxTokens: 3000,
     skipInspection: true,
+    signal,
   });
 
   // Task #856: capture provider receipt up-front so it survives every

@@ -63,6 +63,7 @@ export type CollectivePhaseSource =
   | "collective_required"
   | "material_relevance"
   | "runtime_materiality"
+  | "legacy_phase_route_recovery"
   | "decision_overlay"
   | "psychological_overlay"
   | "explicit_full_protocol";

@@ -76,6 +76,23 @@ describe("collective plan runtime authority", () => {
   });
 
 
+  it("uses phaseStatus=degraded as degradation evidence only after canonical completion", () => {
+    const facts = deriveCollectiveExecutionFacts(
+      [
+        { phaseId: "phase_10", status: "passed", terminalAttemptStatus: "canonical", attemptOrdinal: 1 },
+        { phaseId: "phase_11", status: "passed", terminalAttemptStatus: null, attemptOrdinal: 1 },
+      ],
+      [
+        { action: "phase_passed", details: { phaseId: "phase_10", phaseStatus: "degraded", retries: 2 } },
+        { action: "phase_passed", details: { phaseId: "phase_11", phaseStatus: "degraded", retries: 2 } },
+      ],
+    );
+    expect(facts.completedPhaseIds).toEqual(["phase_10"]);
+    expect(facts.degradedPhaseIds).toEqual(["phase_10"]);
+    expect(facts.failedPhaseIds).toEqual([]);
+    expect(facts.rawPhasePassedEventCount).toBe(2);
+  });
+
   it("treats a post-semantic PARTIAL receipt as completed-with-degradation", () => {
     const facts = deriveCollectiveExecutionFacts(
       [

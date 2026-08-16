@@ -132,7 +132,7 @@ function validateCausalLink(raw: unknown): CausalLink | null {
   };
 }
 
-export async function buildProblemModel(userInput: string): Promise<ProblemModel> {
+export async function buildProblemModel(userInput: string, signal?: AbortSignal): Promise<ProblemModel> {
   const truncatedInput = userInput.slice(0, 4000);
 
   const result = await callModel({
@@ -144,6 +144,7 @@ export async function buildProblemModel(userInput: string): Promise<ProblemModel
     ],
     maxTokens: 2000,
     skipInspection: true,
+    signal,
   });
 
   let parsed: RawProblemModelResponse;

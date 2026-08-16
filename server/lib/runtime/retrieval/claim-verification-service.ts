@@ -196,13 +196,30 @@ function buildVerificationUnits(claim: ClaimRegistryEntry): VerificationUnit[] {
     .map(p => ({ parentClaimId: claim.claim_id, text: p.text, isSplitPart: true }));
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<Response> {
+function throwIfParentAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  if (signal.reason instanceof Error) throw signal.reason;
+  const error = new Error("Operation aborted");
+  error.name = "AbortError";
+  throw error;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  ms: number,
+  parentSignal?: AbortSignal,
+): Promise<Response> {
+  throwIfParentAborted(parentSignal);
   const controller = new AbortController();
+  const onParentAbort = () => controller.abort(parentSignal?.reason);
+  if (parentSignal) parentSignal.addEventListener("abort", onParentAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), ms);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(timer);
+    if (parentSignal) parentSignal.removeEventListener("abort", onParentAbort);
   }
 }
 
@@ -220,7 +237,7 @@ interface ClaimSearchResult {
   outcome: ClaimSearchOutcome;
 }
 
-async function searchForClaim(claimText: string): Promise<ClaimSearchResult> {
+async function searchForClaim(claimText: string, signal?: AbortSignal): Promise<ClaimSearchResult> {
   const exaKey = process.env.AI_INTEGRATIONS_EXA_API_KEY ?? process.env.EXA_API_KEY ?? null;
   const query = claimText.slice(0, 300);
   // Track whether any provider FAILED (threw or returned a non-2xx) as distinct
@@ -244,6 +261,7 @@ async function searchForClaim(claimText: string): Promise<ClaimSearchResult> {
           }),
         },
         3000,
+        signal,
       );
       if (resp.ok) {
         const data = await resp.json() as {
@@ -259,6 +277,7 @@ async function searchForClaim(claimText: string): Promise<ClaimSearchResult> {
         retrievalErrored = true;
       }
     } catch {
+      throwIfParentAborted(signal);
       // Provider threw (network/timeout/abort) — a retrieval failure, not a
       // clean "no results". Fall through to DuckDuckGo but remember the failure.
       retrievalErrored = true;
@@ -270,6 +289,7 @@ async function searchForClaim(claimText: string): Promise<ClaimSearchResult> {
       `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`,
       { method: "GET" },
       3000,
+      signal,
     );
     if (resp.ok) {
       const data = await resp.json() as {
@@ -286,6 +306,7 @@ async function searchForClaim(claimText: string): Promise<ClaimSearchResult> {
       retrievalErrored = true;
     }
   } catch {
+    throwIfParentAborted(signal);
     // Provider threw — retrieval failure (see above).
     retrievalErrored = true;
   }
@@ -302,10 +323,11 @@ async function searchForClaim(claimText: string): Promise<ClaimSearchResult> {
  * found nothing. This preserves the retrieval_error vs no_results distinction
  * end-to-end: a retry that also fails is still reported as retrieval_error.
  */
-async function searchForClaimWithRetry(claimText: string): Promise<ClaimSearchResult> {
-  const first = await searchForClaim(claimText);
+async function searchForClaimWithRetry(claimText: string, signal?: AbortSignal): Promise<ClaimSearchResult> {
+  const first = await searchForClaim(claimText, signal);
   if (first.outcome !== "retrieval_error") return first;
-  return searchForClaim(claimText);
+  throwIfParentAborted(signal);
+  return searchForClaim(claimText, signal);
 }
 
 type VerificationVerdict = "SUPPORTED" | "CONTRADICTED" | "INSUFFICIENT_EVIDENCE";
@@ -322,9 +344,13 @@ interface ClaimAssessmentResult {
 async function assessClaimAgainstSources(
   claimText: string,
   sources: string,
+  parentSignal?: AbortSignal,
 ): Promise<ClaimAssessmentResult> {
   try {
+    throwIfParentAborted(parentSignal);
     const controller = new AbortController();
+    const onParentAbort = () => controller.abort(parentSignal?.reason);
+    if (parentSignal) parentSignal.addEventListener("abort", onParentAbort, { once: true });
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const result = await callModel({
@@ -375,8 +401,13 @@ async function assessClaimAgainstSources(
       return { verdict, rationale };
     } finally {
       clearTimeout(timer);
+      if (parentSignal) parentSignal.removeEventListener("abort", onParentAbort);
     }
   } catch (err) {
+    // A parent cognitive timeout is cancellation authority, not a retriable
+    // "insufficient evidence" result. Propagate it so the enclosing pipeline
+    // stops spending provider calls immediately.
+    throwIfParentAborted(parentSignal);
     const isTransient = err instanceof Error && (err.name === "AbortError" || /timeout|network|fetch/i.test(err.message));
     return { verdict: "INSUFFICIENT_EVIDENCE", transientError: isTransient };
   }
@@ -391,10 +422,12 @@ async function assessClaimAgainstSources(
 async function assessClaimAgainstSourcesWithRetry(
   claimText: string,
   sources: string,
+  signal?: AbortSignal,
 ): Promise<ClaimAssessmentResult> {
-  const first = await assessClaimAgainstSources(claimText, sources);
+  const first = await assessClaimAgainstSources(claimText, sources, signal);
   if (!first.transientError) return first;
-  return assessClaimAgainstSources(claimText, sources);
+  throwIfParentAborted(signal);
+  return assessClaimAgainstSources(claimText, sources, signal);
 }
 
 export interface ClaimVerificationSummary {
@@ -448,6 +481,7 @@ export function demoteUserStatedClaims(registry: ClaimRegistry): ClaimRegistry {
 export async function verifyClaimsAgainstSources(
   registry: ClaimRegistry,
   sessionId: number,
+  signal?: AbortSignal,
 ): Promise<{ registry: ClaimRegistry; summary: ClaimVerificationSummary }> {
   // Task #2261: raised from 12000 -> 45000 to accommodate the one-retry
   // policy on both the search and assessment calls without starving the
@@ -475,6 +509,7 @@ export async function verifyClaimsAgainstSources(
   const claimsChecked = allUnits.length;
 
   for (const unit of allUnits) {
+    throwIfParentAborted(signal);
     const elapsed = Date.now() - t0;
     if (elapsed >= TOTAL_BUDGET_MS) {
       // Task #2261 fail-closed requirement: a claim that never got verified
@@ -530,7 +565,7 @@ export async function verifyClaimsAgainstSources(
     }
 
     try {
-      const searchResult = await searchForClaimWithRetry(unit.text);
+      const searchResult = await searchForClaimWithRetry(unit.text, signal);
       const sources = searchResult.text;
 
       if (!sources) {
@@ -548,7 +583,7 @@ export async function verifyClaimsAgainstSources(
         continue;
       }
 
-      const assessment = await assessClaimAgainstSourcesWithRetry(unit.text, sources);
+      const assessment = await assessClaimAgainstSourcesWithRetry(unit.text, sources, signal);
 
       if (assessment.verdict === "SUPPORTED") {
         // Precedence across sibling units of the same compound claim must be
@@ -586,6 +621,9 @@ export async function verifyClaimsAgainstSources(
         insufficient++;
       }
     } catch (err) {
+      // Parent cognitive/session cancellation is authoritative. Do not convert
+      // it into a claim-level retrieval failure and keep spending work.
+      throwIfParentAborted(signal);
       console.warn(
         `[CLAIM-VERIFY] Session ${sessionId}: claim ${unit.parentClaimId} error (non-blocking):`,
         err instanceof Error ? err.message : String(err),

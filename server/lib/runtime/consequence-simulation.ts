@@ -98,12 +98,22 @@ Return ONLY valid JSON:
   }
 }`;
 
+function throwIfConsequenceAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  if (signal.reason instanceof Error) throw signal.reason;
+  const error = new Error("Consequence simulation aborted");
+  error.name = "AbortError";
+  throw error;
+}
+
 export async function generateConsequenceSimulation(
   userInput: string,
   problemModel: ProblemModel | null,
   hypothesisResult: HypothesisGenerationResult | null,
   metaConclusion?: string | null,
+  signal?: AbortSignal,
 ): Promise<ConsequenceSimulationResult> {
+  throwIfConsequenceAborted(signal);
   if (!hypothesisResult || hypothesisResult.hypotheses.length === 0) {
     if (metaConclusion) {
       const simulations: ConsequenceSimulation[] = [];
@@ -112,10 +122,11 @@ export async function generateConsequenceSimulation(
       // also surfaces upstream calls in the validation attestation.
       const metaOnlyReceipts: string[] = [];
       try {
-        const sim = await simulateForMetaConclusion(userInput, problemModel, metaConclusion);
+        const sim = await simulateForMetaConclusion(userInput, problemModel, metaConclusion, signal);
         simulations.push(sim);
         if (sim._providerReceipt) metaOnlyReceipts.push(sim._providerReceipt);
       } catch (err: unknown) {
+        throwIfConsequenceAborted(signal);
         const errMsg = err instanceof Error ? err.message : String(err);
         blockers.push(`Meta-conclusion simulation failed: ${errMsg.slice(0, 200)}`);
       }
@@ -145,10 +156,11 @@ export async function generateConsequenceSimulation(
 
   if (leadingHyp) {
     try {
-      const sim = await simulateForHypothesis(userInput, problemModel, leadingHyp);
+      const sim = await simulateForHypothesis(userInput, problemModel, leadingHyp, signal);
       simulations.push(sim);
       if (sim._providerReceipt) aggregatedReceipts.push(sim._providerReceipt);
     } catch (err: unknown) {
+      throwIfConsequenceAborted(signal);
       const errMsg = err instanceof Error ? err.message : String(err);
       blockers.push(`Simulation failed for ${leadingHyp.id}: ${errMsg.slice(0, 200)}`);
     }
@@ -161,10 +173,11 @@ export async function generateConsequenceSimulation(
     );
     for (const hyp of otherStrong.slice(0, 2)) {
       try {
-        const sim = await simulateForHypothesis(userInput, problemModel, hyp);
+        const sim = await simulateForHypothesis(userInput, problemModel, hyp, signal);
         simulations.push(sim);
         if (sim._providerReceipt) aggregatedReceipts.push(sim._providerReceipt);
       } catch (err: unknown) {
+        throwIfConsequenceAborted(signal);
         const errMsg = err instanceof Error ? err.message : String(err);
         blockers.push(`Simulation failed for ${hyp.id}: ${errMsg.slice(0, 200)}`);
       }
@@ -173,10 +186,11 @@ export async function generateConsequenceSimulation(
 
   if (metaConclusion) {
     try {
-      const metaSim = await simulateForMetaConclusion(userInput, problemModel, metaConclusion);
+      const metaSim = await simulateForMetaConclusion(userInput, problemModel, metaConclusion, signal);
       simulations.push(metaSim);
       if (metaSim._providerReceipt) aggregatedReceipts.push(metaSim._providerReceipt);
     } catch (err: unknown) {
+      throwIfConsequenceAborted(signal);
       const errMsg = err instanceof Error ? err.message : String(err);
       blockers.push(`Meta-conclusion simulation failed: ${errMsg.slice(0, 200)}`);
     }
@@ -199,7 +213,9 @@ async function simulateForHypothesis(
   userInput: string,
   problemModel: ProblemModel | null,
   hypothesis: Hypothesis,
+  signal?: AbortSignal,
 ): Promise<ConsequenceSimulation> {
+  throwIfConsequenceAborted(signal);
   const constraints = problemModel?.constraints.join("; ") || "none stated";
   const failureModes = problemModel?.failureModes.join("; ") || "none stated";
 
@@ -224,6 +240,7 @@ async function simulateForHypothesis(
     ],
     maxTokens: 1500,
     skipInspection: true,
+    signal,
   });
 
   let parsed: RawConsequenceResponse;
@@ -284,7 +301,9 @@ async function simulateForMetaConclusion(
   userInput: string,
   problemModel: ProblemModel | null,
   metaConclusion: string,
+  signal?: AbortSignal,
 ): Promise<ConsequenceSimulation> {
+  throwIfConsequenceAborted(signal);
   const constraints = problemModel?.constraints.join("; ") || "none stated";
   const failureModes = problemModel?.failureModes.join("; ") || "none stated";
 
@@ -306,6 +325,7 @@ async function simulateForMetaConclusion(
     ],
     maxTokens: 1500,
     skipInspection: true,
+    signal,
   });
 
   let parsed: RawConsequenceResponse;

@@ -18,9 +18,13 @@ vi.mock("../../server/lib/runtime/inevitable-decision-mode", () => ({
   createInactiveMode: vi.fn().mockReturnValue({ active: false }),
 }));
 
-vi.mock("../../server/lib/runtime/phase-classification", () => ({
-  parseAtomicConstraints: vi.fn().mockReturnValue([]),
-}));
+vi.mock("../../server/lib/runtime/phase-classification", async (importOriginal) => {
+  const actual = await importOriginal() as Record<string, unknown>;
+  return {
+    ...actual,
+    parseAtomicConstraints: vi.fn().mockReturnValue([]),
+  };
+});
 
 // ─── Fix A mocks ──────────────────────────────────────────────────────────────
 

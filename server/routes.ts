@@ -238,14 +238,25 @@ async function persistCollectiveRouteAuthority(input: {
   removedUnauthorizedPhaseIds: string[];
 }> {
   const {
+    createCollectivePlanSeal,
     extendCollectivePhasePlan,
     readCollectivePhasePlan,
+    readCollectivePlanSeal,
     reconcilePhaseRouteToCollectivePlan,
+    verifyCollectivePlanSeal,
   } = await import("./lib/runtime/collective-plan-authority");
 
   const session = await storage.getSession(input.sessionId);
+  const _planRequired = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)
+    ?.collectivePlanRequired === true;
   let plan = input.planOverride ?? readCollectivePhasePlan(session?.adaptiveIntelligence);
+  let planSeal = readCollectivePlanSeal(session?.adaptiveIntelligence);
   if (!plan) {
+    if (_planRequired) {
+      throw new Error(
+        `[COLLECTIVE_PLAN_ROUTE_WRITE_BLOCKED] session=${input.sessionId} requires a persisted collective plan`,
+      );
+    }
     await storage.updateSessionPhaseRoute(input.sessionId, input.candidatePhaseIds);
     return {
       phaseIds: [...input.candidatePhaseIds],
@@ -253,6 +264,32 @@ async function persistCollectiveRouteAuthority(input: {
       addedPhaseIds: [],
       removedUnauthorizedPhaseIds: [],
     };
+  }
+
+  // Any session that already has a collective plan must also carry a valid
+  // membership/order seal before another route writer can touch phase_route.
+  // Legacy sessions are sealed from the exact existing plan; new sessions mark
+  // collectivePlanRequired=true and are blocked at execution entry if this
+  // proof is ever absent or invalid.
+  if (!planSeal) {
+    if (_planRequired) {
+      throw new Error(
+        `[COLLECTIVE_PLAN_ROUTE_WRITE_BLOCKED] session=${input.sessionId} requires its original collective plan seal`,
+      );
+    }
+    planSeal = createCollectivePlanSeal(plan, "existing_plan_recovery");
+    await storage.updateSessionAdaptiveIntelligence(input.sessionId, {
+      collectivePlanId: planSeal.planId,
+      collectivePlanSeal: planSeal as unknown as Record<string, unknown>,
+      collectivePlanRecovered: true,
+      collectivePlanRecoveredFrom: "adaptiveIntelligence.collectivePhasePlan",
+    });
+  }
+  const sealVerification = verifyCollectivePlanSeal(plan, planSeal);
+  if (!sealVerification.valid) {
+    throw new Error(
+      `[COLLECTIVE_PLAN_SEAL_INVALID] session=${input.sessionId}: ${sealVerification.errors.join("; ")}`,
+    );
   }
 
   const sealed = new Set(plan.phaseIds);
@@ -271,8 +308,12 @@ async function persistCollectiveRouteAuthority(input: {
       candidatePhaseIds: input.candidatePhaseIds,
     });
     addedPhaseIds = requested.filter((phaseId) => !sealed.has(phaseId));
+    const extensionSeal = createCollectivePlanSeal(plan, "runtime_materiality_extension");
+    planSeal = extensionSeal;
     await storage.updateSessionAdaptiveIntelligence(input.sessionId, {
       collectivePhasePlan: plan as unknown as Record<string, unknown>,
+      collectivePlanId: extensionSeal.planId,
+      collectivePlanSeal: extensionSeal as unknown as Record<string, unknown>,
     });
   }
 
@@ -292,6 +333,8 @@ async function persistCollectiveRouteAuthority(input: {
       orderMismatch: reconciliation.orderMismatch,
       exactMatch: reconciliation.exactMatch,
       authoritativePhaseIds: reconciliation.phaseIds,
+      collectivePlanId: planSeal.planId,
+      collectivePlanSeal: planSeal,
     },
   }).catch(() => {});
 
@@ -15779,6 +15822,51 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       try {
+        // Collective execution authority: seal the deterministic plan inside the
+        // same transaction that creates the session.  phase_route and the plan
+        // therefore cannot diverge, and cognitive/provider work can never begin
+        // while the authoritative ticket exists only in local memory.
+        if (!_collectivePlan) {
+          throw new Error("[COLLECTIVE_PLAN_CREATION_BLOCKED] deterministic collective plan is missing");
+        }
+        const {
+          createCollectivePlanSeal,
+          deriveCollectivePlanExecutionSnapshot,
+          reconcilePhaseRouteToCollectivePlan,
+        } = await import("./lib/runtime/collective-plan-authority");
+        const _creationRouteReconciliation = reconcilePhaseRouteToCollectivePlan(phaseRoute, _collectivePlan);
+        if (_creationRouteReconciliation.drifted) {
+          routeRationale.push(
+            `[COLLECTIVE-PLAN] Session creation route reconciled to sealed plan: ` +
+            `added=${_creationRouteReconciliation.addedByAuthority.join(",") || "none"}; ` +
+            `removed=${_creationRouteReconciliation.removedByAuthority.join(",") || "none"}; ` +
+            `orderMismatch=${_creationRouteReconciliation.orderMismatch}`,
+          );
+        }
+        phaseRoute = _creationRouteReconciliation.phaseIds;
+        const _collectivePlanSeal = createCollectivePlanSeal(_collectivePlan, "session_creation");
+        const _initialCollectivePlanExecution = deriveCollectivePlanExecutionSnapshot({
+          plan: _collectivePlan,
+          completedPhaseIds: [],
+          degradedPhaseIds: [],
+          failedPhaseIds: [],
+          rawPhasePassedEventCount: 0,
+          rerunCount: 0,
+          source: "session_creation_plan_seal",
+          capturedAt: _collectivePlanSeal.sealedAt,
+        });
+        const _initialAdaptiveIntelligence: AdaptiveIntelligenceShape = {
+          activeCapabilitySet: (_activeCapabilitySet ?? null) as unknown as Record<string, unknown> | null,
+          collectivePhasePlan: _collectivePlan as unknown as Record<string, unknown>,
+          collectivePlanId: _collectivePlanSeal.planId,
+          collectivePlanSeal: _collectivePlanSeal as unknown as Record<string, unknown>,
+          collectivePlanRequired: true,
+          collectivePlanRecovered: false,
+          collectivePlanRecoveredFrom: null,
+          collectivePlanExecution: _initialCollectivePlanExecution as unknown as Record<string, unknown>,
+          collectivePlanExecutionStatus: _initialCollectivePlanExecution.status,
+        };
+
         // Task #766: respect account-wide default for public visibility on new sessions.
         const accountDefaultPublic = authAccount?.id
           ? await storage.getAccountDefaultSessionPublic(authAccount.id).catch(() => true)
@@ -15813,6 +15901,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             runMode: null,
             isPublic: accountDefaultPublic,
             reasoningEscalationOptIn,
+            adaptiveIntelligence: _initialAdaptiveIntelligence,
             ..._isBenchmarkInvite ? { benchmarkEligible: true } : {},
           },
           {
@@ -15829,6 +15918,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               complexityTier: detected.complexityTier,
               routeDepthLabel: detected.routeDepthLabel,
               routeMutationLog: detected.routeMutationLog,
+              collectivePlanId: _collectivePlanSeal.planId,
+              collectivePlanSeal: _collectivePlanSeal,
+              collectivePlanExecutionStatus: _initialCollectivePlanExecution.status,
               routeTrace: {
                 routeCandidate: detected.complexityTier,
                 routeFinal: routeProfile,
@@ -15897,41 +15989,73 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         ...(_promptHashForSession ? { promptHash: _promptHashForSession } : {}),
       }).catch(err => console.error(`[PUBLIC RUN] Failed to persist inputContentType/promptHash for session ${session.id}:`, err));
 
-      // ── Task #2214 (Slice 2): persist the active-capability set (carrier) ────
-      // Flag OFF ⇒ `_activeCapabilitySet` is null and this block is skipped, so
-      // `adaptiveIntelligence.activeCapabilitySet` is never written. Flag ON ⇒
-      // persist the capped set UNCONDITIONALLY. This is the carrier contract
-      // (task #2214 lines 24-26): this handler is the SOLE writer of
-      // `adaptiveIntelligence.activeCapabilitySet`, and Slices 3 (merged document)
-      // and 4 (synthesis) only READ it. Gating the write on route widening would
-      // leave a composite-but-route-locked session (express/psych-pure/ethics-locked)
-      // with a null carrier, so a downstream reader would silently fall back to the
-      // legacy/null active view. Route widening is a SEPARATE concern (handled above);
-      // the active-set-aware consumers key their phase expectations off
-      // `session.phaseRoute` (the real executed union), not this carrier's family list.
-      if (_activeCapabilitySet) {
-        const { patchAdaptiveIntelligence } = await import("./lib/runtime/execution-context");
-        // Task #2214 (Slice 2): the active-capability set is a DURABLE CARRIER read by
-        // active-set-aware consumers that run later in THIS request — the cross-phase
-        // referee snapshot, phase-controller coverage, finalization-gate, and the ECPE
-        // credibility engine read it back from the persisted adaptiveIntelligence blob
-        // (they have no access to this in-scope local). AWAIT the write so the carrier
-        // is durably committed before execution begins; without the await the flag-ON
-        // path can race a consumer read and silently degrade to the null/legacy active
-        // view. This is a single, disjoint key, and updateSessionAdaptiveIntelligence
-        // merges at the DB level (atomic JSONB `||`, Task #1485), so concurrent writers
-        // in this handler neither clobber nor are clobbered by it regardless of order.
-        // Non-fatal: a carrier-write failure logs and degrades to the legacy view rather
-        // than failing the session. Flag OFF ⇒ `_activeCapabilitySet` is null ⇒ this
-        // block is skipped (byte-identical).
-        try {
-          await patchAdaptiveIntelligence(session.id, {
-            activeCapabilitySet: _activeCapabilitySet,
-            collectivePhasePlan: (detected as { collectivePhasePlan?: unknown }).collectivePhasePlan ?? null,
-          });
-        } catch (err) {
-          console.error(`[COMPOSITION] Failed to persist activeCapabilitySet for session ${session.id}:`, err);
+      // Verify the row returned by the creation transaction before any phase or
+      // cognitive model can start. A new production session never falls back to
+      // an unsealed legacy executor.
+      {
+        const {
+          readCollectivePhasePlan,
+          readCollectivePlanSeal,
+          reconcilePhaseRouteToCollectivePlan,
+          verifyCollectivePlanSeal,
+        } = await import("./lib/runtime/collective-plan-authority");
+        const _persistedAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
+        const _persistedPlan = readCollectivePhasePlan(_persistedAI);
+        const _persistedSeal = readCollectivePlanSeal(_persistedAI);
+        const _persistedPlanId = typeof _persistedAI.collectivePlanId === "string"
+          ? _persistedAI.collectivePlanId
+          : null;
+        const _sealVerification = verifyCollectivePlanSeal(_persistedPlan, _persistedSeal);
+        const _planIdentityValid = !!_persistedSeal && _persistedPlanId === _persistedSeal.planId;
+        const _routeVerification = _persistedPlan
+          ? reconcilePhaseRouteToCollectivePlan(session.phaseRoute ?? [], _persistedPlan)
+          : null;
+        if (!_sealVerification.valid || !_planIdentityValid || !_routeVerification?.exactMatch) {
+          const _reason = [
+            ..._sealVerification.errors,
+            ...(!_planIdentityValid
+              ? [`collectivePlanId mismatch: persisted=${_persistedPlanId ?? "null"} sealed=${_persistedSeal?.planId ?? "null"}`]
+              : []),
+            ...(_routeVerification?.exactMatch === false
+              ? [
+                  `phase_route does not exactly match sealed plan; ` +
+                  `added=${_routeVerification.addedByAuthority.join(",") || "none"}; ` +
+                  `removed=${_routeVerification.removedByAuthority.join(",") || "none"}; ` +
+                  `orderMismatch=${_routeVerification.orderMismatch}`,
+                ]
+              : []),
+          ].join("; ");
+          await storage.createAuditLog({
+            sessionId: session.id,
+            action: "collective_plan_creation_verification_failed",
+            details: { reason: _reason, phaseRoute: session.phaseRoute ?? [] },
+          }).catch(() => {});
+          await closeDurableSetupFailure(
+            "collective_plan_creation_verification_failed",
+            500,
+            "Failed to initialize the execution plan. Please try again.",
+            new Error(`[COLLECTIVE_PLAN_CREATION_VERIFICATION_FAILED] ${_reason}`),
+          );
+          return;
         }
+        await storage.createAuditLog({
+          sessionId: session.id,
+          action: "collective_plan_sealed",
+          details: {
+            source: _persistedSeal?.source ?? "session_creation",
+            planId: _persistedSeal?.planId ?? null,
+            planVersion: _persistedSeal?.planVersion ?? _persistedPlan?.version ?? null,
+            phaseCount: _persistedSeal?.phaseCount ?? _persistedPlan?.phaseIds.length ?? 0,
+            phaseIdsSha256: _persistedSeal?.phaseIdsSha256 ?? null,
+            phaseIds: _persistedPlan?.phaseIds ?? [],
+            sealedAt: _persistedSeal?.sealedAt ?? null,
+          },
+        }).catch((error: unknown) => {
+          console.warn(
+            `[COLLECTIVE-PLAN] Failed to write plan-sealed audit for session ${session.id} (non-fatal):`,
+            error instanceof Error ? error.message : String(error),
+          );
+        });
       }
 
       // Task #1527 — Log NDA acceptance event linkage for replayable proof chain.

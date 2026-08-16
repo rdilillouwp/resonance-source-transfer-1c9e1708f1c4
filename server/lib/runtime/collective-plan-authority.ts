@@ -1,7 +1,11 @@
-import type {
-  CollectivePhasePlan,
-  PhaseMaterialDecision,
+import { createHash } from "node:crypto";
+import {
+  buildCollectivePhasePlan,
+  COLLECTIVE_STANDARD_PHASE_ORDER,
+  type CollectivePhasePlan,
+  type PhaseMaterialDecision,
 } from "./collective-phase-plan";
+import { resolvePhaseFamily, type PhaseFamily } from "./decision-route-authority";
 
 /**
  * Runtime authority helpers for the persisted collective phase plan.
@@ -66,6 +70,30 @@ export interface CollectivePlanExtensionRequest {
   requestedAt: string;
 }
 
+export const COLLECTIVE_PLAN_SEAL_VERSION = "collective-plan-seal-v1" as const;
+
+export type CollectivePlanSealSource =
+  | "session_creation"
+  | "existing_plan_recovery"
+  | "legacy_phase_route_recovery"
+  | "runtime_materiality_extension";
+
+export interface CollectivePlanSeal {
+  sealVersion: typeof COLLECTIVE_PLAN_SEAL_VERSION;
+  /** Stable identifier for this exact ordered phase membership. */
+  planId: string;
+  planVersion: string;
+  source: CollectivePlanSealSource;
+  phaseCount: number;
+  phaseIdsSha256: string;
+  sealedAt: string;
+}
+
+export interface CollectivePlanSealVerification {
+  valid: boolean;
+  errors: string[];
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -85,14 +113,219 @@ function uniqueStrings(values: readonly unknown[]): string[] {
   return result;
 }
 
+function exactOrderedPhaseIds(values: readonly unknown[], source: string): string[] {
+  if (values.length === 0) {
+    throw new Error(`[COLLECTIVE_PLAN_INVALID] ${source} contains no phase IDs`);
+  }
+  const normalized = values.map((value, index) => {
+    if (typeof value !== "string") {
+      throw new Error(`[COLLECTIVE_PLAN_INVALID] ${source}[${index}] is not a string phase ID`);
+    }
+    const phaseId = value.trim();
+    if (!phaseId) {
+      throw new Error(`[COLLECTIVE_PLAN_INVALID] ${source}[${index}] is empty`);
+    }
+    return phaseId;
+  });
+  const unique = uniqueStrings(normalized);
+  if (unique.length !== normalized.length) {
+    const duplicates = uniqueStrings(
+      normalized.filter((phaseId, index) => normalized.indexOf(phaseId) !== index),
+    );
+    throw new Error(
+      `[COLLECTIVE_PLAN_INVALID] ${source} contains duplicate phase ID(s): ${duplicates.join(", ")}`,
+    );
+  }
+  return normalized;
+}
+
+export function hashCollectivePhaseIds(phaseIds: readonly string[]): string {
+  const exact = exactOrderedPhaseIds(phaseIds, "phaseIds");
+  return createHash("sha256").update(JSON.stringify(exact)).digest("hex");
+}
+
+export function createCollectivePlanSeal(
+  plan: CollectivePhasePlan,
+  source: CollectivePlanSealSource,
+  sealedAt: string = new Date().toISOString(),
+): CollectivePlanSeal {
+  if (!Number.isFinite(Date.parse(sealedAt))) {
+    throw new Error("[COLLECTIVE_PLAN_SEAL_INVALID] sealedAt must be an ISO timestamp");
+  }
+  const phaseIds = exactOrderedPhaseIds(plan.phaseIds, "collectivePhasePlan.phaseIds");
+  const phaseIdsSha256 = hashCollectivePhaseIds(phaseIds);
+  return {
+    sealVersion: COLLECTIVE_PLAN_SEAL_VERSION,
+    planId: `cplan:${phaseIdsSha256}`,
+    planVersion: String(plan.version),
+    source,
+    phaseCount: phaseIds.length,
+    phaseIdsSha256,
+    sealedAt,
+  };
+}
+
+export function readCollectivePlanSeal(
+  adaptiveIntelligence: unknown,
+): CollectivePlanSeal | null {
+  const ai = asRecord(adaptiveIntelligence);
+  const raw = asRecord(ai?.collectivePlanSeal);
+  if (!raw) return null;
+  if (
+    raw.sealVersion !== COLLECTIVE_PLAN_SEAL_VERSION ||
+    typeof raw.planId !== "string" ||
+    typeof raw.planVersion !== "string" ||
+    typeof raw.source !== "string" ||
+    typeof raw.phaseCount !== "number" ||
+    typeof raw.phaseIdsSha256 !== "string" ||
+    typeof raw.sealedAt !== "string"
+  ) {
+    return null;
+  }
+  if (!["session_creation", "existing_plan_recovery", "legacy_phase_route_recovery", "runtime_materiality_extension"].includes(raw.source)) {
+    return null;
+  }
+  return raw as unknown as CollectivePlanSeal;
+}
+
+export function verifyCollectivePlanSeal(
+  plan: CollectivePhasePlan | null | undefined,
+  seal: CollectivePlanSeal | null | undefined,
+): CollectivePlanSealVerification {
+  const errors: string[] = [];
+  if (!plan) return { valid: false, errors: ["collective phase plan is missing"] };
+  if (!seal) return { valid: false, errors: ["collective plan seal is missing"] };
+
+  let phaseIds: string[] = [];
+  try {
+    phaseIds = exactOrderedPhaseIds(plan.phaseIds, "collectivePhasePlan.phaseIds");
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
+    return { valid: false, errors };
+  }
+  if (seal.sealVersion !== COLLECTIVE_PLAN_SEAL_VERSION) {
+    errors.push(`unsupported sealVersion=${String(seal.sealVersion)}`);
+  }
+  const expectedHash = hashCollectivePhaseIds(phaseIds);
+  const expectedPlanId = `cplan:${expectedHash}`;
+  if (seal.planId !== expectedPlanId) {
+    errors.push(`planId mismatch: seal=${seal.planId} plan=${expectedPlanId}`);
+  }
+  if (seal.planVersion !== String(plan.version)) {
+    errors.push(`planVersion mismatch: seal=${seal.planVersion} plan=${String(plan.version)}`);
+  }
+  if (seal.phaseCount !== phaseIds.length) {
+    errors.push(`phaseCount mismatch: seal=${seal.phaseCount} plan=${phaseIds.length}`);
+  }
+  if (seal.phaseIdsSha256 !== expectedHash) {
+    errors.push(`phaseIdsSha256 mismatch: seal=${seal.phaseIdsSha256} plan=${expectedHash}`);
+  }
+  if (!Number.isFinite(Date.parse(seal.sealedAt))) {
+    errors.push("sealedAt is not a valid ISO timestamp");
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+function deriveRecoveredPhaseFamilies(phaseIds: readonly string[]): PhaseFamily[] {
+  const present = new Set<PhaseFamily>();
+  for (const phaseId of phaseIds) {
+    const family = resolvePhaseFamily(phaseId);
+    if (family) present.add(family);
+  }
+  const canonical: PhaseFamily[] = [
+    "decision",
+    "literal_observation",
+    "symbolic_interpretation",
+    "media_analysis",
+    "content_object",
+    "packaging",
+    "psychological",
+  ];
+  return canonical.filter((family) => present.has(family));
+}
+
+/**
+ * Recover a legacy session's exact persisted phase route as a sealed collective
+ * plan. This is never used for a new session marked collectivePlanRequired; it
+ * exists only so older sessions can resume without inventing or reordering work.
+ */
+export function recoverCollectivePhasePlanFromRoute(input: {
+  phaseIds: readonly string[];
+  userInput: string;
+  analysisType?: { categoryId?: string; typeId?: string } | null;
+}): CollectivePhasePlan {
+  const phaseIds = exactOrderedPhaseIds(input.phaseIds, "legacy session.phaseRoute");
+  const routeSet = new Set(phaseIds);
+  const base = buildCollectivePhasePlan({
+    input: input.userInput,
+    analysisType: input.analysisType ?? null,
+    expressApproved: false,
+  });
+  const baseDecisionById = new Map(base.decisions.map((decision) => [decision.phaseId, decision]));
+  const decisions: PhaseMaterialDecision[] = [];
+
+  for (const phaseId of COLLECTIVE_STANDARD_PHASE_ORDER) {
+    const prior = baseDecisionById.get(phaseId);
+    const included = routeSet.has(phaseId);
+    decisions.push({
+      phaseId,
+      included,
+      source: included && prior?.included === true
+        ? prior.source
+        : "legacy_phase_route_recovery",
+      reason: included
+        ? prior?.included === true
+          ? prior.reason
+          : "legacy phase_route recovery preserved this exact persisted phase"
+        : "legacy phase_route recovery preserved this exact persisted omission",
+    });
+  }
+
+  for (const phaseId of phaseIds) {
+    if (decisions.some((decision) => decision.phaseId === phaseId)) continue;
+    decisions.push({
+      phaseId,
+      included: true,
+      source: "legacy_phase_route_recovery",
+      reason: "legacy phase_route recovery preserved this exact persisted specialist phase",
+    });
+  }
+
+  const isExpress = phaseIds.length === 2 && phaseIds[0] === "phase_1" && phaseIds[1] === "phase_24";
+  const decisionOverlayApplied = phaseIds.some((phaseId) => phaseId.startsWith("ethics_phase_"));
+  const psychologicalOverlayApplied = phaseIds.some((phaseId) => phaseId.startsWith("psych_"));
+
+  return {
+    ...base,
+    phaseIds,
+    profile: isExpress ? "express" : psychologicalOverlayApplied ? "psych" : base.profile,
+    activePhaseFamilies: deriveRecoveredPhaseFamilies(phaseIds),
+    materialPhaseIds: phaseIds.filter((phaseId) =>
+      ["phase_7", "phase_8", "phase_12"].includes(phaseId),
+    ),
+    isExpress,
+    decisionOverlayApplied,
+    psychologicalOverlayApplied,
+    decisions,
+    rationale: [
+      ...(base.rationale ?? []),
+      "Legacy recovery: exact persisted session.phase_route sealed without additions, removals, deduplication, or reordering",
+    ],
+  };
+}
+
 export function readCollectivePhasePlan(
   adaptiveIntelligence: unknown,
 ): CollectivePhasePlan | null {
   const ai = asRecord(adaptiveIntelligence);
   const raw = asRecord(ai?.collectivePhasePlan);
   if (!raw || !Array.isArray(raw.phaseIds)) return null;
-  const phaseIds = uniqueStrings(raw.phaseIds);
-  if (phaseIds.length === 0) return null;
+  let phaseIds: string[];
+  try {
+    phaseIds = exactOrderedPhaseIds(raw.phaseIds, "adaptiveIntelligence.collectivePhasePlan.phaseIds");
+  } catch {
+    return null;
+  }
   return {
     ...(raw as unknown as CollectivePhasePlan),
     phaseIds,
@@ -451,6 +684,7 @@ export function deriveCollectiveExecutionFacts(
 
   const auditOutcomeByPhase = new Map<string, OutcomeReceipt>();
   const passCounts = new Map<string, number>();
+  const auditDegradationPhaseIds = new Set<string>();
   let semanticRerunTriggeredCount = 0;
 
   for (let index = 0; index < auditEvents.length; index++) {
@@ -462,6 +696,20 @@ export function deriveCollectiveExecutionFacts(
     if (!phaseId) continue;
     if (event.action === "phase_passed") {
       passCounts.set(phaseId, (passCounts.get(phaseId) ?? 0) + 1);
+      const passDetails = asRecord(event.details);
+      const degradedReason = typeof passDetails?.degradedReason === "string"
+        ? passDetails.degradedReason.trim()
+        : "";
+      if (
+        isDegradedPhaseOutcome(passDetails?.phaseStatus ?? passDetails?.status) ||
+        passDetails?.degraded === true ||
+        degradedReason.length > 0
+      ) {
+        auditDegradationPhaseIds.add(phaseId);
+      }
+    }
+    if (event.action === "phase_degraded") {
+      auditDegradationPhaseIds.add(phaseId);
     }
     const outcome = auditOutcome(event);
     if (!outcome) continue;
@@ -507,7 +755,12 @@ export function deriveCollectiveExecutionFacts(
     }
     if (receipt?.outcome === "completed") {
       completedPhaseIds.push(phaseId);
-      if (receipt.degraded) degradedPhaseIds.push(phaseId);
+      // phase_passed is never completion authority, but its phaseStatus and
+      // degradedReason fields are durable degradation evidence once a canonical
+      // completion receipt exists for the same logical phase.
+      if (receipt.degraded || auditDegradationPhaseIds.has(phaseId)) {
+        degradedPhaseIds.push(phaseId);
+      }
     }
     if (receipt?.outcome === "failed") failedPhaseIds.push(phaseId);
   }

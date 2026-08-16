@@ -11558,6 +11558,7 @@ export async function runSessionToCompletion(
           }).catch(() => {});
 
           clearSessionCache(sessionId);
+          invalidatePhaseSnapshot(sessionId);
           executionHeartbeat.stop();
           executionHeartbeat = await startExecutionHeartbeat(
             sessionId,
@@ -11599,11 +11600,16 @@ async function runSessionToCompletionInner(
   const { computeParallelGroups } = await import("./phase-dependency-map");
   const { getActiveLlmCallCount } = await import("./providers");
   const {
+    createCollectivePlanSeal,
     deriveCollectiveExecutionFacts,
+    deriveCollectivePlanExecutionSnapshot,
     deriveCollectivePlanExecutionSnapshotFromRecords,
     extendCollectivePhasePlan,
     readCollectivePhasePlan,
+    readCollectivePlanSeal,
+    recoverCollectivePhasePlanFromRoute,
     reconcilePhaseRouteToCollectivePlan,
+    verifyCollectivePlanSeal,
   } = await import("./collective-plan-authority");
   const {
     getRuntimeErrorDetails,
@@ -11617,6 +11623,7 @@ async function runSessionToCompletionInner(
         // Force each retry to perform a fresh durable read. A stale cache entry
         // cannot prove liveness or execution ownership after an I/O fault.
         clearSessionCache(sessionId);
+        invalidatePhaseSnapshot(sessionId);
         return await getCachedSession(sessionId);
       },
       {
@@ -11648,26 +11655,210 @@ async function runSessionToCompletionInner(
     );
 
   const _sessionAtLoopStart = await _readExecutionSession("phase_loop_start");
-  let _collectivePlanRuntime = readCollectivePhasePlan(_sessionAtLoopStart?.adaptiveIntelligence);
-  if (_collectivePlanRuntime) {
-    const _routeReconciliation = reconcilePhaseRouteToCollectivePlan(phaseRoute, _collectivePlanRuntime);
-    if (_routeReconciliation.drifted) {
-      phaseRoute = _routeReconciliation.phaseIds;
+  if (!_sessionAtLoopStart) {
+    throw new Error(`[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} does not exist`);
+  }
+  const _loopStartAI = (_sessionAtLoopStart.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
+  const _collectivePlanRequired = _loopStartAI.collectivePlanRequired === true;
+  const _persistedCollectivePlanId = typeof _loopStartAI.collectivePlanId === "string"
+    ? _loopStartAI.collectivePlanId
+    : null;
+  let _collectivePlanRuntime = readCollectivePhasePlan(_loopStartAI);
+  let _collectivePlanSeal = readCollectivePlanSeal(_loopStartAI);
+
+  if (!_collectivePlanRuntime) {
+    if (_collectivePlanRequired) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_preexecution_blocked",
+        details: {
+          reason: "required_collective_plan_missing",
+          suppliedPhaseRoute: phaseRoute,
+          persistedPhaseRoute: _sessionAtLoopStart.phaseRoute ?? [],
+        },
+      }).catch(() => {});
+      throw new Error(
+        `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} requires a sealed collective plan, but none was persisted`,
+      );
+    }
+
+    const _legacyRoute = Array.isArray(_sessionAtLoopStart.phaseRoute) && _sessionAtLoopStart.phaseRoute.length > 0
+      ? _sessionAtLoopStart.phaseRoute
+      : phaseRoute;
+    _collectivePlanRuntime = recoverCollectivePhasePlanFromRoute({
+      phaseIds: _legacyRoute,
+      userInput,
+      analysisType: opts?.analysisType ?? null,
+    });
+    _collectivePlanSeal = createCollectivePlanSeal(
+      _collectivePlanRuntime,
+      "legacy_phase_route_recovery",
+    );
+    const _recoveredSnapshot = deriveCollectivePlanExecutionSnapshot({
+      plan: _collectivePlanRuntime,
+      completedPhaseIds: [],
+      degradedPhaseIds: [],
+      failedPhaseIds: [],
+      rawPhasePassedEventCount: 0,
+      rerunCount: 0,
+      source: "legacy_phase_route_recovery",
+      capturedAt: _collectivePlanSeal.sealedAt,
+    });
+    await patchAdaptiveIntelligence(sessionId, {
+      collectivePhasePlan: _collectivePlanRuntime as unknown as Record<string, unknown>,
+      collectivePlanId: _collectivePlanSeal.planId,
+      collectivePlanSeal: _collectivePlanSeal as unknown as Record<string, unknown>,
+      collectivePlanRequired: false,
+      collectivePlanRecovered: true,
+      collectivePlanRecoveredFrom: "session.phaseRoute",
+      collectivePlanExecution: _recoveredSnapshot as unknown as Record<string, unknown>,
+      collectivePlanExecutionStatus: _recoveredSnapshot.status,
+    });
+    phaseRoute = [..._collectivePlanRuntime.phaseIds];
+    await storage.updateSessionPhaseRoute(sessionId, phaseRoute);
+    clearSessionCache(sessionId);
+    invalidatePhaseSnapshot(sessionId);
+    await storage.createAuditLog({
+      sessionId,
+      action: "collective_plan_recovered_from_phase_route",
+      details: {
+        source: "runSessionToCompletionInner",
+        phaseIds: phaseRoute,
+        phaseCount: phaseRoute.length,
+        phaseIdsSha256: _collectivePlanSeal.phaseIdsSha256,
+        sealedAt: _collectivePlanSeal.sealedAt,
+      },
+    });
+  } else {
+    if (!_collectivePlanSeal) {
+      if (_collectivePlanRequired) {
+        await storage.createAuditLog({
+          sessionId,
+          action: "collective_plan_preexecution_blocked",
+          details: { reason: "required_collective_plan_seal_missing" },
+        }).catch(() => {});
+        throw new Error(
+          `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} requires a collective plan seal, but none was persisted`,
+        );
+      }
+      _collectivePlanSeal = createCollectivePlanSeal(_collectivePlanRuntime, "existing_plan_recovery");
+      await patchAdaptiveIntelligence(sessionId, {
+        collectivePlanId: _collectivePlanSeal.planId,
+        collectivePlanSeal: _collectivePlanSeal as unknown as Record<string, unknown>,
+        collectivePlanRecovered: true,
+        collectivePlanRecoveredFrom: "adaptiveIntelligence.collectivePhasePlan",
+      });
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_existing_plan_sealed",
+        details: _collectivePlanSeal as unknown as Record<string, unknown>,
+      }).catch(() => {});
+    }
+
+    const _sealVerification = verifyCollectivePlanSeal(_collectivePlanRuntime, _collectivePlanSeal);
+    if (!_sealVerification.valid) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_preexecution_blocked",
+        details: { reason: "collective_plan_seal_invalid", errors: _sealVerification.errors },
+      }).catch(() => {});
+      throw new Error(
+        `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} has an invalid collective plan seal: ${_sealVerification.errors.join("; ")}`,
+      );
+    }
+    if (_persistedCollectivePlanId !== _collectivePlanSeal.planId) {
+      if (_collectivePlanRequired) {
+        await storage.createAuditLog({
+          sessionId,
+          action: "collective_plan_preexecution_blocked",
+          details: {
+            reason: "collective_plan_id_mismatch",
+            persistedPlanId: _persistedCollectivePlanId,
+            sealedPlanId: _collectivePlanSeal.planId,
+          },
+        }).catch(() => {});
+        throw new Error(
+          `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} collectivePlanId does not match its seal`,
+        );
+      }
+      await patchAdaptiveIntelligence(sessionId, {
+        collectivePlanId: _collectivePlanSeal.planId,
+        collectivePlanRecovered: true,
+        collectivePlanRecoveredFrom: "collectivePlanSeal.planId",
+      });
+    }
+
+    const _suppliedRouteReconciliation = reconcilePhaseRouteToCollectivePlan(
+      phaseRoute,
+      _collectivePlanRuntime,
+    );
+    const _persistedRouteReconciliation = reconcilePhaseRouteToCollectivePlan(
+      Array.isArray(_sessionAtLoopStart.phaseRoute) ? _sessionAtLoopStart.phaseRoute : [],
+      _collectivePlanRuntime,
+    );
+
+    // New production sessions are created with phase_route and the sealed plan
+    // in one transaction. Any mismatch at execution entry therefore signals a
+    // corrupted or bypassed authority boundary and fails closed before the first
+    // provider call. Legacy/recovered sessions retain a compatibility repair path.
+    if (
+      _collectivePlanRequired &&
+      (!_suppliedRouteReconciliation.exactMatch || !_persistedRouteReconciliation.exactMatch)
+    ) {
+      const _routeMismatchDetails = {
+        reason: "required_collective_route_mismatch",
+        supplied: {
+          candidatePhaseIds: phaseRoute,
+          addedByAuthority: _suppliedRouteReconciliation.addedByAuthority,
+          removedByAuthority: _suppliedRouteReconciliation.removedByAuthority,
+          duplicateCandidatePhaseIds: _suppliedRouteReconciliation.duplicateCandidatePhaseIds,
+          orderMismatch: _suppliedRouteReconciliation.orderMismatch,
+        },
+        persisted: {
+          candidatePhaseIds: Array.isArray(_sessionAtLoopStart.phaseRoute) ? _sessionAtLoopStart.phaseRoute : [],
+          addedByAuthority: _persistedRouteReconciliation.addedByAuthority,
+          removedByAuthority: _persistedRouteReconciliation.removedByAuthority,
+          duplicateCandidatePhaseIds: _persistedRouteReconciliation.duplicateCandidatePhaseIds,
+          orderMismatch: _persistedRouteReconciliation.orderMismatch,
+        },
+        authoritativePhaseIds: _collectivePlanRuntime.phaseIds,
+        planId: _collectivePlanSeal.planId,
+      };
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_preexecution_blocked",
+        details: _routeMismatchDetails,
+      }).catch(() => {});
+      throw new Error(
+        `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} phase_route does not exactly match its sealed collective plan`,
+      );
+    }
+
+    phaseRoute = [..._collectivePlanRuntime.phaseIds];
+    if (!_persistedRouteReconciliation.exactMatch) {
       await storage.updateSessionPhaseRoute(sessionId, phaseRoute);
       clearSessionCache(sessionId);
+      invalidatePhaseSnapshot(sessionId);
       await storage.createAuditLog({
         sessionId,
         action: "collective_plan_route_reconciled",
         details: {
-          source: "runSessionToCompletionInner",
-          addedByAuthority: _routeReconciliation.addedByAuthority,
-          removedByAuthority: _routeReconciliation.removedByAuthority,
+          source: "runSessionToCompletionInner_legacy_recovery",
+          addedByAuthority: _persistedRouteReconciliation.addedByAuthority,
+          removedByAuthority: _persistedRouteReconciliation.removedByAuthority,
+          duplicateCandidatePhaseIds: _persistedRouteReconciliation.duplicateCandidatePhaseIds,
+          orderMismatch: _persistedRouteReconciliation.orderMismatch,
           authoritativePhaseIds: phaseRoute,
+          planId: _collectivePlanSeal.planId,
         },
       });
-    } else {
-      phaseRoute = _routeReconciliation.phaseIds;
     }
+  }
+
+  if (!_collectivePlanRuntime || !_collectivePlanSeal) {
+    throw new Error(
+      `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} reached execution without a verified collective plan and seal`,
+    );
   }
 
   const [_initialPhaseExecutions, _initialAuditEvents] = await Promise.all([
@@ -11707,6 +11898,7 @@ async function runSessionToCompletionInner(
     const snapshot = await _buildCollectiveExecutionSnapshot(source, failureKind, error);
     await patchAdaptiveIntelligence(sessionId, {
       collectivePlanExecution: snapshot as unknown as Record<string, unknown>,
+      collectivePlanExecutionStatus: snapshot.status,
     }).catch(() => {});
     await storage.createAuditLog({
       sessionId,
@@ -11748,20 +11940,33 @@ async function runSessionToCompletionInner(
       reason,
       requestedAt: new Date().toISOString(),
     });
-    // Persist the plan first. If the process dies between these writes, the next
-    // execution owner reconciles sessions.phase_route back to the plan rather
-    // than losing a newly material perspective.
+    // Persist the extended plan and its new membership/order seal together. If
+    // the process dies before phase_route is updated, the next execution owner
+    // reconciles the route back to this sealed authoritative plan.
+    const nextSeal = createCollectivePlanSeal(nextPlan, "runtime_materiality_extension");
     await patchAdaptiveIntelligence(sessionId, {
       collectivePhasePlan: nextPlan as unknown as Record<string, unknown>,
+      collectivePlanId: nextSeal.planId,
+      collectivePlanSeal: nextSeal as unknown as Record<string, unknown>,
     });
+    _collectivePlanSeal = nextSeal;
     const reconciled = reconcilePhaseRouteToCollectivePlan(candidateRoute, nextPlan);
     await storage.updateSessionPhaseRoute(sessionId, reconciled.phaseIds);
     clearSessionCache(sessionId);
+    invalidatePhaseSnapshot(sessionId);
     _collectivePlanRuntime = nextPlan;
     await storage.createAuditLog({
       sessionId,
       action: "collective_plan_runtime_extended",
-      details: { source, addedPhaseIds: requestedPhaseIds, triggeringEvidence, reason, phaseIds: reconciled.phaseIds },
+      details: {
+        source,
+        addedPhaseIds: requestedPhaseIds,
+        triggeringEvidence,
+        reason,
+        phaseIds: reconciled.phaseIds,
+        planId: nextSeal.planId,
+        phaseIdsSha256: nextSeal.phaseIdsSha256,
+      },
     }).catch(() => {});
     return reconciled.phaseIds;
   };
@@ -13848,7 +14053,7 @@ async function advanceSessionInner(
   }
 
   const phaseIds = phases.map((p: any) => p.id);
-  const sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+  let sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
   const currentStateForGov = sessionAI.decisionState as DecisionState | undefined;
   const persistedTier = sessionAI.governorTier as GovernorTier | undefined;
   const governorTier: GovernorTier = persistedTier ?? governorClassifyInput(userInput).tier;
@@ -13902,6 +14107,23 @@ async function advanceSessionInner(
   const currentPhaseId = phases[currentPhaseIndex]?.id ?? "";
   const cognitiveAllowedForPhase = isCognitivePipelineEnabledForPhase(currentPhaseId);
   if (cognitiveResultMissing && cognitiveAllowedForPhase && (currentPhaseIndex === 0 || cognitiveRequired)) {
+    const { acquireCognitiveModelingSingleflight } = await import("./cognitive-modeling-singleflight");
+    const _cognitiveLease = acquireCognitiveModelingSingleflight(sessionId);
+    if (_cognitiveLease.role === "joined") {
+      await storage.createAuditLog({
+        sessionId,
+        action: "cognitive_modeling_singleflight_joined",
+        details: { phaseId: currentPhase.id, phaseIndex: currentPhaseIndex },
+      }).catch(() => {});
+      await _cognitiveLease.wait();
+    } else {
+      try {
+        // A peer or earlier invocation may have committed the result between the
+        // caller's startup snapshot and this process-local ownership claim.
+        invalidatePhaseSnapshot(sessionId);
+        const _cognitiveOwnerSession = await getCachedSession(sessionId);
+        sessionAI = (_cognitiveOwnerSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || sessionAI;
+        if (!sessionAI.cognitiveModelingResult) {
     // Task #836: cognitive routing intentionally does NOT consume tone deltas.
     // Tone is a delivery/packaging signal — never an analytical-path signal.
     // The only ingress-driven exception is TC5, which forces the existing
@@ -14026,6 +14248,21 @@ async function advanceSessionInner(
           return resolveCognitiveTimeoutFromInputLength(userInput.length);
         })();
         const cogToken = createCognitiveCommitToken();
+        const cognitiveAbortController = new AbortController();
+        const _onSessionAbort = () => cognitiveAbortController.abort(signal?.reason);
+        if (signal) {
+          if (signal.aborted) cognitiveAbortController.abort(signal.reason);
+          else signal.addEventListener("abort", _onSessionAbort, { once: true });
+        }
+        const _throwIfCognitiveAborted = () => {
+          if (!cognitiveAbortController.signal.aborted) return;
+          if (cognitiveAbortController.signal.reason instanceof Error) {
+            throw cognitiveAbortController.signal.reason;
+          }
+          const error = new Error("Cognitive modeling aborted");
+          error.name = "AbortError";
+          throw error;
+        };
         // Single-commit protocol: ALL cognitive artifacts are buffered in local variables
         // and written to DB in exactly one call inside if(pipelineWon). This guarantees
         // zero DB writes when timeout wins — the pipeline IIFE runs to its natural end but
@@ -14040,9 +14277,10 @@ async function advanceSessionInner(
         let cognitiveStatus: "complete" | "degraded" | "failed" = "complete";
         const cognitiveBlockers: string[] = [];
 
+        _throwIfCognitiveAborted();
         if (cognitiveRouting.requiresProblemModel) {
           try {
-            problemModel = await buildProblemModel(userInput);
+            problemModel = await buildProblemModel(userInput, cognitiveAbortController.signal);
           } catch (pmErr: unknown) {
             const pmErrMsg = pmErr instanceof Error ? pmErr.message : String(pmErr);
             cognitiveStatus = "degraded";
@@ -14051,9 +14289,10 @@ async function advanceSessionInner(
           }
         }
 
+        _throwIfCognitiveAborted();
         if (cognitiveRouting.requiresHypotheses && problemModel) {
           try {
-            hypothesisResult = await generateHypotheses(userInput, problemModel, cognitiveRouting.maxHypotheses);
+            hypothesisResult = await generateHypotheses(userInput, problemModel, cognitiveRouting.maxHypotheses, cognitiveAbortController.signal);
             if (!hypothesisResult.cardinalityMet) {
               cognitiveStatus = "degraded";
               cognitiveBlockers.push(`Hypothesis cardinality not met: ${hypothesisResult.hypotheses.length}/${hypothesisResult.requiredMinimum} produced`);
@@ -14077,6 +14316,7 @@ async function advanceSessionInner(
         // adversarial-challenge path on, even when cognitive tier would
         // otherwise skip it. Tone is a routing signal only — the underlying
         // adversarial logic is unchanged.
+        _throwIfCognitiveAborted();
         const toneForcedAdversarial = sessionAI.toneAdversarialGateRequested === true;
         if (toneForcedAdversarial && !cognitiveRouting.requiresAdversarialChallenge) {
           await logSessionEvent(sessionId, "tone_forced_adversarial_gate", {
@@ -14091,7 +14331,7 @@ async function advanceSessionInner(
           cognitiveRouting.requiresAdversarialChallenge || toneForcedAdversarial;
         if (requireAdversarialNow && problemModel && hypothesisResult && hypothesisResult.hypotheses.length >= 1) {
           try {
-            adversarialResult = await runAdversarialChallenge(userInput, problemModel, hypothesisResult);
+            adversarialResult = await runAdversarialChallenge(userInput, problemModel, hypothesisResult, cognitiveAbortController.signal);
 
             if (adversarialResult.multiAngleResult?.error) {
               hypothesisResult = {
@@ -14124,6 +14364,7 @@ async function advanceSessionInner(
           cognitiveStatus = "degraded";
           cognitiveBlockers.push("Adversarial challenge skipped: no hypotheses available");
         }
+        _throwIfCognitiveAborted();
 
         // Task #765 — Parallelize cognitive pipeline post-adversarial work.
         // After adversarial completes (which may rewrite hypothesisResult.selectedLeading),
@@ -14165,7 +14406,7 @@ async function advanceSessionInner(
         const startConsequenceSim = (): Promise<ConsequenceSimOutcome> => (async () => {
           if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
             try {
-              const r = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
+              const r = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText, cognitiveAbortController.signal);
               return { result: r, error: null, variant: "with-hypotheses" };
             } catch (csErr: unknown) {
               const msg = csErr instanceof Error ? csErr.message : String(csErr);
@@ -14174,7 +14415,7 @@ async function advanceSessionInner(
           }
           if (metaConclusionText) {
             try {
-              const r = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
+              const r = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText, cognitiveAbortController.signal);
               return { result: r, error: null, variant: "meta-only" };
             } catch (csErr: unknown) {
               const msg = csErr instanceof Error ? csErr.message : String(csErr);
@@ -14208,6 +14449,7 @@ async function advanceSessionInner(
         // as the original sequential path. When the kill switch is set the
         // promise was never started — launch it now and await synchronously
         // so the run is provably sequential for the A/B comparison.
+        _throwIfCognitiveAborted();
         let consequenceSimulation: ConsequenceSimulationResult | null = null;
         const csOutcome = await (consequenceSimPromise ?? startConsequenceSim());
         if (csOutcome.variant === "skipped") {
@@ -14251,6 +14493,7 @@ async function advanceSessionInner(
         // gate runs. This is what makes the system actually check whether user-stated
         // authority claims ("legally X", "my doctor says Y") are real — rather than
         // automatically treating them as VERIFIED_FACT just because the user said them.
+        _throwIfCognitiveAborted();
         let preVerifiedRegistry: import("./evidence-grounding").ClaimRegistry | undefined;
         // Task #2537: track whether buildClaimRegistry itself threw (rawRegistry never
         // assigned). In that edge case preVerifiedRegistry stays undefined and
@@ -14263,9 +14506,10 @@ async function advanceSessionInner(
           try {
             const { verifyClaimsAgainstSources } = await import("./retrieval/claim-verification-service");
             rawRegistry = buildClaimRegistry(userInput, problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
-            const { registry: verifiedRegistry } = await verifyClaimsAgainstSources(rawRegistry, sessionId);
+            const { registry: verifiedRegistry } = await verifyClaimsAgainstSources(rawRegistry, sessionId, cognitiveAbortController.signal);
             preVerifiedRegistry = verifiedRegistry;
           } catch (_cvErr) {
+            if (cognitiveAbortController.signal.aborted) throw _cvErr;
             if (!rawRegistry) {
               // Task #2537: buildClaimRegistry itself threw before rawRegistry was assigned.
               // This is a distinct failure mode from verifyClaimsAgainstSources throwing:
@@ -14290,6 +14534,7 @@ async function advanceSessionInner(
           }
         }
 
+        _throwIfCognitiveAborted();
         let evidenceGroundingResult: ReturnType<typeof runFullEvidenceGrounding> | null = null;
         try {
           evidenceGroundingResult = runFullEvidenceGrounding(
@@ -14363,6 +14608,7 @@ async function advanceSessionInner(
           epistemicGroundingAuditDetails = { error: egErrMsg.slice(0, 500), conservativeState: true };
         }
 
+        _throwIfCognitiveAborted();
         const cognitiveElapsedMs = Date.now() - cognitiveStartTs;
 
         // Task #740 — Phase-entry four-layer contract.
@@ -14525,10 +14771,10 @@ async function advanceSessionInner(
           // toward request_count, even if a content-bound hash provider
           // (e.g., Gemini) returns an identical id across distinct calls.
 
-          await storage.createAuditLog({
+          await logSessionEvent(
             sessionId,
-            action: cognitiveStatus === "failed" ? "cognitive_modeling_failed" : cognitiveStatus === "degraded" ? "cognitive_modeling_degraded" : "cognitive_modeling_completed",
-            details: {
+            cognitiveStatus === "failed" ? "cognitive_modeling_failed" : cognitiveStatus === "degraded" ? "cognitive_modeling_degraded" : "cognitive_modeling_completed",
+            {
               cognitiveTier: cognitiveRouting.cognitiveTier,
               routingReason: cognitiveRouting.reason,
               status: cognitiveStatus,
@@ -14555,7 +14801,7 @@ async function advanceSessionInner(
               epistemicGroundingVerdict: evidenceGroundingResult?.groundingGateResult.verdict ?? null,
               fourLayerHardFailed,
             },
-          });
+          );
           // Epistemic grounding audit log — buffered and now written (success, fail, or error)
           if (epistemicGroundingAuditAction && epistemicGroundingAuditDetails) {
             await storage.createAuditLog({
@@ -14586,26 +14832,36 @@ async function advanceSessionInner(
         // If timeout wins: cogToken.winner="timeout", pipeline IIFE runs to completion but
         // cogToken.claim("pipeline") returns false and the commit block is never entered.
         // If pipeline wins: cogToken.claim("timeout") returns false, timeout block is skipped.
-        await Promise.race([
-          cognitiveWork,
-          new Promise<void>(resolve => setTimeout(() => {
-            // Synchronously claim the write slot and mark timed-out — no await between check and set.
-            cogToken.markTimedOut();
-            cogToken.claim("timeout");
+        let _cognitiveTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
+        const _cognitiveTimeoutPromise = new Promise<void>(resolve => {
+          _cognitiveTimeoutHandle = setTimeout(() => {
+            // Claim first. If the pipeline already won, the expired timer is a no-op.
+            // Do not abort inside the timer callback: a synchronous abort rejection
+            // can otherwise beat the timeout promise through Promise.race and be
+            // misclassified by the outer cognitive failure handler. The winning
+            // timeout branch below aborts the provider work after the race settles.
+            if (cogToken.claim("timeout")) {
+              cogToken.markTimedOut();
+            }
             resolve();
-          }, COGNITIVE_TIMEOUT_MS)),
-        ]);
+          }, COGNITIVE_TIMEOUT_MS);
+          _cognitiveTimeoutHandle.unref?.();
+        });
+        try {
+          await Promise.race([cognitiveWork, _cognitiveTimeoutPromise]);
+        } finally {
+          if (_cognitiveTimeoutHandle) clearTimeout(_cognitiveTimeoutHandle);
+          if (signal) signal.removeEventListener("abort", _onSessionAbort);
+        }
 
         // cognitiveWinner is set by whichever side (pipeline or timeout) synchronously claimed
         // the commit token first. The other side is permanently locked out of writing state.
         if (cogToken.winner === "timeout") {
+          const _cognitiveTimeoutError = new Error(`Cognitive modeling timed out after ${COGNITIVE_TIMEOUT_MS}ms`);
+          _cognitiveTimeoutError.name = "AbortError";
+          cognitiveAbortController.abort(_cognitiveTimeoutError);
           console.warn(`[COGNITIVE-TIMEOUT] Session ${sessionId}: Pipeline timed out after ${COGNITIVE_TIMEOUT_MS / 1000}s — proceeding with fallback`);
-          logSessionEvent(sessionId, "phase_timeout", {
-            phaseId: currentPhase.id,
-            timeoutMs: COGNITIVE_TIMEOUT_MS,
-            elapsed: COGNITIVE_TIMEOUT_MS,
-          }).catch(logNonFatal(sessionId, "phase_timeout"));
-          await patchAdaptiveIntelligence(sessionId, {
+          const _cognitiveTimeoutPatch: Partial<AdaptiveIntelligenceShape> = {
             cognitiveModelingResult: {
               cognitiveTier: cognitiveRouting.cognitiveTier,
               routingReason: cognitiveRouting.reason,
@@ -14620,28 +14876,31 @@ async function advanceSessionInner(
               elapsedMs: COGNITIVE_TIMEOUT_MS,
               executedAt: Date.now(),
             },
-            // Finalization guard requires routeFamily OR routeFamilyUnavailableReason on
-            // every terminal write. Cognitive timeout means route-family classification
-            // was never completed — stamp the reason so the guard does not fail-close.
-            routeFamilyUnavailableReason: "cognitive_timeout",
-          });
-          await storage.createAuditLog({
-            sessionId,
-            action: "cognitive_modeling_timed_out",
-            details: { timeoutMs: COGNITIVE_TIMEOUT_MS, tier: cognitiveRouting.cognitiveTier },
-          });
-          logSessionEvent(sessionId, "cognitive_modeling_timed_out", {
+          };
+          // Cognitive enrichment runs after deterministic route/plan creation. It
+          // must never erase or contradict an already-sealed route. Only legacy
+          // sessions with no route evidence need the compatibility reason stamp.
+          if (
+            !sessionAI.collectivePlanId &&
+            !sessionAI.collectivePhasePlan &&
+            !sessionAI.lockedRouteFamily &&
+            !sessionAI.routeFamily
+          ) {
+            _cognitiveTimeoutPatch.routeFamilyUnavailableReason = "cognitive_timeout";
+          }
+          await patchAdaptiveIntelligence(sessionId, _cognitiveTimeoutPatch);
+          await logSessionEvent(sessionId, "cognitive_modeling_timed_out", {
             phaseId: currentPhase.id,
             timeoutMs: COGNITIVE_TIMEOUT_MS,
             tier: cognitiveRouting.cognitiveTier,
-          }).catch(logNonFatal(sessionId, "cognitive_modeling_timed_out"));
+            planId: typeof sessionAI.collectivePlanId === "string" ? sessionAI.collectivePlanId : null,
+            executionContinues: true,
+          });
           // Permanently discard the late result — it must not write to state.
-          cognitiveWork.catch((err: unknown) => console.warn('[COGNITIVE-PIPELINE] Session', sessionId, ': background cognitive work failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-        } else {
-          logSessionEvent(sessionId, "cognitive_modeling_completed", {
-            phaseId: currentPhase.id,
-            tier: cognitiveRouting.cognitiveTier,
-          }).catch(logNonFatal(sessionId, "cognitive_modeling_completed"));
+          cognitiveWork.catch((err: unknown) => {
+            if (cognitiveAbortController.signal.aborted) return;
+            console.warn('[COGNITIVE-PIPELINE] Session', sessionId, ': background cognitive work failed (non-fatal):', err instanceof Error ? err.message : String(err));
+          });
         }
 
       } else {
@@ -14688,7 +14947,19 @@ async function advanceSessionInner(
       });
     }
 
+        }
+        _cognitiveLease.complete();
+      } catch (_cognitiveSingleflightError) {
+        _cognitiveLease.fail(_cognitiveSingleflightError);
+        throw _cognitiveSingleflightError;
+      }
+    }
+
+    // Joiners do not receive the owner's AsyncLocalStorage mirror; every caller
+    // refreshes the durable AI blob before consulting cognitive/four-layer state.
+    invalidatePhaseSnapshot(sessionId);
     const latestAIAfterCog = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | undefined;
+    sessionAI = latestAIAfterCog ?? sessionAI;
     if (latestAIAfterCog?.fourLayerRunFailed === true) {
       const failedLayers = (latestAIAfterCog.fourLayerFailedLayers as string[]) || [];
       // Task #740 (4th-rejection fix): When the phase-entry contract reports

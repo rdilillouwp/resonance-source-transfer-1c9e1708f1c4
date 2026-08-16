@@ -15,7 +15,7 @@ describe("collective execution authority contract", () => {
     expect(dra).toContain("authoritativePhaseIds?: readonly string[] | null");
     expect(dra).not.toMatch(/DECISION_CORE_PHASES\s*=\s*\[[\s\S]*?"phase_7"/);
     expect(routes).toContain("reconcilePhaseRouteToCollectivePlan(input.candidatePhaseIds, plan)");
-    expect(controller).toContain("reconcilePhaseRouteToCollectivePlan(phaseRoute, _collectivePlanRuntime)");
+    expect(controller).toContain("reconcilePhaseRouteToCollectivePlan(\n      phaseRoute,\n      _collectivePlanRuntime,");
     expect(authority).toContain("duplicateCandidatePhaseIds");
     expect(authority).toContain("orderMismatch");
     expect(authority).toContain("CollectivePlanExtensionRequest");

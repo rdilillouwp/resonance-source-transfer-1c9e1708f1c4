@@ -141,6 +141,16 @@ export interface AdaptiveIntelligenceShape {
   activeCapabilitySet?: Record<string, unknown> | null;
   /** Exact deterministic phase-membership decision used for this session. */
   collectivePhasePlan?: Record<string, unknown> | null;
+  /** Stable identifier for the exact ordered collective plan. */
+  collectivePlanId?: string | null;
+  /** Cryptographic membership/order seal for collectivePhasePlan.phaseIds. */
+  collectivePlanSeal?: Record<string, unknown> | null;
+  /** New production sessions fail closed when their plan/seal is absent. */
+  collectivePlanRequired?: boolean | null;
+  /** True only when a legacy session was recovered from its exact persisted route. */
+  collectivePlanRecovered?: boolean | null;
+  /** Source of a legacy plan recovery, when one occurred. */
+  collectivePlanRecoveredFrom?: string | null;
   /** Live execution accounting snapshot for the collective plan. */
   collectivePlanExecution?: Record<string, unknown> | null;
   /** Terminal status of the collective plan execution (mirrors snapshot.status). */
