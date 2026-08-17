@@ -2747,7 +2747,7 @@ export class DatabaseStorage implements IStorage {
           routeExecutionGeneration: invalidatedGeneration,
           adaptiveIntelligence: sql`jsonb_set(
             jsonb_set(
-              COALESCE(${sessions.adaptiveIntelligence}, '{}'::jsonb),
+              COALESCE(CAST(${sessions.adaptiveIntelligence} AS jsonb), '{}'::jsonb),
               '{routeExecutionGeneration}',
               to_jsonb(${invalidatedGeneration}::int),
               true
