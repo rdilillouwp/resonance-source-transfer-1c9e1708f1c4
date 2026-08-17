@@ -1051,7 +1051,11 @@ describe("Task #3390d7d6 — Monotonicity-after-rescue ordering invariant", () =
 
       vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
 
-      const mockSession = withheldBaseSession(3390002);
+      // isHardWithheld: false — allows synthesizedOutput to serve as the prior
+      // mono body (source 3). With isHardWithheld: true the Task #1277 fix
+      // correctly blocks it, but this test needs monotonicity to find a prior body
+      // so it can demonstrate the _v2PubPreMono ordering invariant.
+      const mockSession = withheldBaseSession(3390002, { isHardWithheld: false });
 
       vi.mocked(storage.getSession).mockResolvedValue(mockSession);
       vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
@@ -1104,7 +1108,8 @@ describe("Task #3390d7d6 — Monotonicity-after-rescue ordering invariant", () =
 
       // No hardSafetyBlock, no _breachCollapseNonPromotable → newBlockingCause=null
       // → enforceFinalizationMonotonicity returns preventedDowngrade=true.
-      const mockSession = withheldBaseSession(3390003);
+      // isHardWithheld: false allows synthesizedOutput to serve as the prior mono body.
+      const mockSession = withheldBaseSession(3390003, { isHardWithheld: false });
 
       vi.mocked(storage.getSession).mockResolvedValue(mockSession);
       vi.mocked(storage.getAuditLogs).mockResolvedValue([]);

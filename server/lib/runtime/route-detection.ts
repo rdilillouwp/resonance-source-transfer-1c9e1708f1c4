@@ -31,6 +31,7 @@ import {
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "../depth-calibration";
 import { isLowDepthCandidate } from "../low-depth-classifier";
 import { buildCollectivePhasePlan, type CollectivePhasePlan } from "./collective-phase-plan";
+import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 
 // ─── Route profile constants ───────────────────────────────────────────────
 
@@ -801,6 +802,15 @@ export function evaluateRouteAdaptation(
   const combinedEvidence = `${originalInput}\n\nRUNTIME PHASE ${completedPhaseId} FINDINGS:\n${spineOutput}`.trim();
   const isExpressRoute = initialTier === "express" || options?.lowDepthEntry === true || currentRoute.length <= 3;
 
+  // Hard exclusions for the locked route family — phases that are structurally
+  // incompatible with the session's family must never be reactivated from content
+  // signals alone. Built once here so addFromPlan can consult it on every call.
+  const _lockedFamilyExclusions = new Set<string>(
+    options?.lockedRouteFamily
+      ? (DOMAIN_HARD_EXCLUSIONS[options.lockedRouteFamily] ?? [])
+      : [],
+  );
+
   // A collective plan is a material-value decision. Runtime adaptation may add a
   // newly-discovered perspective, but it may not delete a perspective that was
   // already selected. This closes the old route-drift path where phase_3 or
@@ -812,6 +822,9 @@ export function evaluateRouteAdaptation(
     });
     const seen = new Set(result.added);
     for (const phaseId of expandedPlan.phaseIds) {
+      // Skip phases that are hard-excluded by the locked route family — content
+      // signals must not override the family's structural incompatibility.
+      if (_lockedFamilyExclusions.has(phaseId)) continue;
       if (completedPhaseIds.has(phaseId) || current.has(phaseId) || remaining.has(phaseId) || seen.has(phaseId)) continue;
       result.added.push(phaseId);
       seen.add(phaseId);
