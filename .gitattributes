@@ -2,3 +2,5 @@ export-package/database.sql.gz filter=lfs diff=lfs merge=lfs -text
 RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip filter=lfs diff=lfs merge=lfs -text
 artifacts/bundles/rb3/PART2_readiness_archive.zip.part1 filter=lfs diff=lfs merge=lfs -text
 artifacts/bundles/rb3/PART3_readiness_archive.zip.part2 filter=lfs diff=lfs merge=lfs -text
+artifacts/bundles/rb3/PART2a_readiness_archive.zip.part2a filter=lfs diff=lfs merge=lfs -text
+artifacts/bundles/rb3/PART2b_readiness_archive.zip.part2b filter=lfs diff=lfs merge=lfs -text

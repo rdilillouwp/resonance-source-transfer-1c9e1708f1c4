@@ -94,9 +94,10 @@ app.use(cookieParser());
 
 // Temporary bundle downloads — 3 parts all under 500 MB
 const BUNDLE_PARTS: Record<string, { file: string; name: string }> = {
-  "1": { file: "PART1_meta_sessions_logs.zip",          name: "RESONANCE_bundle_part1_meta_sessions_logs.zip" },
-  "2": { file: "PART2_readiness_archive.zip.part1",     name: "RESONANCE_bundle_part2_readiness.zip.part1" },
-  "3": { file: "PART3_readiness_archive.zip.part2",     name: "RESONANCE_bundle_part3_readiness.zip.part2" },
+  "1":  { file: "PART1_meta_sessions_logs.zip",         name: "RESONANCE_bundle_part1_meta_sessions_logs.zip" },
+  "2a": { file: "PART2a_readiness_archive.zip.part2a",  name: "RESONANCE_bundle_part2a_readiness.zip.part2a" },
+  "2b": { file: "PART2b_readiness_archive.zip.part2b",  name: "RESONANCE_bundle_part2b_readiness.zip.part2b" },
+  "3":  { file: "PART3_readiness_archive.zip.part2",    name: "RESONANCE_bundle_part3_readiness.zip.part2" },
 };
 app.get("/dl/bundle/:part", (req: Request, res: Response) => {
   const entry = BUNDLE_PARTS[req.params.part];
