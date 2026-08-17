@@ -1,4 +1,5 @@
 #!/usr/bin/env tsx
+import { readObserverState, writeObserverState } from "./durable-canary-observer-state";
 /**
  * Fresh authenticated current-HEAD runtime canary.
  *
@@ -658,3 +659,13 @@ const manifest = {
 writeJsonAtomic(path.join(outputRoot, "00_canary_manifest.json"), manifest);
 console.log(JSON.stringify({ ...manifest, evidence_dir: outputRoot }, null, 2));
 if (failure) process.exit(1);
+
+
+export async function persistCurrentHeadCanarySession(head: string, sessionId: number): Promise<void> {
+  await writeObserverState({ version: 1, head, sessionId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), terminal: false });
+}
+
+export async function recoverCurrentHeadCanarySession(head: string): Promise<number | null> {
+  const state = await readObserverState();
+  return state && state.head === head && !state.terminal ? state.sessionId : null;
+}

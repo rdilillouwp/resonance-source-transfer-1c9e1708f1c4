@@ -157,6 +157,18 @@ export interface AdaptiveIntelligenceShape {
   collectivePlanExecutionStatus?: string | null;
   /** ISO timestamp of the last trustworthy collective completion proof check. */
   collectiveCompletionProofCheckedAt?: string | null;
+  /** Set when a legacy-recovery session is upgraded to a required sealed plan before execution. */
+  collectivePlanLegacyRecoveryUpgradedAt?: string | null;
+  /** True when collective degradation forced a certification→advisory downgrade. */
+  collectiveDegradationCertificationDowngrade?: boolean | null;
+  /** ISO timestamp of the downgrade. */
+  collectiveDegradationCertificationDowngradeAt?: string | null;
+  /** Phase IDs that triggered the collective degradation downgrade. */
+  collectiveDegradationPhaseIds?: string[] | null;
+  /** Policy string explaining the downgrade decision. */
+  collectiveDegradationPolicy?: string | null;
+  /** Phase degradation records written by the progressive snapshot pipeline. */
+  phaseDegradationRecords?: unknown[] | null;
   /** Last infra-retry metadata written by the collective execution coordinator. */
   lastCollectiveInfraRetry?: Record<string, unknown> | null;
 

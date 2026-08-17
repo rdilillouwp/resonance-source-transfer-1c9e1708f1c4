@@ -1,3 +1,4 @@
+import { deriveCanonicalDeliveryState } from "../../server/lib/runtime/release-stabilization";
 export interface CollectiveCanaryAccounting {
   phaseRoute: string[];
   lockedRouteFamily: string | null;
@@ -122,4 +123,9 @@ export function assertCollectiveCanaryComplete(accounting: CollectiveCanaryAccou
       `failed=[${accounting.failedPhaseIds.join(",")}] routeMatches=${accounting.routeMatchesPlan}`,
     );
   }
+}
+
+
+export function normalizeCanaryDeliveryProjection(session: { publicationState?: string | null; outputStatus?: string | null; deliveryState?: string | null }) {
+  return session.deliveryState ?? deriveCanonicalDeliveryState(session.publicationState, session.outputStatus);
 }

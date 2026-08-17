@@ -11512,6 +11512,16 @@ export async function runSessionToCompletion(
   signal?: AbortSignal,
   opts?: RunToCompletionOpts,
 ): Promise<RunSessionToCompletionResult> {
+  const { ensureRequiredCollectivePlanBeforeExecution } = await import("./release-stabilization");
+  const _releasePlanAuthority = await ensureRequiredCollectivePlanBeforeExecution({
+    storage,
+    sessionId,
+    phaseRoute,
+    routeProfile: (await getCachedSession(sessionId))?.routeProfile ?? null,
+    source: "runSessionToCompletion_pre_execution_gate",
+  });
+  phaseRoute = [..._releasePlanAuthority.phaseIds];
+
   // Capture the durable execution generation before acquiring the heartbeat
   // lease. Canonical terminal persistence advances this generation atomically;
   // every subsequent heartbeat/write from this worker must match it.
@@ -12568,6 +12578,8 @@ async function runSessionToCompletionInner(
         hardlockReason: result.hardlockReason,
         /** Phase output for governor adapt and invariant extraction — only present on success. */
         phaseOutput: result.success ? (result.result?.output ?? undefined) : undefined,
+        phaseStatus: result.success ? ((result.result as Record<string, unknown> | undefined)?.phaseStatus as string | undefined) : undefined,
+        degradationReason: result.success ? (((result.result as Record<string, unknown> | undefined)?.degradationReason as string | undefined) ?? ((result.result as Record<string, unknown> | undefined)?.phaseStatusReason as string | undefined)) : undefined,
         /**
          * True when advanceSession returned nextPhaseIndex=-1 (lock-contention sentinel):
          * another process holds the session lock for this phase.
@@ -12596,6 +12608,8 @@ async function runSessionToCompletionInner(
         hardlockReason: result.hardlockReason,
         /** Phase output for governor adapt and invariant extraction — only present on success. */
         phaseOutput: result.success ? (result.result?.output ?? undefined) : undefined,
+        phaseStatus: result.success ? ((result.result as Record<string, unknown> | undefined)?.phaseStatus as string | undefined) : undefined,
+        degradationReason: result.success ? (((result.result as Record<string, unknown> | undefined)?.degradationReason as string | undefined) ?? ((result.result as Record<string, unknown> | undefined)?.phaseStatusReason as string | undefined)) : undefined,
         isLockContention: result.nextPhaseIndex === -1,
       };
     };
@@ -12998,6 +13012,27 @@ async function runSessionToCompletionInner(
     // snapshot is generation-fenced, so a terminal commit cannot be followed by
     // a stale worker overwriting the completed/degraded/missing phase ledger.
     await _persistCollectiveExecutionSnapshot("phase_group_completed", null, null);
+
+    try {
+      const { persistProgressiveCollectiveSnapshot } = await import("./release-stabilization");
+      await persistProgressiveCollectiveSnapshot({
+        storage,
+        sessionId,
+        source: `phase_group_settled[base=${_effectiveGroupStart}]`,
+        dispositions: groupResults.map(result => ({
+          phaseId: result.phaseId,
+          // SchedulerPhaseStatus "degraded" means the phase completed (passed) with degradation.
+          // ProgressivePhaseDisposition.status only distinguishes passed/failed/hardlocked;
+          // degradation is captured separately via phaseStatus + degradationReason.
+          status: (result.status === "degraded" ? "passed" : result.status) as "passed" | "failed" | "hardlocked",
+          phaseStatus: result.phaseStatus ?? null,
+          degradationReason: result.degradationReason ?? null,
+        })),
+      });
+    } catch (progressError) {
+      console.error(`[COLLECTIVE-PROGRESS] Session ${sessionId}: progressive snapshot failed`, progressError);
+      throw progressError;
+    }
 
     await new Promise<void>(resolve => setImmediate(resolve));
 

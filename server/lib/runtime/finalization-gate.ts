@@ -1618,6 +1618,29 @@ export async function persistCanonicalTerminalState(
       // evidence integrity could not be confirmed. A "certified" result requires
       // confirmed evidence integrity; downgrade to "advisory" so the output is
       // still surfaced but its provenance is flagged as unverified.
+      const _collectiveExecutionForCertification = (ai.collectivePlanExecution ?? null) as {
+        degradedPhaseIds?: string[];
+        phaseDegradationRecords?: Array<{ severity?: string }>;
+      } | null;
+      const _collectiveDegradedIds = _collectiveExecutionForCertification?.degradedPhaseIds ?? [];
+      const _collectiveDegradationRecords = _collectiveExecutionForCertification?.phaseDegradationRecords ?? [];
+      const _collectiveDegradationBlocksCertification = _collectiveDegradedIds.length > 0 &&
+        (_collectiveDegradationRecords.length === 0 || _collectiveDegradationRecords.some(record => record.severity !== "informational"));
+      if (v2Pub === "certified" && _collectiveDegradationBlocksCertification) {
+        v2Pub = "advisory";
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          collectiveDegradationCertificationDowngrade: true,
+          collectiveDegradationCertificationDowngradeAt: new Date().toISOString(),
+          collectiveDegradationPhaseIds: _collectiveDegradedIds,
+          collectiveDegradationPolicy: "fail_closed_without_informational_recovery_evidence",
+        });
+        await storage.createAuditLog({
+          sessionId,
+          action: "collective_degradation_certification_downgraded",
+          details: { degradedPhaseIds: _collectiveDegradedIds, records: _collectiveDegradationRecords },
+        });
+      }
+
       if (v2Pub === "certified" && !!ai.ecpePipelineError) {
         v2Pub = "advisory";
         console.warn(

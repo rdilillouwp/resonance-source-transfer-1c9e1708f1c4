@@ -3047,11 +3047,11 @@ export class DatabaseStorage implements IStorage {
       `UPDATE sessions
        SET finalization_claimed_at = NULL,
            finalization_claimed_by = NULL,
-           adaptive_intelligence = CASE
-             WHEN adaptive_intelligence -> 'finalizationLease' ->> 'claimId' = $1
-             THEN COALESCE(adaptive_intelligence, '{}'::jsonb) - 'finalizationLease'
-             ELSE adaptive_intelligence
-           END
+           adaptive_intelligence = (CASE
+             WHEN adaptive_intelligence::jsonb -> 'finalizationLease' ->> 'claimId' = $1
+             THEN COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb) - 'finalizationLease'
+             ELSE adaptive_intelligence::jsonb
+           END)::json
        WHERE id = $2
          AND finalization_claimed_by = $3
        RETURNING id`,
