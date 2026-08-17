@@ -1,0 +1,948 @@
+server/lib/runtime/phase-controller.ts-13391-      "phase",
+server/lib/runtime/phase-controller.ts-13392-    );
+server/lib/runtime/phase-controller.ts-13393-    console.error(
+server/lib/runtime/phase-controller.ts-13394-      `[COLLECTIVE-PLAN] Session ${sessionId}: refusing full synthesis with ` +
+server/lib/runtime/phase-controller.ts-13395-      `${_preSynthesisCollectiveSnapshot.missingPhaseIds.length} planned phase(s) incomplete`,
+server/lib/runtime/phase-controller.ts-13396-    );
+server/lib/runtime/phase-controller.ts-13397-    await patchAdaptiveIntelligence(sessionId, {
+server/lib/runtime/phase-controller.ts-13398-      collectivePlanExecution: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
+server/lib/runtime/phase-controller.ts-13399-      collectivePlanExecutionStatus: _preSynthesisCollectiveSnapshot.status,
+server/lib/runtime/phase-controller.ts-13400-      synthesisStatus: "skipped_with_reason",
+server/lib/runtime/phase-controller.ts:13401:      synthesisSkippedReason: "collective_plan_incomplete_before_synthesis",
+server/lib/runtime/phase-controller.ts-13402-      synthesisMs: 0,
+server/lib/runtime/phase-controller.ts-13403-    }).catch(() => {});
+server/lib/runtime/phase-controller.ts-13404-    await storage.createAuditLog({
+server/lib/runtime/phase-controller.ts-13405-      sessionId,
+server/lib/runtime/phase-controller.ts:13406:      action: "collective_plan_incomplete_before_synthesis",
+server/lib/runtime/phase-controller.ts-13407-      details: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
+server/lib/runtime/phase-controller.ts-13408-    }).catch(() => {});
+server/lib/runtime/phase-controller.ts-13409-    try {
+server/lib/runtime/phase-controller.ts-13410-      const { applyFinalizationGate } = await import("./finalization-gate");
+server/lib/runtime/phase-controller.ts-13411-      await applyFinalizationGate(sessionId, { allowModelRecovery: false });
+server/lib/runtime/phase-controller.ts-13412-      return {
+server/lib/runtime/phase-controller.ts-13413-        finalized: true,
+server/lib/runtime/phase-controller.ts-13414-        hardlocked: false,
+server/lib/runtime/phase-controller.ts-13415-        partialCollectiveExecution: true,
+server/lib/runtime/phase-controller.ts-13416-        phaseEvents,
+server/lib/runtime/phase-controller.ts-13417-      };
+server/lib/runtime/phase-controller.ts-13418-    } catch (partialGateError) {
+server/lib/runtime/phase-controller.ts-13419-      await storage.createAuditLog({
+server/lib/runtime/phase-controller.ts-13420-        sessionId,
+server/lib/runtime/phase-controller.ts-13421-        action: "collective_plan_partial_rescue_failed",
+server/lib/runtime/phase-controller.ts-13422-        details: {
+server/lib/runtime/phase-controller.ts-13423-          ..._preSynthesisCollectiveSnapshot,
+server/lib/runtime/phase-controller.ts-13424-          error: null,
+server/lib/runtime/phase-controller.ts-13425-          source: "phase_loop_incomplete_before_synthesis",
+server/lib/runtime/phase-controller.ts-13426-          rescueError: partialGateError instanceof Error
+server/lib/runtime/phase-controller.ts-13427-            ? partialGateError.message
+server/lib/runtime/phase-controller.ts-13428-            : String(partialGateError),
+server/lib/runtime/phase-controller.ts-13429-        },
+server/lib/runtime/phase-controller.ts-13430-      }).catch(() => {});
+server/lib/runtime/phase-controller.ts-13431-      throw partialGateError;
+server/lib/runtime/phase-controller.ts-13432-    }
+server/lib/runtime/phase-controller.ts-13433-  }
+server/lib/runtime/phase-controller.ts-13434-
+server/lib/runtime/phase-controller.ts-13435-  const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, externalSignal: signal });
+server/lib/runtime/phase-controller.ts-13436-
+server/lib/runtime/output/canonical-publication-decision.ts-158-): CanonicalPublicationOutcome["advisoryReason"] {
+server/lib/runtime/output/canonical-publication-decision.ts-159-  if (code === "ADVISORY_R6_FIELD_PROJECTION_GAP") return "structural_validation_only";
+server/lib/runtime/output/canonical-publication-decision.ts-160-  if (code === "ADVISORY_AMBIGUITY_ROUTED") return "publication_boundary_only";
+server/lib/runtime/output/canonical-publication-decision.ts-161-  if (code === "ADVISORY_TRUST_DEGRADED") return "publication_boundary_only";
+server/lib/runtime/output/canonical-publication-decision.ts-162-  // Task #1244 — verified-phase rescue is an advisory release whose
+server/lib/runtime/output/canonical-publication-decision.ts-163-  // body comes from outside the canonical synth path, so it shares the
+server/lib/runtime/output/canonical-publication-decision.ts-164-  // same coherence vocabulary as the other publication-boundary advisories.
+server/lib/runtime/output/canonical-publication-decision.ts-165-  // Without this mapping the canonical advisoryReason would be NULL on the
+server/lib/runtime/output/canonical-publication-decision.ts-166-  // rescue path even though publicationState=advisory, breaking the
+server/lib/runtime/output/canonical-publication-decision.ts-167-  // master coherence contract (advisory_reason iff "advisory").
+server/lib/runtime/output/canonical-publication-decision.ts:168:  if (code === "ADVISORY_VERIFIED_PHASE_RESCUE") return "publication_boundary_only";
+server/lib/runtime/output/canonical-publication-decision.ts-169-  // Task #898 — DVC not_certified is a publication-boundary advisory: the output
+server/lib/runtime/output/canonical-publication-decision.ts-170-  // was structurally produced but the certifier explicitly rejected it.
+server/lib/runtime/output/canonical-publication-decision.ts-171-  if (code === "ADVISORY_DVC_NOT_CERTIFIED") return "publication_boundary_only";
+server/lib/runtime/output/canonical-publication-decision.ts-172-  return null;
+server/lib/runtime/output/canonical-publication-decision.ts-173-}
+server/lib/runtime/output/canonical-publication-decision.ts-174-
+server/lib/runtime/output/canonical-publication-decision.ts-175-/** Map publication reason code → canonical withholdReason vocabulary. */
+server/lib/runtime/output/canonical-publication-decision.ts-176-function withholdReasonFromReasonCode(
+server/lib/runtime/output/canonical-publication-decision.ts-177-  code: string,
+server/lib/runtime/output/canonical-publication-decision.ts-178-): CanonicalPublicationOutcome["withholdReason"] {
+server/lib/runtime/output/canonical-publication-decision.ts-179-  if (code === "WITHHELD_INFRASTRUCTURE") return "infrastructure_failure";
+server/lib/runtime/output/canonical-publication-decision.ts-180-  if (
+server/lib/runtime/output/canonical-publication-decision.ts-181-    code === "WITHHELD_CROSS_PHASE_CONTRADICTION" ||
+server/lib/runtime/output/canonical-publication-decision.ts-182-    code === "WITHHELD_DECISION_ENFORCEMENT"
+server/lib/runtime/output/canonical-publication-decision.ts-183-  ) {
+server/lib/runtime/output/canonical-publication-decision.ts-184-    return "publication_boundary_blocked";
+server/lib/runtime/output/canonical-publication-decision.ts-185-  }
+server/lib/runtime/output/canonical-publication-decision.ts-186-  if (
+server/lib/runtime/output/canonical-publication-decision.ts-187-    code === "WITHHELD_MISSING_CORE_OUTPUT" ||
+server/lib/runtime/output/canonical-publication-decision.ts-188-    code === "WITHHELD_OTHER"
+--
+server/lib/runtime/output/canonical-publication-decision.ts-385-  const advisoryRecoveryDelivered =
+server/lib/runtime/output/canonical-publication-decision.ts-386-    inputs.finalPublicAnswerSource === "advisory_recovery";
+server/lib/runtime/output/canonical-publication-decision.ts-387-
+server/lib/runtime/output/canonical-publication-decision.ts-388-  // Task #1244 — propagate the verified-phase rescue source through the
+server/lib/runtime/output/canonical-publication-decision.ts-389-  // canonical chokepoint, mirroring `advisoryRecoveryDelivered` above.
+server/lib/runtime/output/canonical-publication-decision.ts-390-  // Without this derivation a MAIN-path delivery whose resolver picked
+server/lib/runtime/output/canonical-publication-decision.ts-391-  // `verified_phase_output` would reach `decidePublicationState` with
+server/lib/runtime/output/canonical-publication-decision.ts-392-  // an empty `synthesizedOutput` (the rescue trigger) and short-circuit
+server/lib/runtime/output/canonical-publication-decision.ts-393-  // to `WITHHELD_MISSING_CORE_OUTPUT` — exactly the misclassification
+server/lib/runtime/output/canonical-publication-decision.ts-394-  // this rescue rung exists to prevent. The flag forces the advisory
+server/lib/runtime/output/canonical-publication-decision.ts:395:  // branch with `ADVISORY_VERIFIED_PHASE_RESCUE`, contract-aligned with
+server/lib/runtime/output/canonical-publication-decision.ts-396-  // the resolver's actual delivery.
+server/lib/runtime/output/canonical-publication-decision.ts-397-  const verifiedPhaseRescueDelivered =
+server/lib/runtime/output/canonical-publication-decision.ts-398-    inputs.finalPublicAnswerSource === "verified_phase_output";
+server/lib/runtime/output/canonical-publication-decision.ts-399-
+server/lib/runtime/output/canonical-publication-decision.ts-400-  const decision = decidePublicationState({
+server/lib/runtime/output/canonical-publication-decision.ts-401-    refereeBlockingRules: inputs.refereeBlockingRules ?? [],
+server/lib/runtime/output/canonical-publication-decision.ts-402-    adesBlocked: inputs.adesBlocked === true,
+server/lib/runtime/output/canonical-publication-decision.ts-403-    structuralFailure: inputs.structuralFailure === true || inputs.resolverFiredIntegrityGate,
+server/lib/runtime/output/canonical-publication-decision.ts-404-    infrastructureFailed: inputs.infrastructureFailed === true,
+server/lib/runtime/output/canonical-publication-decision.ts-405-    synthesizedOutput: inputs.synthesizedOutput ?? null,
+server/lib/runtime/output/canonical-publication-decision.ts-406-    certificateFields: inputs.certificateFields ?? null,
+server/lib/runtime/output/canonical-publication-decision.ts-407-    promptText: inputs.promptText ?? null,
+server/lib/runtime/output/canonical-publication-decision.ts-408-    safetyBlocked: inputs.safetyBlocked === true,
+server/lib/runtime/output/canonical-publication-decision.ts-409-    // Task #2192: pass routeFamily so non-decision advisory sessions get the
+server/lib/runtime/output/canonical-publication-decision.ts-410-    // advisory escape from CROSS_PHASE_CONTRADICTION without needing a detected
+server/lib/runtime/output/canonical-publication-decision.ts-411-    // decision shape. Fall back to lockedRouteFamilyFromAI (safely pre-read
+server/lib/runtime/output/canonical-publication-decision.ts-412-    // above under try/catch) when not explicitly provided.
+server/lib/runtime/output/canonical-publication-decision.ts-413-    routeFamily: inputs.routeFamily ?? lockedRouteFamilyFromAI,
+server/lib/runtime/output/canonical-publication-decision.ts-414-    certificationForbidden: certForbidden.forbidden,
+server/lib/runtime/output/canonical-publication-decision.ts-415-    forceDegraded: forceDeg.force,
+--
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2561-      }
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2562-      if (_supplementedMirror.publicResponse && typeof _supplementedMirror.publicResponse === "object") {
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2563-        (_supplementedMirror.publicResponse as Record<string, unknown>).outputStatus = OUTPUT_STATUS.DEGRADED;
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2564-        (_supplementedMirror.publicResponse as Record<string, unknown>).finalAnswer = _supplementedBody;
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2565-      }
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2566-      return {
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2567-        correctedState: "advisory",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2568-        payload: {
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2569-          sessionId: sanitizedOutcome.sessionId,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2570-          publicationState: "advisory",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts:2571:          publicationReasonCode: "ADVISORY_VERIFIED_PHASE_RESCUE",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2572-          synthValidationState: "ADVISORY",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2573-          advisoryReason: `advisory_collapse_supplemented:${_collapseViolationCodes}`,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2574-          withholdReason: null,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2575-          finalAnswer: _supplementedBody,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2576-          finalStatus: FINAL_STATUS.DEGRADED,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2577-          outputStatus: OUTPUT_STATUS.DEGRADED,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2578-          failureReason: ctx.sanitizedFailureCause,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2579-          targetStatus: "completed_with_errors",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2580-          mirror: _supplementedMirror,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2581-          synthesizedOutputMode: ctx.synthesizedOutputMode,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2582-          hasBypassBug: sanitizedOutcome.hasBypassBug === true,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2583-        },
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2584-      };
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2585-    }
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2586-  }
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2587-
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2588-  // Advisory requires a substantive body (≥ 300 chars). If any violation
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2589-  // recommends "advisory" but the body is short or absent, routing to
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2590-  // advisory would immediately cascade into ADVISORY_BODY_TOO_SHORT.
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2591-  // Gate advisory on body substantiveness; fall back to "failed" otherwise.
+--
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2623-      (reroutedMirror.terminalOutcome as Record<string, unknown>).publicationState = "advisory";
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2624-    }
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2625-    if (reroutedMirror.publicResponse && typeof reroutedMirror.publicResponse === "object") {
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2626-      (reroutedMirror.publicResponse as Record<string, unknown>).outputStatus = OUTPUT_STATUS.DEGRADED;
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2627-    }
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2628-    return {
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2629-      correctedState: "advisory",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2630-      payload: {
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2631-        sessionId: sanitizedOutcome.sessionId,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2632-        publicationState: "advisory",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts:2633:        publicationReasonCode: "ADVISORY_VERIFIED_PHASE_RESCUE",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2634-        synthValidationState: "ADVISORY",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2635-        advisoryReason: `invariant_corrected:${violationCodes}`,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2636-        withholdReason: null,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2637-        finalAnswer: finalBodyToPersist,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2638-        finalStatus: FINAL_STATUS.DEGRADED,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2639-        outputStatus: OUTPUT_STATUS.DEGRADED,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2640-        failureReason: ctx.sanitizedFailureCause,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2641-        targetStatus: "completed_with_errors",
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2642-        mirror: reroutedMirror,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2643-        synthesizedOutputMode: ctx.synthesizedOutputMode,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2644-        hasBypassBug: sanitizedOutcome.hasBypassBug === true,
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2645-      },
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2646-    };
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2647-  }
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2648-
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2649-  // correctedState === "failed"
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2650-  reroutedMirror.publicationState = "failed";
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2651-  reroutedMirror.deliveryState = "failed";
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2652-  reroutedMirror.terminalState = "HARDLOCK";
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts-2653-  reroutedMirror.finalPublicAnswer = null;
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-500-       (_collectiveCompletionCertifies && substantiveCandidate.semanticClass === "substantive"))
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-501-        ? "certified"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-502-        : "advisory";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-503-    return {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-504-      publicationClass: "substantive",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-505-      publicationState: state,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-506-      selectedArtifactId: substantiveCandidate.artifactId,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-507-      selectedArtifactSource: substantiveCandidate.source,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-508-      selectedBody: substantiveCandidate.body ?? null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-509-      reasonCode: _collectivePlanIncomplete
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:510:        ? "ADVISORY_VERIFIED_PHASE_RESCUE"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-511-        : _ecreBlocksCert
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-512-          ? "SAFE_SUBSTANTIVE_CANDIDATE_ECRE_TOMBSTONE_ADVISORY"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-513-          : "SAFE_SUBSTANTIVE_CANDIDATE",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-514-      terminalStatus: state === "certified" ? "completed" : "completed_with_errors",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-515-      evidence,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-516-      boundedBody: null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-517-      decidedAt,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-518-    };
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-519-  }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-520-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-521-  // ── Step 3: Safe bounded candidate (≥ 50 chars) ───────────────────────────
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-522-  const boundedCandidate = evidence.candidateInventory.find(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-523-    (c) => c.deliveryEligible && c.isSafetyCompatible && c.bodyLength >= 50,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-524-  );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-525-  if (boundedCandidate) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-526-    return {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-527-      publicationClass: "bounded",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-528-      publicationState: "advisory",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-529-      selectedArtifactId: boundedCandidate.artifactId,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-530-      selectedArtifactSource: boundedCandidate.source,
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1503-    case "certified":
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1504-      return "CERTIFIED";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1505-    case "advisory":
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1506-      if (decision.publicationClass === "clarification") {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1507-        return "ADVISORY_CLARIFICATION_REQUEST";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1508-      }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1509-      if (decision.evidence.dvcNotCertified === true) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1510-        return "ADVISORY_DVC_NOT_CERTIFIED";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1511-      }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1512-      // Default for advisory: generic advisory degraded reason.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1513:      // ADVISORY_VERIFIED_PHASE_RESCUE is applied AFTER this call in
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1514-      // persistCanonicalPublicationDecision if and only if fix-C actually won
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1515-      // (decision.selectedArtifactSource === "phase_output"). Returning it here
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1516-      // for all advisory sessions incorrectly labels synthesis-won sessions as
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1517-      // phase-rescue publications, which was the root cause of the Fix-C
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1518-      // provenance bug observed in smoke sessions 34955 and 34957.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1519-      return "ADVISORY_TRUST_DEGRADED";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1520-    case "withheld":
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1521-      if (decision.reasonCode.startsWith("WITHHELD_")) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1522-        return decision.reasonCode;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1523-      }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1524-      return decision.publicationClass === "safety_refusal"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1525-        ? "WITHHELD_SAFETY_REFUSAL"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1526-        : "WITHHELD_OTHER";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1527-    case "failed":
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1528-      return "RUNTIME_FAILURE";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1529-    default:
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1530-      return "WITHHELD_OTHER";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1531-  }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1532-}
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1533-
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1581-  // Provenance-aware: only removes estimate annotations whose underlying numeric
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1582-  // value originated in the user's prompt (not model-generated estimates). Prevents
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1583-  // "inferred estimate: 15%" artefacts when 15% was the user's stated figure.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1584-  if (finalAnswer !== null && decision.evidence.userInput.length > 0) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1585-    finalAnswer = stripUserSourcedInferredLabels(finalAnswer, decision.evidence.userInput);
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1586-    if (finalAnswer !== null && finalAnswer.trim().length === 0) finalAnswer = null;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1587-  }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1588-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1589-  let v2ReasonCode = mapToV2ReasonCode(decision);
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1590-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1591:  // Fix-C provenance: ADVISORY_VERIFIED_PHASE_RESCUE is only correct when a
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1592-  // phase_output artifact was the winning candidate (fix-C evaluated and its
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1593-  // candidate was selected by decideCanonicalPublication). Synthesis-won advisory
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1594-  // sessions must not be labeled as phase-rescue publications, as this mislabels
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1595-  // the session and incorrectly triggers the DDC path for non-phaseOut artifacts.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1596-  //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1597-  // selectedArtifactSource is set at every return site in decideCanonicalPublication:
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1598-  //   "phase_output" — fix-C phaseOut_ stamp candidate won (Step 2 or 3)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1599-  //   "synthesis"    — synthesis artifact won (Step 2 or 3)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1600-  //   "recovery"     — advisory_recovery candidate won
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1601-  //   null           — no candidate selected (Steps 4-7)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1602-  if (
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1603-    decision.publicationState === "advisory" &&
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1604-    decision.selectedArtifactSource === "phase_output"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1605-  ) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1606:    v2ReasonCode = "ADVISORY_VERIFIED_PHASE_RESCUE";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1607-    logSessionEvent(sessionId, "phase_artifact_fallback_selection", {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1608-      selectedArtifactId: decision.selectedArtifactId,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1609-      selectedArtifactSource: decision.selectedArtifactSource,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1610-      publicationReasonCode: v2ReasonCode,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1611-      publicationState: decision.publicationState,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1612-    }).catch(() => {});
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1613-  }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1614-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1615-  // ── A-7 repair: CPA fix-C phase-artifact DDC persistence ─────────────────
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1616-  //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1617:  // ADVISORY_VERIFIED_PHASE_RESCUE with a phaseOut: selected artifact requires
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1618-  // a generation-valid durableDeliveryCandidate durably persisted BEFORE the
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1619-  // canonical terminal lock is acquired. This ensures the ghost-watchdog and
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1620-  // finalization recovery path have a verified body even if this process is
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1621-  // preempted between the DDC write and the terminal lock write.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1622-  //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1623-  // The invariant (spec §9): phase-rescue CPA commit requires matching
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1624-  // current-generation DDC. DDC failure is fatal — it must NOT be swallowed.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1625-  //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1626:  // Scoped strictly to ADVISORY_VERIFIED_PHASE_RESCUE + phase_output source.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1627-  // Uses selectedArtifactSource (not startsWith("phaseOut:")) so the trigger
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1628-  // is robust to artifact ID format changes.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1629-  // ─────────────────────────────────────────────────────────────────────────
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1630-  const _isVerifiedPhaseArtifactRescue =
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1631-    decision.publicationState === "advisory" &&
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1632:    v2ReasonCode === "ADVISORY_VERIFIED_PHASE_RESCUE" &&
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1633-    decision.selectedArtifactSource === "phase_output";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1634-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1635-  // Step 4: A phase-artifact rescue without a body is a contract violation.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1636-  if (_isVerifiedPhaseArtifactRescue) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1637-    if (typeof finalAnswer !== "string" || finalAnswer.trim().length === 0) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1638-      throw new Error(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1639-        `[CPA-V1] session=${sessionId}: ` +
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1640:        `ADVISORY_VERIFIED_PHASE_RESCUE has no durable delivery body`,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1641-      );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1642-    }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1643-  }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1644-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1645-  // Steps 5-8: Build the DDC from the post-cleanup body, generation-fence the
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1646-  // write, persist idempotently, verify it landed, and emit an audit receipt.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1647-  let _phaseArtifactRescueDdc: ReturnType<typeof buildDurableDeliveryCandidate> | null = null;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1648-  if (_isVerifiedPhaseArtifactRescue) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1649-    // Step 5: Fresh session read — verify the terminal lock hasn't fired yet
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1650-    // and read the live terminal generation from the AI blob.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1651-    const _ddcSession = await storage.getSession(sessionId);
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1652-    if (!_ddcSession) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1653-      throw new Error(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1654-        `[CPA-V1] session=${sessionId}: ` +
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1655-        `session disappeared before phase-artifact DDC persistence`,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1656-      );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1657-    }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1658-    const _ddcAi = (
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1659-      _ddcSession.adaptiveIntelligence as Record<string, unknown> | null
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1660-    ) ?? {};
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1865-    terminalStateLocked: true,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1866-    terminalLockAuthority: "canonical_arbiter",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1867-    canonicalPublicationClass: decision.publicationClass,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1868-    canonicalPublicationDecidedAt: decision.decidedAt,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1869-    collectivePlanExecutionStatus: decision.evidence.collectivePlanExecution?.status ?? null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1870-    collectivePlanExecution: decision.evidence.collectivePlanExecution ?? null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1871-    governanceContractStampedAt: new Date().toISOString(),
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1872-  };
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1873-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1874-  // Step 9: Hard precondition immediately before canonical CPA commit.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1875:  // The invariant: ADVISORY_VERIFIED_PHASE_RESCUE may not acquire terminal
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1876-  // lock unless a generation-valid DDC with the exact body hash already exists.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1877-  // This closes the race window between DDC write and terminal lock acquisition.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1878-  if (_isVerifiedPhaseArtifactRescue) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1879-    const _preCommit = await storage.getSession(sessionId);
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1880-    if (!_preCommit) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1881-      throw new Error(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1882-        `[CPA-V1] session=${sessionId}: ` +
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1883-        `session missing before canonical commit`,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1884-      );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1885-    }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1886-    const _preCommitAi = (
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1887-      _preCommit.adaptiveIntelligence as Record<string, unknown> | null
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1888-    ) ?? {};
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1889-    if (_preCommitAi.terminalStateLocked === true) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1890-      throw new Error(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1891-        `[CPA-V1] session=${sessionId}: ` +
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1892-        `canonical lock changed before rescue commit`,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1893-      );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1894-    }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1895-    const _validatedDdc = readDurableDeliveryCandidate(
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1897-      readTerminalGeneration(_preCommitAi),
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1898-      () => {},
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1899-    );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1900-    if (
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1901-      !_validatedDdc ||
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1902-      _validatedDdc.source !== "phase_artifact_rescue" ||
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1903-      _validatedDdc.bodySha256 !== _phaseArtifactRescueDdc!.bodySha256
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1904-    ) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1905-      throw new Error(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1906-        `[CPA-V1] session=${sessionId}: ` +
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1907:        `ADVISORY_VERIFIED_PHASE_RESCUE cannot commit without matching current-generation DDC`,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1908-      );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1909-    }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1910-  }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1911-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1912-  await storage.persistTerminalTruthAtomic({
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1913-    sessionId,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1914-    publicationState: decision.publicationState,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1915-    publicationReasonCode: v2ReasonCode,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1916-    synthValidationState: tuple.synthValidationState,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1917-    advisoryReason: decision.publicationState === "advisory" ? v2ReasonCode : null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1918-    withholdReason: decision.publicationState === "withheld" ? v2ReasonCode : null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1919-    finalAnswer: finalAnswerForEnvelope,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1920-    finalStatus: tuple.finalStatus,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1921-    outputStatus: tuple.outputStatus,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1922-    failureReason: decision.publicationState === "failed" ? decision.reasonCode : null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1923-    targetStatus: tuple.targetStatus,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1924-    mirror,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1925-    synthesizedOutputMode: "overwrite",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1926-    canonicalPublicationDecisionId: decisionId,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1927-  });
+--
+server/lib/runtime/publication-state.ts-67-   *  Forces `advisory` regardless of trust signals — the recovery contract
+server/lib/runtime/publication-state.ts-68-   *  is the canonical low-confidence channel and has its own
+server/lib/runtime/publication-state.ts-69-   *  handled-ambiguity semantics. */
+server/lib/runtime/publication-state.ts-70-  advisoryRecoveryDelivered?: boolean;
+server/lib/runtime/publication-state.ts-71-  /** Task #1244 — true when the resolver's verified-phase rescue rung will
+server/lib/runtime/publication-state.ts-72-   *  deliver (or did deliver) the body via `finalPublicAnswerSource ===
+server/lib/runtime/publication-state.ts-73-   *  "verified_phase_output"`. The caller MUST predict this BEFORE calling
+server/lib/runtime/publication-state.ts-74-   *  `decidePublicationState` by running the same gate checks the resolver
+server/lib/runtime/publication-state.ts-75-   *  will run, so the publication-state decision matches the resolver's
+server/lib/runtime/publication-state.ts-76-   *  actual delivery. When true (and not infrastructure-failed), this
+server/lib/runtime/publication-state.ts:77:   *  forces an `advisory` release with `ADVISORY_VERIFIED_PHASE_RESCUE`
+server/lib/runtime/publication-state.ts-78-   *  reason — bypassing the otherwise-fatal `WITHHELD_MISSING_CORE_OUTPUT`
+server/lib/runtime/publication-state.ts-79-   *  short-circuit since `synthesizedOutput` is empty by construction on
+server/lib/runtime/publication-state.ts-80-   *  the rescue path. F-002 baseline lock preserved: never derived from
+server/lib/runtime/publication-state.ts-81-   *  `standardOutput`. */
+server/lib/runtime/publication-state.ts-82-  verifiedPhaseRescueDelivered?: boolean;
+server/lib/runtime/publication-state.ts-83-  /**
+server/lib/runtime/publication-state.ts-84-   * The session's locked route family (authoritative, post-governor). When
+server/lib/runtime/publication-state.ts-85-   * set to "personal_advisory_reflection", bypasses the hasCoreDecisionFields
+server/lib/runtime/publication-state.ts-86-   * check inside the R6 gate and the detectDecisionShape check inside the
+server/lib/runtime/publication-state.ts-87-   * contradiction escape — non-decision advisory routes never have decision/
+server/lib/runtime/publication-state.ts-88-   * why/next_action certificate fields and never have a detectable decision
+server/lib/runtime/publication-state.ts-89-   * object by construction.
+server/lib/runtime/publication-state.ts-90-   *
+server/lib/runtime/publication-state.ts-91-   * Using the raw field (rather than a derived isNonDecisionAdvisory boolean)
+server/lib/runtime/publication-state.ts-92-   * ensures it propagates automatically through CoherenceResolverInput's
+server/lib/runtime/publication-state.ts-93-   * ...input spreads with zero changes to coherence-resolver.ts.
+server/lib/runtime/publication-state.ts-94-   */
+server/lib/runtime/publication-state.ts-95-  lockedRouteFamily?: string | null;
+server/lib/runtime/publication-state.ts-96-  /**
+server/lib/runtime/publication-state.ts-97-   * Task #2203 — explicit boolean flag for personal_advisory_reflection sessions.
+--
+server/lib/runtime/publication-state.ts-207-  // `WITHHELD_MISSING_CORE_OUTPUT` (the exact symptom this rescue exists
+server/lib/runtime/publication-state.ts-208-  // to defend against). The caller is responsible for predicting the
+server/lib/runtime/publication-state.ts-209-  // rung's gates accurately so this advisory release matches the
+server/lib/runtime/publication-state.ts-210-  // resolver's actual delivery.
+server/lib/runtime/publication-state.ts-211-  if (
+server/lib/runtime/publication-state.ts-212-    input.verifiedPhaseRescueDelivered === true &&
+server/lib/runtime/publication-state.ts-213-    !input.infrastructureFailed
+server/lib/runtime/publication-state.ts-214-  ) {
+server/lib/runtime/publication-state.ts-215-    return {
+server/lib/runtime/publication-state.ts-216-      state: "advisory",
+server/lib/runtime/publication-state.ts:217:      reasonCode: "ADVISORY_VERIFIED_PHASE_RESCUE",
+server/lib/runtime/publication-state.ts-218-      advisoryEligible: true,
+server/lib/runtime/publication-state.ts-219-      synthValidationState: "passed",
+server/lib/runtime/publication-state.ts-220-      missingCertificateFields: listMissingFields(input.certificateFields),
+server/lib/runtime/publication-state.ts-221-      rationale:
+server/lib/runtime/publication-state.ts-222-        "Synthesized output was empty; verified-phase rescue rung promoted the last phase_passed audit-log body as the advisory body.",
+server/lib/runtime/publication-state.ts-223-    };
+server/lib/runtime/publication-state.ts-224-  }
+server/lib/runtime/publication-state.ts-225-
+server/lib/runtime/publication-state.ts-226-  const blocking = (input.refereeBlockingRules ?? []).filter(
+server/lib/runtime/publication-state.ts-227-    (r): r is string => typeof r === "string" && r.length > 0,
+server/lib/runtime/publication-state.ts-228-  );
+server/lib/runtime/publication-state.ts-229-
+server/lib/runtime/publication-state.ts-230-  if (input.infrastructureFailed) {
+server/lib/runtime/publication-state.ts-231-    return {
+server/lib/runtime/publication-state.ts-232-      state: "withheld",
+server/lib/runtime/publication-state.ts-233-      reasonCode: "WITHHELD_INFRASTRUCTURE",
+server/lib/runtime/publication-state.ts-234-      advisoryEligible: false,
+server/lib/runtime/publication-state.ts-235-      synthValidationState: "not_evaluated",
+server/lib/runtime/publication-state.ts-236-      missingCertificateFields: [],
+server/lib/runtime/publication-state.ts-237-      rationale: "Infrastructure-level failure prevented release.",
+--
+server/lib/runtime/finalization-gate.ts-1745-            toState: "advisory",
+server/lib/runtime/finalization-gate.ts-1746-            sessionId,
+server/lib/runtime/finalization-gate.ts-1747-            detail: `substantive content found: synth=${_synthIsSubstantive} std=${_stdIsSubstantive} pdo=${_pdoOnlySubstantive} auditLogRescue=${_auditLogRescueIsSubstantive}`,
+server/lib/runtime/finalization-gate.ts-1748-          });
+server/lib/runtime/finalization-gate.ts-1749-          // Task #1769 — ensure rescue-path sessions always produce a manifest entry
+server/lib/runtime/finalization-gate.ts-1750-          // so channel-diagnostic coverage is not gapped by bypassed synthesizeFinalAnswer.
+server/lib/runtime/finalization-gate.ts-1751-          emitRescuePathManifest(storage, sessionId);
+server/lib/runtime/finalization-gate.ts-1752-
+server/lib/runtime/finalization-gate.ts-1753-          // D-6: When Bug-C promoted this session (std body is the rescue body),
+server/lib/runtime/finalization-gate.ts-1754-          // write the advisory reason to the AI blob BEFORE CPA runs so the terminal
+server/lib/runtime/finalization-gate.ts:1755:          // resolver projects ADVISORY_VERIFIED_PHASE_RESCUE instead of the generic
+server/lib/runtime/finalization-gate.ts-1756-          // ADVISORY_R6_FIELD_PROJECTION_GAP. Re-entry-safe: survives a crash between
+server/lib/runtime/finalization-gate.ts-1757-          // RESCUE_PATH_PROMOTED and the terminal lock write.
+server/lib/runtime/finalization-gate.ts-1758-          //
+server/lib/runtime/finalization-gate.ts-1759-          // D-7: Write a DDC from _stdSanitized so the finalization-gate DDC reader
+server/lib/runtime/finalization-gate.ts-1760-          // finds a valid candidate and has_ddc=true in the terminal receipt.
+server/lib/runtime/finalization-gate.ts-1761-          if (_stdIsSubstantive) {
+server/lib/runtime/finalization-gate.ts-1762-            await (storage.updateSessionAdaptiveIntelligence as unknown as (
+server/lib/runtime/finalization-gate.ts-1763-              id: number, patch: Record<string, unknown>,
+server/lib/runtime/finalization-gate.ts-1764-            ) => Promise<void>)(sessionId, {
+server/lib/runtime/finalization-gate.ts:1765:              publicationReasonCodeOverride: "ADVISORY_VERIFIED_PHASE_RESCUE",
+server/lib/runtime/finalization-gate.ts-1766-              advisoryRecoveryCause: "bug_c_verified_phase_rescue",
+server/lib/runtime/finalization-gate.ts-1767-              bugCRescuePromoted: true,
+server/lib/runtime/finalization-gate.ts-1768-              bugCRescuePromotedAt: new Date().toISOString(),
+server/lib/runtime/finalization-gate.ts-1769-            }).catch((e: unknown) =>
+server/lib/runtime/finalization-gate.ts-1770-              console.warn(
+server/lib/runtime/finalization-gate.ts-1771-                `[BUG-C-REASON] Session ${sessionId}: AI blob patch failed (non-fatal):`,
+server/lib/runtime/finalization-gate.ts-1772-                e instanceof Error ? e.message : String(e),
+server/lib/runtime/finalization-gate.ts-1773-              ),
+server/lib/runtime/finalization-gate.ts-1774-            );
+server/lib/runtime/finalization-gate.ts-1775-
+server/lib/runtime/finalization-gate.ts-1776-            try {
+server/lib/runtime/finalization-gate.ts-1777-              const {
+server/lib/runtime/finalization-gate.ts-1778-                buildDurableDeliveryCandidate: _buildDdcBugC,
+server/lib/runtime/finalization-gate.ts-1779-                isSubstantiveDeliveryBody: _isSubstBugC,
+server/lib/runtime/finalization-gate.ts-1780-              } = await import("./output/durable-delivery-candidate");
+server/lib/runtime/finalization-gate.ts-1781-              if (_isSubstBugC(_stdSanitized)) {
+server/lib/runtime/finalization-gate.ts-1782-                const _bugCRouteFamily =
+server/lib/runtime/finalization-gate.ts-1783-                  (ai.lockedRouteFamily as string | null)
+server/lib/runtime/finalization-gate.ts-1784-                  ?? (session?.routeFamily as string | null)
+server/lib/runtime/finalization-gate.ts-1785-                  ?? (ai.domainFamily as string | null)
+--
+server/lib/runtime/phase-controller.ts-1083-      return { ok: false, error: `repair rerun returned status="${result.status}"` };
+server/lib/runtime/phase-controller.ts-1084-    }
+server/lib/runtime/phase-controller.ts-1085-    return { ok: true, updatedFields: ["phase_executions", "session.adaptiveIntelligence"] };
+server/lib/runtime/phase-controller.ts-1086-  } catch (err) {
+server/lib/runtime/phase-controller.ts-1087-    return { ok: false, error: `repair rerun threw: ${err instanceof Error ? err.message : String(err)}` };
+server/lib/runtime/phase-controller.ts-1088-  }
+server/lib/runtime/phase-controller.ts-1089-}
+server/lib/runtime/phase-controller.ts-1090-
+server/lib/runtime/phase-controller.ts-1091-// ─── Task #1244: verified-phase rescue prediction ──────────────────────────
+server/lib/runtime/phase-controller.ts-1092-// Mirrors the resolver's `verified_phase_output` rung gates so the
+server/lib/runtime/phase-controller.ts:1093:// publication-state engine can release `advisory` (ADVISORY_VERIFIED_PHASE_RESCUE)
+server/lib/runtime/phase-controller.ts-1094-// in lock-step with what the resolver actually delivers. The cost guard
+server/lib/runtime/phase-controller.ts-1095-// ensures `storage.getAuditLogs(sessionId)` only runs when
+server/lib/runtime/phase-controller.ts-1096-// `synthesizedOutput` is empty/whitespace — every healthy session
+server/lib/runtime/phase-controller.ts-1097-// bypasses this work at zero cost. Returns `{ willFire, body }` where
+server/lib/runtime/phase-controller.ts-1098-// `body` is the trimmed verified-phase candidate when ALL gates pass and
+server/lib/runtime/phase-controller.ts-1099-// `null` otherwise (so callers can pass it directly into the resolver,
+server/lib/runtime/phase-controller.ts-1100-// which will re-validate before delivering).
+server/lib/runtime/phase-controller.ts-1101-//
+server/lib/runtime/phase-controller.ts-1102-// F-002 baseline-authority lock preserved: never reads `standardOutput`.
+server/lib/runtime/phase-controller.ts-1103-async function predictVerifiedPhaseRescue(args: {
+server/lib/runtime/phase-controller.ts-1104-  sessionId: number;
+server/lib/runtime/phase-controller.ts-1105-  synthesizedOutput: string | null;
+server/lib/runtime/phase-controller.ts-1106-  phaseRoute: string[] | null | undefined;
+server/lib/runtime/phase-controller.ts-1107-  routeProfile: string | null;
+server/lib/runtime/phase-controller.ts-1108-  /**
+server/lib/runtime/phase-controller.ts-1109-   * The governor's authoritative locked route family. When this is
+server/lib/runtime/phase-controller.ts-1110-   * "personal_advisory_reflection" the session was reclassified OUT of the
+server/lib/runtime/phase-controller.ts-1111-   * ethics family even if routeProfile still carries "decision_ethics_tradeoff"
+server/lib/runtime/phase-controller.ts-1112-   * (routeProfile is stamped before the governor's locked family runs). The
+server/lib/runtime/phase-controller.ts-1113-   * rescue rung must allow these reclassified sessions to proceed.
+--
+server/lib/runtime/phase-controller.ts-8532-      // call outside the try can also read the computed value.
+server/lib/runtime/phase-controller.ts-8533-      isFoqgHardlockedWithContent =
+server/lib/runtime/phase-controller.ts-8534-        _foqgWithheldThisRun
+server/lib/runtime/phase-controller.ts-8535-        && !adesBlockedNow
+server/lib/runtime/phase-controller.ts-8536-        && !_gateFailSynthWasEmpty
+server/lib/runtime/phase-controller.ts-8537-        && _gateFailLockedFamily === "personal_advisory_reflection";
+server/lib/runtime/phase-controller.ts-8538-
+server/lib/runtime/phase-controller.ts-8539-      // Task #1244 — verified-phase rescue prediction. Run the SAME gate
+server/lib/runtime/phase-controller.ts-8540-      // checks the resolver's rescue rung will run, so when the prediction
+server/lib/runtime/phase-controller.ts-8541-      // says "rescue WILL fire" the publication-state engine releases
+server/lib/runtime/phase-controller.ts:8542:      // `advisory` (ADVISORY_VERIFIED_PHASE_RESCUE) instead of withholding
+server/lib/runtime/phase-controller.ts-8543-      // for missing core output. Cost guard: skip the audit-log lookup when
+server/lib/runtime/phase-controller.ts-8544-      // synth is non-empty (every healthy session bypasses this block at
+server/lib/runtime/phase-controller.ts-8545-      // zero cost). The rescue body is also passed into the resolver call
+server/lib/runtime/phase-controller.ts-8546-      // below so the resolver's own gates re-validate before delivery.
+server/lib/runtime/phase-controller.ts-8547-      // Task #1244 — strict-withhold context derivation for the gate-fail
+server/lib/runtime/phase-controller.ts-8548-      // path. The rescue rung must NEVER fire when a finalization blocker
+server/lib/runtime/phase-controller.ts-8549-      // is positively established. We surface SAFETY_BLOCKED for ADES,
+server/lib/runtime/phase-controller.ts-8550-      // STRUCTURAL_INCOHERENCE for non-infra structural failures, and use
+server/lib/runtime/phase-controller.ts-8551-      // the dedicated `infrastructureFailed` flag for infra failures (no
+server/lib/runtime/phase-controller.ts-8552-      // strict code maps to "infrastructure"). The resolver re-applies the
+server/lib/runtime/phase-controller.ts-8553-      // same context so the helper's `willFire` and the resolver's actual
+server/lib/runtime/phase-controller.ts-8554-      // delivery stay in lock-step.
+server/lib/runtime/phase-controller.ts-8555-      const gateFailStrictWithholdCode = adesBlockedNow
+server/lib/runtime/phase-controller.ts-8556-        ? "SAFETY_BLOCKED" as const
+server/lib/runtime/phase-controller.ts-8557-        : (!!deliveryGateResult?.structuralFailureReason && !isInfraFailure && !isMissingOutputOnPersonalAdvisory
+server/lib/runtime/phase-controller.ts-8558-            ? "STRUCTURAL_INCOHERENCE" as const
+server/lib/runtime/phase-controller.ts-8559-            : null);
+server/lib/runtime/phase-controller.ts-8560-      gateFailRescueLookup = await predictVerifiedPhaseRescue({
+server/lib/runtime/phase-controller.ts-8561-        sessionId,
+server/lib/runtime/phase-controller.ts-8562-        synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
+--
+shared/publication-contract.ts-49-  // session.status was never marked terminal so the outer caller kept
+shared/publication-contract.ts-50-  // re-entering. The cap forces a terminal advisory routing instead of
+shared/publication-contract.ts-51-  // letting the loop fall through to route_failed.
+shared/publication-contract.ts-52-  "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+shared/publication-contract.ts-53-  // Task #1244: verified-phase rescue rung delivered the body. The
+shared/publication-contract.ts-54-  // `synthesizedOutput` was empty but the resolver promoted a substantive
+shared/publication-contract.ts-55-  // verified-phase audit-log body via the dedicated `verified_phase_output`
+shared/publication-contract.ts-56-  // source. Released as advisory (not certified) since the synth path did
+shared/publication-contract.ts-57-  // not produce; the verified-phase body still cleared every existing
+shared/publication-contract.ts-58-  // resolver gate (non-deliverable scan, candidate contract, route policy).
+shared/publication-contract.ts:59:  "ADVISORY_VERIFIED_PHASE_RESCUE",
+shared/publication-contract.ts-60-  // Task #898: Decision Validity Certifier (constraint synthesis validator)
+shared/publication-contract.ts-61-  // returned not_certified. The session's four-stage constraint validator
+shared/publication-contract.ts-62-  // explicitly failed the output — the run is released as advisory rather
+shared/publication-contract.ts-63-  // than certified so the verified badge only appears when the certifier
+shared/publication-contract.ts-64-  // actually confirmed the output meets every structural gate.
+shared/publication-contract.ts-65-  "ADVISORY_DVC_NOT_CERTIFIED",
+shared/publication-contract.ts-66-  "WITHHELD_CROSS_PHASE_CONTRADICTION",
+shared/publication-contract.ts-67-  "WITHHELD_DECISION_ENFORCEMENT",
+shared/publication-contract.ts-68-  "WITHHELD_MISSING_CORE_OUTPUT",
+shared/publication-contract.ts-69-  "WITHHELD_INFRASTRUCTURE",
+shared/publication-contract.ts-70-  "WITHHELD_OTHER",
+shared/publication-contract.ts-71-] as const;
+shared/publication-contract.ts-72-export type PublicationReasonCode = (typeof PUBLICATION_REASON_CODES)[number];
+shared/publication-contract.ts-73-
+shared/publication-contract.ts-74-export type SynthValidationState =
+shared/publication-contract.ts-75-  | "passed"
+shared/publication-contract.ts-76-  | "passed_after_repair"
+shared/publication-contract.ts-77-  | "field_projection_gap"
+shared/publication-contract.ts-78-  | "core_fields_missing"
+shared/publication-contract.ts-79-  | "not_evaluated";
+--
+shared/terminal-outcome.ts-97-  // Required so the V2 chokepoint can pass through the canonical column
+shared/terminal-outcome.ts-98-  // codes that the Task #1034 column↔mirror parity contract pins as the
+shared/terminal-outcome.ts-99-  // default for advisory writes via persistCanonicalTerminalState.
+shared/terminal-outcome.ts-100-  "ADVISORY_R6_FIELD_PROJECTION_GAP",
+shared/terminal-outcome.ts-101-  "ADVISORY_AMBIGUITY_ROUTED",
+shared/terminal-outcome.ts-102-  // Task #1062: phase-gate recovery cap-exhausted advisory route.
+shared/terminal-outcome.ts-103-  "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+shared/terminal-outcome.ts-104-  // Task #1244: verified-phase rescue rung delivered the body when
+shared/terminal-outcome.ts-105-  // `synthesizedOutput` was empty but the last `phase_passed` audit-log
+shared/terminal-outcome.ts-106-  // body cleared every resolver gate.
+shared/terminal-outcome.ts:107:  "ADVISORY_VERIFIED_PHASE_RESCUE",
+shared/terminal-outcome.ts-108-  // Task #898: Decision Validity Certifier (constraint synthesis validator)
+shared/terminal-outcome.ts-109-  // returned not_certified — four-stage constraint validation explicitly
+shared/terminal-outcome.ts-110-  // failed the output. Released as advisory so the verified badge only
+shared/terminal-outcome.ts-111-  // appears when the certifier confirmed every structural gate passed.
+shared/terminal-outcome.ts-112-  "ADVISORY_DVC_NOT_CERTIFIED",
+shared/terminal-outcome.ts-113-  // withheld — V2-native
+shared/terminal-outcome.ts-114-  "WITHHELD_SAFETY_REFUSAL",
+shared/terminal-outcome.ts-115-  "WITHHELD_EMPTY_OR_INVALID",
+shared/terminal-outcome.ts-116-  "WITHHELD_CLARIFICATION_REQUEST",
+shared/terminal-outcome.ts-117-  "WITHHELD_VALIDATOR_BLOCKING",
+shared/terminal-outcome.ts-118-  "WITHHELD_CROSS_PHASE_CONTRADICTION",
+shared/terminal-outcome.ts-119-  "WITHHELD_MISSING_CORE_OUTPUT",
+shared/terminal-outcome.ts-120-  "WITHHELD_OTHER",
+shared/terminal-outcome.ts-121-  // withheld — column-vocab compatibility
+shared/terminal-outcome.ts-122-  "WITHHELD_DECISION_ENFORCEMENT",
+shared/terminal-outcome.ts-123-  "WITHHELD_INFRASTRUCTURE",
+shared/terminal-outcome.ts-124-  // Task #1272 — per-session orchestration wall-clock cap
+shared/terminal-outcome.ts-125-  "WITHHELD_ORCHESTRATION_TIMEOUT",
+shared/terminal-outcome.ts-126-  // Task #1284 — Final Output Quality Gate: bounded repair pass failed on
+shared/terminal-outcome.ts-127-  // delivery; content withheld rather than silently published.
+--
+shared/terminal-outcome.ts-412-  "ADVISORY_VALIDATOR_DOWNGRADED",
+shared/terminal-outcome.ts-413-  "ADVISORY_CLARIFICATION_REQUEST",
+shared/terminal-outcome.ts-414-  "ADVISORY_PARTIAL_GROUNDING",
+shared/terminal-outcome.ts-415-  "ADVISORY_TRUST_DEGRADED",
+shared/terminal-outcome.ts-416-  // column-vocab compatibility (Task #1034 / publication-contract)
+shared/terminal-outcome.ts-417-  "ADVISORY_R6_FIELD_PROJECTION_GAP",
+shared/terminal-outcome.ts-418-  "ADVISORY_AMBIGUITY_ROUTED",
+shared/terminal-outcome.ts-419-  // Task #1062: phase-gate recovery cap-exhausted advisory route.
+shared/terminal-outcome.ts-420-  "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+shared/terminal-outcome.ts-421-  // Task #1244: verified-phase rescue rung delivered the body.
+shared/terminal-outcome.ts:422:  "ADVISORY_VERIFIED_PHASE_RESCUE",
+shared/terminal-outcome.ts-423-  // Task #898: Decision Validity Certifier (constraint synthesis validator)
+shared/terminal-outcome.ts-424-  // returned not_certified — four-stage constraint validation failed.
+shared/terminal-outcome.ts-425-  "ADVISORY_DVC_NOT_CERTIFIED",
+shared/terminal-outcome.ts-426-];
+shared/terminal-outcome.ts-427-
+shared/terminal-outcome.ts-428-const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
+shared/terminal-outcome.ts-429-  // V2-native
+shared/terminal-outcome.ts-430-  "WITHHELD_SAFETY_REFUSAL",
+shared/terminal-outcome.ts-431-  "WITHHELD_EMPTY_OR_INVALID",
+shared/terminal-outcome.ts-432-  "WITHHELD_CLARIFICATION_REQUEST",
+shared/terminal-outcome.ts-433-  "WITHHELD_VALIDATOR_BLOCKING",
+shared/terminal-outcome.ts-434-  "WITHHELD_CROSS_PHASE_CONTRADICTION",
+shared/terminal-outcome.ts-435-  "WITHHELD_MISSING_CORE_OUTPUT",
+shared/terminal-outcome.ts-436-  "WITHHELD_OTHER",
+shared/terminal-outcome.ts-437-  // column-vocab compatibility
+shared/terminal-outcome.ts-438-  "WITHHELD_DECISION_ENFORCEMENT",
+shared/terminal-outcome.ts-439-  "WITHHELD_INFRASTRUCTURE",
+shared/terminal-outcome.ts-440-  // Task #1272 — per-session orchestration wall-clock cap
+shared/terminal-outcome.ts-441-  "WITHHELD_ORCHESTRATION_TIMEOUT",
+shared/terminal-outcome.ts-442-  // Task #1284 — Final Output Quality Gate
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-89-} from "../output/durable-delivery-candidate";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-90-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-91-// ── Publication class ─────────────────────────────────────────────────────────
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-92-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-93-/**
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-94- * The canonical publication class for a session's terminal outcome.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-95- *
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-96- * Decision order enforced by decideCanonicalPublication:
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-97- *   1. safety_refusal        — hard safety gate fired; no substantive delivery
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-98- *   2. substantive           — safe, verified, full-length candidate exists
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:99: *   3. bounded               — safe, shorter or partial candidate / bounded synthesis
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-100- *   4. clarification         — insufficient info, but a useful clarifying question exists
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-101- *   5. runtime_failure       — provider unavailable, no artifacts, no recovery path
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-102- *   6. genuine_knowledge_gap — no training data for named entity; all conditions met
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-103- */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-104-export type PublicationClass =
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-105-  | "substantive"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-106-  | "bounded"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-107-  | "clarification"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-108-  | "safety_refusal"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-109-  | "runtime_failure"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-110-  | "genuine_knowledge_gap";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-111-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-112-// ── Candidate inventory ───────────────────────────────────────────────────────
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-113-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-114-export interface CandidateInventoryEntry {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-115-  /** Unique artifact ID within the session's artifact graph. */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-116-  artifactId: string;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-117-  /** Producer that created this candidate (synthesis / recovery / pre_baked / phase_output). */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-118-  source: string;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-119-  /**
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-224-  /**
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-225-   * Explicit synthesis state enum stamped by the synthesis subsystem.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-226-   * Preferred over synthesisStatus (string) for eligibility-gate decisions.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-227-   */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-228-  synthesisState?: import("../terminalization-eligibility").SynthesisState;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-229-  /**
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-230-   * True when synthesis has BOTH ai.synthesisAttempted===true AND ai.synthesisStartedAt
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-231-   * set (i.e. hasTrustedSynthesisStarted). Computed at evidence-assembly time from the
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-232-   * raw AI blob where `ai` is in scope; used by _synthTerminatedAbnormally in
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-233-   * decideCanonicalPublication to avoid relying on the weaker synthesisAttempted flag
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:234:   * alone (which can be stamped true even by a failed/partial synthesis attempt that
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-235-   * never produced synthesisStartedAt).
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-236-   */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-237-  synthesisStartedAtTrusted?: boolean;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-238-  /**
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-239-   * Ordered ledger of candidates that were rejected, with reasons.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-240-   * Enables the fallback path to distinguish "synthesis ran + output rejected"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-241-   * from "synthesis never ran" without relying on synthesisAttempted heuristics.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-242-   */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-243-  candidateRejectionLedger?: Array<{ artifactId: string; reason: string }>;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-244-  /** Version of the terminalization eligibility check that evaluated this evidence. */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-245-  terminalizationEligibilityVersion?: string;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-246-  /**
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-247-   * True when the Decision Validation Criteria (DVC) four-stage constraint validator
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-248-   * explicitly rejected the synthesized output (decisionValidation.allPassed === false).
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-249-   * When true, mapToV2ReasonCode emits ADVISORY_DVC_NOT_CERTIFIED instead of the
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-250-   * generic advisory bucket code, so DB telemetry records the specific rejection cause.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-251-   */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-252-  dvcNotCertified?: boolean;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-253-  /**
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-254-   * Task #2858 — ECRE degradation tombstone.
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1060- * synthesisAttempted, metadataTrusted) must be true to override to "completed".
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1061- * Body presence + synthesisAttempted alone is NOT sufficient (Task #2763 fix).
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1062- */
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1063-export function resolveRcpSynthState(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1064-  hasSynthesizedOutput: boolean,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1065-  synthesisAttempted: boolean,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1066-  metadataTrusted: boolean,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1067-  evidenceSynthesisState: SynthesisState | null | undefined,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1068-): SynthesisState {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1069-  // Only the three-way AND may produce "completed". synthesisAttempted alone
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1070:  // is NOT sufficient — a failed/partial attempt can stamp synthesisAttempted=true
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1071-  // without completing, leaving a body residue or no body at all.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1072-  if (hasSynthesizedOutput && synthesisAttempted && metadataTrusted) return "completed";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1073-  // When evidenceSynthesisState is absent, fall back to "not_scheduled" — not to
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1074-  // "completed". Allowing synthesisAttempted=true alone to become "completed" in
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1075-  // the fallback arm reintroduces the same body-presence impersonation loophole
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1076-  // this function was designed to close.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1077-  return evidenceSynthesisState ?? "not_scheduled";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1078-}
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1079-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1080-// ── Task #2765 — mapSynthesisSkipReasonToState allowlist ─────────────────────
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1081-//
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1082-// Maps a synthesisStatus:"skipped_with_reason" skip-reason string to a
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1083-// SynthesisState. All known-safe reasons are explicitly listed; any unrecognized
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1084-// reason fails closed to "failed" so the rescue path is never silently bypassed.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1085-export function mapSynthesisSkipReasonToState(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1086-  reason: string,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1087-  ai: Record<string, unknown>,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1088-): SynthesisState {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1089-  // ── Known-safe skip reasons ───────────────────────────────────────────────
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1090-  if (reason === "par_prompt_grounded_advisory_generated") return "not_required";
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1285-            executionRunId: asNonEmptyString(entry.executionRunId) ?? null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1286-            phaseAttemptId: asNonEmptyString(entry.phaseAttemptId) ?? null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1287-          },
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1288-        });
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1289-        _fixCAdmitted.push(phaseId);
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1290-      }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1291-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1292-      if (_fixCAdmitted.length > 0 || _fixCRejected.length > 0) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1293-        // Definitive audit event: synthesis failure + fallback candidates + selection.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1294-        // Publication outcome is recorded separately by the CPA caller.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1295:        logSessionEvent(sessionId, "phase_artifact_fallback_evaluated", {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1296-          admitted: _fixCAdmitted.length,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1297-          rejected: _fixCRejected.length,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1298-          admittedPhaseIds: _fixCAdmitted,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1299-          rejectedPhaseIds: _fixCRejected,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1300-          synthesisStatus: asNonEmptyString(ai.synthesisStatus) ?? null,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1301-          synthesisAttempted: ai.synthesisAttempted === true,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1302-          trigger: "fix_c_phase_artifact_recovery",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1303-        }).catch(() => {});
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1304-      }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1305-    }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1306-  }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1307-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1308-  const candidates = [...byId.values()];
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1309-  const verifiedPhaseArtifactIds = [
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1310-    ...new Set([
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1311-      ...readStringArray(ai.verifiedPhaseArtifactIds),
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1312-      ...candidates
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1313-        .filter((c) => c.source === "phase_output" && c.isSafetyCompatible && c.bodyLength >= 50)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1314-        .map((c) => c.artifactId),
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1315-    ]),
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1597-  // selectedArtifactSource is set at every return site in decideCanonicalPublication:
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1598-  //   "phase_output" — fix-C phaseOut_ stamp candidate won (Step 2 or 3)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1599-  //   "synthesis"    — synthesis artifact won (Step 2 or 3)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1600-  //   "recovery"     — advisory_recovery candidate won
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1601-  //   null           — no candidate selected (Steps 4-7)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1602-  if (
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1603-    decision.publicationState === "advisory" &&
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1604-    decision.selectedArtifactSource === "phase_output"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1605-  ) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1606-    v2ReasonCode = "ADVISORY_VERIFIED_PHASE_RESCUE";
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1607:    logSessionEvent(sessionId, "phase_artifact_fallback_selection", {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1608-      selectedArtifactId: decision.selectedArtifactId,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1609-      selectedArtifactSource: decision.selectedArtifactSource,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1610-      publicationReasonCode: v2ReasonCode,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1611-      publicationState: decision.publicationState,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1612-    }).catch(() => {});
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1613-  }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1614-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1615-  // ── A-7 repair: CPA fix-C phase-artifact DDC persistence ─────────────────
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1616-  //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1617-  // ADVISORY_VERIFIED_PHASE_RESCUE with a phaseOut: selected artifact requires
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1618-  // a generation-valid durableDeliveryCandidate durably persisted BEFORE the
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1619-  // canonical terminal lock is acquired. This ensures the ghost-watchdog and
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1620-  // finalization recovery path have a verified body even if this process is
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1621-  // preempted between the DDC write and the terminal lock write.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1622-  //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1623-  // The invariant (spec §9): phase-rescue CPA commit requires matching
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1624-  // current-generation DDC. DDC failure is fatal — it must NOT be swallowed.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1625-  //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1626-  // Scoped strictly to ADVISORY_VERIFIED_PHASE_RESCUE + phase_output source.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1627-  // Uses selectedArtifactSource (not startsWith("phaseOut:")) so the trigger
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1740-        id: number, patch: Record<string, unknown>,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1741-      ) => Promise<void>)(sessionId, {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1742-        durableDeliveryCandidate: _phaseArtifactRescueDdc,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1743-        durableDeliveryCandidatePersistedAt: _phaseArtifactRescueDdc.createdAt,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1744-        durableDeliveryCandidateSha256: _phaseArtifactRescueDdc.bodySha256,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1745-        advisoryRecoveryOutput: finalAnswer,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1746-        advisoryRecoveryCause:
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1747-          decision.evidence.collectivePlanExecution &&
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1748-          decision.evidence.collectivePlanExecution.status !== "complete" &&
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1749-          decision.evidence.collectivePlanExecution.status !== "not_applicable"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:1750:            ? "partial_collective_execution_phase_artifact_recovery"
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1751-            : "fix_c_phase_artifact_recovery",
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1752-      });
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1753-    }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1754-
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1755-    // Step 7: Verify the DDC actually landed (not silently overwritten by a
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1756-    // concurrent AI patch). Generation + hash must both match.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1757-    const _postDdcWrite = await storage.getSession(sessionId);
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1758-    if (!_postDdcWrite) {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1759-      throw new Error(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1760-        `[CPA-V1] session=${sessionId}: ` +
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1761-        `session missing after DDC write`,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1762-      );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1763-    }
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1764-    const _postDdcAi = (
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1765-      _postDdcWrite.adaptiveIntelligence as Record<string, unknown> | null
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1766-    ) ?? {};
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1767-    const _persistedDdc = _postDdcAi.durableDeliveryCandidate as Record<string, unknown> | null;
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1768-    const _persistedGeneration = Number(_persistedDdc?.generationId);
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1769-    const _persistedSha =
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-1770-      typeof _persistedDdc?.bodySha256 === "string" ? _persistedDdc.bodySha256 : null;
+--
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2054-    // "not_required" — causing the stall sweeper to spin with 1,200+ events.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2055-    //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2056-    // Two facts together are definitive proof that synthesis completed:
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2057-    //   1. ai.synthesisAttempted === true (the synthesis subsystem ran)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2058-    //   2. synthesized_output is populated (a body was produced)
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2059-    // Any synthesisState value other than "completed" in that combination
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2060-    // is stale or incorrect and must be overridden.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2061-    //
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2062-    // Task #2763 — require the full metadata triplet (synthesisFinishedAt non-empty,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2063-    // synthesisMs finite ≥0, synthesisOutputChars ≥150) in addition to
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts:2064:    // synthesisAttempted + body. Without all three, a partial/failed synthesis
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2065-    // that happened to stamp synthesisAttempted=true and leave residue would bypass
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2066-    // the fix and still receive the "completed" inference here.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2067-    const _rcpHasSynthesizedOutput = evidence.candidateInventory.some(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2068-      (c) => c.source === "synthesized_output" && c.bodyLength > 0,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2069-    );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2070-    const _rcpSessionAI =
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2071-      ((session as unknown as Record<string, unknown> | null)?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2072-    const _rcpMetadataTrusted = _isTrustedCompletionMetadata(_rcpSessionAI);
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2073-    const _rcpSynthState: SynthesisState = resolveRcpSynthState(
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2074-      _rcpHasSynthesizedOutput,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2075-      evidence.synthesisAttempted === true,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2076-      _rcpMetadataTrusted,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2077-      evidence.synthesisState,
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2078-    );
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2079-    // Only emit the override audit event when the strong-case override actually
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2080-    // fired (synthesisAttempted===true AND body present AND metadata trusted AND
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2081-    // state was not already "completed").
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2082-    if (_rcpHasSynthesizedOutput && evidence.synthesisAttempted === true && _rcpMetadataTrusted && evidence.synthesisState !== "completed") {
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2083-      // Emit a recovery audit event so this inference is observable.
+server/lib/runtime/terminal-outcome/canonical-publication-decision.ts-2084-      logSessionEvent(sessionId, "synthesis_completed_inferred_from_synthesized_output", {
+--
+server/lib/runtime/phase-artifact-validity.ts-1047-      rejectedArtifacts.push({
+server/lib/runtime/phase-artifact-validity.ts-1048-        phaseId: e.phaseId,
+server/lib/runtime/phase-artifact-validity.ts-1049-        rejectionCode: e.eligibility.rejectionCode!,
+server/lib/runtime/phase-artifact-validity.ts-1050-        rejectionReason: e.eligibility.rejectionReason ?? "unknown",
+server/lib/runtime/phase-artifact-validity.ts-1051-        required: isRequired,
+server/lib/runtime/phase-artifact-validity.ts-1052-        outputLength: e.output.length,
+server/lib/runtime/phase-artifact-validity.ts-1053-        auditLogId: e.auditLogId,
+server/lib/runtime/phase-artifact-validity.ts-1054-      });
+server/lib/runtime/phase-artifact-validity.ts-1055-      // Track which required phases have withhold/fail-severity rejections.
+server/lib/runtime/phase-artifact-validity.ts-1056-      // "degrade"-severity rejections are not structural gaps — they degrade
+server/lib/runtime/phase-artifact-validity.ts:1057:      // to advisory_partial but do not block synthesis.
+server/lib/runtime/phase-artifact-validity.ts-1058-      if (isRequired && e.eligibility.severity !== "degrade") {
+server/lib/runtime/phase-artifact-validity.ts-1059-        phaseWithholdRejected.add(e.phaseId);
+server/lib/runtime/phase-artifact-validity.ts-1060-      }
+server/lib/runtime/phase-artifact-validity.ts-1061-    } else {
+server/lib/runtime/phase-artifact-validity.ts-1062-      phaseEligibleSet.add(e.phaseId);
+server/lib/runtime/phase-artifact-validity.ts-1063-      if (e.eligibility.severity === "degrade") degradedEligible++;
+server/lib/runtime/phase-artifact-validity.ts-1064-    }
+server/lib/runtime/phase-artifact-validity.ts-1065-  }
+server/lib/runtime/phase-artifact-validity.ts-1066-
+server/lib/runtime/phase-artifact-validity.ts-1067-  // ── Per-phase coverage pass ───────────────────────────────────────────────
+server/lib/runtime/phase-artifact-validity.ts-1068-  // A required phase is structurally MISSING only when it has zero eligible
+server/lib/runtime/phase-artifact-validity.ts-1069-  // artifacts. If a phase produced a rejected artifact (e.g. from a 429-
+server/lib/runtime/phase-artifact-validity.ts-1070-  // exhausted first attempt) AND an eligible artifact (e.g. from a successful
+server/lib/runtime/phase-artifact-validity.ts-1071-  // semantic rerun), the phase is COVERED — the eligible artifact is usable.
+server/lib/runtime/phase-artifact-validity.ts-1072-  //
+server/lib/runtime/phase-artifact-validity.ts-1073-  // Previously this loop iterated artifacts and incremented requiredRejected
+server/lib/runtime/phase-artifact-validity.ts-1074-  // for every rejected artifact from a required phase, causing withhold even
+server/lib/runtime/phase-artifact-validity.ts-1075-  // when the same phase also had a clean eligible artifact. That was wrong.
+server/lib/runtime/phase-artifact-validity.ts-1076-  const seenRequiredPhases = new Set<string>();
+server/lib/runtime/phase-artifact-validity.ts-1077-  for (const e of evaluated) {
+--
+server/lib/runtime/merged-capability-document.ts-314-    primary: o.primary,
+server/lib/runtime/merged-capability-document.ts-315-    activeRouteFamilies,
+server/lib/runtime/merged-capability-document.ts-316-    activePhaseFamilies,
+server/lib/runtime/merged-capability-document.ts-317-    isComposite: o.isComposite === true,
+server/lib/runtime/merged-capability-document.ts-318-  };
+server/lib/runtime/merged-capability-document.ts-319-}
+server/lib/runtime/merged-capability-document.ts-320-
+server/lib/runtime/merged-capability-document.ts-321-/**
+server/lib/runtime/merged-capability-document.ts-322- * Resolve the merged capability document for a synthesis call site. Prefers the
+server/lib/runtime/merged-capability-document.ts-323- * document persisted ONCE at the main synthesis seam. When that is absent
+server/lib/runtime/merged-capability-document.ts:324: * (rescue/partial-synthesis paths whose main seam never ran), it REBUILDS — and
+server/lib/runtime/merged-capability-document.ts-325- * only rebuilds — from the EXACT seam-equivalent collector the rescue synthesis
+server/lib/runtime/merged-capability-document.ts-326- * consumes plus the persisted active set, composite-only, WITHOUT persisting.
+server/lib/runtime/merged-capability-document.ts-327- * Returns null otherwise. Never fabricates a divergent document. Flag-agnostic:
+server/lib/runtime/merged-capability-document.ts-328- * call sites gate on featureFlags.additiveCapabilityCompositionV1.
+server/lib/runtime/merged-capability-document.ts-329- */
+server/lib/runtime/merged-capability-document.ts-330-export function resolveMergedCapabilityDocumentForSynthesis(
+server/lib/runtime/merged-capability-document.ts-331-  session: MergedCapabilityResolverSession | null | undefined,
+server/lib/runtime/merged-capability-document.ts-332-  seamEquivalentOutputs: ReadonlyArray<SeamPhaseOutput>,
+server/lib/runtime/merged-capability-document.ts-333-): MergedCapabilityDocument | null {
+server/lib/runtime/merged-capability-document.ts-334-  if (!session) return null;
+server/lib/runtime/merged-capability-document.ts-335-
+server/lib/runtime/merged-capability-document.ts-336-  const persisted = session.mergedCapabilityDocument;
+server/lib/runtime/merged-capability-document.ts-337-  if (persisted && typeof persisted === "object") {
+server/lib/runtime/merged-capability-document.ts-338-    const ch = (persisted as Record<string, unknown>).contentHash;
+server/lib/runtime/merged-capability-document.ts-339-    if (typeof ch === "string" && ch.length > 0) {
+server/lib/runtime/merged-capability-document.ts-340-      return persisted as MergedCapabilityDocument;
+server/lib/runtime/merged-capability-document.ts-341-    }
+server/lib/runtime/merged-capability-document.ts-342-  }
+server/lib/runtime/merged-capability-document.ts-343-
+server/lib/runtime/merged-capability-document.ts-344-  const activeSet = readActiveSetForMerge(
+--
+server/lib/runtime/synthesis-completion-guard.ts-1-/**
+server/lib/runtime/synthesis-completion-guard.ts-2- * Shared predicate for determining whether a synthesis completion is proven
+server/lib/runtime/synthesis-completion-guard.ts-3- * by its metadata triplet, as opposed to being inferred from body presence alone.
+server/lib/runtime/synthesis-completion-guard.ts-4- *
+server/lib/runtime/synthesis-completion-guard.ts-5- * Used by:
+server/lib/runtime/synthesis-completion-guard.ts-6- *   - phase-controller.ts  (re-entry skip decision)
+server/lib/runtime/synthesis-completion-guard.ts-7- *   - canonical-publication-decision.ts  (synthesisStatus fallback + skipped_with_reason branch)
+server/lib/runtime/synthesis-completion-guard.ts-8- *
+server/lib/runtime/synthesis-completion-guard.ts-9- * The invariant:  body presence alone is NOT proof of completion.  A failed or
+server/lib/runtime/synthesis-completion-guard.ts:10: * partially-written synthesis can leave a non-empty body in synthesized_output
+server/lib/runtime/synthesis-completion-guard.ts-11- * without ever stamping the completion metadata.  Only when all three fields
+server/lib/runtime/synthesis-completion-guard.ts-12- * satisfy strict validity can a re-user or a publication-decision path treat

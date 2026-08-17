@@ -1,0 +1,18 @@
+{
+  "label": "fresh_authenticated_runtime_canary",
+  "command": "npm run readiness:canary",
+  "argv": [
+    "npm",
+    "run",
+    "readiness:canary"
+  ],
+  "cwd": "/home/runner/workspace",
+  "startedAt": "2026-08-17T07:35:30.385Z",
+  "endedAt": "2026-08-17T07:55:52.460Z",
+  "durationMs": 1222076,
+  "exitCode": 1,
+  "signal": null,
+  "timedOut": false,
+  "stdoutFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/fresh_authenticated_runtime_canary.stdout.log",
+  "stderrFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/fresh_authenticated_runtime_canary.stderr.log"
+}

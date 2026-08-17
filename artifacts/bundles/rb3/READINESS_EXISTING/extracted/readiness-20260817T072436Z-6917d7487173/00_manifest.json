@@ -1,0 +1,232 @@
+[
+  {
+    "label": "typecheck",
+    "command": "npm run check",
+    "argv": [
+      "npm",
+      "run",
+      "check"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:24:36.069Z",
+    "ended_at": "2026-08-17T07:24:44.023Z",
+    "duration_ms": 7954,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/typecheck.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/typecheck.stderr.log"
+  },
+  {
+    "label": "build",
+    "command": "npm run build",
+    "argv": [
+      "npm",
+      "run",
+      "build"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:24:44.025Z",
+    "ended_at": "2026-08-17T07:25:03.576Z",
+    "duration_ms": 19551,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/build.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/build.stderr.log"
+  },
+  {
+    "label": "unit_tests",
+    "command": "npm run test:unit",
+    "argv": [
+      "npm",
+      "run",
+      "test:unit"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:25:03.577Z",
+    "ended_at": "2026-08-17T07:26:35.273Z",
+    "duration_ms": 91696,
+    "exit_code": 1,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/unit_tests.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/unit_tests.stderr.log"
+  },
+  {
+    "label": "contract_tests",
+    "command": "npm run test:contracts",
+    "argv": [
+      "npm",
+      "run",
+      "test:contracts"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:26:35.274Z",
+    "ended_at": "2026-08-17T07:26:48.515Z",
+    "duration_ms": 13242,
+    "exit_code": 1,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/contract_tests.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/contract_tests.stderr.log"
+  },
+  {
+    "label": "integration_tests",
+    "command": "npm run test:integration",
+    "argv": [
+      "npm",
+      "run",
+      "test:integration"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:26:48.517Z",
+    "ended_at": "2026-08-17T07:35:13.568Z",
+    "duration_ms": 505052,
+    "exit_code": 1,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/integration_tests.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/integration_tests.stderr.log"
+  },
+  {
+    "label": "quality_gate_persistence",
+    "command": "npm run test:quality-gate:persistence",
+    "argv": [
+      "npm",
+      "run",
+      "test:quality-gate:persistence"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:35:13.571Z",
+    "ended_at": "2026-08-17T07:35:24.284Z",
+    "duration_ms": 10713,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/quality_gate_persistence.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/quality_gate_persistence.stderr.log"
+  },
+  {
+    "label": "scoring_authority_smoke",
+    "command": "npm exec -- vitest run tests/unit/benchmark-scoring-authority.test.ts --config vitest.unit.config.ts",
+    "argv": [
+      "npm",
+      "exec",
+      "--",
+      "vitest",
+      "run",
+      "tests/unit/benchmark-scoring-authority.test.ts",
+      "--config",
+      "vitest.unit.config.ts"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:35:24.284Z",
+    "ended_at": "2026-08-17T07:35:25.878Z",
+    "duration_ms": 1594,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/scoring_authority_smoke.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/scoring_authority_smoke.stderr.log"
+  },
+  {
+    "label": "terminal_writer_uniqueness",
+    "command": "npm exec -- tsx scripts/check-terminal-writer-uniqueness.ts",
+    "argv": [
+      "npm",
+      "exec",
+      "--",
+      "tsx",
+      "scripts/check-terminal-writer-uniqueness.ts"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:35:25.879Z",
+    "ended_at": "2026-08-17T07:35:28.961Z",
+    "duration_ms": 3082,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/terminal_writer_uniqueness.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/terminal_writer_uniqueness.stderr.log"
+  },
+  {
+    "label": "watchdog_path_verification",
+    "command": "npm exec -- tsx scripts/watchdog-path-verify.ts --static-check",
+    "argv": [
+      "npm",
+      "exec",
+      "--",
+      "tsx",
+      "scripts/watchdog-path-verify.ts",
+      "--static-check"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:35:28.961Z",
+    "ended_at": "2026-08-17T07:35:29.694Z",
+    "duration_ms": 733,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/watchdog_path_verification.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/watchdog_path_verification.stderr.log"
+  },
+  {
+    "label": "watchdog_raw_write_audit",
+    "command": "npm exec -- tsx scripts/check-watchdog-raw-writes.ts",
+    "argv": [
+      "npm",
+      "exec",
+      "--",
+      "tsx",
+      "scripts/check-watchdog-raw-writes.ts"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:35:29.696Z",
+    "ended_at": "2026-08-17T07:35:30.381Z",
+    "duration_ms": 685,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/watchdog_raw_write_audit.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/watchdog_raw_write_audit.stderr.log"
+  },
+  {
+    "label": "fresh_authenticated_runtime_canary",
+    "command": "npm run readiness:canary",
+    "argv": [
+      "npm",
+      "run",
+      "readiness:canary"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:35:30.385Z",
+    "ended_at": "2026-08-17T07:55:52.460Z",
+    "duration_ms": 1222076,
+    "exit_code": 1,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/fresh_authenticated_runtime_canary.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/fresh_authenticated_runtime_canary.stderr.log"
+  },
+  {
+    "label": "source_snapshot",
+    "command": "git archive --format=zip --output=/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/04_source/resonance-source-6917d7487173.zip HEAD",
+    "argv": [
+      "git",
+      "archive",
+      "--format=zip",
+      "--output=/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/04_source/resonance-source-6917d7487173.zip",
+      "HEAD"
+    ],
+    "cwd": "/home/runner/workspace",
+    "started_at": "2026-08-17T07:55:57.485Z",
+    "ended_at": "2026-08-17T07:56:46.055Z",
+    "duration_ms": 48570,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out": false,
+    "stdout_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/source_snapshot.stdout.log",
+    "stderr_file": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/source_snapshot.stderr.log"
+  }
+]

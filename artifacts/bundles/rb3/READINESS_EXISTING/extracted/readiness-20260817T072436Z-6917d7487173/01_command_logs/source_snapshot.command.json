@@ -1,0 +1,20 @@
+{
+  "label": "source_snapshot",
+  "command": "git archive --format=zip --output=/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/04_source/resonance-source-6917d7487173.zip HEAD",
+  "argv": [
+    "git",
+    "archive",
+    "--format=zip",
+    "--output=/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/04_source/resonance-source-6917d7487173.zip",
+    "HEAD"
+  ],
+  "cwd": "/home/runner/workspace",
+  "startedAt": "2026-08-17T07:55:57.485Z",
+  "endedAt": "2026-08-17T07:56:46.055Z",
+  "durationMs": 48570,
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "stdoutFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/source_snapshot.stdout.log",
+  "stderrFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/source_snapshot.stderr.log"
+}

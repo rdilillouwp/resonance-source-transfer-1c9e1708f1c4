@@ -1,0 +1,20 @@
+{
+  "label": "terminal_writer_uniqueness",
+  "command": "npm exec -- tsx scripts/check-terminal-writer-uniqueness.ts",
+  "argv": [
+    "npm",
+    "exec",
+    "--",
+    "tsx",
+    "scripts/check-terminal-writer-uniqueness.ts"
+  ],
+  "cwd": "/home/runner/workspace",
+  "startedAt": "2026-08-17T07:35:25.879Z",
+  "endedAt": "2026-08-17T07:35:28.961Z",
+  "durationMs": 3082,
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "stdoutFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/terminal_writer_uniqueness.stdout.log",
+  "stderrFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/terminal_writer_uniqueness.stderr.log"
+}

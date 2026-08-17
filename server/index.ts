@@ -94,8 +94,7 @@ app.use(cookieParser());
 
 // Temporary admin bundle download — streams workspace bundle ZIP
 app.get("/dl/bundle", (req: Request, res: Response) => {
-  const path = require("path");
-  const bundlePath = path.join(process.cwd(), "artifacts/bundles/rb3/BUNDLE.zip");
+  const bundlePath = process.cwd() + "/artifacts/bundles/rb3/BUNDLE.zip";
   if (!fs.existsSync(bundlePath)) {
     res.status(503).json({ error: "Bundle not ready yet — check back in ~3 minutes" });
     return;

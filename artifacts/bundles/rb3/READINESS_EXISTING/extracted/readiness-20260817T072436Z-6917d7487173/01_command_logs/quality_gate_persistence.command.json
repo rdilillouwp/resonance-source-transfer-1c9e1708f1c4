@@ -1,0 +1,18 @@
+{
+  "label": "quality_gate_persistence",
+  "command": "npm run test:quality-gate:persistence",
+  "argv": [
+    "npm",
+    "run",
+    "test:quality-gate:persistence"
+  ],
+  "cwd": "/home/runner/workspace",
+  "startedAt": "2026-08-17T07:35:13.571Z",
+  "endedAt": "2026-08-17T07:35:24.284Z",
+  "durationMs": 10713,
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "stdoutFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/quality_gate_persistence.stdout.log",
+  "stderrFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/quality_gate_persistence.stderr.log"
+}

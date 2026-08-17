@@ -1,0 +1,2050 @@
+════════════════════════════════════════════════════════════════════════
+  RESONANCE - Full Session Report
+════════════════════════════════════════════════════════════════════════
+
+  ┌────────────────────────────────────────────────────────────────────┐
+  │ Patent Pending - All Rights Reserved. The Urban Wolf Protocol: RES │
+  │ ONANCE and all associated systems, architectures, and methods are  │
+  │ protected under one or more pending patent applications, including │
+  │  U.S. Patent Application No. 19/675,458. Unauthorized reproduction │
+  │ , reverse engineering, or implementation of this system is strictl │
+  │ y prohibited.                                                      │
+  └────────────────────────────────────────────────────────────────────┘
+
+  Session ID:      #44885
+  Date:            2026-08-17 07:35:35 UTC
+  Protocol:        Urban Wolf / RESONANCE Protocol v1.1
+  Provider:        openai
+  Execution Mode:  user
+  Status:          COMPLETED_WITH_ERRORS
+  Runtime:         13m 37s
+  Total Tokens:    80,899
+  Route Profile:   decision_ethics_tradeoff
+  Phases Executed: 8
+
+  Generated 2026-08-17 07:55:52 UTC
+
+════════════════════════════════════════════════════════════════════════
+  USER INPUT
+════════════════════════════════════════════════════════════════════════
+
+  (No user input recorded)
+
+════════════════════════════════════════════════════════════════════════
+  PHASE-BY-PHASE THINKING STEPS
+════════════════════════════════════════════════════════════════════════
+  8 phases executed in order.
+
+────────────────────────────────────────────────────────────────────────
+  Phase 1: Raw Input Cataloguing [phase_1]: PASSED
+  ✓ Validated
+
+  (No output recorded)
+
+────────────────────────────────────────────────────────────────────────
+  Phase 2: Signal Decomposition [phase_2]: PASSED
+  6,132 tokens | ✓ Validated
+
+  ── Prompt Sent (system instructions redacted) ──
+[COHERENCE CORRECTION CONTEXT: The previous output for this phase had semantic issues: Verification failed (error): timeout exceeded 15s. Ensure your output is logically consistent with prior analysis phases and grounded in the user's input.]
+
+I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.
+
+  ── LLM Output ──
+1. DECISION PROCEDURE
+- Step 1: Define the decision and options
+  - Decision: whether to renew a vendor contract this week.
+  - Feasible options at this decision point: renew on standard terms; do not renew; seek a short extension or renegotiation with strengthened terms (functionally a “do not renew now” with a plan to revisit under modified conditions).
+- Step 2: Identify each element and state its functional role in the decision structure
+  - Decision-maker: the locus of authority and responsibility; carries obligations to stakeholders and must reconcile competing principles.
+  - Decision deadline “this week”: a hard constraint on information gathering and remediation; increases the cost of delay and limits verification time.
+  - Vendor contract renewal (the act itself): the decision node; committing event that locks in risk/benefit profile for the term.
+  - $18,000 per year savings from renewal: a value/benefit signal; also a pressure toward stewardship/efficiency.
+  - Two missed support SLAs by the vendor: a risk indicator and evidence of reliability shortfall; also a potential lever for renegotiation or corrective action demands.
+  - Stakeholders who rely on vendor-supported services (customers, employees, operations): the obligation targets; their welfare and continuity interests define duty-of-care requirements.
+  - Possibility to leverage SLA misses in negotiation (e.g., performance guarantees, remedies, probation): a lever to reshape risk without abandoning savings entirely.
+  - Availability of alternative vendors or contingency plans: a lever (if present) and an uncertainty; affects the feasibility and risk of not renewing.
+  - Organizational risk tolerance and criticality of the vendor’s function: a contextual constraint shaping acceptable risk levels; also an uncertainty without current quantification.
+- Step 3: Cross-element patterns (reinforcement and opposition)
+  - Reinforcing reliability-pressure cluster: missed SLAs (risk) + stakeholder welfare (obligation) + near-term deadline (constraint that limits verification) combine to increase the ethical pressure to avoid locking in foreseeable operational harm.
+  - Reinforcing cost-savings-pressure cluster: $18,000/year savings (value) + fiduciary/efficiency obligations of the decision-maker collectively press toward renewal or at least toward capturing economic benefit.
+  - Oppositional pull: savings (value) versus reliability risk (risk/obligation). The negotiation lever created by SLA misses sits between these forces, offering a path to reduce risk while preserving some or all value.
+- Step 4: Note elements that can change functional role under different moral assumptions
+  - $18,000/year savings: ordinarily a value; under a strict budget-viability assumption it can become a quasi-constraint (e.g., required to meet fiscal obligations).
+  - Two missed SLAs: primarily a risk indicator; under an accountability-focused assumption it also functions as an obligation-trigger to enforce consequences, not just a probabilistic risk signal.
+  - Decision deadline “this week”: a constraint; under an urgency/continuity assumption it can also become a lever to justify a short-term extension with strict conditions rather than a full renewal.
+  - Alternative vendors/contingencies: a lever; under a duty-to-avoid-disruption assumption, the absence of alternatives can operate as a constraint against abrupt termination.
+- Step 5: Logical steps to a defensible decision
+  - The ethical baseline requires avoiding foreseeable harm to stakeholders from degraded support; missed SLAs are credible evidence of elevated reliability risk.
+  - The imminent deadline limits the ability to validate root causes or confirm sustained remediation, making a full-term commitment riskier this week than it would be with more time.
+  - The economic benefit is real but modest in absolute terms without context; savings do not directly eliminate the reliability risk.
+  - A negotiation lever exists (documented SLA failures) to demand stronger protections; however, achieving, validating, and enforcing them takes time the deadline constrains.
+  - When reliability risk and stakeholder duty-of-care conflict with modest savings under time pressure, a conservative ethical posture avoids committing to the risk profile for a full term now.
+  - Therefore, the defensible decision is to decline renewal this week on standard terms and avoid locking in the current risk; if possible operationally, pursue a short extension or reprocurement while using the lever to reduce risk.
+- Step 6: Key tradeoff made explicit
+  - Core tradeoff: financial stewardship (capturing $18,000/year savings) versus duty of care to ensure reliable support given recent SLA underperformance and limited time to validate remediation.
+- Step 7: Evidence that would change the decision path
+  - Verified, recent corrective actions with objective reliability data (e.g., 60–90 days of SLA compliance) and enforceable remedies that materially reduce downside risk.
+  - Clear demonstration that the SLA misses were low-severity, non-impacting anomalies with no meaningful stakeholder harm and with systemic prevention in place.
+  - Substantial increase in documented savings or value that funds compensating controls (e.g., on-call redundancy) without increasing stakeholder risk.
+  - Unavailability of feasible alternatives combined with high continuity risk from non-renewal, paired with added mitigations that bound the risk.
+
+2. COMPETING PRINCIPLES
+- Duty of care/nonmaleficence toward stakeholders
+  - Demands: avoid foreseeable operational harm from unreliable support; prioritize continuity and safety.
+  - Conflict: can require foregoing financial savings when reliability evidence is negative.
+- Stewardship/prudence in resource use
+  - Demands: capture $18,000/year savings where consistent with mission; avoid waste.
+  - Conflict: savings pursuit can expose stakeholders to reliability risk if performance is shaky.
+- Accountability and contractual integrity
+  - Demands: hold the vendor to agreed standards; do not reward underperformance without corrective conditions.
+  - Conflict: a clean renewal may undermine accountability; a non-renewal may jeopardize continuity or forgo savings.
+- Fairness/proportionality
+  - Demands: respond proportionately to two SLA misses; consider severity, trend, and remediation.
+  - Conflict: strict non-renewal might be disproportionate if misses were minor; lenient renewal might be disproportionate if misses were serious.
+- Reliability/quality assurance as a professional obligation
+  - Demands: ensure systems and support meet required reliability thresholds before committing to long terms.
+  - Conflict: elevates the bar for renewal timing, potentially clashing with deadline and savings pressures.
+
+3. UNCERTAINTIES
+- Severity and impact of the two SLA misses
+  - Direction: if high impact/systemic, supports not renewing; if trivial and corrected, supports renewal.
+- Trend and root cause status
+  - Direction: unresolved or repeating issues support not renewing; verified root-cause fix with sustained compliance supports renewal.
+- Criticality of the vendor’s function to operations
+  - Direction: higher criticality amplifies the duty-of-care and supports caution; lower criticality reduces risk and supports renewal.
+- Availability, cost, and lead time of alternatives or contingencies
+  - Direction: easy alternatives support not renewing; lack of alternatives or high switching risk supports renewal with conditions.
+- True economic value of the $18,000/year savings relative to budget and mission
+  - Direction: if savings are mission-critical, supports renewal; if marginal, weakens the case for accepting risk.
+- Contractual tools available (penalties, service credits, termination for cause, probationary terms)
+  - Direction: strong, enforceable tools support conditional renewal; weak or absent tools support not renewing.
+- Feasibility of a short-term extension to buy verification time
+  - Direction: if feasible, supports deferring a full-term renewal; if infeasible, pressures a binary renew/do-not-renew decision.
+- Stakeholder risk tolerance and prior commitments on SLA enforcement
+  - Direction: low tolerance and prior strict enforcement commitments support not renewing; higher tolerance with transparency supports conditional renewal.
+
+4. MORAL ASSUMPTIONS
+- Widely shared assumptions
+  - Avoidance of foreseeable harm takes precedence over modest financial gains when stakeholders could be affected.
+  - Decision-makers should be prudent stewards of resources and avoid waste where consistent with safety and reliability.
+  - Past performance is ethically relevant to future commitments, especially where it signals risk to dependents.
+- Contested assumptions
+  - Proportionality threshold: how many and what kind of SLA misses justify non-renewal versus corrective leniency.
+  - Ethics of leveraging failures: whether it is more ethical to penalize underperformance by non-renewal or to remediate through stricter terms that keep economic value.
+  - Weight of savings: whether $18,000/year is ethically compelling enough, given organizational context, to justify accepting elevated risk.
+  - Temporal ethics under deadline: whether committing under time pressure without verification is acceptable if mitigations are promised but unproven.
+
+5. RECOMMENDATION
+- Decision: do not renew the vendor contract this week on standard terms.
+- Dominant constraint driving this decision: the duty of care to protect stakeholders from foreseeable reliability risk, combined with the deadline limiting verification of remediation after two missed SLAs.
+- Cost being accepted: forfeiting $18,000 in annual savings and incurring potential transaction or transition costs associated with either negotiating an alternative arrangement or sourcing a different vendor.
+
+6. REVERSAL CONDITIONS
+- Provide objective, time-bounded reliability evidence: at least 60–90 consecutive days of full SLA compliance following documented corrective actions, with transparent incident postmortems and preventative measures implemented.
+- Strengthen contractually enforceable protections: renewal offer includes materially tighter SLAs, meaningful financial remedies for breaches, clear escalation paths, and a probationary termination-for-convenience clause within the first 90 days.
+- Demonstrate low impact of prior breaches: credible evidence that the two missed SLAs caused no material stakeholder impact and were due to isolated, now-remediated causes.
+- Enhance risk mitigations: implement internal contingencies (e.g., secondary support arrangements, on-call redundancies) that cap the operational downside to a clearly acceptable level.
+- Revalue the economic case: documented savings or added value substantially exceed $18,000/year or are necessary to meet non-discretionary budget requirements without compromising reliability safeguards.
+- If at least two of the first three conditions and one of the last two are met, reverse the recommendation and proceed with renewal; if they are not met, maintain the no-renewal stance.
+
+────────────────────────────────────────────────────────────────────────
+  Phase 3: Sentiment Vector Mapping [phase_3]: PASSED
+  6,328 tokens | ✓ Validated
+
+  ── Prompt Sent (system instructions redacted) ──
+[COHERENCE CORRECTION CONTEXT: The previous output for this phase had semantic issues: Verification failed (error): timeout exceeded 15s. Ensure your output is logically consistent with prior analysis phases and grounded in the user's input.]
+
+I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.
+
+  ── LLM Output ──
+1. DECISION PROCEDURE
+- Step 1: Specify the choice set and time constraint
+  - Choice set: renew the vendor contract now versus do not renew now (seek an alternative or allow lapse).
+  - Binding constraint: a decision is required this week; deferral is not guaranteed to be available.
+- Step 2: Identify morally salient facts
+  - Financial benefit: renewal saves $18,000 per year.
+  - Performance risk: vendor has missed two support SLAs.
+  - Unknowns: severity, duration, causes, remediation, and operational impact of the SLA misses; availability and cost of alternatives; switching or transition risks; contractual remedies.
+- Step 3: Identify stakeholders and the interests at stake
+  - Customers/users: require reliable service; harmed by outages, degraded support, and delays.
+  - Employees/operations: require dependable vendor support to meet internal commitments and avoid burnout.
+  - Organization/owners: require prudent stewardship of funds and risk control.
+  - Vendor: entitled to fair treatment and proportionate response to performance issues.
+  - Compliance/regulators (if applicable): require adherence to obligations that may be affected by support failures.
+- Step 4: Surface the active moral principles and obligations to guide the decision
+  - Map value vectors and labels in Section 2; use them to structure the tradeoff between cost savings and reliability/accountability.
+- Step 5: Establish a decision rule that integrates cost, risk, and duty
+  - Utilitarian component: estimate whether expected annualized harm from reliability risk exceeds $18,000 in avoided cost.
+  - Deontological/duty-of-care component: if the service is materially reliability-critical, prioritize avoiding foreseeable harm even if expected costs are uncertain or slightly below $18,000.
+  - Justice/procedural component: do not reward unmet obligations without corrective accountability; maintain fair, predictable enforcement of SLAs.
+  - Care-ethics component: weight lived impacts on people (customers and teams) from support failures that may not be fully captured in dollars.
+- Step 6: Apply a precautionary threshold under uncertainty
+  - With two SLA misses and no evidence of root-cause correction, assign a prudent prior that future reliability risk is elevated; absent countervailing evidence, treat the expected harm and tail risk as nontrivial.
+  - If the service is at least moderately critical and switching is feasible, the combination of duty-of-care and accountability overrides a modest annual saving.
+- Step 7: Make the decision under the rule
+  - Given current facts only (savings known; reliability risk signaled but unmitigated; decision due this week), decide not to renew now.
+- Step 8: Define swing evidence that could ethically justify a different choice
+  - Credible, specific remediation with verifiable performance data; enforceable contract changes that realign incentives; demonstration that the service is low-criticality; or evidence that switching imposes outsized harm that exceeds the risk-adjusted benefit of terminating.
+- Step 9: Name the accepted cost of the decision and the principle that dominates
+  - Accepted cost: forfeiting $18,000/year in savings and bearing transition/search costs to uphold reliability duty and accountability.
+
+2. COMPETING PRINCIPLES
+- Ethical value vectors with compound labels and one-line fit
+  - Fiduciary-stewardship-under-cost-discipline: stewardship of organizational resources favors capturing a clear $18,000/year saving.
+  - Duty-of-care-for-reliability-under-uncertainty: responsibility to protect customers and staff from foreseeable harm favors rejecting a partner who has missed SLAs without demonstrated correction.
+  - Accountability-through-contractual-enforcement: honoring the meaning of SLAs requires consequences or remediation rather than a reward in the form of renewal.
+  - Justice-as-fairness-with-proportional-sanction: responses to two SLA misses should be proportionate to their severity and the vendor’s corrective actions, avoiding punitive overreaction and permissive underreaction.
+  - Care-ethics-toward-impacted-people-in-operations: attention to the strain on teams and distress to users from poor support prioritizes dependable partners over small savings.
+  - Precedent-and-norms-of-reliability-governance: the choice sets a norm that either deters or invites future underperformance across vendors.
+  - Prudential-risk-minimization-for-tail-events: low-probability, high-impact outages or escalations argue for a conservative posture when signals of fragility appear.
+  - Contractarian-confidence-in-institutions-and-promises: maintaining a system where contracts and SLAs are credible hinges on aligning renewal decisions with observed compliance.
+  - Stakeholder-trust-and-reputation-preservation: preserving trust with customers and internal partners requires visibly prioritizing reliability over marginal savings.
+  - Fair-dealing-with-vendors-under-contextual-constraints: if misses were due to extraordinary, disclosed, and corrected causes, fairness counsels against disproportionate penalty.
+
+- Overall ethical architecture: frameworks in active tension and how the tension operates
+  - Utilitarian tradeoff vs deontological duty: maximizing net welfare via $18,000 savings conflicts with the duty to avoid foreseeable reliability harms when SLA signals suggest elevated risk.
+  - Care ethics vs efficiency calculus: attentiveness to human impact from support failures resists reduction to a dollar figure that would justify renewal on savings alone.
+  - Justice-as-fairness vs consequential expediency: proportional, procedurally fair responses to SLA breaches can conflict with budget expediency that favors renewal regardless of performance.
+  - Contractarianism vs short-termism: sustaining reliable market norms by aligning renewals with compliance pulls against short-term savings that might erode long-run partner incentives.
+
+- Values that seem aligned but conflict under pressure
+  - Cost-discipline vs fiduciary risk control: both serve stewardship, but frugality can undermine risk control if savings buy unreliability that imposes larger hidden costs.
+  - Speed-of-decision vs quality-of-due-diligence: urgency to meet the weekly deadline can compromise the fairness and thoroughness owed to all stakeholders.
+  - Loyalty/relationship-stability vs impartial-performance-standards: valuing stable vendor relationships can clash with even-handed enforcement of SLAs across all vendors.
+  - Customer-value-through-lower-prices vs customer-value-through-reliability: savings may lower costs to customers, yet become self-defeating if reliability degrades the service they receive.
+  - Fairness-to-vendor vs accountability-to-users: charitable interpretations of two misses can collide with the obligation to protect users from repeat failures.
+
+3. UNCERTAINTIES
+- Severity and impact of the two SLA breaches (direction: if minor, favors renewal; if severe/user-impacting, favors non-renewal).
+- Root-cause analysis and remediation status (direction: verified fixes and prevention favor renewal; absent or weak remediation favors non-renewal).
+- Trend data on SLA performance (direction: strong long-term compliance with two anomalies favors renewal; deteriorating or volatile trend favors non-renewal).
+- Criticality of the vendor’s service to core operations (direction: lower criticality favors renewal; higher criticality favors non-renewal).
+- Existence and quality of alternative vendors (direction: strong alternatives favor non-renewal; lack of viable alternatives favors renewal).
+- Switching and transition costs/timelines (direction: high costs or long delays favor renewal; manageable costs/timelines favor non-renewal).
+- Contractual leverage for corrective terms (direction: ability to add penalties/credits/performance bonds favors conditional renewal; inability to modify terms favors non-renewal).
+- Regulatory or contractual exposure from outages (direction: elevated compliance risk favors non-renewal; negligible exposure favors renewal).
+- Organizational risk tolerance and outage cost model (direction: low tolerance or high modeled outage costs favor non-renewal; high tolerance or low costs favor renewal).
+- Magnitude and certainty of the $18,000 savings (direction: if savings are larger, certain, and unique to this vendor, favors renewal; if savings are uncertain or replicable, favors non-renewal).
+- Dependencies and single points of failure (direction: concentrated risk favors non-renewal; redundant architecture favors renewal).
+- Cultural and precedent effects internally (direction: risk of signaling that SLAs don’t matter favors non-renewal; if accountability can be preserved with strong remedies, favors renewal).
+
+4. MORAL ASSUMPTIONS
+- Widely shared assumptions
+  - Organizations have a duty-of-care to protect customers and employees from foreseeable harm arising from unreliable services.
+  - Stewardship obligates prudent management of both money and risk; savings are good but not at the expense of disproportionate risk.
+  - Contracts and SLAs carry normative weight; performance should influence renewal decisions to sustain fair dealing and trust.
+  - Avoiding tail-risk harms can be justified even when expected-value calculations are uncertain.
+- Contested assumptions
+  - How much reliability risk is ethically acceptable when weighed against concrete savings of $18,000/year.
+  - Whether two SLA misses constitute a material breach warranting non-renewal absent detailed context.
+  - The degree to which precedent-setting should influence a single vendor decision versus case-by-case pragmatism.
+  - Whether care-ethics considerations (e.g., staff stress from support gaps) should override utilitarian cost-benefit in borderline cases.
+  - The appropriateness of applying a precautionary principle without precise quantification of outage costs and probabilities.
+
+5. RECOMMENDATION
+- Decision: Do not renew the vendor contract this week.
+- Dominant constraint driving the decision: duty-of-care for reliability and accountability under uncertainty, given two SLA misses without presented remediation, outweighs a modest $18,000/year saving.
+- Key tradeoff being accepted: sacrificing short-term budget savings to reduce reliability risk and uphold contractual accountability.
+- Cost being accepted: forfeiting $18,000/year in savings and likely incurring search and transition costs to secure a more reliable arrangement.
+- What evidence would change this recommendation toward renewal
+  - Documented postmortems for both SLA misses identifying specific root causes and preventive fixes already implemented.
+  - Recent, time-stamped performance data showing sustained SLA compliance after fixes (e.g., last 3–6 months at or above target with no material exceptions).
+  - An enforceable contract addendum adding meaningful SLA credits/penalties, escalation paths, and a performance bond or holdback aligned with potential harm.
+  - A quantified outage impact analysis demonstrating that the credible, risk-adjusted annual harm from future misses is materially below $18,000 and within organizational risk tolerance.
+  - Evidence that switching costs, transition risks, or market constraints are so high that non-renewal would create greater foreseeable harm than renewal with remedies.
+
+6. REVERSAL CONDITIONS
+- Reverse to renew if one or more of the following concrete, testable conditions are met before signing:
+  - Verified remediation: the vendor provides written root-cause analyses for both SLA breaches, with specific technical/organizational fixes implemented, and your team reviews artifacts (change tickets, monitoring configs) confirming implementation.
+  - Performance proof: the vendor supplies third-party- or system-generated metrics showing at least 99% SLA compliance for a contiguous period of at least the last 90 days post-fix, with no P1/P2 support misses.
+  - Enforceable incentives: the renewal includes an executed addendum with SLA credits at least equal to the modeled harm per breach, a performance bond or 10% fee holdback tied to SLA attainment, and explicit termination-for-cause on two material misses in a rolling year.
+  - Risk below savings: using your outage-impact model, the expected annualized cost of support failures (probability × impact × frequency) is ≤ $9,000 (50% of the $18,000 savings), creating a clear margin in favor of renewal.
+  - Low criticality: the supported system is categorized as low criticality (no safety, compliance, or revenue-impacting functions), and documented incident response shows that SLA breaches do not materially affect customers or core operations.
+  - Switching harm dominates: a written estimate shows that switching/transition costs exceed $200,000 or would induce a service gap exceeding acceptable downtime thresholds, and interim risk cannot be mitigated.
+- Reverse to renew on a probationary basis if all of the following are secured:
+  - A short-term renewal (e.g., 3–6 months) with monthly exit rights, enhanced SLA credits, and mandatory monthly performance reviews; and
+  - A corrective action plan with milestones and measurable KPIs, with renewal beyond the probation contingent on meeting all milestones; and
+  - Access to monitoring dashboards for real-time verification of support responsiveness.
+- Maintain non-renewal if any of the following are true:
+  - No credible root-cause analyses or corrective evidence is provided before the deadline.
+  - Trend data show recurrent or escalating SLA issues in the past 6–12 months.
+  - The vendor refuses meaningful contractual remedies or transparency.
+  - The service is medium/high criticality and the expected annualized risk from failures plausibly exceeds the $18,000 saving even under optimistic assumptions.
+
+────────────────────────────────────────────────────────────────────────
+  Phase 4: Compliance Risk Tiering [phase_4]: PASSED
+  7,094 tokens | ✓ Validated
+
+  ── Prompt Sent (system instructions redacted) ──
+I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.
+
+  ── LLM Output ──
+1. DECISION PROCEDURE
+- Step 1: Frame the choice. The decision is whether to renew a vendor contract this week.
+- Step 2: List the salient facts provided. Renewal yields $18,000/year in savings. The vendor has missed two support SLAs. Timing pressure exists (must decide this week).
+- Step 3: Identify hard constraints (non-negotiable obligations). Duty to avoid foreseeable operational harm; legal/regulatory and data-protection compliance; fiduciary duty to protect stakeholders from unacceptable risk; honesty and contractual integrity (not rewarding persistent underperformance when it creates foreseeable risk).
+- Step 4: Identify soft constraints (overridable but relevant). Cost savings; continuity and avoidance of disruption; switching costs and procurement workload; relationship capital with the vendor; time pressure to decide this week; reputational considerations (consistency and fairness).
+- Step 5: Test the situation against hard constraints. Two missed support SLAs are concrete evidence of reliability risk. If the vendor’s service is materially tied to uptime, incident response, customer obligations, or compliance, continuing under current performance credibly threatens the duty to avoid foreseeable harm. Unless the risk can be immediately mitigated with enforceable, verifiable controls in the renewal itself, renewing would place hard constraints in jeopardy.
+- Step 6: Evaluate soft constraints against residual risk. The $18,000/year saving is beneficial but bounded; a single serious outage, breach of customer commitments, or compliance finding can easily exceed this amount. The history of two SLA breaches raises the expected loss from continued service, and without a validated corrective plan the expected downside plausibly outweighs the savings. Continuity and switching costs matter but do not eliminate the demonstrated risk pattern.
+- Step 7: Apply a precautionary decision rule. When there is evidence of repeated SLA failure and insufficient time to validate remediation before renewal, prioritize reliability and risk containment over modest savings and continuity.
+- Step 8: Choose the action that satisfies hard constraints and respects soft constraints where possible. Decline renewal now to avoid locking in risk; if operational continuity is essential, pursue a short, explicitly temporary bridge only with strict protections while sourcing alternatives. Because the prompt asks for a direct renewal decision this week, the defensible choice is not to renew.
+- Step 9: State the tradeoff and evidence that could alter the judgment. The core tradeoff is modest annual savings versus the credible, potentially larger costs of reliability failures signaled by two SLA misses. Evidence that would materially reduce the risk estimate (e.g., verified remediation, enforceable penalties/termination rights, and a quantitative risk cost below $18,000/year) could justify renewal.
+
+2. COMPETING PRINCIPLES
+- Hard moral constraints (non-negotiable) and the evidence that makes each non-negotiable:
+  - Duty to prevent foreseeable operational harm to customers, employees, and the business. Evidence: two missed support SLAs demonstrate a reliability problem is not hypothetical; repeated breaches are a leading indicator of future harm. Renewing without mitigation would knowingly accept a foreseeable risk of outages, degraded support, or missed customer obligations.
+  - Compliance and data-protection obligations. Evidence: support SLA misses can delay incident response, patching, or recovery, elevating the chance of regulatory non-compliance or security exposure. Compliance duties are strict; they cannot be traded off for savings.
+  - Fiduciary duty to avoid reckless risk. Evidence: when a vendor has recently failed performance commitments, continuing on the same terms exposes stakeholders to loss that can reasonably be anticipated. fiduciary stewardship forbids gambling operational integrity for comparatively small savings without robust risk controls.
+  - Integrity and accountability in contracting. Evidence: renewing despite repeated breaches, absent corrective terms, creates moral hazard and signals that commitments are optional. This undermines trust in the organization’s standards and is incompatible with principled procurement.
+
+- Soft constraints (overridable), with weight and what would override them:
+  - Annual cost savings of $18,000. Weight: medium. Override when the expected annualized risk cost from continued SLA failures is not clearly below $18,000, or when hard constraints (safety/compliance) are credibly threatened. Could be honored if risk is demonstrably low and contractually bounded.
+  - Continuity/avoidance of disruption. Weight: medium. Override when continuity perpetuates unacceptable risk. Could be honored if short-term continuity is paired with strict safeguards and rapid remediation.
+  - Switching costs and internal bandwidth. Weight: medium. Override if switching-cost avoidance keeps you in a high-risk posture. Considered if alternatives are significantly worse or if a brief bridge period is needed to transition safely.
+  - Relationship capital and vendor loyalty. Weight: low. Override by accountability requirements. Considered only if the vendor shows credible, verified correction and accepts stronger terms.
+  - Time pressure to decide this week. Weight: low to medium. Override by using a non-renewal decision or a tightly controlled short bridge; urgency is not a justification to entrench risk.
+  - Reputational consistency (predictable procurement behavior). Weight: medium. Override by the duty to protect stakeholders; consistency supports, but does not trump, risk control.
+
+- Where hard and soft constraints conflict, which dominates under which conditions, and why that dominance is morally defensible:
+  - Duty to prevent foreseeable harm (hard) vs $18,000 savings (soft). Dominates: duty to prevent harm whenever the expected risk cost is unknown, unbounded, or plausibly exceeds the savings; defensible via precaution and fiduciary care to avoid preventable losses and harms. Savings may dominate only if risk is credibly and contractually bounded below the savings with strong enforcement.
+  - Compliance/data protection (hard) vs continuity/switching costs (soft). Dominates: compliance whenever SLA performance affects regulatory or security posture; defensible because legal and ethical compliance obligations are strict and not tradeable for convenience. Continuity may prevail if the service is demonstrably non-critical to compliance/security and controls make residual exposure negligible.
+  - Integrity/accountability in contracting (hard) vs vendor loyalty/relationship (soft). Dominates: integrity/accountability when there is a pattern of unremedied breaches; defensible because procurement must incentivize performance and protect the organization. Relationship considerations may be honored if the vendor accepts corrective terms with measurable outcomes and consequences.
+  - Fiduciary duty to avoid reckless risk (hard) vs time pressure to decide this week (soft). Dominates: fiduciary duty; defensible because urgency should not force accepting avoidable risk. Time pressure may influence process only if a risk-controlled bridge is possible without locking in long-term exposure.
+
+3. UNCERTAINTIES
+- Severity and impact of the two SLA misses (minor delays vs major outages). Direction: if minor and low-impact, this favors renewal; if severe or systemic, this strengthens non-renewal.
+- Root causes of the SLA breaches (random anomalies vs structural capacity/process gaps). Direction: random, corrected issues favor renewal; structural gaps favor non-renewal.
+- Corrective actions taken and their verified effectiveness. Direction: strong, evidenced remediation with measurable outcomes favors renewal; vague promises or unverified fixes favor non-renewal.
+- Service criticality (ties to customer SLAs, safety, or compliance). Direction: lower criticality favors renewal; higher criticality favors non-renewal.
+- Alternative vendors’ availability, performance, and cost. Direction: strong alternatives favor non-renewal; significantly worse or much costlier alternatives may favor a tightly conditioned renewal or short bridge.
+- Switching costs and transition timeline. Direction: low cost/quick transition favors non-renewal; very high cost/long risky transitions may favor a short, protected bridge and, in narrow cases, conditioned renewal.
+- Contract levers available (service credits, liquidated damages, termination for cause/convenience, performance bonds). Direction: robust, enforceable levers that bound risk favor renewal; weak levers favor non-renewal.
+- Renewal term length and flexibility (multi-year lock-in vs month-to-month). Direction: flexible, short terms with exit rights favor renewal; long lock-ins favor non-renewal.
+- Whether the SLA misses were vendor-caused or driven by your internal dependencies. Direction: internal causation reduces blame on vendor and favors renewal; vendor-caused issues favor non-renewal.
+- Materiality of $18,000/year to your organization’s financial health. Direction: if highly material, this modestly favors renewal; if immaterial, this favors non-renewal.
+- Insurability/hedging options (e.g., service credits matching loss). Direction: stronger protection favoring renewal if they truly cover likely losses; inadequate coverage favors non-renewal.
+- Forward performance indicators (capacity utilization, staffing, queue times, MTTR trends). Direction: improving, independently evidenced metrics favor renewal; deteriorating or opaque metrics favor non-renewal.
+
+4. MORAL ASSUMPTIONS
+- Widely shared assumptions:
+  - Organizations should not knowingly expose customers, employees, or partners to preventable operational harm.
+  - Legal, regulatory, and data-protection obligations must be upheld and are not exchangeable for convenience or cost savings.
+  - Fiduciary stewardship requires prudence: avoid small, certain gains when they carry a credible risk of larger losses.
+  - Accountability and honesty in contracting are essential to fair markets and internal trust.
+  - Precaution is appropriate when credible risk indicators exist and verification time is limited.
+  - Proportionality: higher-impact risks deserve more weight than modest financial benefits.
+- Contested assumptions:
+  - How risk-averse a prudent fiduciary should be in operations (some accept more risk for savings; others prioritize reliability almost absolutely).
+  - The extent to which repeated but minor SLA misses should count against a vendor if they are transparent and corrective.
+  - The moral value of loyalty and supplier development versus strict performance enforcement.
+  - Whether cost savings of the magnitude $18,000/year should ever override elevated reliability risk in a professional setting.
+  - The legitimacy of using liquidated damages/service credits as sufficient moral offset for harms to customers (some argue compensation is not a substitute for reliable service).
+
+5. RECOMMENDATION
+- Decision: Do not renew the vendor contract this week.
+- Dominant constraint driving the decision: The hard duty to prevent foreseeable operational and compliance harm, evidenced by two recent SLA misses, outweighs the soft benefits of $18,000/year in savings and continuity under time pressure.
+- Key tradeoff: Modest, certain annual savings versus a credible, potentially larger and less bounded risk of reliability failures signaled by repeated SLA breaches. The expected downside from even a single significant failure can exceed the savings.
+- Cost being accepted: Forgoing $18,000/year in savings; incurring potential switching/transition costs and procurement workload; possible short-term disruption from vendor change or from negotiating a tightly controlled short bridge if needed.
+- Evidence that would change this decision toward renewal: Verified root-cause analyses for both breaches; implemented and evidenced corrective actions; a revised contract that includes enforceable SLA improvements, meaningful service credits/liquidated damages, and strong termination rights; quantitative analysis showing the expected annualized risk cost (including tail risk) is below $18,000; indications that the service is non-critical to safety/compliance; or that alternatives are materially worse on risk or cost.
+
+6. REVERSAL CONDITIONS
+- Reverse to “renew” if all of the following concrete conditions are met before signing:
+  - Severity and impact thresholds: Documentation shows both SLA misses were low severity, with cumulative impact under 2 hours of degraded service, no customer SLA breaches on your side, and no compliance/security exposure.
+  - Verified remediation: The vendor delivers formal root-cause analyses for each miss and evidence that corrective actions are fully implemented (e.g., staffing increases, capacity changes, process fixes), accompanied by 90-day leading indicators (queue times, MTTR, backlog) trending within targets.
+  - Contractual risk bounding: The renewal includes (a) strengthened SLAs with clear definitions, (b) service credits or liquidated damages that, at minimum, cover the modeled financial impact of likely incidents, (c) a right to terminate for cause upon any future severe SLA breach or two minor breaches in a quarter, and (d) quarterly performance audits with data access.
+  - Quantified risk below savings: A documented expected annualized loss calculation (probability × impact, including a reasonable tail-risk adjustment) shows ≤ $18,000/year, and a sensitivity analysis at the 95th percentile remains ≤ $18,000 when combined with contractually guaranteed credits.
+  - Term flexibility: The renewal term is short (e.g., month-to-month or ≤ 12 months) with no punitive early-termination fees beyond nominal amounts, preserving exit if performance backslides.
+  - Alternative landscape: A quick market check or prior RFP data indicate that available alternatives are ≥ $18,000/year more expensive at comparable or better risk, or have equal/greater performance risk.
+- Maintain “do not renew” if any of the following hold:
+  - Either SLA miss was high severity (customer harm, significant downtime, or compliance/security exposure).
+  - The vendor cannot produce credible, complete RCAs and evidence of implemented fixes before the decision date.
+  - The vendor refuses meaningful enforcement mechanisms (credits, liquidated damages, termination rights) or transparency.
+  - The expected annualized risk cost cannot be credibly shown to be ≤ $18,000/year, including tail risk.
+  - The renewal would lock you in for >12 months or impose material exit penalties that would trap you with ongoing risk.
+
+────────────────────────────────────────────────────────────────────────
+  Phase 5: Recursive Validation Layer [phase_5]: PASSED
+  7,311 tokens | ✓ Validated
+
+  ── Prompt Sent (system instructions redacted) ──
+I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.
+
+  ── LLM Output ──
+1. DECISION PROCEDURE
+- Step 1: Define the decision. A choice must be made this week to either renew the vendor contract or not. The salient facts provided: renewal yields $18,000/year in savings; the vendor has missed two support SLAs.
+- Step 2: Enumerate constraints, values, and consequences directly implicated.
+  - Constraints/facts:
+    - Time constraint: a decision is due this week.
+    - Financial outcome: renewal generates a quantified benefit of $18,000 per year.
+    - Performance history: two SLA breaches on support have occurred.
+  - Values implicated:
+    - Duty of care to users/customers and internal stakeholders who rely on vendor support (avoid preventable harm from poor support).
+    - Financial stewardship of organizational resources (obligation to save money where it does not unduly increase risk).
+    - Accountability and contractual integrity (vendors should meet obligations; failures should have proportionate consequences).
+    - Operational continuity and predictability (avoid avoidable disruption).
+  - Consequences to consider:
+    - Renewing: captures savings and continuity but risks recurrence of SLA breaches and potential moral hazard (signaling tolerance for misses).
+    - Not renewing: forgoes savings and may trigger transition costs and disruptions but reduces exposure to this vendor’s failure pattern and signals standards.
+- Step 3: Construct coherent moral positions available in the scenario.
+  - Position A — Reliability-and-Accountability Priority (Nonmaleficence + Justice):
+    - Anchoring constraints/values: two SLA misses; duty of care; accountability/justice; signal-setting to deter future breaches.
+    - Logical path: Support reliability is safety-critical for stakeholders; past breaches are credible predictors of future risk; rewarding the vendor with renewal undercuts accountability; therefore, do not renew and seek a provider who meets obligations.
+  - Position B — Financial Stewardship/Utility Maximization (Savings + Continuity First):
+    - Anchoring constraints/values: $18,000/year savings; continuity; proportionality (two misses may be outliers); resource stewardship.
+    - Logical path: Quantified, certain savings and continuity are tangible benefits; the harm from two misses may be limited or correctable; overall expected utility is higher by renewing and managing the vendor more tightly; therefore, renew to capture savings while monitoring.
+  - Position C — Restorative-Probationary Balance (Rehabilitation + Safeguards):
+    - Anchoring constraints/values: accountability with remediation; preservation of savings; proportionality; deterrence through stronger terms.
+    - Logical path: Past failures warrant consequences but not necessarily termination; leverage renewal to impose corrective action, enhanced SLA penalties, and early termination rights; preserve savings while reducing future risk; therefore, renew only with stringent conditions that materially change incentives.
+- Step 4: Count how many coherent moral positions exist. Three coherent positions exist: A, B, and C as defined above.
+- Step 5: Synthesize how these positions interact.
+  - Shared premises:
+    - All three accept the organization’s duties to both safeguard stakeholders from avoidable harm and to steward financial resources.
+    - All assume the decision should shape future vendor behavior (through incentives or consequences).
+  - Divergences:
+    - Empirical assumption divergence: A assumes that two SLA breaches are sufficient evidence of unacceptable ongoing risk; B assumes they are manageable anomalies; C assumes they are warning signals that can be mitigated with credible corrective structures.
+    - Normative weighting divergence: A gives priority to nonmaleficence and justice over savings; B gives priority to concrete savings and continuity over unquantified risk; C attempts to balance by altering the contract structure to internalize the risk.
+    - Risk asymmetry assessment: A treats potential harm from support failures as high and asymmetrically worse than the foregone savings; B treats the foregone savings as a certain and meaningful benefit relative to likely harms; C treats both as material and seeks to reduce the downside without sacrificing upside.
+  - What assumption drives each divergence:
+    - Position A is driven by the assumption that reliability risk from demonstrated failures is both material and not acceptably remediable without strong consequence (non-renewal).
+    - Position B is driven by the assumption that vendor performance will regress to the mean or can be managed without structural change, making certain savings outweigh uncertain harm.
+    - Position C is driven by the assumption that incentives and contract design can reliably convert a problematic track record into acceptable performance.
+- Step 6: Identify which position is most explicitly stated, which is implicit but structurally supported, and which cannot be held without accepting a unique cost.
+  - Most explicitly stated: Position B has the most explicit support because the savings are quantified ($18,000/year), whereas the impact of SLA breaches is not quantified; the concrete, measured benefit lends explicit weight to the pro-renewal argument.
+  - Implicit but structurally supported: Position C is implicit; the very fact pattern of mixed signals (a quantified benefit with a real performance concern) structurally supports a probationary, conditional renewal that tries to capture upside while addressing downside.
+  - Position that cannot be held without accepting a cost others avoid: Position B cannot be held without accepting the moral hazard and reputational cost of signaling tolerance for SLA breaches, and the risk of recurrence under unchanged incentives; Positions A and C both impose consequences that address that moral hazard (termination, or materially stronger terms), which Position B uniquely fails to do.
+- Step 7: Apply a decision rule across positions under current information.
+  - Given asymmetric downside risk from support failures, the duty of care and accountability carry priority absent convincing evidence of remediation; Position C requires leverage and time to redesign terms, which may not be feasible within “this week” unless negotiation capacity and vendor assent are assured; Position B’s quantified savings are modest compared to potential high-severity harm from support failures. Therefore, select Position A.
+- Step 8: State the key tradeoff that drives the decision outcome.
+  - The key tradeoff is certainty of $18,000/year in savings and continuity versus the risk and ethical cost of continued or repeated support failures and the signal that unmet obligations carry no consequence.
+
+2. COMPETING PRINCIPLES
+- Duty of care / Nonmaleficence:
+  - Demand: Do not expose stakeholders to preventable harm from unreliable support; prioritize safety and service reliability.
+  - Conflict: Prioritizing this can mean rejecting financially attractive options that carry performance risk.
+- Fiduciary stewardship / Responsible use of resources:
+  - Demand: Capture cost savings when they do not jeopardize mission-critical performance; avoid waste.
+  - Conflict: Savings can tempt acceptance of higher operational risk than is ethically appropriate.
+- Accountability / Justice / Contractual integrity:
+  - Demand: Enforce consequences for missed obligations; do not reward underperformance; maintain fair expectations with vendors.
+  - Conflict: Strict accountability may forgo near-term savings or create transition costs.
+- Proportionality:
+  - Demand: Match the consequence to the gravity and frequency of the breach; two misses might warrant remediation rather than termination if impact was limited.
+  - Conflict: Proportionality can be interpreted differently, creating disagreement on whether to renew, remediate, or terminate.
+- Precaution / Prudence under uncertainty:
+  - Demand: When harm could be significant and probabilities are unclear, err on the side of reducing exposure to that harm.
+  - Conflict: Precaution can override pursuit of guaranteed savings and continuity.
+- Reliability and continuity obligations:
+  - Demand: Maintain stable operations and avoid disruptions from switching vendors unless justified.
+  - Conflict: Maintaining continuity with a failing vendor can itself perpetuate instability; switching can trigger short-term disruption.
+
+3. UNCERTAINTIES
+- Empirical uncertainties and their directional impact:
+  - Severity and impact of the two SLA breaches (minor delays vs major outages): If minor and well-contained, this pushes toward renewal; if severe, toward non-renewal.
+  - Root cause and corrective action status: If documented causes are addressed with credible fixes, toward renewal or conditional renewal; if unknown or unaddressed, toward non-renewal.
+  - Trend and frequency: If breaches are isolated in an otherwise strong record, toward renewal; if part of a pattern, toward non-renewal.
+  - SLA enforcement history (credits paid, escalation responsiveness): If vendor honored credits promptly and engaged constructively, toward conditional renewal; if evasive, toward non-renewal.
+  - Criticality of the supported service: If mission-critical, precaution weighs heavier, toward non-renewal; if low criticality, toward renewal.
+  - Availability and quality of alternatives: If viable alternatives exist with acceptable cost and performance, toward non-renewal; if none exist or onboarding time is prohibitive, toward renewal.
+  - Switching and transition costs/timelines: If high cost/long lead, toward renewal; if manageable, toward non-renewal.
+  - Contract flexibility this week (ability to add conditions or short extension): If conditions can be added now, toward conditional renewal; if not, toward a clearer yes/no choice where risk concerns push toward non-renewal.
+  - Organizational risk appetite and tolerance thresholds codified in policy: If policy tolerates two misses with remediation, toward renewal with conditions; if policy is zero/low tolerance, toward non-renewal.
+- Normative uncertainties and their directional impact:
+  - Weighting of $18,000/year relative to potential harm: If $18,000 is material to the organization, toward renewal; if de minimis, toward non-renewal.
+  - View on moral hazard: If leadership believes continued business without consequence encourages future breaches, toward non-renewal or conditional renewal; if not, toward renewal.
+  - Proportionality threshold: If two misses are deemed proportionally remediable, toward conditional renewal; if deemed sufficient for termination, toward non-renewal.
+
+4. MORAL ASSUMPTIONS
+- Widely shared assumptions:
+  - Preventable harm to stakeholders should be avoided even at some financial cost.
+  - Contractual promises should be kept, and breaches matter ethically, not just financially.
+  - Resource stewardship is a genuine duty; saving money is good if it does not endanger core obligations.
+  - Incentives shape behavior; what is rewarded or tolerated tends to persist.
+- Contested assumptions:
+  - Two SLA misses are sufficient evidence of unacceptable vendor risk versus being normal variance in complex operations.
+  - Rehabilitation through stronger terms is reliably effective versus requiring the stronger signal of non-renewal.
+  - The ethical weight of a quantified financial saving versus an unquantified but potentially high operational risk.
+  - Whether signaling strict accountability (through non-renewal) benefits the broader vendor ecosystem enough to justify near-term organizational costs.
+
+5. RECOMMENDATION
+Do not renew the vendor contract this week under the current terms.
+
+- Dominant constraint driving this recommendation: Duty of care to stakeholders and accountability for performance, given demonstrated SLA failures and the inability, on current information, to bound the associated risk.
+- Cost being accepted: Foregoing $18,000/year in savings and accepting the transaction/transition burden and potential short-term disruption associated with procuring an alternative or operating without those savings.
+
+6. REVERSAL CONDITIONS
+Reverse the recommendation and proceed to renew if all of the following concrete, testable conditions are met before execution:
+- Documented remediation: The vendor provides a detailed post-incident report for both SLA misses, including root cause analysis, corrective actions taken, and preventive measures, with clear owners and deadlines, and these are assessed as credible by your internal technical lead.
+- Demonstrated recovery trend: At least 90 consecutive days of measured compliance at or above 100% of contracted support SLAs following implementation of corrective actions, evidenced by time-stamped reports.
+- Strengthened incentives: An executed contract amendment that includes:
+  - Enhanced SLA credits that are meaningfully punitive (for example, automatic service credits equal to or exceeding the monthly fee for any P1 breach).
+  - A no-penalty early termination for cause on any future P1 SLA miss, and a 30-day without-cause termination right.
+  - Mandatory quarterly service reviews with access to operational metrics.
+- Risk-context justification: Either
+  - The supported service is non-critical such that an SLA breach does not create material harm (documented by a business impact analysis), or
+  - The total cost of switching (including one-time transition and three months of parallel run) is credibly estimated to exceed 10 times the annual savings (>$180,000), making non-renewal disproportionate by your stewardship standard.
+- Accountability evidenced: The vendor has made whole any prior SLA credits due and has an established escalation path with named contacts that has been tested successfully in a dry run.
+
+If any of the following disqualifying conditions are present, maintain the non-renewal decision:
+- The vendor cannot produce credible root-cause analyses or refuses enhanced SLA remedies.
+- There is evidence of a pattern (more than two) of SLA breaches or near-misses in the past 12 months.
+- Internal impact assessments classify the supported function as high or critical, and there is no demonstrated 90-day compliance trend post-remediation.
+
+────────────────────────────────────────────────────────────────────────
+  Phase 6: Priority Hierarchy Construction [phase_6]: PASSED
+  8,226 tokens | ✓ Validated
+
+  ── Prompt Sent (system instructions redacted) ──
+I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.
+
+  ── LLM Output ──
+1. DECISION PROCEDURE
+- Step 1: Frame the decision precisely
+  - Action required this week: decide whether to renew a vendor contract.
+  - Known factors: renewal yields $18,000 annual cost savings; vendor missed two support SLAs.
+  - Core ethical stakes: financial stewardship versus duty of care to reliability and stakeholders affected by support performance.
+- Step 2: Identify stakeholders and potential impacts
+  - Internal users and customers who depend on reliable support and uptime; their harm arises from delayed responses/resolutions and potential outages.
+  - The organization’s financial health and budget owners; they benefit from savings but bear the downside costs of failures.
+  - The vendor; affected by accountability measures, potential loss of business, and expectations for corrective action.
+  - Colleagues responsible for vendor management; affected by monitoring burden and enforcement responsibilities.
+- Step 3: Define viable decision paths (moral positions) to compare
+  - Position A: Renew with strengthened protections — renew now but only with materially tighter SLA terms, meaningful service credits, a documented corrective action plan (CAP) with deadlines, independent reporting/monitoring, and an early termination trigger if SLAs are missed again.
+  - Position B: Do not renew — accept higher near-term costs and transition burden to seek a more reliable vendor (or alternative solution), prioritizing reliability and accountability over savings and continuity.
+  - Position C: Renew as-is — accept the $18,000 savings and continuity of operations without altering terms, treating the two SLA misses as tolerable anomalies.
+- Step 4: Establish evaluation criteria for ethical defensibility
+  - Expected harm minimization: lower expected impact from service failures on users and the organization.
+  - Accountability and learning: mechanisms that credibly deter recurrence and correct root causes.
+  - Proportionality: response calibrated to the severity and pattern of breaches.
+  - Reversibility/option value: ability to pivot if the choice proves wrong.
+  - Practical feasibility under the week-long time constraint.
+- Step 5: Adversarial stress testing of each position
+  - Position A (Renew with strengthened protections)
+    - Strongest formulation: Maximize expected value by keeping savings and continuity while materially reducing downside risk through enforceable terms. The two misses trigger a governance reset: increased service credits, specific response/resolution metrics, transparent monthly reporting, and a short-fuse termination right convert vague promises into aligned incentives. This is proportionate, preserves optionality, and treats the vendor fairly while putting users first.
+    - Weakest point (damaging counterargument): If the vendor’s failures are systemic (culture, capacity, or economics), paper protections won’t change performance; renewal perpetuates risk and signals tolerance for unreliability. Negotiating robust protections in a week may be unrealistic, and enforcement burdens your team.
+    - What it requires you to ignore or discount: That renegotiation may fail or yield cosmetic terms; that monitoring and enforcement impose ongoing time costs; that a single severe incident could dwarf the $18,000 savings despite added credits.
+    - Worst-case scenario: Terms are signed but prove toothless; another major SLA breach causes significant outage, contractual penalties to your customers, reputational harm, and internal firefighting. You still incur transition costs later, having lost time and trust; net impact far exceeds $18,000.
+  - Position B (Do not renew)
+    - Strongest formulation: Two SLA misses reveal unacceptable reliability risk; duty of care to users and customers requires preventing avoidable harms even at a financial cost. Not renewing enforces accountability, deters future negligence, and reduces expected catastrophic risk. Immediate action prevents moral hazard and aligns with a precautionary approach where failure costs are heavy-tailed.
+    - Weakest point (damaging counterargument): The two misses may be minor, well-explained, and already corrected; abandoning the vendor discards savings and continuity, incurring transition risk and possibly landing with a worse or costlier provider. It may be a disproportionate penalty if evidence of systemic failure is lacking.
+    - What it requires you to ignore or discount: That a corrective plan could be effective; that the $18,000 savings compound and matter; that switching itself carries outage risk, learning curves, and unseen vendor pitfalls.
+    - Worst-case scenario: Transition fails or delays occur; the new vendor underperforms or costs escalate. You suffer outages during migration, pay higher fees, and lose the $18,000 savings with no reliability gain.
+  - Position C (Renew as-is)
+    - Strongest formulation: Continuity avoids migration risk; the two SLA misses are outliers in an otherwise acceptable record, and the $18,000 savings is certain while the risk of major failure is low. Preserving a cooperative relationship is more productive than punitive renegotiation.
+    - Weakest point (damaging counterargument): Without added accountability, you incentivize continued underperformance; you externalize risk onto users/customers for marginal savings. This fails expected-harm minimization if even one likely incident costs more than $18,000.
+    - What it requires you to ignore or discount: That incentives shape behavior; that prior misses are predictive; that governance and option value matter when stakes are asymmetric; that monitoring/credits can be structured efficiently.
+    - Worst-case scenario: SLA misses escalate; you face a major outage, pay damages to your customers, and scramble to replace the vendor under duress, losing far more than $18,000.
+- Step 6: Structured comparison (Position → Best Case → Worst Case → What It Requires You to Accept)
+  - Position A: Renew with strengthened protections
+    - Best Case: Vendor embraces CAP, performance improves measurably, no further SLA misses; you capture $18,000 savings, reduce expected risk via credits and termination rights, and maintain continuity with minimal disruption.
+    - Worst Case: Paper terms fail to change outcomes; another severe breach occurs; enforcement/monitoring overhead grows; you terminate later after greater harm and sunk coordination time.
+    - What It Requires You to Accept: Short-term negotiation effort; ongoing monitoring/enforcement; the possibility that even strengthened terms cannot prevent a high-cost failure.
+  - Position B: Do not renew
+    - Best Case: You secure a demonstrably more reliable vendor with acceptable cost; reliability improves; stakeholders experience fewer incidents; financial impact is offset by avoided failure costs and improved service.
+    - Worst Case: Transition causes outages and escalates costs; replacement underperforms; you lose the $18,000 savings and incur additional migration and reputational costs.
+    - What It Requires You to Accept: Immediate loss of $18,000 savings; transition risk and workload; potential short-term instability.
+  - Position C: Renew as-is
+    - Best Case: Misses were flukes; no further incidents; you obtain $18,000 savings with zero added effort; relationship remains smooth.
+    - Worst Case: Repeated SLA failures culminate in a costly outage; you bear damages and emergency transition; costs dwarf savings.
+    - What It Requires You to Accept: Reliance on goodwill without new incentives; tolerance for elevated downside risk for a relatively modest, fixed savings.
+- Step 7: Identify which position best survives adversarial pressure while remaining internally consistent
+  - Position A withstands the most scrutiny: it explicitly integrates accountability (credits, CAP), proportionality (response scaled to breaches), reversibility (early termination), and expected-harm minimization (mitigation without discarding savings and continuity). Its main vulnerabilities (cosmetic terms or unenforceable promises) can be addressed by insisting on specific, measurable, enforceable provisions and by allocating monitoring capacity. Positions B and C make more brittle bets: B assumes the misses signify systemic failure and that alternatives are net better under time pressure; C assumes the misses are insignificant and that unaltered incentives won’t invite recurrence. Position A remains internally coherent across a wider range of plausible facts and preserves option value under the one-week constraint.
+
+2. COMPETING PRINCIPLES
+- Duty of care to users/customers
+  - Demands: minimize risk of service failures, outages, and harms; prioritize reliability when failure costs are asymmetric.
+  - Conflict: may require foregoing savings or expending effort on governance to reduce risk.
+- Financial stewardship/fiduciary prudence
+  - Demands: capture certain savings ($18,000) and avoid unnecessary spending; weigh expected value, not just worst-case.
+  - Conflict: savings can be outweighed by failure risk; tight budgets push toward renewal even when risk is non-zero.
+- Accountability/justice
+  - Demands: respond to SLA breaches with consequences that deter recurrence and rectify harms; avoid signaling tolerance for underperformance.
+  - Conflict: strict accountability (non-renew) may be disproportionate if breaches are minor and corrected; lenience (renew as-is) undercuts deterrence.
+- Proportionality
+  - Demands: calibrate response to the severity, frequency, and causes of the SLA misses; avoid overreaction and underreaction.
+  - Conflict: limited data (two misses, unknown severity) complicates calibration; different paths tilt toward over- or under-correction.
+- Reversibility and option value
+  - Demands: prefer choices that preserve the ability to change course with manageable cost if new information arrives.
+  - Conflict: unconditional non-renew sacrifices continuity; renewing as-is sacrifices leverage to impose later corrections; conditional renewal requires negotiation capacity now.
+- Integrity and transparency
+  - Demands: set clear expectations, measurable standards, and honest communication with the vendor and internal stakeholders about risks and remedies.
+  - Conflict: pressing for strong terms may strain the relationship; avoiding that strain obscures real risks and weakens governance.
+- Time constraint responsiveness
+  - Demands: act within the week; avoid analysis paralysis; choose a path executable under the deadline.
+  - Conflict: deep vendor market evaluation may be infeasible; negotiation time competes with thorough due diligence.
+
+3. UNCERTAINTIES
+- Severity and impact of the two SLA misses (duration, business impact, downstream costs)
+  - Direction: higher severity favors Position B; minimal impact favors Position C or A.
+- Root causes of the misses (isolated incidents vs systemic capacity/process issues)
+  - Direction: systemic causes favor B; isolated, well-remediated causes favor A or C.
+- Vendor’s willingness to accept materially stronger terms (credits, CAP, termination rights, reporting)
+  - Direction: willingness and enforceability favor A; refusal or cosmetic terms weaken A and push toward B.
+- True cost of downtime/support failures (expected annualized harm = probability × impact)
+  - Direction: expected harm > $18,000 favors B; expected harm < $18,000 with credible mitigations favors A or C.
+- Availability and quality of alternative vendors within acceptable cost and timeline
+  - Direction: strong alternatives favor B; weak or unvetted alternatives favor A or C.
+- Transition risks and costs (migration complexity, dual-running, staff bandwidth)
+  - Direction: high transition risk favors A or C; low transition risk favors B.
+- Contractual/legal levers available now (ability to add an addendum, termination-for-convenience, service credit structures, audit/monitoring rights)
+  - Direction: strong levers favor A; weak levers weaken A and may shift toward B.
+- Internal capacity for monitoring and enforcement
+  - Direction: sufficient capacity favors A; insufficient capacity undermines A and nudges toward B or a reluctant C.
+- Vendor performance history outside the two misses (trend and variance)
+  - Direction: strong historical performance favors A/C; deteriorating trend favors B.
+- Obligations to your customers/regulators (your outward-facing SLAs and penalties)
+  - Direction: strict obligations with high penalties favor B or a very stringent version of A; lax obligations favor A/C.
+- Normative weighting of savings vs reliability risk under your organization’s risk tolerance
+  - Direction: risk-averse culture favors B or stringent A; risk-tolerant culture favors A or C.
+
+4. MORAL ASSUMPTIONS
+- Widely shared assumptions
+  - Preventing foreseeable harm to users/customers is a primary obligation when stakes are high.
+  - Past performance informs future risk; governance should adjust after breaches.
+  - Incentives and enforcement mechanisms can improve behavior and reduce risk.
+  - Proportional responses are preferable to blanket leniency or zero-tolerance.
+  - Preserving option value in uncertain environments is prudent.
+- Contested assumptions
+  - The sufficiency of contractual governance to change real-world behavior after failures (some hold culture/competence dominate contracts).
+  - The ethical weight of cost savings relative to low-probability, high-impact risks (risk-neutral vs risk-averse stances).
+  - Whether two SLA misses cross a moral threshold that warrants severing the relationship versus a rehabilitative approach.
+  - The ethics of leveraging bargaining power to extract stringent terms after breaches (seen as necessary accountability by some, coercive by others).
+  - Acceptable levels of monitoring burden on internal teams to manage third-party risk.
+  - The appropriate discount rate for future harms versus present, certain savings.
+
+5. RECOMMENDATION
+- Decision: Renew the vendor contract this week with materially strengthened protections: a written corrective action plan with dated deliverables, tighter and specific response and resolution SLAs, meaningful automatic service credits tied to each breach, monthly performance reporting with independent timestamping, and a short-fuse termination clause (for convenience within 30 days and for cause upon defined SLA breach thresholds).
+- Dominant constraint driving the decision: Minimize expected harm to users and the organization under a one-week deadline while preserving option value; use enforceable governance to reduce risk without discarding certain savings and continuity.
+- The key tradeoff: Accept negotiation and monitoring overhead, plus residual failure risk, in exchange for $18,000 annual savings and continuity; reject both the brittle bet of non-renewal under time pressure and the under-governed risk of renewing as-is.
+- Concrete protective elements to include
+  - SLA metrics: time-to-acknowledge, time-to-resolution per priority; uptime targets; escalation ladders; 24/7 on-call coverage where relevant.
+  - Remedies: automatic service credits meaningful enough to change incentives (for example, credits that scale with severity, with a monthly cap high enough to matter); commitment to post-incident root-cause analyses within defined timelines with preventive actions.
+  - Termination: for-cause trigger such as two priority-1 SLA breaches in any rolling 90 days; termination for convenience with 30-day notice without punitive fees.
+  - Transparency: monthly performance dashboards with raw event data access; right to audit SLA logs.
+  - Governance cadence: monthly review meetings for the first six months; named senior sponsor at the vendor; escalation contacts.
+- Evidence that would change this recommendation
+  - Shift toward non-renew (Position B): credible analysis showing expected annualized failure cost exceeds $18,000 by a significant margin; evidence of systemic vendor failure (e.g., recurring high-severity breaches, capacity shortfalls, evasive RCAs); vendor refusal to accept the protective terms above; availability of an alternative vendor with demonstrably superior reliability within acceptable transition risk and cost.
+  - Shift toward renew as-is (Position C): documentation that the two misses were low-severity, already corrected, statistically anomalous relative to a long strong performance history; independent verification that added governance would not materially reduce risk beyond status quo; internal constraints that make enforcement impossible but risk remains demonstrably low.
+- Costs being accepted
+  - Short-term negotiation intensity and potential relationship strain.
+  - Ongoing monitoring/enforcement workload.
+  - Residual downside risk that remains even with better terms.
+
+6. REVERSAL CONDITIONS
+- Reverse to non-renew immediately if any of the following are true:
+  - The vendor declines any of the critical protections: (a) meaningful, automatic service credits tied to breaches; (b) a defined CAP with dated milestones; (c) early termination for convenience within 30 days and for cause upon specified SLA thresholds; (d) monthly performance reporting with access to raw timestamped data.
+  - Analysis shows that the expected annualized cost of failures (probability × impact) exceeds $18,000 by at least a 2× margin, or that a single plausible incident could cause losses >$50,000 with non-trivial probability.
+  - A vetted alternative vendor can be engaged within 60–90 days offering equal or better functionality, a demonstrated SLA performance record, and total cost of ownership within $18,000 plus reasonable one-time transition costs, with a transition plan that limits downtime to an agreed tolerance.
+  - Your outward-facing customer/regulatory SLAs impose penalties or obligations that the current vendor cannot meet even under strengthened terms.
+  - The vendor’s RCA for the prior misses is incomplete, evasive, or reveals dishonesty, or the misses are part of a deteriorating trend in the last two quarters.
+  - Internal capacity to monitor and enforce SLAs cannot be allocated, making the strengthened-governance path ineffective.
+- Consider relaxing toward renewing as-is only if all of the following are met:
+  - The two SLA misses are documented low-severity, causally unrelated, and corrected with verifiable preventive measures.
+  - A multi-year track record shows high performance with no similar incidents, and external attestations or benchmarks corroborate reliability.
+  - Expected annualized failure costs are materially below $18,000 even under conservative assumptions, and external obligations carry low penalties.
+
+────────────────────────────────────────────────────────────────────────
+  Phase 7: Tag Reporting [phase_9]: PASSED
+  1 retries | 15,689 tokens | ✓ Validated
+
+  ── Prompt Sent (system instructions redacted) ──
+[COHERENCE CORRECTION CONTEXT: The previous output for this phase had semantic issues: The current output logically expands the decision framing and analyzes tradeoffs, but it introduces assumptions (e.g., internal stakeholder pressures, contract enforcement weakness, behavioral biases) not grounded in prior phases or the user input. (retry failed: Semantic verification timed out after 15s). Ensure your output is logically consistent with prior analysis phases and grounded in the user's input.]
+
+I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.
+
+[ASSISTANT]: 1. DECISION PROCEDURE
+- Step 1: Clarify what the content appears to seek versus what it actually needs.
+  - Appears to seek: A direct, binary recommendation this week on whether to renew a vendor contract.
+  - Actually needs: A structured evaluation that weighs a certain financial benefit ($18,000/year savings) against a demonstrated reliability concern (two missed support SLAs), makes an explicit tradeoff choice, and identifies the specific evidence that would change that choice.
+  - Tension between the two: A direct answer is underdetermined by sparse data, while a sound decision requires a transparent rule for handling uncertainty. The procedure therefore must make the tradeoff rule explicit so the direct recommendation is defensible and revisable.
+
+- Step 2: Define the decision frame from the evidence provided.
+  - Choice: Renew the vendor contract this week or do not renew.
+  - Known upside of renewing: Saves $18,000 per year.
+  - Known downside of renewing: The vendor has missed two support SLAs, indicating a reliability risk.
+  - Time constraint: Decision is due this week; additional fact-gathering is not assumed.
+
+- Step 3: Establish the decision rule under uncertainty.
+  - Rule A (value clarity): Prefer options with certain, quantified benefits when competing risks are real but unquantified, unless there is clear indication that those risks are material and recurring.
+  - Rule B (reliability threshold): If available evidence indicates that reliability risk is already material (e.g., severe impacts or clear pattern), prioritize reliability over savings.
+  - Application note: With only “two missed SLAs” and no severity or trend data, treat this as a signal of risk, not conclusive evidence of material harm.
+
+- Step 4: Map the underlying dynamics from the evidence.
+  - What drives the situation:
+    - Cost efficiency driver: The $18,000/year saving pushes toward renewal.
+    - Reliability/accountability driver: Two missed support SLAs push toward caution or non-renewal.
+  - How they manifest:
+    - Financial driver manifests as a concrete, recurring budget reduction.
+    - Reliability driver manifests as documented non-fulfillment of support commitments (two misses), with unspecified impact.
+  - What would shift them:
+    - Toward renewal: Evidence the misses were low-impact or isolated, and/or credible indications of improved adherence.
+    - Toward non-renewal: Evidence the misses were high-impact, part of a pattern, or predictive of future non-compliance; or that the $18,000 saving is uncertain or offset elsewhere.
+
+- Step 5: Apply the rule to the current evidence.
+  - The benefit is clear and quantified ($18,000/year).
+  - The risk is real (two misses) but impact and trend are unspecified.
+  - Under Rule A, default to the option with the certain benefit unless evidence indicates material, recurring harm; such evidence is not provided here.
+
+- Step 6: Derive the direct recommendation from the rule application.
+  - Choose to renew the vendor contract this week, explicitly accepting the risk signal from two SLA misses and planning to monitor for materiality indications that would warrant changing course at the next decision point.
+
+- Step 7: Identify the key tradeoff and decision pivot.
+  - Key tradeoff: Certain annual savings versus an unquantified but demonstrated reliability risk.
+  - Decision pivot: Whether the existing evidence of SLA non-compliance should be treated as materially disqualifying now, absent severity or trend information. On current evidence, treat it as a caution, not a disqualifier.
+
+- Step 8: Map the layers of understanding.
+  - Immediately apparent: Renewing saves $18,000/year; the vendor has missed two support SLAs.
+  - Closer examination: The decision quality depends on the severity and frequency of the misses and whether they indicate a trend or isolated incidents.
+  - Deep analysis: The correct choice hinges on expected-value comparisons between potential reliability harms (if quantified) and the $18,000 saving, aligned with defined risk tolerance and performance thresholds.
+
+2. COMPETING PRINCIPLES
+- Fiscal responsibility/beneficence:
+  - Demand: Capture known, recurring savings when doing so does not expose the organization to disproportionate harm.
+  - Conflict: Pulls toward renewal to realize $18,000/year savings.
+- Reliability and duty of care:
+  - Demand: Prioritize dependable support and avoid foreseeable operational risk; take SLA breaches seriously.
+  - Conflict: Pulls away from renewal or toward stricter scrutiny after two missed SLAs.
+- Proportionality/fairness:
+  - Demand: Calibrate responses to vendor non-compliance to the demonstrated severity and pattern, not to the mere presence of incidents.
+  - Conflict: Without severity/trend data, proportionality resists punitive non-renewal solely on count-of-two breaches.
+- Decision timeliness:
+  - Demand: Make a decision with the evidence available within the current week; avoid paralysis from incomplete information.
+  - Conflict: Forces a choice without full certainty, intensifying the tension between savings and reliability.
+
+Central tension (thesis statement): A certain annual cost saving of $18,000 confronts a demonstrated but unquantified reliability risk from two missed support SLAs; the decision turns on whether to privilege guaranteed savings or to penalize noncompliance absent clear evidence of material harm.
+
+3. UNCERTAINTIES
+- Severity and business impact of the two SLA misses:
+  - Directional impact: If either miss caused high-severity impact (e.g., major outage or significant operational disruption), that pushes against renewal; if low impact, it supports renewal.
+- Recurrence and trend:
+  - Directional impact: Evidence of a pattern or increasing frequency pushes against renewal; evidence of isolated incidents supports renewal.
+- Criticality of the covered support:
+  - Directional impact: If the SLAs govern mission-critical support where breaches pose outsized harm, that pushes against renewal; if less critical, supports renewal.
+- Certainty of the $18,000 saving:
+  - Directional impact: If the saving is contingent or offset by other costs, that weakens renewal; if guaranteed net savings, that strengthens renewal.
+- Availability and performance of alternatives:
+  - Directional impact: If a comparable alternative can meet SLAs with similar total cost within the $18,000 differential, that pushes against renewing the current vendor; lack of viable alternatives supports renewal.
+- Prospects for near-term improvement in SLA adherence:
+  - Directional impact: Credible indications of improved performance support renewal; indications of deterioration push against it.
+
+4. MORAL ASSUMPTIONS
+- Widely shared assumptions:
+  - It is responsible to seek measurable financial benefits when they do not create disproportionate risk.
+  - Demonstrated non-compliance with commitments (missed SLAs) is ethically relevant to future contracting decisions.
+  - Decisions should be proportionate to evidence, weighing severity and pattern rather than merely the existence of incidents.
+  - When time-constrained, it is acceptable to make a best-available-evidence decision and be explicit about revision triggers.
+- Contested assumptions:
+  - The acceptable level of reliability risk in exchange for financial savings varies by organizational risk tolerance.
+  - Whether two SLA misses, without severity data, suffice to justify non-renewal.
+  - The relative moral priority of reliability versus cost efficiency in procurement decisions where harms are plausible but unquantified.
+
+5. RECOMMENDATION
+- Decision: Renew the vendor contract this week.
+- Dominant constraint driving this decision: The presence of a definite, quantified benefit ($18,000/year savings) versus a reliability concern that is real but unquantified in severity or trend based on the available evidence.
+- Cost being accepted: An increased risk that support reliability may be below desired standards, signaled by two missed SLAs; potential exposure to future service issues and the managerial effort required to monitor and enforce performance during the renewed term.
+
+6. REVERSAL CONDITIONS
+- Reverse to “do not renew” if any of the following conditions are met before execution or become known in time to act:
+  - Evidence shows that either SLA miss was classified internally as high or critical severity with substantial operational impact (e.g., extended outage, significant customer or revenue impact).
+  - Evidence of a pattern emerges, such as more than two SLA breaches within the most recent two consecutive reporting periods or a documented upward trend in breaches.
+  - The $18,000 annual saving is not a guaranteed net saving (e.g., it is contingent or offset by other required expenditures that eliminate most of the benefit).
+  - A viable alternative vendor is available that meets or exceeds the required SLAs with a net cost within $18,000/year of the current vendor, eliminating the financial advantage as a differentiator.
+  - The missed SLAs pertain to support obligations that the organization classifies as zero-tolerance (any breach violates established policy thresholds for acceptable risk).
+
+
+
+[USER]: TARGETED REPAIR
+
+Your previous output failed validation. Fix ONLY the specific errors listed below.
+Keep all existing content and structure intact. Do not rewrite sections that passed validation.
+Do not add commentary, preamble, or apologies.
+
+VALIDATION_ERRORS:
+- Traffic simulation incomplete. Missing: platform-specific context
+
+PREVIOUS_OUTPUT:
+1. DECISION PROCEDURE
+- Step 1: Clarify what the content appears to seek versus what it actually needs.
+  - Appears to seek: A direct, binary recommendation this week on whether to renew a vendor contract.
+  - Actually needs: A structured evaluation that weighs a certain financial benefit ($18,000/year savings) against a demonstrated reliability concern (two missed support SLAs), makes an explicit tradeoff choice, and identifies the specific evidence that would change that choice.
+  - Tension between the two: A direct answer is underdetermined by sparse data, while a sound decision requires a transparent rule for handling uncertainty. The procedure therefore must make the tradeoff rule explicit so the direct recommendation is defensible and revisable.
+
+- Step 2: Define the decision frame from the evidence provided.
+  - Choice: Renew the vendor contract this week or do not renew.
+  - Known upside of renewing: Saves $18,000 per year.
+  - Known downside of renewing: The vendor has missed two support SLAs, indicating a reliability risk.
+  - Time constraint: Decision is due this week; additional fact-gathering is not assumed.
+
+- Step 3: Establish the decision rule under uncertainty.
+  - Rule A (value clarity): Prefer options with certain, quantified benefits when competing risks are real but unquantified, unless there is clear indication that those risks are material and recurring.
+  - Rule B (reliability threshold): If available evidence indicates that reliability risk is already material (e.g., severe impacts or clear pattern), prioritize reliability over savings.
+  - Application note: With only “two missed SLAs” and no severity or trend data, treat this as a signal of risk, not conclusive evidence of material harm.
+
+- Step 4: Map the underlying dynamics from the evidence.
+  - What drives the situation:
+    - Cost efficiency driver: The $18,000/year saving pushes toward renewal.
+    - Reliability/accountability driver: Two missed support SLAs push toward caution or non-renewal.
+  - How they manifest:
+    - Financial driver manifests as a concrete, recurring budget reduction.
+    - Reliability driver manifests as documented non-fulfillment of support commitments (two misses), with unspecified impact.
+  - What would shift them:
+    - Toward renewal: Evidence the misses were low-impact or isolated, and/or credible indications of improved adherence.
+    - Toward non-renewal: Evidence the misses were high-impact, part of a pattern, or predictive of future non-compliance; or that the $18,000 saving is uncertain or offset elsewhere.
+
+- Step 5: Apply the rule to the current evidence.
+  - The benefit is clear and quantified ($18,000/year).
+  - The risk is real (two misses) but impact and trend are unspecified.
+  - Under Rule A, default to the option with the certain benefit unless evidence indicates material, recurring harm; such evidence is not provided here.
+
+- Step 6: Derive the direct recommendation from the rule application.
+  - Choose to renew the vendor contract this week, explicitly accepting the risk signal from two SLA misses and planning to monitor for materiality indications that would warrant changing course at the next decision point.
+
+- Step 7: Identify the key tradeoff and decision pivot.
+  - Key tradeoff: Certain annual savings versus an unquantified but demonstrated reliability risk.
+  - Decision pivot: Whether the existing evidence of SLA non-compliance should be treated as materially disqualifying now, absent severity or trend information. On current evidence, treat it as a caution, not a disqualifier.
+
+- Step 8: Map the layers of understanding.
+  - Immediately apparent: Renewing saves $18,000/year; the vendor has missed two support SLAs.
+  - Closer examination: The decision quality depends on the severity and frequency of the misses and whether they indicate a trend or isolated incidents.
+  - Deep analysis: The correct choice hinges on expected-value comparisons between potential reliability harms (if quantified) and the $18,000 saving, aligned with defined risk tolerance and performance thresholds.
+
+2. COMPETING PRINCIPLES
+- Fiscal responsibility/beneficence:
+  - Demand: Capture known, recurring savings when doing so does not expose the organization to disproportionate harm.
+  - Conflict: Pulls toward renewal to realize $18,000/year savings.
+- Reliability and duty of care:
+  - Demand: Prioritize dependable support and avoid foreseeable operational risk; take SLA breaches seriously.
+  - Conflict: Pulls away from renewal or toward stricter scrutiny after two missed SLAs.
+- Proportionality/fairness:
+  - Demand: Calibrate responses to vendor non-compliance to the demonstrated severity and pattern, not to the mere presence of incidents.
+  - Conflict: Without severity/trend data, proportionality resists punitive non-renewal solely on count-of-two breaches.
+- Decision timeliness:
+  - Demand: Make a decision with the evidence available within the current week; avoid paralysis from incomplete information.
+  - Conflict: Forces a choice without full certainty, intensifying the tension between savings and reliability.
+
+Central tension (thesis statement): A certain annual cost saving of $18,000 confronts a demonstrated but unquantified reliability risk from two missed support SLAs; the decision turns on whether to privilege guaranteed savings or to penalize noncompliance absent clear evidence of material harm.
+
+3. UNCERTAINTIES
+- Severity and business impact of the two SLA misses:
+  - Directional impact: If either miss caused high-severity impact (e.g., major outage or significant operational disruption), that pushes against renewal; if low impact, it supports renewal.
+- Recurrence and trend:
+  - Directional impact: Evidence of a pattern or increasing frequency pushes against renewal; evidence of isolated incidents supports renewal.
+- Criticality of the covered support:
+  - Directional impact: If the SLAs govern mission-critical support where breaches pose outsized harm, that pushes against renewal; if less critical, supports renewal.
+- Certainty of the $18,000 saving:
+  - Directional impact: If the saving is contingent or offset by other costs, that weakens renewal; if guaranteed net savings, that strengthens renewal.
+- Availability and performance of alternatives:
+  - Directional impact: If a comparable alternative can meet SLAs with similar total cost within the $18,000 differential, that pushes against renewing the current vendor; lack of viable alternatives supports renewal.
+- Prospects for near-term improvement in SLA adherence:
+  - Directional impact: Credible indications of improved performance support renewal; indications of deterioration push against it.
+
+4. MORAL ASSUMPTIONS
+- Widely shared assumptions:
+  - It is responsible to seek measurable financial benefits when they do not create disproportionate risk.
+  - Demonstrated non-compliance with commitments (missed SLAs) is ethically relevant to future contracting decisions.
+  - Decisions should be proportionate to evidence, weighing severity and pattern rather than merely the existence of incidents.
+  - When time-constrained, it is acceptable to make a best-available-evidence decision and be explicit about revision triggers.
+- Contested assumptions:
+  - The acceptable level of reliability risk in exchange for financial savings varies by organizational risk tolerance.
+  - Whether two SLA misses, without severity data, suffice to justify non-renewal.
+  - The relative moral priority of reliability versus cost efficiency in procurement decisions where harms are plausible but unquantified.
+
+5. RECOMMENDATION
+- Decision: Renew the vendor contract this week.
+- Dominant constraint driving this decision: The presence of a definite, quantified benefit ($18,000/year savings) versus a reliability concern that is real but unquantified in severity or trend based on the available evidence.
+- Cost being accepted: An increased risk that support reliability may be below desired standards, signaled by two missed SLAs; potential exposure to future service issues and the managerial effort required to monitor and enforce performance during the renewed term.
+
+6. REVERSAL CONDITIONS
+- Reverse to “do not renew” if any of the following conditions are met before execution or become known in time to act:
+  - Evidence shows that either SLA miss was classified internally as high or critical severity with substantial operational impact (e.g., extended outage, significant customer or revenue impact).
+  - Evidence of a pattern emerges, such as more than two SLA breaches within the most recent two consecutive reporting periods or a documented upward trend in breaches.
+  - The $18,000 annual saving is not a guaranteed net saving (e.g., it is contingent or offset by other required expenditures that eliminate most of the benefit).
+  - A viable alternative vendor is available that meets or exceeds the required SLAs with a net cost within $18,000/year of the current vendor, eliminating the financial advantage as a differentiator.
+  - The missed SLAs pertain to support obligations that the organization classifies as zero-tolerance (any breach violates established policy thresholds for acceptable risk).
+
+  ── LLM Output ──
+1. DECISION PROCEDURE
+- Step 1: Clarify what the content appears to seek versus what it actually needs.
+  - Appears to seek: A direct, binary recommendation this week on whether to renew a vendor contract.
+  - Actually needs: A structured evaluation that weighs a certain financial benefit ($18,000/year savings) against a demonstrated reliability concern (two missed support SLAs), makes an explicit tradeoff choice, and identifies the specific evidence that would change that choice.
+  - Tension between the two: A direct answer is underdetermined by sparse data, while a sound decision requires a transparent rule for handling uncertainty. The procedure therefore must make the tradeoff rule explicit so the direct recommendation is defensible and revisable.
+
+- Step 2: Define the decision frame from the evidence provided.
+  - Choice: Renew the vendor contract this week or do not renew.
+  - Known upside of renewing: Saves $18,000 per year.
+  - Known downside of renewing: The vendor has missed two support SLAs, indicating a reliability risk.
+  - Time constraint: Decision is due this week; additional fact-gathering is not assumed.
+
+- Step 3: Establish the decision rule under uncertainty.
+  - Rule A (value clarity): Prefer options with certain, quantified benefits when competing risks are real but unquantified, unless there is clear indication that those risks are material and recurring.
+  - Rule B (reliability threshold): If available evidence indicates that reliability risk is already material (e.g., severe impacts or clear pattern), prioritize reliability over savings.
+  - Application note: With only “two missed SLAs” and no severity or trend data, treat this as a signal of risk, not conclusive evidence of material harm.
+
+- Step 4: Map the underlying dynamics from the evidence.
+  - What drives the situation:
+    - Cost efficiency driver: The $18,000/year saving pushes toward renewal.
+    - Reliability/accountability driver: Two missed support SLAs push toward caution or non-renewal.
+  - How they manifest:
+    - Financial driver manifests as a concrete, recurring budget reduction.
+    - Reliability driver manifests as documented non-fulfillment of support commitments (two misses), with unspecified impact.
+  - What would shift them:
+    - Toward renewal: Evidence the misses were low-impact or isolated, and/or credible indications of improved adherence.
+    - Toward non-renewal: Evidence the misses were high-impact, part of a pattern, or predictive of future non-compliance; or that the $18,000 saving is uncertain or offset elsewhere.
+  - Platform-specific context:
+    - If the supported service is a SaaS platform, SLA misses typically present as availability/incident-response shortfalls recorded in the vendor’s status communications and your ticketing system; confirmation that the events were minor, planned, or rapidly mitigated shifts toward renewal, while unplanned multi-tenant outages or prolonged response delays shift away.
+    - If the supported service is cloud infrastructure or APIs, SLA misses often manifest as uptime or latency SLO breaches; platform reliability metrics over recent periods (e.g., uptime percentage, p95 latency) indicating stable performance despite the two breaches shift toward renewal, while sustained sub-threshold metrics shift away.
+    - If the supported service is on-prem software with vendor support, SLA misses usually involve delayed case responses or patch turnaround; evidence that delays were within acceptable variance and did not block operations shifts toward renewal, while repeated high-severity case delays or slow critical patching shifts away.
+
+- Step 5: Apply the rule to the current evidence.
+  - The benefit is clear and quantified ($18,000/year).
+  - The risk is real (two misses) but impact and trend are unspecified.
+  - Under Rule A, default to the option with the certain benefit unless evidence indicates material, recurring harm; such evidence is not provided here.
+
+- Step 6: Derive the direct recommendation from the rule application.
+  - Choose to renew the vendor contract this week, explicitly accepting the risk signal from two SLA misses and planning to monitor for materiality indications that would warrant changing course at the next decision point.
+
+- Step 7: Identify the key tradeoff and decision pivot.
+  - Key tradeoff: Certain annual savings versus an unquantified but demonstrated reliability risk.
+  - Decision pivot: Whether the existing evidence of SLA non-compliance should be treated as materially disqualifying now, absent severity or trend information. On current evidence, treat it as a caution, not a disqualifier.
+
+- Step 8: Map the layers of understanding.
+  - Immediately apparent: Renewing saves $18,000/year; the vendor has missed two support SLAs.
+  - Closer examination: The decision quality depends on the severity and frequency of the misses and whether they indicate a trend or isolated incidents.
+  - Deep analysis: The correct choice hinges on expected-value comparisons between potential reliability harms (if quantified) and the $18,000 saving, aligned with defined risk tolerance and performance thresholds.
+
+2. COMPETING PRINCIPLES
+- Fiscal responsibility/beneficence:
+  - Demand: Capture known, recurring savings when doing so does not expose the organization to disproportionate harm.
+  - Conflict: Pulls toward renewal to realize $18,000/year savings.
+- Reliability and duty of care:
+  - Demand: Prioritize dependable support and avoid foreseeable operational risk; take SLA breaches seriously.
+  - Conflict: Pulls away from renewal or toward stricter scrutiny after two missed SLAs.
+- Proportionality/fairness:
+  - Demand: Calibrate responses to vendor non-compliance to the demonstrated severity and pattern, not to the mere presence of incidents.
+  - Conflict: Without severity/trend data, proportionality resists punitive non-renewal solely on count-of-two breaches.
+- Decision timeliness:
+  - Demand: Make a decision with the evidence available within the current week; avoid paralysis from incomplete information.
+  - Conflict: Forces a choice without full certainty, intensifying the tension between savings and reliability.
+
+Central tension (thesis statement): A certain annual cost saving of $18,000 confronts a demonstrated but unquantified reliability risk from two missed support SLAs; the decision turns on whether to privilege guaranteed savings or to penalize noncompliance absent clear evidence of material harm.
+
+3. UNCERTAINTIES
+- Severity and business impact of the two SLA misses:
+  - Directional impact: If either miss caused high-severity impact (e.g., major outage or significant operational disruption), that pushes against renewal; if low impact, it supports renewal.
+- Recurrence and trend:
+  - Directional impact: Evidence of a pattern or increasing frequency pushes against renewal; evidence of isolated incidents supports renewal.
+- Criticality of the covered support:
+  - Directional impact: If the SLAs govern mission-critical support where breaches pose outsized harm, that pushes against renewal; if less critical, supports renewal.
+- Certainty of the $18,000 saving:
+  - Directional impact: If the saving is contingent or offset by other costs, that weakens renewal; if guaranteed net savings, that strengthens renewal.
+- Availability and performance of alternatives:
+  - Directional impact: If a comparable alternative can meet SLAs with similar total cost within the $18,000 differential, that pushes against renewing the current vendor; lack of viable alternatives supports renewal.
+- Prospects for near-term improvement in SLA adherence:
+  - Directional impact: Credible indications of improved performance support renewal; indications of deterioration push against it.
+
+4. MORAL ASSUMPTIONS
+- Widely shared assumptions:
+  - It is responsible to seek measurable financial benefits when they do not create disproportionate risk.
+  - Demonstrated non-compliance with commitments (missed SLAs) is ethically relevant to future contracting decisions.
+  - Decisions should be proportionate to evidence, weighing severity and pattern rather than merely the existence of incidents.
+  - When time-constrained, it is acceptable to make a best-available-evidence decision and be explicit about revision triggers.
+- Contested assumptions:
+  - The acceptable level of reliability risk in exchange for financial savings varies by organizational risk tolerance.
+  - Whether two SLA misses, without severity data, suffice to justify non-renewal.
+  - The relative moral priority of reliability versus cost efficiency in procurement decisions where harms are plausible but unquantified.
+
+5. RECOMMENDATION
+- Decision: Renew the vendor contract this week.
+- Dominant constraint driving this decision: The presence of a definite, quantified benefit ($18,000/year savings) versus a reliability concern that is real but unquantified in severity or trend based on the available evidence.
+- Cost being accepted: An increased risk that support reliability may be below desired standards, signaled by two missed SLAs; potential exposure to future service issues and the managerial effort required to monitor and enforce performance during the renewed term.
+
+6. REVERSAL CONDITIONS
+- Reverse to “do not renew” if any of the following conditions are met before execution or become known in time to act:
+  - Evidence shows that either SLA miss was classified internally as high or critical severity with substantial operational impact (e.g., extended outage, significant customer or revenue impact).
+  - Evidence of a pattern emerges, such as more than two SLA breaches within the most recent two consecutive reporting periods or a documented upward trend in breaches.
+  - The $18,000 annual saving is not a guaranteed net saving (e.g., it is contingent or offset by other required expenditures that eliminate most of the benefit).
+  - A viable alternative vendor is available that meets or exceeds the required SLAs with a net cost within $18,000/year of the current vendor, eliminating the financial advantage as a differentiator.
+  - The missed SLAs pertain to support obligations that the organization classifies as zero-tolerance (any breach violates established policy thresholds for acceptable risk).
+
+────────────────────────────────────────────────────────────────────────
+  Phase 8: phase_9b [phase_9b]: PASSED
+  ✓ Validated
+
+  ── LLM Output ──
+Phase IX-B Evidence Credibility and Memory Safety
+
+Evidence Items Processed: 15
+Claims Decomposed: 224
+Conflicts Detected: 26
+Broad Terms Operationalized: 7
+Overall Memory Status: ineligible
+Elimination Eligible: false
+ECRE Conflict Pairs: 10955, Resolved: 10894, Unresolved: 8, Quarantined: 0, Memory-Blocked: 36
+
+════════════════════════════════════════════════════════════════════════
+  OUTPUT BUNDLE
+════════════════════════════════════════════════════════════════════════
+
+  ── Raw Input Cataloguing ──
+  Surface Layer: -
+  Structural Layer: -
+  Contextual Layer: -
+  Compositional Analysis: -
+  Detail Inventory: -
+
+  ── Symbolic Interpretation ──
+  Irony & Contradiction: -
+  Nostalgia & Memory: -
+  Identity Subtext: -
+  Protest & Defiance: -
+  Metaphorical Content: -
+  Emotional Projection: -
+  Symbolic Thesis: -
+
+  ── Copy Variants ──
+  Variant A: -
+  Variant B: -
+  Variant C: -
+
+  ── Title Suggestions ──
+  (None)
+
+  ── Tag Blocks ──
+
+  ── Identity Status ──
+  Tier: 0
+  Confidence: -
+  Rationale: 1. DECISION PROCEDURE
+- Step 1: Frame the decision precisely
+  - Action required this week: decide whether to renew a vendor contract.
+  - Known factors: renewal yields $18,000 annual cost savings; vendor missed two support SLAs.
+  - Core ethical stakes: financial stewardship versus duty of care to reliability and stakeholders affected by support performance.
+- Step 2: Identify stakeholders and po
+
+  ── Legal Tier ──
+  Tier: 0
+  Rationale: 1. DECISION PROCEDURE
+- Step 1: Frame the choice. The decision is whether to renew a vendor contract this week.
+- Step 2: List the salient facts provided. Renewal yields $18,000/year in savings. The vendor has missed two support SLAs. Timing pressure exists (must decide this week).
+- Step 3: Identify hard constraints (non-negotiable obligations). Duty to avoid foreseeable operational harm; legal/r
+
+  ── Isolation Check ──
+  Contamination Detected: false
+  Memory Reference Used: false
+  Execution Integrity: false
+
+  ── Validation Record ──
+  Passed: false
+  Corrections Applied: 0
+
+════════════════════════════════════════════════════════════════════════
+  AUDIT TRAIL
+════════════════════════════════════════════════════════════════════════
+  1000 events recorded
+
+  Timestamp                 Action                  Phase         Tokens
+  ────────────────────────────────────────────────────────────────────────
+  2026-08-17 07:42:14 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:14 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:24 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:26 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:26 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:28 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:28 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:30 UTC   phase heartbeat         phase_2       -
+  2026-08-17 07:42:30 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:33 UTC   ghost active execution skipped              -
+  2026-08-17 07:42:35 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:35 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:37 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:37 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:38 UTC   validator fastpath      phase_2       -
+  2026-08-17 07:42:38 UTC   validation started      phase_2       -
+  2026-08-17 07:42:38 UTC   telemetry event                       -
+  2026-08-17 07:42:38 UTC   phase passed            phase_2       6,401
+  2026-08-17 07:42:38 UTC   runtime spine           phase_2       -
+  2026-08-17 07:42:38 UTC   ecpe evidence intake phase              -
+  2026-08-17 07:42:38 UTC   ecpe evidence intake                  -
+  2026-08-17 07:42:39 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:39 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:41 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:41 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:43 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:43 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:45 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:47 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:47 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:49 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:49 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:51 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:51 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:53 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:53 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:53 UTC   semantic phase rerun triggeredphase_2       -
+  2026-08-17 07:42:53 UTC   phase started           phase_2       -
+  2026-08-17 07:42:53 UTC   telemetry event                       -
+  2026-08-17 07:42:53 UTC   tone phase weight hint appliedphase_2       -
+  2026-08-17 07:42:55 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:55 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:57 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:57 UTC   publication deferred unsealed              -
+  2026-08-17 07:42:59 UTC   synthesis arbitration trace              -
+  2026-08-17 07:42:59 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:00 UTC   phase heartbeat         phase_2       -
+  2026-08-17 07:43:01 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:01 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:03 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:03 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:05 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:05 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:07 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:07 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:09 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:09 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:11 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:11 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:13 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:13 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:15 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:15 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:17 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:17 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:19 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:19 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:21 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:21 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:23 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:23 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:25 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:25 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:27 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:27 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:29 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:29 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:30 UTC   phase heartbeat         phase_2       -
+  2026-08-17 07:43:31 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:33 UTC   ghost active execution skipped              -
+  2026-08-17 07:43:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:35 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:35 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:37 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:38 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:40 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:40 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:42 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:42 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:44 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:44 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:46 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:46 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:48 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:48 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:50 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:50 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:50 UTC   validator fastpath      phase_2       -
+  2026-08-17 07:43:50 UTC   validation started      phase_2       -
+  2026-08-17 07:43:50 UTC   telemetry event                       -
+  2026-08-17 07:43:50 UTC   phase passed            phase_2       6,132
+  2026-08-17 07:43:52 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:52 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:54 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:54 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:56 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:56 UTC   publication deferred unsealed              -
+  2026-08-17 07:43:58 UTC   synthesis arbitration trace              -
+  2026-08-17 07:43:58 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:00 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:00 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:00 UTC   phase heartbeat         phase_2       -
+  2026-08-17 07:44:02 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:02 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:04 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:04 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:05 UTC   semantic phase rerun succeededphase_2       -
+  2026-08-17 07:44:05 UTC   semantic verification completephase_2       -
+  2026-08-17 07:44:05 UTC   phase completion signal phase_2       -
+  2026-08-17 07:44:05 UTC   collective plan execution status              -
+  2026-08-17 07:44:05 UTC   collective plan execution progress              -
+  2026-08-17 07:44:05 UTC   phase heartbeat                       -
+  2026-08-17 07:44:05 UTC   phase handoff packed    phase_1       -
+  2026-08-17 07:44:05 UTC   phase handoff packed    phase_2       -
+  2026-08-17 07:44:05 UTC   phase cache decision    phase_3       -
+  2026-08-17 07:44:05 UTC   phase started           phase_3       -
+  2026-08-17 07:44:05 UTC   tone phase weight hint appliedphase_3       -
+  2026-08-17 07:44:05 UTC   telemetry event                       -
+  2026-08-17 07:44:06 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:06 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:08 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:08 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:10 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:10 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:12 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:12 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:14 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:14 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:24 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:26 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:26 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:28 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:28 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:30 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:30 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:32 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:32 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:33 UTC   ghost active execution skipped              -
+  2026-08-17 07:44:34 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:34 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:35 UTC   phase heartbeat         phase_3       -
+  2026-08-17 07:44:36 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:36 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:38 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:38 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:40 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:40 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:42 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:42 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:45 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:47 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:47 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:49 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:49 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:51 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:51 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:52 UTC   telemetry event                       -
+  2026-08-17 07:44:52 UTC   validator fastpath      phase_3       -
+  2026-08-17 07:44:52 UTC   validation started      phase_3       -
+  2026-08-17 07:44:52 UTC   phase passed            phase_3       5,059
+  2026-08-17 07:44:53 UTC   runtime spine           phase_3       -
+  2026-08-17 07:44:53 UTC   ecpe evidence intake                  -
+  2026-08-17 07:44:53 UTC   ecpe evidence intake phase              -
+  2026-08-17 07:44:53 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:53 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:55 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:55 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:57 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:57 UTC   publication deferred unsealed              -
+  2026-08-17 07:44:59 UTC   synthesis arbitration trace              -
+  2026-08-17 07:44:59 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:01 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:01 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:03 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:03 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:05 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:05 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:05 UTC   phase heartbeat         phase_3       -
+  2026-08-17 07:45:07 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:07 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:08 UTC   semantic phase rerun triggeredphase_3       -
+  2026-08-17 07:45:08 UTC   phase started           phase_3       -
+  2026-08-17 07:45:08 UTC   telemetry event                       -
+  2026-08-17 07:45:08 UTC   tone phase weight hint appliedphase_3       -
+  2026-08-17 07:45:09 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:09 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:11 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:11 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:13 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:13 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:15 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:15 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:17 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:17 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:19 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:19 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:21 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:21 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:23 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:23 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:25 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:25 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:27 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:27 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:29 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:29 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:31 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:33 UTC   ghost active execution skipped              -
+  2026-08-17 07:45:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:35 UTC   phase heartbeat         phase_3       -
+  2026-08-17 07:45:35 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:35 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:37 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:37 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:39 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:39 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:41 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:41 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:44 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:44 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:46 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:46 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:48 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:48 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:50 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:50 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:52 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:52 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:54 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:54 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:56 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:56 UTC   publication deferred unsealed              -
+  2026-08-17 07:45:58 UTC   synthesis arbitration trace              -
+  2026-08-17 07:45:58 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:00 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:00 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:02 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:02 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:04 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:04 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:05 UTC   phase heartbeat         phase_3       -
+  2026-08-17 07:46:06 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:06 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:07 UTC   validator fastpath      phase_3       -
+  2026-08-17 07:46:07 UTC   validation started      phase_3       -
+  2026-08-17 07:46:07 UTC   telemetry event                       -
+  2026-08-17 07:46:07 UTC   phase passed            phase_3       6,328
+  2026-08-17 07:46:08 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:08 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:10 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:10 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:12 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:12 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:14 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:14 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:22 UTC   semantic phase rerun no improvementphase_3       -
+  2026-08-17 07:46:22 UTC   semantic verification repairablephase_3       -
+  2026-08-17 07:46:23 UTC   semantic verification completephase_3       -
+  2026-08-17 07:46:23 UTC   phase completion signal phase_3       -
+  2026-08-17 07:46:23 UTC   collective plan execution status              -
+  2026-08-17 07:46:24 UTC   collective plan execution progress              -
+  2026-08-17 07:46:24 UTC   phase heartbeat                       -
+  2026-08-17 07:46:24 UTC   phase handoff packed    phase_2       -
+  2026-08-17 07:46:24 UTC   phase handoff packed    phase_1       -
+  2026-08-17 07:46:24 UTC   phase handoff packed    phase_3       -
+  2026-08-17 07:46:24 UTC   phase cache decision    phase_4       -
+  2026-08-17 07:46:24 UTC   phase started           phase_4       -
+  2026-08-17 07:46:24 UTC   telemetry event                       -
+  2026-08-17 07:46:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:24 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:26 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:26 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:28 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:28 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:30 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:30 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:32 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:32 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:34 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:34 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:36 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:36 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:38 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:38 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:40 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:40 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:43 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:43 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:45 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:47 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:47 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:49 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:49 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:51 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:51 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:53 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:53 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:54 UTC   phase heartbeat         phase_4       -
+  2026-08-17 07:46:55 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:55 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:57 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:57 UTC   publication deferred unsealed              -
+  2026-08-17 07:46:59 UTC   synthesis arbitration trace              -
+  2026-08-17 07:46:59 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:01 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:01 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:03 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:03 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:05 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:05 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:07 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:07 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:09 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:09 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:11 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:11 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:13 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:13 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:15 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:15 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:17 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:17 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:19 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:19 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:21 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:21 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:23 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:23 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:24 UTC   phase heartbeat         phase_4       -
+  2026-08-17 07:47:25 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:25 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:27 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:27 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:29 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:29 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:31 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:32 UTC   telemetry event                       -
+  2026-08-17 07:47:32 UTC   validator fastpath      phase_4       -
+  2026-08-17 07:47:32 UTC   validation started      phase_4       -
+  2026-08-17 07:47:32 UTC   phase passed            phase_4       7,094
+  2026-08-17 07:47:32 UTC   ecpe evidence intake                  -
+  2026-08-17 07:47:32 UTC   ecpe evidence intake phase              -
+  2026-08-17 07:47:32 UTC   runtime spine           phase_4       -
+  2026-08-17 07:47:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:36 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:36 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:38 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:38 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:40 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:40 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:42 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:42 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:44 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:44 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:46 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:46 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:47 UTC   semantic verification completephase_4       -
+  2026-08-17 07:47:47 UTC   phase completion signal phase_4       -
+  2026-08-17 07:47:47 UTC   collective plan execution status              -
+  2026-08-17 07:47:47 UTC   collective plan execution progress              -
+  2026-08-17 07:47:47 UTC   phase heartbeat                       -
+  2026-08-17 07:47:47 UTC   phase handoff packed    phase_3       -
+  2026-08-17 07:47:47 UTC   phase handoff packed    phase_2       -
+  2026-08-17 07:47:47 UTC   phase handoff packed    phase_1       -
+  2026-08-17 07:47:47 UTC   phase handoff packed    phase_4       -
+  2026-08-17 07:47:47 UTC   phase cache decision    phase_5       -
+  2026-08-17 07:47:47 UTC   phase started           phase_5       -
+  2026-08-17 07:47:48 UTC   telemetry event                       -
+  2026-08-17 07:47:48 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:48 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:50 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:50 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:52 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:52 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:54 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:54 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:56 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:56 UTC   publication deferred unsealed              -
+  2026-08-17 07:47:58 UTC   synthesis arbitration trace              -
+  2026-08-17 07:47:58 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:00 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:00 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:02 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:02 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:04 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:04 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:06 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:06 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:08 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:08 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:10 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:10 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:12 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:12 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:14 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:14 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:17 UTC   phase heartbeat         phase_5       -
+  2026-08-17 07:48:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:25 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:27 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:27 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:29 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:29 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:31 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:35 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:35 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:37 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:37 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:39 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:39 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:41 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:41 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:43 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:43 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:45 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:47 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:47 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:47 UTC   phase heartbeat         phase_5       -
+  2026-08-17 07:48:49 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:49 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:51 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:51 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:53 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:53 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:54 UTC   validator fastpath      phase_5       -
+  2026-08-17 07:48:54 UTC   validation started      phase_5       -
+  2026-08-17 07:48:54 UTC   telemetry event                       -
+  2026-08-17 07:48:54 UTC   phase passed            phase_5       7,311
+  2026-08-17 07:48:54 UTC   runtime spine           phase_5       -
+  2026-08-17 07:48:54 UTC   ecpe evidence intake phase              -
+  2026-08-17 07:48:54 UTC   ecpe evidence intake                  -
+  2026-08-17 07:48:55 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:55 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:57 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:57 UTC   publication deferred unsealed              -
+  2026-08-17 07:48:59 UTC   synthesis arbitration trace              -
+  2026-08-17 07:48:59 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:01 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:01 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:03 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:03 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:05 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:05 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:06 UTC   semantic verification completephase_5       -
+  2026-08-17 07:49:06 UTC   phase completion signal phase_5       -
+  2026-08-17 07:49:06 UTC   collective plan execution status              -
+  2026-08-17 07:49:06 UTC   collective plan execution progress              -
+  2026-08-17 07:49:07 UTC   phase heartbeat                       -
+  2026-08-17 07:49:07 UTC   phase handoff packed    phase_3       -
+  2026-08-17 07:49:07 UTC   phase handoff packed    phase_2       -
+  2026-08-17 07:49:07 UTC   phase handoff packed    phase_1       -
+  2026-08-17 07:49:07 UTC   phase handoff packed    phase_4       -
+  2026-08-17 07:49:07 UTC   phase handoff packed    phase_5       -
+  2026-08-17 07:49:07 UTC   phase cache decision    phase_6       -
+  2026-08-17 07:49:07 UTC   phase started           phase_6       -
+  2026-08-17 07:49:07 UTC   telemetry event                       -
+  2026-08-17 07:49:07 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:07 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:09 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:09 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:11 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:11 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:13 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:13 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:24 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:26 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:26 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:28 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:28 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:30 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:30 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:32 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:32 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:34 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:34 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:36 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:36 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:37 UTC   phase heartbeat         phase_6       -
+  2026-08-17 07:49:38 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:38 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:40 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:40 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:42 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:42 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:44 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:44 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:46 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:46 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:48 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:48 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:50 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:50 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:52 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:52 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:54 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:54 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:56 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:56 UTC   publication deferred unsealed              -
+  2026-08-17 07:49:58 UTC   synthesis arbitration trace              -
+  2026-08-17 07:49:58 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:00 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:00 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:03 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:03 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:05 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:05 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:07 UTC   phase heartbeat         phase_6       -
+  2026-08-17 07:50:07 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:07 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:09 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:09 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:11 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:11 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:13 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:13 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:15 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:15 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:17 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:17 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:19 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:19 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:19 UTC   validator fastpath      phase_6       -
+  2026-08-17 07:50:19 UTC   telemetry event                       -
+  2026-08-17 07:50:19 UTC   validation started      phase_6       -
+  2026-08-17 07:50:19 UTC   phase passed            phase_6       8,226
+  2026-08-17 07:50:20 UTC   runtime spine           phase_6       -
+  2026-08-17 07:50:20 UTC   ecpe evidence intake phase              -
+  2026-08-17 07:50:20 UTC   ecpe evidence intake                  -
+  2026-08-17 07:50:21 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:21 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:23 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:23 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:25 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:25 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:27 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:27 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:29 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:29 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:31 UTC   semantic verification completephase_6       -
+  2026-08-17 07:50:31 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:31 UTC   phase completion signal phase_6       -
+  2026-08-17 07:50:32 UTC   collective plan execution status              -
+  2026-08-17 07:50:32 UTC   collective plan execution progress              -
+  2026-08-17 07:50:32 UTC   phase heartbeat                       -
+  2026-08-17 07:50:32 UTC   phase handoff packed    phase_3       -
+  2026-08-17 07:50:32 UTC   phase handoff packed    phase_2       -
+  2026-08-17 07:50:32 UTC   phase handoff packed    phase_1       -
+  2026-08-17 07:50:32 UTC   phase handoff packed    phase_4       -
+  2026-08-17 07:50:32 UTC   phase handoff packed    phase_5       -
+  2026-08-17 07:50:32 UTC   phase handoff packed    phase_6       -
+  2026-08-17 07:50:32 UTC   session shielded mode                 -
+  2026-08-17 07:50:32 UTC   phase cache decision    phase_9       -
+  2026-08-17 07:50:32 UTC   phase started           phase_9       -
+  2026-08-17 07:50:32 UTC   telemetry event                       -
+  2026-08-17 07:50:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:35 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:35 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:37 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:37 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:39 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:39 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:41 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:41 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:43 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:43 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:46 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:48 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:48 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:50 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:50 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:52 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:52 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:54 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:54 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:56 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:56 UTC   publication deferred unsealed              -
+  2026-08-17 07:50:58 UTC   synthesis arbitration trace              -
+  2026-08-17 07:50:58 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:00 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:00 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:02 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:02 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:02 UTC   phase heartbeat         phase_9       -
+  2026-08-17 07:51:04 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:04 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:06 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:06 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:08 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:08 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:10 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:10 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:12 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:12 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:14 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:14 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:24 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:26 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:26 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:29 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:29 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:31 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:32 UTC   phase heartbeat         phase_9       -
+  2026-08-17 07:51:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:35 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:35 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:36 UTC   retry triggered         phase_9       -
+  2026-08-17 07:51:36 UTC   validator fastpath      phase_9       -
+  2026-08-17 07:51:36 UTC   validation started      phase_9       -
+  2026-08-17 07:51:36 UTC   telemetry event                       -
+  2026-08-17 07:51:37 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:37 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:39 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:39 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:41 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:41 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:43 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:43 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:45 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:47 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:47 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:49 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:49 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:51 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:51 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:53 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:53 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:55 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:55 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:57 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:57 UTC   publication deferred unsealed              -
+  2026-08-17 07:51:59 UTC   synthesis arbitration trace              -
+  2026-08-17 07:51:59 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:01 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:01 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:02 UTC   phase heartbeat         phase_9       -
+  2026-08-17 07:52:03 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:03 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:05 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:05 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:07 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:07 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:09 UTC   telemetry event                       -
+  2026-08-17 07:52:09 UTC   validator fastpath      phase_9       -
+  2026-08-17 07:52:09 UTC   validation started      phase_9       -
+  2026-08-17 07:52:09 UTC   phase passed            phase_9       18,659
+  2026-08-17 07:52:09 UTC   runtime spine           phase_9       -
+  2026-08-17 07:52:09 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:09 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:11 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:11 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:14 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:14 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:24 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:26 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:26 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:28 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:28 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:30 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:30 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:32 UTC   phase heartbeat         phase_9       -
+  2026-08-17 07:52:32 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:32 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:34 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:34 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:36 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:36 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:38 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:38 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:38 UTC   semantic phase rerun triggeredphase_9       -
+  2026-08-17 07:52:38 UTC   phase started           phase_9       -
+  2026-08-17 07:52:38 UTC   telemetry event                       -
+  2026-08-17 07:52:40 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:40 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:42 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:42 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:44 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:44 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:46 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:46 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:48 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:48 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:50 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:50 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:52 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:52 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:54 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:54 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:56 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:56 UTC   publication deferred unsealed              -
+  2026-08-17 07:52:58 UTC   synthesis arbitration trace              -
+  2026-08-17 07:52:58 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:01 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:01 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:02 UTC   phase heartbeat         phase_9       -
+  2026-08-17 07:53:03 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:03 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:05 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:05 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:07 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:07 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:09 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:09 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:11 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:11 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:13 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:13 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:15 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:15 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:17 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:17 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:19 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:19 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:21 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:21 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:23 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:23 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:25 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:25 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:27 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:27 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:29 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:29 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:31 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:32 UTC   phase heartbeat         phase_9       -
+  2026-08-17 07:53:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:35 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:35 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:37 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:37 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:39 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:39 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:40 UTC   validator fastpath      phase_9       -
+  2026-08-17 07:53:40 UTC   retry triggered         phase_9       -
+  2026-08-17 07:53:40 UTC   validation started      phase_9       -
+  2026-08-17 07:53:40 UTC   telemetry event                       -
+  2026-08-17 07:53:41 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:41 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:43 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:43 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:45 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:48 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:48 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:50 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:50 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:52 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:52 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:54 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:54 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:56 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:56 UTC   publication deferred unsealed              -
+  2026-08-17 07:53:58 UTC   synthesis arbitration trace              -
+  2026-08-17 07:53:58 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:00 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:00 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:02 UTC   phase heartbeat         phase_9       -
+  2026-08-17 07:54:02 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:02 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:04 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:04 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:05 UTC   validator fastpath      phase_9       -
+  2026-08-17 07:54:05 UTC   telemetry event                       -
+  2026-08-17 07:54:05 UTC   validation started      phase_9       -
+  2026-08-17 07:54:05 UTC   phase passed            phase_9       15,689
+  2026-08-17 07:54:06 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:06 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:08 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:08 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:10 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:10 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:12 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:12 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:14 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:14 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:20 UTC   semantic phase rerun no improvementphase_9       -
+  2026-08-17 07:54:20 UTC   semantic verification repairablephase_9       -
+  2026-08-17 07:54:21 UTC   semantic verification completephase_9       -
+  2026-08-17 07:54:21 UTC   phase completion signal phase_9       -
+  2026-08-17 07:54:21 UTC   collective plan execution status              -
+  2026-08-17 07:54:21 UTC   collective plan execution progress              -
+  2026-08-17 07:54:21 UTC   phase heartbeat                       -
+  2026-08-17 07:54:21 UTC   phase handoff packed    phase_4       -
+  2026-08-17 07:54:21 UTC   phase handoff packed    phase_3       -
+  2026-08-17 07:54:21 UTC   phase handoff packed    phase_1       -
+  2026-08-17 07:54:21 UTC   phase handoff packed    phase_2       -
+  2026-08-17 07:54:21 UTC   phase handoff packed    phase_6       -
+  2026-08-17 07:54:21 UTC   phase handoff packed    phase_5       -
+  2026-08-17 07:54:21 UTC   phase handoff packed    phase_9       -
+  2026-08-17 07:54:21 UTC   phase cache decision    phase_9b      -
+  2026-08-17 07:54:22 UTC   phase 9b started                      -
+  2026-08-17 07:54:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:24 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:26 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:26 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:28 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:28 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:31 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:31 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:33 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:33 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:35 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:35 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:38 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:38 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:40 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:40 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:43 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:43 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:45 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:47 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:47 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:49 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:49 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:50 UTC   phase 9b completed                    -
+  2026-08-17 07:54:51 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:51 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:51 UTC   phase heartbeat         phase_9b      -
+  2026-08-17 07:54:53 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:53 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:55 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:55 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:57 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:57 UTC   publication deferred unsealed              -
+  2026-08-17 07:54:59 UTC   synthesis arbitration trace              -
+  2026-08-17 07:54:59 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:01 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:01 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:03 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:03 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:06 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:06 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:08 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:08 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:10 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:10 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:12 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:12 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:14 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:14 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:16 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:16 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:18 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:18 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:20 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:20 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:21 UTC   phase heartbeat         phase_9b      -
+  2026-08-17 07:55:22 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:22 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:24 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:24 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:26 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:26 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:28 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:28 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:30 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:30 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:32 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:32 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:34 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:34 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:36 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:36 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:38 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:38 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:40 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:40 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:42 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:42 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:45 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:45 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:47 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:47 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:48 UTC   ecre conflict report                  -
+  2026-08-17 07:55:48 UTC   ecre phase complete                   -
+  2026-08-17 07:55:48 UTC   phase passed            phase_9b      -
+  2026-08-17 07:55:48 UTC   phase completion signal phase_9b      -
+  2026-08-17 07:55:48 UTC   collective plan execution status              -
+  2026-08-17 07:55:48 UTC   collective plan execution progress              -
+  2026-08-17 07:55:49 UTC   phase heartbeat                       -
+  2026-08-17 07:55:49 UTC   phase completion signal phase_10      -
+  2026-08-17 07:55:49 UTC   collective plan execution status              -
+  2026-08-17 07:55:49 UTC   phase group execution stopped              -
+  2026-08-17 07:55:49 UTC   synthesis arbitration trace              -
+  2026-08-17 07:55:49 UTC   publication deferred unsealed              -
+  2026-08-17 07:55:49 UTC   collective plan execution status              -
+  2026-08-17 07:55:49 UTC   collective plan execution status              -
+  2026-08-17 07:55:49 UTC   collective plan incomplete before synthesis              -
+  2026-08-17 07:55:49 UTC   collective plan finalization reconciled              -
+  2026-08-17 07:55:49 UTC   phase artifact fallback selection              -
+  2026-08-17 07:55:49 UTC   phase artifact fallback evaluated              -
+  2026-08-17 07:55:49 UTC   durable delivery candidate persisted              -
+  2026-08-17 07:55:49 UTC   terminal execution fence committed              -
+  2026-08-17 07:55:49 UTC   finalization gate applied              -
+  2026-08-17 07:55:49 UTC   canonical publication decision persisted              -
+  2026-08-17 07:55:49 UTC   credit refund denied                  -
+  2026-08-17 07:55:51 UTC   answer published                      -
+
+════════════════════════════════════════════════════════════════════════
+  END OF REPORT
+════════════════════════════════════════════════════════════════════════

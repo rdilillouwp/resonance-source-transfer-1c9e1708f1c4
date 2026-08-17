@@ -1,0 +1,23 @@
+{
+  "label": "scoring_authority_smoke",
+  "command": "npm exec -- vitest run tests/unit/benchmark-scoring-authority.test.ts --config vitest.unit.config.ts",
+  "argv": [
+    "npm",
+    "exec",
+    "--",
+    "vitest",
+    "run",
+    "tests/unit/benchmark-scoring-authority.test.ts",
+    "--config",
+    "vitest.unit.config.ts"
+  ],
+  "cwd": "/home/runner/workspace",
+  "startedAt": "2026-08-17T07:35:24.284Z",
+  "endedAt": "2026-08-17T07:35:25.878Z",
+  "durationMs": 1594,
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "stdoutFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/scoring_authority_smoke.stdout.log",
+  "stderrFile": "/home/runner/workspace/artifacts/readiness/readiness-20260817T072436Z-6917d7487173/01_command_logs/scoring_authority_smoke.stderr.log"
+}
