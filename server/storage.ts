@@ -3230,7 +3230,7 @@ export class DatabaseStorage implements IStorage {
       UPDATE sessions
          SET adaptive_intelligence = jsonb_set(
                jsonb_set(
-                 COALESCE(adaptive_intelligence, '{}'::jsonb),
+                 COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb),
                  '{collectivePlanExecution}',
                  ${snapshotJson}::jsonb,
                  true
@@ -3261,7 +3261,7 @@ export class DatabaseStorage implements IStorage {
     const rows = await db.execute(sql`
       UPDATE sessions
          SET adaptive_intelligence = jsonb_set(
-               COALESCE(adaptive_intelligence, '{}'::jsonb),
+               COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb),
                ARRAY[${field}]::text[],
                ${valueJson}::jsonb,
                true
