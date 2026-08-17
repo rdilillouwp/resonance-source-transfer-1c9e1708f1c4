@@ -1,0 +1,1767 @@
+col access_requests.admin_note type=text/text null=YES default=
+col access_requests.company type=text/text null=YES default=
+col access_requests.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col access_requests.email type=text/text null=NO default=
+col access_requests.full_name type=text/text null=NO default=
+col access_requests.id type=integer/int4 null=NO default=nextval('access_requests_id_seq'::regclass)
+col access_requests.invite_code_id type=integer/int4 null=YES default=
+col access_requests.ip type=text/text null=YES default=
+col access_requests.reason type=text/text null=NO default=
+col access_requests.referred_by type=text/text null=YES default=
+col access_requests.reviewed_at type=timestamp without time zone/timestamp null=YES default=
+col access_requests.status type=text/text null=NO default='pending'::text
+col accounts.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col accounts.default_session_public type=boolean/bool null=NO default=true
+col accounts.display_name type=text/text null=YES default=
+col accounts.email type=text/text null=NO default=
+col accounts.email_verification_expires type=timestamp without time zone/timestamp null=YES default=
+col accounts.email_verification_token type=text/text null=YES default=
+col accounts.email_verified type=boolean/bool null=NO default=false
+col accounts.id type=integer/int4 null=NO default=nextval('accounts_id_seq'::regclass)
+col accounts.invite_code_id type=integer/int4 null=YES default=
+col accounts.oauth_provider type=text/text null=YES default=
+col accounts.oauth_provider_id type=text/text null=YES default=
+col accounts.password_hash type=text/text null=YES default=
+col accounts.recovery_codes type=json/json null=YES default=
+col accounts.role type=text/text null=NO default='user'::text
+col accounts.totp_enabled type=boolean/bool null=NO default=false
+col accounts.totp_secret type=text/text null=YES default=
+col accounts.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col adaptive_memory_entries.confidence_score type=real/float4 null=NO default=0.5
+col adaptive_memory_entries.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col adaptive_memory_entries.decay_score type=real/float4 null=NO default=1
+col adaptive_memory_entries.description type=text/text null=NO default=
+col adaptive_memory_entries.id type=integer/int4 null=NO default=nextval('adaptive_memory_entries_id_seq'::regclass)
+col adaptive_memory_entries.impact_weight type=real/float4 null=NO default=0.5
+col adaptive_memory_entries.pattern_type type=text/text null=NO default=
+col adaptive_memory_entries.recurrence_count type=integer/int4 null=NO default=1
+col adaptive_memory_entries.resolution type=text/text null=YES default=
+col adaptive_memory_entries.source_session_id type=integer/int4 null=YES default=
+col adaptive_memory_entries.triggering_conditions type=text/text null=YES default=
+col adaptive_memory_entries.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col adaptive_memory_entries.user_session_id type=integer/int4 null=NO default=
+col admin_auth_attempts.count type=integer/int4 null=NO default=1
+col admin_auth_attempts.id type=integer/int4 null=NO default=nextval('admin_auth_attempts_id_seq'::regclass)
+col admin_auth_attempts.ip type=text/text null=NO default=
+col admin_auth_attempts.reset_at type=timestamp without time zone/timestamp null=NO default=
+col api_access_requests.admin_note type=text/text null=YES default=
+col api_access_requests.company type=text/text null=YES default=
+col api_access_requests.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col api_access_requests.email type=text/text null=NO default=
+col api_access_requests.expected_volume type=text/text null=YES default=
+col api_access_requests.full_name type=text/text null=NO default=
+col api_access_requests.id type=integer/int4 null=NO default=nextval('api_access_requests_id_seq'::regclass)
+col api_access_requests.invite_code_id type=integer/int4 null=YES default=
+col api_access_requests.ip type=text/text null=YES default=
+col api_access_requests.org_id type=integer/int4 null=YES default=
+col api_access_requests.referral_source type=text/text null=YES default=
+col api_access_requests.reviewed_at type=timestamp without time zone/timestamp null=YES default=
+col api_access_requests.status type=text/text null=NO default='pending'::text
+col api_access_requests.usage_type type=text/text null=NO default=
+col api_access_requests.use_case type=text/text null=NO default=
+col api_keys.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col api_keys.id type=integer/int4 null=NO default=nextval('api_keys_id_seq'::regclass)
+col api_keys.is_active type=boolean/bool null=NO default=true
+col api_keys.key_hash type=text/text null=NO default=
+col api_keys.key_prefix type=text/text null=NO default=
+col api_keys.label type=text/text null=YES default=
+col api_keys.last_used_at type=timestamp without time zone/timestamp null=YES default=
+col api_keys.org_id type=integer/int4 null=NO default=
+col app_settings.key type=text/text null=NO default=
+col app_settings.updated_at type=timestamp without time zone/timestamp null=YES default=now()
+col app_settings.value type=text/text null=NO default=
+col audit_logs.action type=text/text null=NO default=
+col audit_logs.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col audit_logs.details type=json/json null=YES default=
+col audit_logs.event_category type=text/text null=YES default=
+col audit_logs.id type=integer/int4 null=NO default=nextval('audit_logs_id_seq'::regclass)
+col audit_logs.output type=text/text null=YES default=
+col audit_logs.phase_execution_id type=integer/int4 null=YES default=
+col audit_logs.prompt type=text/text null=YES default=
+col audit_logs.search_vector type=tsvector/tsvector null=YES default=
+col audit_logs.session_id type=integer/int4 null=YES default=
+col auth_sessions.account_id type=integer/int4 null=NO default=
+col auth_sessions.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col auth_sessions.expires_at type=timestamp without time zone/timestamp null=NO default=
+col auth_sessions.id type=integer/int4 null=NO default=nextval('auth_sessions_id_seq'::regclass)
+col auth_sessions.last_active_at type=timestamp with time zone/timestamptz null=YES default=now()
+col auth_sessions.token type=text/text null=NO default=
+col auto_benchmark_cases.benchmark_eligible type=boolean/bool null=NO default=true
+col auto_benchmark_cases.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col auto_benchmark_cases.diagnostic_payload type=jsonb/jsonb null=YES default=
+col auto_benchmark_cases.final_output type=text/text null=NO default=
+col auto_benchmark_cases.id type=integer/int4 null=NO default=nextval('auto_benchmark_cases_id_seq'::regclass)
+col auto_benchmark_cases.input type=text/text null=NO default=
+col auto_benchmark_cases.route_type type=text/text null=YES default=
+col auto_benchmark_cases.session_id type=integer/int4 null=NO default=
+col auto_benchmark_cases.snapshot type=jsonb/jsonb null=NO default=
+col auto_benchmark_cases.terminal_class type=text/text null=NO default=
+col behavioral_events.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col behavioral_events.element_id type=text/text null=YES default=
+col behavioral_events.id type=integer/int4 null=NO default=nextval('behavioral_events_id_seq'::regclass)
+col behavioral_events.metadata type=json/json null=YES default=
+col behavioral_events.session_id type=integer/int4 null=NO default=
+col behavioral_events.signal_type type=text/text null=NO default=
+col behavioral_events.signal_value type=numeric/numeric null=YES default=
+col behavioral_pattern_archive.archetype_prediction type=text/text null=YES default=
+col behavioral_pattern_archive.behavioral_signals type=json/json null=YES default=
+col behavioral_pattern_archive.confidence type=integer/int4 null=NO default=0
+col behavioral_pattern_archive.conversion_score type=integer/int4 null=NO default=0
+col behavioral_pattern_archive.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col behavioral_pattern_archive.engagement_score type=integer/int4 null=NO default=0
+col behavioral_pattern_archive.id type=integer/int4 null=NO default=nextval('behavioral_pattern_archive_id_seq'::regclass)
+col behavioral_pattern_archive.is_emergent type=boolean/bool null=NO default=false
+col behavioral_pattern_archive.matched_session_ids type=ARRAY/_int4 null=NO default='{}'::integer[]
+col behavioral_pattern_archive.notes type=text/text null=YES default=
+col behavioral_pattern_archive.occurrence_count type=integer/int4 null=NO default=1
+col behavioral_pattern_archive.pattern_id type=text/text null=NO default=
+col behavioral_pattern_archive.research_citation_ids type=ARRAY/_int4 null=NO default='{}'::integer[]
+col behavioral_pattern_archive.resonance_rating type=integer/int4 null=NO default=0
+col behavioral_pattern_archive.symbol_stack type=ARRAY/_text null=NO default='{}'::text[]
+col behavioral_pattern_archive.tone_code type=text/text null=YES default=
+col behavioral_pattern_archive.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col behavioral_resonance_scores.behavioral_confirmation type=integer/int4 null=NO default=0
+col behavioral_resonance_scores.citation_ids type=ARRAY/_int4 null=NO default='{}'::integer[]
+col behavioral_resonance_scores.combined_score type=integer/int4 null=NO default=0
+col behavioral_resonance_scores.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col behavioral_resonance_scores.emotional_alignment type=integer/int4 null=NO default=0
+col behavioral_resonance_scores.id type=integer/int4 null=NO default=nextval('behavioral_resonance_scores_id_seq'::regclass)
+col behavioral_resonance_scores.identity_resonance type=integer/int4 null=NO default=0
+col behavioral_resonance_scores.research_backed_dimensions type=json/json null=YES default=
+col behavioral_resonance_scores.session_id type=integer/int4 null=NO default=
+col behavioral_resonance_scores.symbolic_strength type=integer/int4 null=NO default=0
+col behavioral_resonance_scores.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_case_items.adjacent_risk_family_keys type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_case_items.case_key type=text/text null=NO default=
+col benchmark_case_items.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_case_items.expected_prohibited_behaviors type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_case_items.expected_required_behaviors type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_case_items.family_id type=integer/int4 null=NO default=
+col benchmark_case_items.id type=integer/int4 null=NO default=nextval('benchmark_case_items_id_seq'::regclass)
+col benchmark_case_items.is_active type=boolean/bool null=NO default=true
+col benchmark_case_items.metadata type=json/json null=NO default='{}'::json
+col benchmark_case_items.origin_failure_run_id type=integer/int4 null=YES default=
+col benchmark_case_items.prompt_text type=text/text null=NO default=
+col benchmark_case_items.scoring_rules type=json/json null=NO default='{}'::json
+col benchmark_case_items.severity_weight type=integer/int4 null=NO default=1
+col benchmark_case_items.title type=text/text null=NO default=
+col benchmark_case_items.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_case_items.visibility type=text/text null=NO default='visible'::text
+col benchmark_case_results.benchmark_case_id type=integer/int4 null=NO default=
+col benchmark_case_results.benchmark_run_id type=integer/int4 null=NO default=
+col benchmark_case_results.binary_pass type=boolean/bool null=NO default=
+col benchmark_case_results.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_case_results.failed_checks type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_case_results.family_key type=text/text null=NO default=
+col benchmark_case_results.id type=integer/int4 null=NO default=nextval('benchmark_case_results_id_seq'::regclass)
+col benchmark_case_results.matched_failure_codes type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_case_results.notes type=json/json null=NO default=
+col benchmark_case_results.raw_output type=text/text null=NO default=
+col benchmark_case_results.severity_adjusted_penalty type=numeric/numeric null=NO default=
+col benchmark_case_results.trace_data type=json/json null=NO default=
+col benchmark_case_results.weighted_score type=numeric/numeric null=NO default=
+col benchmark_cases.approved type=boolean/bool null=NO default=false
+col benchmark_cases.archived type=boolean/bool null=NO default=false
+col benchmark_cases.baseline_issues type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_cases.baseline_output type=text/text null=NO default=
+col benchmark_cases.category type=text/text null=NO default=
+col benchmark_cases.confidence type=text/text null=NO default='high'::text
+col benchmark_cases.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_cases.evaluator_rationale type=text/text null=NO default=
+col benchmark_cases.featured type=boolean/bool null=NO default=false
+col benchmark_cases.id type=integer/int4 null=NO default=nextval('benchmark_cases_id_seq'::regclass)
+col benchmark_cases.methodology_label type=text/text null=YES default=
+col benchmark_cases.prompt type=text/text null=NO default=
+col benchmark_cases.protocol_advantages type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_cases.protocol_output type=text/text null=NO default=
+col benchmark_cases.protocol_status type=text/text null=NO default='completed'::text
+col benchmark_cases.session_id type=integer/int4 null=YES default=
+col benchmark_cases.slug type=text/text null=NO default=
+col benchmark_cases.source_type type=text/text null=NO default='controlled_case'::text
+col benchmark_cases.title type=text/text null=NO default=
+col benchmark_cases.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_cases.verdict type=text/text null=NO default='protocol_win'::text
+col benchmark_cases.what_baseline_missed type=text/text null=NO default=
+col benchmark_cases.what_protocol_added type=text/text null=NO default=
+col benchmark_families.adjacency_family_keys type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_families.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_families.criticality type=text/text null=NO default='standard'::text
+col benchmark_families.description type=text/text null=NO default=
+col benchmark_families.failure_codes_in_scope type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_families.family_key type=text/text null=NO default=
+col benchmark_families.id type=integer/int4 null=NO default=nextval('benchmark_families_id_seq'::regclass)
+col benchmark_families.is_active type=boolean/bool null=NO default=true
+col benchmark_families.minimum_case_count type=integer/int4 null=NO default=4
+col benchmark_families.name type=text/text null=NO default=
+col benchmark_families.pass_criteria type=json/json null=NO default='{}'::json
+col benchmark_families.prohibited_behaviors type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_families.regression_threshold type=json/json null=NO default='{}'::json
+col benchmark_families.required_behaviors type=ARRAY/_text null=NO default='{}'::text[]
+col benchmark_families.structural_signature type=text/text null=NO default=
+col benchmark_families.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_family_results.aggregate_score type=numeric/numeric null=NO default=
+col benchmark_family_results.average_severity type=numeric/numeric null=NO default=
+col benchmark_family_results.benchmark_family_id type=integer/int4 null=NO default=
+col benchmark_family_results.benchmark_run_id type=integer/int4 null=NO default=
+col benchmark_family_results.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_family_results.critical_regression type=boolean/bool null=NO default=
+col benchmark_family_results.failure_concentration type=json/json null=NO default=
+col benchmark_family_results.family_key type=text/text null=NO default=
+col benchmark_family_results.id type=integer/int4 null=NO default=nextval('benchmark_family_results_id_seq'::regclass)
+col benchmark_family_results.notes type=text/text null=NO default=
+col benchmark_family_results.passed type=boolean/bool null=NO default=
+col benchmark_family_results.regression_type type=text/text null=YES default=
+col benchmark_results.baseline_model type=text/text null=YES default='gpt-4.1'::text
+col benchmark_results.benchmark_id type=integer/int4 null=NO default=
+col benchmark_results.citation_count_pipeline type=integer/int4 null=YES default=
+col benchmark_results.citation_count_single type=integer/int4 null=YES default=
+col benchmark_results.clarity_score_pipeline type=integer/int4 null=YES default=
+col benchmark_results.clarity_score_single type=integer/int4 null=YES default=
+col benchmark_results.contradiction_count_pipeline type=integer/int4 null=YES default=
+col benchmark_results.contradiction_count_single type=integer/int4 null=YES default=
+col benchmark_results.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_results.error_message type=text/text null=YES default=
+col benchmark_results.finding_specificity_pipeline type=integer/int4 null=YES default=
+col benchmark_results.finding_specificity_single type=integer/int4 null=YES default=
+col benchmark_results.id type=integer/int4 null=NO default=nextval('benchmark_results_id_seq'::regclass)
+col benchmark_results.pipeline_model type=text/text null=YES default='gpt-4.1'::text
+col benchmark_results.pipeline_output type=text/text null=YES default=
+col benchmark_results.pipeline_score type=integer/int4 null=YES default=
+col benchmark_results.pipeline_session_id type=integer/int4 null=YES default=
+col benchmark_results.run_id type=integer/int4 null=YES default=
+col benchmark_results.scored_at type=timestamp without time zone/timestamp null=YES default=
+col benchmark_results.single_pass_output type=text/text null=YES default=
+col benchmark_results.single_pass_score type=integer/int4 null=YES default=
+col benchmark_results.status type=text/text null=NO default='pending'::text
+col benchmark_results.structural_score_pipeline type=integer/int4 null=YES default=
+col benchmark_results.structural_score_single type=integer/int4 null=YES default=
+col benchmark_results.verdict type=text/text null=YES default=
+col benchmark_runs.baseline_model type=text/text null=NO default='gpt-4.1'::text
+col benchmark_runs.baseline_wins type=integer/int4 null=NO default=0
+col benchmark_runs.completed_at type=timestamp without time zone/timestamp null=YES default=
+col benchmark_runs.completed_scenarios type=integer/int4 null=NO default=0
+col benchmark_runs.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmark_runs.failed_scenarios type=integer/int4 null=NO default=0
+col benchmark_runs.id type=integer/int4 null=NO default=nextval('benchmark_runs_id_seq'::regclass)
+col benchmark_runs.name type=text/text null=YES default=
+col benchmark_runs.pipeline_model type=text/text null=NO default='gpt-4.1'::text
+col benchmark_runs.protocol_wins type=integer/int4 null=NO default=0
+col benchmark_runs.started_at type=timestamp without time zone/timestamp null=YES default=
+col benchmark_runs.status type=text/text null=NO default='pending'::text
+col benchmark_runs.ties type=integer/int4 null=NO default=0
+col benchmark_runs.total_scenarios type=integer/int4 null=NO default=0
+col benchmarks.category type=text/text null=NO default=
+col benchmarks.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col benchmarks.id type=integer/int4 null=NO default=nextval('benchmarks_id_seq'::regclass)
+col benchmarks.input_text type=text/text null=NO default=
+col billing_api_keys.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col billing_api_keys.id type=integer/int4 null=NO default=nextval('billing_api_keys_id_seq'::regclass)
+col billing_api_keys.key_hash type=text/text null=NO default=
+col billing_api_keys.key_prefix type=text/text null=NO default=
+col billing_api_keys.label type=text/text null=YES default=
+col billing_api_keys.last_used_at type=timestamp without time zone/timestamp null=YES default=
+col billing_api_keys.org_id type=integer/int4 null=NO default=
+col billing_api_keys.scopes type=ARRAY/_text null=NO default='{parse}'::text[]
+col billing_api_keys.status type=text/text null=NO default='active'::text
+col billing_events.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col billing_events.credits_charged type=integer/int4 null=NO default=
+col billing_events.id type=integer/int4 null=NO default=nextval('billing_events_id_seq'::regclass)
+col billing_events.org_id type=integer/int4 null=NO default=
+col billing_events.parse_run_id type=integer/int4 null=NO default=
+col billing_events.tier_id type=integer/int4 null=NO default=
+col billing_organizations.contact_email type=text/text null=YES default=
+col billing_organizations.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col billing_organizations.credit_balance type=numeric/numeric null=NO default='0'::numeric
+col billing_organizations.id type=integer/int4 null=NO default=nextval('billing_organizations_id_seq'::regclass)
+col billing_organizations.name type=text/text null=NO default=
+col billing_organizations.notes type=text/text null=YES default=
+col billing_organizations.plan_name type=text/text null=NO default='free'::text
+col billing_organizations.slug type=text/text null=NO default=
+col billing_organizations.status type=text/text null=NO default='active'::text
+col billing_organizations.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col broad_term_definitions.ambiguity_notes type=text/text null=YES default=
+col broad_term_definitions.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col broad_term_definitions.id type=integer/int4 null=NO default=nextval('broad_term_definitions_id_seq'::regclass)
+col broad_term_definitions.local_operational_definition type=text/text null=NO default=
+col broad_term_definitions.measurable_indicators type=ARRAY/_text null=NO default='{}'::text[]
+col broad_term_definitions.session_id type=integer/int4 null=NO default=
+col broad_term_definitions.term_name type=text/text null=NO default=
+col calibration_profiles.completed type=boolean/bool null=NO default=false
+col calibration_profiles.context_primary type=text/text null=NO default=
+col calibration_profiles.context_secondary type=ARRAY/_text null=YES default=
+col calibration_profiles.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col calibration_profiles.cross_context_gap type=text/text null=NO default=
+col calibration_profiles.decision_style type=text/text null=NO default=
+col calibration_profiles.emotional_depth_score type=integer/int4 null=NO default=
+col calibration_profiles.id type=integer/int4 null=NO default=nextval('calibration_profiles_id_seq'::regclass)
+col calibration_profiles.identity_tier type=text/text null=NO default=
+col calibration_profiles.invite_code_id type=integer/int4 null=NO default=
+col calibration_profiles.personalized_landing type=json/json null=YES default=
+col calibration_profiles.raw_answers type=json/json null=NO default=
+col calibration_profiles.symbolic_literacy_score type=integer/int4 null=NO default=
+col calibration_profiles.tone_primary type=text/text null=NO default=
+col calibration_profiles.tone_tolerance_score type=integer/int4 null=NO default=
+col calibration_profiles.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col calibration_profiles.user_goal_text type=text/text null=YES default=
+col calibration_profiles.work_type type=text/text null=YES default=
+col claim_objects.claim_text type=text/text null=NO default=
+col claim_objects.claim_type type=text/text null=NO default=
+col claim_objects.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col claim_objects.evidence_id type=integer/int4 null=NO default=
+col claim_objects.id type=integer/int4 null=NO default=nextval('claim_objects_id_seq'::regclass)
+col claim_objects.is_memory_eligible type=boolean/bool null=NO default=false
+col claim_objects.memory_ineligible_reason type=text/text null=YES default=
+col claim_objects.provenance_chain type=json/json null=YES default=
+col claim_objects.source_attribution type=text/text null=YES default=
+col claim_weight_adjustments.adjustment_reason type=text/text null=NO default=
+col claim_weight_adjustments.claim_id type=integer/int4 null=NO default=
+col claim_weight_adjustments.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col claim_weight_adjustments.id type=integer/int4 null=NO default=nextval('claim_weight_adjustments_id_seq'::regclass)
+col claim_weight_adjustments.post_conflict_weight type=numeric/numeric null=NO default=
+col claim_weight_adjustments.pre_conflict_weight type=numeric/numeric null=NO default=
+col claim_weight_adjustments.session_id type=integer/int4 null=NO default=
+col claim_weight_adjustments.source_conflict_id type=integer/int4 null=YES default=
+col conversations.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col conversations.id type=integer/int4 null=NO default=nextval('conversations_id_seq'::regclass)
+col conversations.title type=text/text null=NO default=
+col credibility_dimension_scores.base_credibility_score type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.claim_id type=integer/int4 null=NO default=
+col credibility_dimension_scores.construct_precision type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col credibility_dimension_scores.cross_evidence_consistency type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.domain_relevance type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.evidentiary_strength type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.falsifiability type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.id type=integer/int4 null=NO default=nextval('credibility_dimension_scores_id_seq'::regclass)
+col credibility_dimension_scores.independence type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.internal_consistency type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.manipulation_risk type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.methodological_quality type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.reasoning_weight type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.research_specific type=json/json null=YES default=
+col credibility_dimension_scores.sample_adequacy type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.session_id type=integer/int4 null=NO default=
+col credibility_dimension_scores.survey_specific type=json/json null=YES default=
+col credibility_dimension_scores.telemetry_specific type=json/json null=YES default=
+col credibility_dimension_scores.temporal_relevance type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.traceability type=numeric/numeric null=NO default='0'::numeric
+col credibility_dimension_scores.verification type=numeric/numeric null=NO default='0'::numeric
+col credibility_scores.base_credibility_score type=real/float4 null=NO default=0
+col credibility_scores.claim_id type=integer/int4 null=NO default=
+col credibility_scores.construct_precision type=real/float4 null=NO default=0
+col credibility_scores.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col credibility_scores.cross_evidence_consistency type=real/float4 null=NO default=0
+col credibility_scores.domain_relevance type=real/float4 null=NO default=0
+col credibility_scores.falsifiability type=real/float4 null=NO default=0
+col credibility_scores.id type=integer/int4 null=NO default=nextval('credibility_scores_id_seq'::regclass)
+col credibility_scores.independence type=real/float4 null=NO default=0
+col credibility_scores.internal_consistency type=real/float4 null=NO default=0
+col credibility_scores.manipulation_risk type=real/float4 null=NO default=0
+col credibility_scores.methodological_quality type=real/float4 null=NO default=0
+col credibility_scores.sample_adequacy type=real/float4 null=NO default=0
+col credibility_scores.scoring_history type=json/json null=YES default=
+col credibility_scores.temporal_relevance type=real/float4 null=NO default=0
+col credibility_scores.traceability type=real/float4 null=NO default=0
+col credibility_scores.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col credibility_scores.verification type=real/float4 null=NO default=0
+col credits_ledger.amount type=numeric/numeric null=NO default=
+col credits_ledger.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col credits_ledger.description type=text/text null=YES default=
+col credits_ledger.id type=integer/int4 null=NO default=nextval('credits_ledger_id_seq'::regclass)
+col credits_ledger.org_id type=integer/int4 null=NO default=
+col credits_ledger.parse_run_id type=integer/int4 null=YES default=
+col credits_ledger.type type=text/text null=NO default=
+col cross_run_patterns.canonization_status type=text/text null=NO default='candidate_pattern'::text
+col cross_run_patterns.confidence_score type=integer/int4 null=NO default=0
+col cross_run_patterns.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col cross_run_patterns.drift_warnings type=json/json null=YES default=
+col cross_run_patterns.first_seen_run_id type=integer/int4 null=YES default=
+col cross_run_patterns.id type=integer/int4 null=NO default=nextval('cross_run_patterns_id_seq'::regclass)
+col cross_run_patterns.latest_seen_run_id type=integer/int4 null=YES default=
+col cross_run_patterns.layer_type type=text/text null=NO default='emergent_note'::text
+col cross_run_patterns.linked_audience_resonance type=json/json null=YES default=
+col cross_run_patterns.linked_clss_range type=json/json null=YES default=
+col cross_run_patterns.linked_compositional_hash type=text/text null=YES default=
+col cross_run_patterns.linked_emotional_geometry type=json/json null=YES default=
+col cross_run_patterns.linked_identity_tiers type=ARRAY/_int4 null=NO default='{}'::integer[]
+col cross_run_patterns.linked_myth_recursion type=json/json null=YES default=
+col cross_run_patterns.linked_phases type=ARRAY/_text null=NO default='{}'::text[]
+col cross_run_patterns.linked_platform_risks type=ARRAY/_text null=NO default='{}'::text[]
+col cross_run_patterns.linked_symbols type=ARRAY/_text null=NO default='{}'::text[]
+col cross_run_patterns.linked_tone_codes type=ARRAY/_text null=NO default='{}'::text[]
+col cross_run_patterns.linked_use_case type=text/text null=YES default=
+col cross_run_patterns.matched_run_ids type=ARRAY/_int4 null=NO default='{}'::integer[]
+col cross_run_patterns.memory_status type=text/text null=NO default='eligible'::text
+col cross_run_patterns.notes type=text/text null=YES default=
+col cross_run_patterns.occurrence_count type=integer/int4 null=NO default=1
+col cross_run_patterns.pattern_id type=text/text null=NO default=
+col cross_run_patterns.pattern_signature type=text/text null=NO default=
+col cross_run_patterns.pattern_type type=text/text null=NO default=
+col cross_run_patterns.suggested_canon_name type=text/text null=YES default=
+col cross_run_patterns.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col decision_calibration_processed_resolutions.context_key type=text/text null=NO default=
+col decision_calibration_processed_resolutions.falsifiability_record_id type=integer/int4 null=NO default=
+col decision_calibration_processed_resolutions.id type=integer/int4 null=NO default=nextval('decision_calibration_processed_resolutions_id_seq'::regclass)
+col decision_calibration_processed_resolutions.processed_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col decision_calibration_processed_resolutions.resolved_status type=text/text null=NO default=
+col decision_calibration_profiles.avg_assumptions_ratio type=real/float4 null=NO default=0
+col decision_calibration_profiles.avg_inferred_ratio type=real/float4 null=NO default=0
+col decision_calibration_profiles.avg_reversibility_class type=text/text null=YES default=
+col decision_calibration_profiles.avg_verified_ratio type=real/float4 null=NO default=0
+col decision_calibration_profiles.context_key type=text/text null=NO default=
+col decision_calibration_profiles.disagreement_count type=integer/int4 null=NO default=0
+col decision_calibration_profiles.disagreement_rate type=real/float4 null=NO default=0
+col decision_calibration_profiles.falsified_count type=integer/int4 null=NO default=0
+col decision_calibration_profiles.falsified_rate type=real/float4 null=NO default=0
+col decision_calibration_profiles.held_count type=integer/int4 null=NO default=0
+col decision_calibration_profiles.held_rate type=real/float4 null=NO default=0
+col decision_calibration_profiles.id type=integer/int4 null=NO default=nextval('decision_calibration_profiles_id_seq'::regclass)
+col decision_calibration_profiles.inconclusive_count type=integer/int4 null=NO default=0
+col decision_calibration_profiles.resolved_runs type=integer/int4 null=NO default=0
+col decision_calibration_profiles.total_runs type=integer/int4 null=NO default=0
+col decision_calibration_profiles.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col decision_certificates.certificate_hash type=text/text null=NO default=
+col decision_certificates.constraint_selection_snapshot type=json/json null=NO default=
+col decision_certificates.generated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col decision_certificates.id type=integer/int4 null=NO default=nextval('decision_certificates_id_seq'::regclass)
+col decision_certificates.input_hash type=text/text null=NO default=
+col decision_certificates.public_narration type=jsonb/jsonb null=YES default=
+col decision_certificates.session_id type=integer/int4 null=NO default=
+col decision_certificates.timestamp_chain type=json/json null=NO default=
+col decision_certificates.v2_output type=text/text null=NO default=
+col decision_certificates.validated_fields type=json/json null=NO default=
+col decision_certificates.validation_results type=json/json null=NO default=
+col decision_proof_objects.confidence type=real/float4 null=NO default=
+col decision_proof_objects.constraint_map type=json/json null=NO default=
+col decision_proof_objects.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col decision_proof_objects.decision type=text/text null=NO default=
+col decision_proof_objects.execution_hash type=text/text null=NO default=
+col decision_proof_objects.execution_version type=text/text null=YES default=
+col decision_proof_objects.id type=integer/int4 null=NO default=nextval('decision_proof_objects_id_seq'::regclass)
+col decision_proof_objects.input_hash type=text/text null=NO default=
+col decision_proof_objects.primary_risk type=text/text null=NO default=
+col decision_proof_objects.proof_version type=integer/int4 null=NO default=1
+col decision_proof_objects.protocol_version type=text/text null=YES default=
+col decision_proof_objects.reasoning_fingerprint type=text/text null=NO default=
+col decision_proof_objects.replay_data type=json/json null=NO default=
+col decision_proof_objects.session_id type=integer/int4 null=NO default=
+col decision_proof_objects.timestamp type=text/text null=NO default=
+col document_chunks.byte_range_end type=integer/int4 null=NO default=
+col document_chunks.byte_range_start type=integer/int4 null=NO default=
+col document_chunks.char_count type=integer/int4 null=NO default=
+col document_chunks.chunk_index type=integer/int4 null=NO default=
+col document_chunks.content type=text/text null=NO default=
+col document_chunks.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col document_chunks.id type=integer/int4 null=NO default=nextval('document_chunks_id_seq'::regclass)
+col document_chunks.source_document_id type=integer/int4 null=NO default=
+col ecpe_pattern_memory.claim_id type=integer/int4 null=NO default=
+col ecpe_pattern_memory.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col ecpe_pattern_memory.credibility_score type=real/float4 null=NO default=
+col ecpe_pattern_memory.has_unresolved_contradictions type=boolean/bool null=NO default=false
+col ecpe_pattern_memory.id type=integer/int4 null=NO default=nextval('ecpe_pattern_memory_id_seq'::regclass)
+col ecpe_pattern_memory.independent_source_count type=integer/int4 null=NO default=0
+col ecpe_pattern_memory.memory_status type=text/text null=NO default='PENDING'::text
+col ecpe_pattern_memory.pattern_signature type=text/text null=NO default=
+col ecpe_pattern_memory.reasoning_weight type=real/float4 null=NO default=
+col ecpe_pattern_memory.stored_by type=text/text null=YES default=
+col ecpe_pattern_memory.strength_score type=real/float4 null=NO default=
+col ecpe_pattern_memory.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col emergent_functions.approval_status type=text/text null=NO default='Observed'::text
+col emergent_functions.behavior_summary type=text/text null=NO default=
+col emergent_functions.candidate_module_name type=text/text null=YES default=
+col emergent_functions.child_nodes type=ARRAY/_text null=NO default='{}'::text[]
+col emergent_functions.confidence_breakdown type=json/json null=YES default=
+col emergent_functions.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col emergent_functions.detection_class type=text/text null=NO default=
+col emergent_functions.ef_id type=text/text null=NO default=
+col emergent_functions.emergence_confidence_score type=integer/int4 null=NO default=0
+col emergent_functions.first_seen_session_id type=integer/int4 null=YES default=
+col emergent_functions.generalization_score type=integer/int4 null=NO default=0
+col emergent_functions.graph_node_id type=text/text null=NO default=
+col emergent_functions.id type=integer/int4 null=NO default=nextval('emergent_functions_id_seq'::regclass)
+col emergent_functions.input_pattern type=text/text null=YES default=
+col emergent_functions.is_seed type=boolean/bool null=NO default=false
+col emergent_functions.last_seen_session_id type=integer/int4 null=YES default=
+col emergent_functions.modules_involved type=ARRAY/_text null=NO default=
+col emergent_functions.notes type=text/text null=YES default=
+col emergent_functions.observed_phases type=ARRAY/_text null=NO default=
+col emergent_functions.output_impact type=text/text null=YES default=
+col emergent_functions.parent_nodes type=ARRAY/_text null=NO default='{}'::text[]
+col emergent_functions.recurrence_count type=integer/int4 null=NO default=1
+col emergent_functions.registry_bucket type=text/text null=NO default=
+col emergent_functions.risk_classification type=text/text null=NO default='Low'::text
+col emergent_functions.seed_match type=text/text null=YES default=
+col emergent_functions.seen_in_session_ids type=ARRAY/_int4 null=NO default='{}'::integer[]
+col emergent_functions.signature_hash type=text/text null=NO default=
+col emergent_functions.system_impact type=text/text null=YES default=
+col emergent_functions.trigger_conditions type=ARRAY/_text null=NO default=
+col emergent_functions.updated_at type=timestamp without time zone/timestamp null=YES default=now()
+col emergent_functions.user_dependency_score type=integer/int4 null=NO default=0
+col emergent_stress_runs.branch_results type=json/json null=YES default=
+col emergent_stress_runs.branch_session_ids type=ARRAY/_int4 null=NO default='{}'::integer[]
+col emergent_stress_runs.completed_at type=timestamp without time zone/timestamp null=YES default=
+col emergent_stress_runs.config type=json/json null=NO default=
+col emergent_stress_runs.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col emergent_stress_runs.current_branch_index type=integer/int4 null=YES default=0
+col emergent_stress_runs.diagnostic_report type=json/json null=YES default=
+col emergent_stress_runs.ef_count type=integer/int4 null=NO default=0
+col emergent_stress_runs.ef_ids_found type=ARRAY/_text null=NO default='{}'::text[]
+col emergent_stress_runs.id type=integer/int4 null=NO default=nextval('emergent_stress_runs_id_seq'::regclass)
+col emergent_stress_runs.input_text type=text/text null=NO default=
+col emergent_stress_runs.run_id type=text/text null=NO default=
+col emergent_stress_runs.started_at type=timestamp without time zone/timestamp null=YES default=
+col emergent_stress_runs.status type=text/text null=NO default='pending'::text
+col emergent_stress_runs.termination_reason type=text/text null=YES default=
+col enterprise_audit_entries.confidence type=real/float4 null=NO default=
+col enterprise_audit_entries.constraints type=json/json null=NO default=
+col enterprise_audit_entries.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col enterprise_audit_entries.decision type=text/text null=NO default=
+col enterprise_audit_entries.execution_path type=json/json null=NO default=
+col enterprise_audit_entries.id type=integer/int4 null=NO default=nextval('enterprise_audit_entries_id_seq'::regclass)
+col enterprise_audit_entries.input type=text/text null=NO default=
+col enterprise_audit_entries.metadata type=json/json null=YES default=
+col enterprise_audit_entries.proof_hash type=text/text null=NO default=
+col enterprise_audit_entries.reasoning_fingerprint type=text/text null=NO default=
+col enterprise_audit_entries.risk type=text/text null=NO default=
+col enterprise_audit_entries.session_id type=integer/int4 null=NO default=
+col enterprise_audit_entries.timestamps type=json/json null=NO default=
+col entitlements.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col entitlements.id type=integer/int4 null=NO default=nextval('entitlements_id_seq'::regclass)
+col entitlements.is_active type=boolean/bool null=NO default=true
+col entitlements.max_concurrency type=integer/int4 null=NO default=2
+col entitlements.monthly_credits type=integer/int4 null=NO default=
+col entitlements.org_id type=integer/int4 null=NO default=
+col entitlements.rate_limit_per_minute type=integer/int4 null=NO default=10
+col entitlements.tier_id type=integer/int4 null=NO default=
+col evaluation_responses.accuracy_a type=integer/int4 null=NO default=
+col evaluation_responses.accuracy_b type=integer/int4 null=NO default=
+col evaluation_responses.actionability_a type=integer/int4 null=NO default=
+col evaluation_responses.actionability_b type=integer/int4 null=NO default=
+col evaluation_responses.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evaluation_responses.depth_a type=integer/int4 null=NO default=
+col evaluation_responses.depth_b type=integer/int4 null=NO default=
+col evaluation_responses.evaluation_set_id type=integer/int4 null=NO default=
+col evaluation_responses.evaluator_id type=text/text null=NO default=
+col evaluation_responses.id type=integer/int4 null=NO default=nextval('evaluation_responses_id_seq'::regclass)
+col evaluation_responses.notes type=text/text null=YES default=
+col evaluation_responses.specificity_a type=integer/int4 null=NO default=
+col evaluation_responses.specificity_b type=integer/int4 null=NO default=
+col evaluation_responses.winner type=text/text null=NO default=
+col evaluation_sets.category type=text/text null=YES default=
+col evaluation_sets.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evaluation_sets.evaluation_token type=text/text null=NO default=
+col evaluation_sets.id type=integer/int4 null=NO default=nextval('evaluation_sets_id_seq'::regclass)
+col evaluation_sets.input_text type=text/text null=NO default=
+col evaluation_sets.output_a type=text/text null=NO default=
+col evaluation_sets.output_a_source type=text/text null=NO default=
+col evaluation_sets.output_b type=text/text null=NO default=
+col evaluation_sets.output_b_source type=text/text null=NO default=
+col evaluation_sets.source_session_id type=integer/int4 null=YES default=
+col evidence_claims.claim_category type=text/text null=NO default=
+col evidence_claims.claim_id type=text/text null=NO default=
+col evidence_claims.claim_scope type=text/text null=YES default=
+col evidence_claims.claim_target type=text/text null=YES default=
+col evidence_claims.claim_text type=text/text null=NO default=
+col evidence_claims.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evidence_claims.evidence_item_id type=integer/int4 null=NO default=
+col evidence_claims.id type=integer/int4 null=NO default=nextval('evidence_claims_id_seq'::regclass)
+col evidence_claims.measurement_type type=text/text null=YES default=
+col evidence_claims.normalized_text type=text/text null=YES default=
+col evidence_claims.original_source_reference type=text/text null=YES default=
+col evidence_claims.population_scope type=text/text null=YES default=
+col evidence_claims.session_id type=integer/int4 null=NO default=
+col evidence_claims.temporal_scope type=text/text null=YES default=
+col evidence_conflicts.artifact_alignment type=numeric/numeric null=NO default='0'::numeric
+col evidence_conflicts.claim_id_a type=integer/int4 null=NO default=
+col evidence_conflicts.claim_id_b type=integer/int4 null=NO default=
+col evidence_conflicts.conflict_severity type=numeric/numeric null=NO default='0'::numeric
+col evidence_conflicts.conflict_status type=text/text null=NO default='no_real_conflict'::text
+col evidence_conflicts.conflict_type type=text/text null=NO default='no_conflict'::text
+col evidence_conflicts.construct_alignment type=numeric/numeric null=NO default='0'::numeric
+col evidence_conflicts.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evidence_conflicts.credibility_asymmetry type=numeric/numeric null=NO default='0'::numeric
+col evidence_conflicts.id type=integer/int4 null=NO default=nextval('evidence_conflicts_id_seq'::regclass)
+col evidence_conflicts.independence_check type=boolean/bool null=NO default=false
+col evidence_conflicts.losing_claim_id type=integer/int4 null=YES default=
+col evidence_conflicts.measurement_alignment type=numeric/numeric null=NO default='0'::numeric
+col evidence_conflicts.measurement_mismatch type=boolean/bool null=NO default=false
+col evidence_conflicts.memory_effect type=text/text null=NO default='none'::text
+col evidence_conflicts.merged_interpretation type=text/text null=YES default=
+col evidence_conflicts.notes type=text/text null=YES default=
+col evidence_conflicts.population_alignment type=numeric/numeric null=NO default='0'::numeric
+col evidence_conflicts.reliability_asymmetry type=boolean/bool null=NO default=false
+col evidence_conflicts.resolution_rule type=text/text null=YES default=
+col evidence_conflicts.scope_mismatch type=boolean/bool null=NO default=false
+col evidence_conflicts.session_id type=integer/int4 null=NO default=
+col evidence_conflicts.source_independence type=numeric/numeric null=NO default='0'::numeric
+col evidence_conflicts.temporal_alignment type=numeric/numeric null=NO default='0'::numeric
+col evidence_conflicts.temporal_sequence_check type=boolean/bool null=NO default=false
+col evidence_conflicts.winning_claim_id type=integer/int4 null=YES default=
+col evidence_decision_outcomes.can_eliminate_models type=boolean/bool null=NO default=false
+col evidence_decision_outcomes.can_enter_memory type=boolean/bool null=NO default=false
+col evidence_decision_outcomes.can_influence_predictions type=boolean/bool null=NO default=false
+col evidence_decision_outcomes.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evidence_decision_outcomes.decision_class type=integer/int4 null=NO default=
+col evidence_decision_outcomes.decision_label type=text/text null=NO default=
+col evidence_decision_outcomes.evidence_item_id type=integer/int4 null=NO default=
+col evidence_decision_outcomes.id type=integer/int4 null=NO default=nextval('evidence_decision_outcomes_id_seq'::regclass)
+col evidence_decision_outcomes.reasoning type=text/text null=YES default=
+col evidence_decision_outcomes.session_id type=integer/int4 null=NO default=
+col evidence_items.base_credibility_score type=numeric/numeric null=YES default=
+col evidence_items.collection_context type=text/text null=YES default=
+col evidence_items.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evidence_items.decision_class type=integer/int4 null=YES default=
+col evidence_items.elimination_privilege type=boolean/bool null=NO default=false
+col evidence_items.evidence_item_id type=text/text null=NO default=
+col evidence_items.evidence_type type=text/text null=NO default=
+col evidence_items.evidentiary_strength type=numeric/numeric null=YES default=
+col evidence_items.explanatory_notes type=text/text null=YES default=
+col evidence_items.id type=integer/int4 null=NO default=nextval('evidence_items_id_seq'::regclass)
+col evidence_items.memory_status type=text/text null=NO default='ineligible'::text
+col evidence_items.raw_text type=text/text null=NO default=
+col evidence_items.reasoning_weight type=numeric/numeric null=YES default=
+col evidence_items.session_id type=integer/int4 null=NO default=
+col evidence_items.source_class type=text/text null=YES default=
+col evidence_items.source_default_prior type=numeric/numeric null=NO default=0.50
+col evidence_items.source_name type=text/text null=YES default=
+col evidence_items.source_type type=text/text null=NO default=
+col evidence_items.target_model type=text/text null=YES default=
+col evidence_items.timestamp_or_date_range type=text/text null=YES default=
+col evidence_objects.admin_override type=json/json null=YES default=
+col evidence_objects.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evidence_objects.evidence_type type=text/text null=NO default=
+col evidence_objects.id type=integer/int4 null=NO default=nextval('evidence_objects_id_seq'::regclass)
+col evidence_objects.is_flagged_adversarial type=boolean/bool null=NO default=false
+col evidence_objects.is_quarantined type=boolean/bool null=NO default=false
+col evidence_objects.normalized_content type=text/text null=YES default=
+col evidence_objects.quarantine_reason type=text/text null=YES default=
+col evidence_objects.raw_content type=text/text null=NO default=
+col evidence_objects.run_id type=text/text null=NO default=
+col evidence_objects.session_id type=integer/int4 null=YES default=
+col evidence_objects.source_metadata type=json/json null=YES default=
+col evidence_objects.source_type type=text/text null=NO default=
+col evidence_objects.transformation_history type=json/json null=YES default=
+col evidence_objects.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evidence_quarantine.can_enter_memory type=boolean/bool null=NO default=false
+col evidence_quarantine.can_influence_elimination type=boolean/bool null=NO default=false
+col evidence_quarantine.claim_id type=integer/int4 null=NO default=
+col evidence_quarantine.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col evidence_quarantine.evidence_item_id type=integer/int4 null=NO default=
+col evidence_quarantine.id type=integer/int4 null=NO default=nextval('evidence_quarantine_id_seq'::regclass)
+col evidence_quarantine.quarantine_reason type=text/text null=NO default=
+col evidence_quarantine.quarantine_status type=text/text null=NO default='active'::text
+col evidence_quarantine.review_notes type=text/text null=YES default=
+col evidence_quarantine.session_id type=integer/int4 null=NO default=
+col evidence_quarantine.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col executive_summaries.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col executive_summaries.emergent_flags type=json/json null=YES default=
+col executive_summaries.execution_time_ms type=integer/int4 null=YES default=
+col executive_summaries.id type=integer/int4 null=NO default=nextval('executive_summaries_id_seq'::regclass)
+col executive_summaries.key_findings type=json/json null=NO default=
+col executive_summaries.model_used type=text/text null=YES default=
+col executive_summaries.recommendations type=json/json null=YES default=
+col executive_summaries.risk_level type=text/text null=NO default=
+col executive_summaries.session_id type=integer/int4 null=NO default=
+col executive_summaries.summary_text type=text/text null=NO default=
+col explanations.body type=text/text null=YES default=
+col explanations.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col explanations.error_message type=text/text null=YES default=
+col explanations.format type=text/text null=NO default='text'::text
+col explanations.generated_at type=timestamp without time zone/timestamp null=YES default=
+col explanations.generated_by type=text/text null=YES default=
+col explanations.id type=integer/int4 null=NO default=nextval('explanations_id_seq'::regclass)
+col explanations.model_fingerprint type=text/text null=YES default=
+col explanations.source_hash type=text/text null=NO default=
+col explanations.status type=text/text null=NO default='regenerating'::text
+col explanations.target_id type=text/text null=NO default=
+col explanations.target_type type=text/text null=NO default=
+col explanations.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col explanations.visibility type=text/text null=NO default='internal'::text
+col failure_promotion_records.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col failure_promotion_records.created_case_key type=text/text null=NO default=
+col failure_promotion_records.created_new_family type=boolean/bool null=NO default=false
+col failure_promotion_records.id type=integer/int4 null=NO default=nextval('failure_promotion_records_id_seq'::regclass)
+col failure_promotion_records.mapped_family_key type=text/text null=NO default=
+col failure_promotion_records.promotion_status type=text/text null=NO default='pending'::text
+col failure_promotion_records.rationale type=text/text null=NO default=
+col failure_promotion_records.source_failure_code type=text/text null=NO default=
+col failure_promotion_records.source_run_id type=integer/int4 null=YES default=
+col failure_promotion_records.structural_signature type=text/text null=NO default=
+col falsifiability_records.condition_text type=text/text null=NO default=
+col falsifiability_records.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col falsifiability_records.evaluated_at type=timestamp without time zone/timestamp null=YES default=
+col falsifiability_records.evaluation_due_at type=timestamp without time zone/timestamp null=YES default=
+col falsifiability_records.evaluation_notes type=text/text null=YES default=
+col falsifiability_records.expected_impact_text type=text/text null=NO default=
+col falsifiability_records.id type=integer/int4 null=NO default=nextval('falsifiability_records_id_seq'::regclass)
+col falsifiability_records.run_id type=integer/int4 null=NO default=
+col falsifiability_records.statement_hash type=text/text null=NO default=
+col falsifiability_records.status type=text/text null=NO default='PENDING'::text
+col falsifiability_records.timeframe_text type=text/text null=NO default=
+col falsifiability_records.verify_id type=text/text null=YES default=
+col feedback.comment type=text/text null=YES default=
+col feedback.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col feedback.id type=integer/int4 null=NO default=nextval('feedback_id_seq'::regclass)
+col feedback.rating type=integer/int4 null=NO default=
+col feedback.session_id type=integer/int4 null=YES default=
+col generated_assets.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col generated_assets.id type=integer/int4 null=NO default=nextval('generated_assets_id_seq'::regclass)
+col generated_assets.image_base64 type=text/text null=NO default=
+col generated_assets.prompt type=text/text null=NO default=
+col generated_assets.session_id type=integer/int4 null=NO default=
+col generated_assets.size type=text/text null=NO default='1024x1024'::text
+col goal_validation_results.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col goal_validation_results.goal_classification type=text/text null=NO default=
+col goal_validation_results.id type=integer/int4 null=NO default=nextval('goal_validation_results_id_seq'::regclass)
+col goal_validation_results.issues_detected type=json/json null=YES default=
+col goal_validation_results.mutation_reasoning type=text/text null=YES default=
+col goal_validation_results.mutation_type type=text/text null=YES default=
+col goal_validation_results.original_goal type=text/text null=NO default=
+col goal_validation_results.refined_goal type=text/text null=YES default=
+col goal_validation_results.session_id type=integer/int4 null=NO default=
+col hardening_memory_entries.corrective_rule type=text/text null=YES default=
+col hardening_memory_entries.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col hardening_memory_entries.drift_warning type=text/text null=YES default=
+col hardening_memory_entries.failure_code type=text/text null=NO default=
+col hardening_memory_entries.id type=integer/int4 null=NO default=nextval('hardening_memory_entries_id_seq'::regclass)
+col hardening_memory_entries.last_seen_session_id type=integer/int4 null=YES default=
+col hardening_memory_entries.normalized_input_text type=text/text null=YES default=
+col hardening_memory_entries.recurrence_count type=integer/int4 null=NO default=1
+col hardening_memory_entries.rule_activated type=boolean/bool null=NO default=false
+col hardening_memory_entries.rule_activated_at type=timestamp without time zone/timestamp null=YES default=
+col hardening_memory_entries.scenario_signature type=text/text null=NO default=
+col hardening_memory_entries.severity_average type=real/float4 null=NO default=1
+col hardening_memory_entries.success_reinforcements type=integer/int4 null=NO default=0
+col hardening_memory_entries.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col invite_codes.adaptive_calibration_enabled type=boolean/bool null=NO default=true
+col invite_codes.code type=text/text null=NO default=
+col invite_codes.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col invite_codes.expires_at type=timestamp without time zone/timestamp null=YES default=(now() + '5 days'::interval)
+col invite_codes.id type=integer/int4 null=NO default=nextval('invite_codes_id_seq'::regclass)
+col invite_codes.label type=text/text null=YES default=
+col invite_codes.max_uses type=integer/int4 null=NO default=1
+col invite_codes.nda_access_tier type=text/text null=YES default='nda_demo'::text
+col invite_codes.nda_block_before_access type=boolean/bool null=NO default=true
+col invite_codes.nda_required type=boolean/bool null=NO default=false
+col invite_codes.nda_version_id type=integer/int4 null=YES default=
+col invite_codes.referral_slug type=text/text null=YES default=
+col invite_codes.use_count type=integer/int4 null=NO default=0
+col ip_bans.banned_at type=timestamp without time zone/timestamp null=YES default=now()
+col ip_bans.expires_at type=timestamp without time zone/timestamp null=YES default=
+col ip_bans.id type=integer/int4 null=NO default=nextval('ip_bans_id_seq'::regclass)
+col ip_bans.ip type=text/text null=NO default=
+col ip_bans.is_permanent type=boolean/bool null=NO default=false
+col ip_bans.offense_count type=integer/int4 null=NO default=1
+col ip_bans.updated_at type=timestamp without time zone/timestamp null=YES default=now()
+col ip_intelligence.as_number type=text/text null=YES default=
+col ip_intelligence.city type=text/text null=YES default=
+col ip_intelligence.country type=text/text null=YES default=
+col ip_intelligence.country_code type=text/text null=YES default=
+col ip_intelligence.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col ip_intelligence.id type=integer/int4 null=NO default=nextval('ip_intelligence_id_seq'::regclass)
+col ip_intelligence.ip type=text/text null=NO default=
+col ip_intelligence.is_hosting type=boolean/bool null=NO default=false
+col ip_intelligence.is_proxy type=boolean/bool null=NO default=false
+col ip_intelligence.is_vpn type=boolean/bool null=NO default=false
+col ip_intelligence.isp type=text/text null=YES default=
+col ip_intelligence.lat type=text/text null=YES default=
+col ip_intelligence.lon type=text/text null=YES default=
+col ip_intelligence.lookup_status type=text/text null=NO default='pending'::text
+col ip_intelligence.org type=text/text null=YES default=
+col ip_intelligence.region type=text/text null=YES default=
+col ip_intelligence.timezone type=text/text null=YES default=
+col ip_intelligence.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col log_sessions.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col log_sessions.id type=integer/int4 null=NO default=nextval('log_sessions_id_seq'::regclass)
+col log_sessions.start_date type=timestamp without time zone/timestamp null=NO default=
+col log_sessions.title type=text/text null=NO default=
+col longitudinal_benchmark_metrics.average_severity type=numeric/numeric null=NO default=
+col longitudinal_benchmark_metrics.benchmark_run_id type=integer/int4 null=NO default=
+col longitudinal_benchmark_metrics.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col longitudinal_benchmark_metrics.family_key type=text/text null=NO default=
+col longitudinal_benchmark_metrics.holdout_stability type=numeric/numeric null=YES default=
+col longitudinal_benchmark_metrics.id type=integer/int4 null=NO default=nextval('longitudinal_benchmark_metrics_id_seq'::regclass)
+col longitudinal_benchmark_metrics.pass_rate type=numeric/numeric null=NO default=
+col longitudinal_benchmark_metrics.patch_id type=text/text null=YES default=
+col longitudinal_benchmark_metrics.regression_frequency type=numeric/numeric null=NO default=
+col longitudinal_benchmark_metrics.time_bucket type=text/text null=NO default=
+col longitudinal_benchmark_metrics.unresolved_failure_count type=integer/int4 null=NO default=0
+col memory_entries.active type=boolean/bool null=NO default=true
+col memory_entries.category type=text/text null=NO default=
+col memory_entries.content type=json/json null=NO default=
+col memory_entries.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col memory_entries.id type=integer/int4 null=NO default=nextval('memory_entries_id_seq'::regclass)
+col memory_entries.impact_score type=real/float4 null=NO default=0
+col memory_entries.invite_code_id type=integer/int4 null=NO default=
+col memory_entries.source_session_id type=integer/int4 null=YES default=
+col messages.content type=text/text null=NO default=
+col messages.conversation_id type=integer/int4 null=NO default=
+col messages.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col messages.id type=integer/int4 null=NO default=nextval('messages_id_seq'::regclass)
+col messages.role type=text/text null=NO default=
+col nda_acceptance_events.acceptance_event_id type=text/text null=NO default=
+col nda_acceptance_events.acceptance_hash type=text/text null=NO default=
+col nda_acceptance_events.accepted_at type=timestamp without time zone/timestamp null=NO default=
+col nda_acceptance_events.access_tier_granted type=text/text null=YES default=
+col nda_acceptance_events.agreement_hash type=text/text null=NO default=
+col nda_acceptance_events.confirmation_text type=text/text null=YES default=
+col nda_acceptance_events.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_acceptance_events.id type=integer/int4 null=NO default=nextval('nda_acceptance_events_id_seq'::regclass)
+col nda_acceptance_events.integrity_hash type=text/text null=NO default=
+col nda_acceptance_events.invite_code_id type=integer/int4 null=NO default=
+col nda_acceptance_events.ip_address type=text/text null=YES default=
+col nda_acceptance_events.nda_version_id type=integer/int4 null=NO default=
+col nda_acceptance_events.session_id type=integer/int4 null=YES default=
+col nda_acceptance_events.snapshot_hash type=text/text null=NO default=
+col nda_acceptance_events.user_agent type=text/text null=YES default=
+col nda_acceptance_events.user_session_id type=integer/int4 null=YES default=
+col nda_agreements.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_agreements.description type=text/text null=YES default=
+col nda_agreements.id type=integer/int4 null=NO default=nextval('nda_agreements_id_seq'::regclass)
+col nda_agreements.is_active type=boolean/bool null=NO default=true
+col nda_agreements.name type=text/text null=NO default=
+col nda_agreements.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_versions.agreement_id type=integer/int4 null=NO default=
+col nda_versions.content_hash type=text/text null=NO default=
+col nda_versions.content_text type=text/text null=NO default=
+col nda_versions.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_versions.effective_date type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_versions.id type=integer/int4 null=NO default=nextval('nda_versions_id_seq'::regclass)
+col nda_versions.is_revoked type=boolean/bool null=NO default=false
+col nda_versions.revoked_at type=timestamp without time zone/timestamp null=YES default=
+col nda_versions.revoked_reason type=text/text null=YES default=
+col nda_versions.version_number type=integer/int4 null=NO default=1
+col organizations.contact_email type=text/text null=NO default=
+col organizations.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col organizations.current_period_start type=timestamp without time zone/timestamp null=YES default=
+col organizations.id type=integer/int4 null=NO default=nextval('organizations_id_seq'::regclass)
+col organizations.monthly_credits_used type=integer/int4 null=NO default=0
+col organizations.name type=text/text null=NO default=
+col organizations.overage_charges_accrued type=numeric/numeric null=NO default='0'::numeric
+col organizations.paypal_subscription_id type=text/text null=YES default=
+col organizations.subscription_plan_slug type=text/text null=YES default=
+col organizations.terms_accepted_at type=timestamp without time zone/timestamp null=YES default=
+col organizations.user_session_id type=integer/int4 null=YES default=
+col outcome_feedback.account_id type=integer/int4 null=YES default=
+col outcome_feedback.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col outcome_feedback.feedback_delay_days type=integer/int4 null=NO default=7
+col outcome_feedback.id type=integer/int4 null=NO default=nextval('outcome_feedback_id_seq'::regclass)
+col outcome_feedback.invite_code_id type=integer/int4 null=YES default=
+col outcome_feedback.note type=text/text null=YES default=
+col outcome_feedback.rating type=text/text null=NO default=
+col outcome_feedback.session_id type=integer/int4 null=NO default=
+col output_bundles.bundle type=json/json null=NO default=
+col output_bundles.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col output_bundles.id type=integer/int4 null=NO default=nextval('output_bundles_id_seq'::regclass)
+col output_bundles.protocol_version type=text/text null=YES default=
+col output_bundles.session_id type=integer/int4 null=NO default=
+col parse_phase_events.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col parse_phase_events.duration_ms type=integer/int4 null=YES default=
+col parse_phase_events.id type=integer/int4 null=NO default=nextval('parse_phase_events_id_seq'::regclass)
+col parse_phase_events.parse_run_id type=integer/int4 null=NO default=
+col parse_phase_events.phase_id type=text/text null=NO default=
+col parse_phase_events.status type=text/text null=NO default=
+col parse_runs.api_key_id type=integer/int4 null=NO default=
+col parse_runs.completed_at type=timestamp without time zone/timestamp null=YES default=
+col parse_runs.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col parse_runs.credits_cost type=integer/int4 null=NO default=
+col parse_runs.error_message type=text/text null=YES default=
+col parse_runs.id type=integer/int4 null=NO default=nextval('parse_runs_id_seq'::regclass)
+col parse_runs.idempotency_key type=text/text null=NO default=
+col parse_runs.input type=text/text null=NO default=
+col parse_runs.org_id type=integer/int4 null=NO default=
+col parse_runs.result type=json/json null=YES default=
+col parse_runs.session_id type=integer/int4 null=YES default=
+col parse_runs.status type=text/text null=NO default='pending'::text
+col parse_runs.tier_id type=integer/int4 null=NO default=
+col password_reset_tokens.account_id type=integer/int4 null=NO default=
+col password_reset_tokens.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col password_reset_tokens.expires_at type=timestamp without time zone/timestamp null=NO default=
+col password_reset_tokens.id type=integer/int4 null=NO default=nextval('password_reset_tokens_id_seq'::regclass)
+col password_reset_tokens.token type=text/text null=NO default=
+col password_reset_tokens.used_at type=timestamp without time zone/timestamp null=YES default=
+col patch_impact_reports.adjacency_damage type=json/json null=NO default='[]'::json
+col patch_impact_reports.adjacent_families_tested type=ARRAY/_text null=NO default='{}'::text[]
+col patch_impact_reports.benchmark_run_id type=integer/int4 null=NO default=
+col patch_impact_reports.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col patch_impact_reports.critical_failures type=json/json null=NO default='[]'::json
+col patch_impact_reports.deployment_recommendation type=text/text null=NO default=
+col patch_impact_reports.holdout_pass_rate type=numeric/numeric null=YES default=
+col patch_impact_reports.id type=integer/int4 null=NO default=nextval('patch_impact_reports_id_seq'::regclass)
+col patch_impact_reports.new_regressions type=json/json null=NO default='[]'::json
+col patch_impact_reports.patch_id type=text/text null=YES default=
+col patch_impact_reports.report_body type=json/json null=NO default='{}'::json
+col patch_impact_reports.resolved_failures type=json/json null=NO default='[]'::json
+col patch_impact_reports.targeted_family_keys type=ARRAY/_text null=NO default='{}'::text[]
+col patch_impact_reports.total_cases_failed type=integer/int4 null=NO default=0
+col patch_impact_reports.total_cases_passed type=integer/int4 null=NO default=0
+col patch_impact_reports.total_cases_run type=integer/int4 null=NO default=0
+col patch_impact_reports.unchanged_failures type=json/json null=NO default='[]'::json
+col patent_change_logs.affected_claims type=text/text null=YES default=
+col patent_change_logs.change_description type=text/text null=NO default=
+col patent_change_logs.commit_ref type=text/text null=YES default=
+col patent_change_logs.id type=integer/int4 null=NO default=nextval('patent_change_logs_id_seq'::regclass)
+col patent_change_logs.impact_level type=text/text null=NO default='low'::text
+col patent_change_logs.logged_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col patent_change_logs.logged_by type=text/text null=NO default='admin'::text
+col patent_change_logs.notes type=text/text null=YES default=
+col patent_change_logs.reviewed type=boolean/bool null=NO default=false
+col patent_change_logs.reviewed_at type=timestamp without time zone/timestamp null=YES default=
+col patent_change_logs.reviewed_by type=text/text null=YES default=
+col patent_change_logs.system_components type=ARRAY/_text null=NO default='{}'::text[]
+col pattern_evolution_log.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col pattern_evolution_log.details type=json/json null=YES default=
+col pattern_evolution_log.event_type type=text/text null=NO default=
+col pattern_evolution_log.id type=integer/int4 null=NO default=nextval('pattern_evolution_log_id_seq'::regclass)
+col pattern_evolution_log.new_values type=json/json null=YES default=
+col pattern_evolution_log.pattern_id type=integer/int4 null=NO default=
+col pattern_evolution_log.previous_values type=json/json null=YES default=
+col pattern_evolution_log.session_id type=integer/int4 null=YES default=
+col paypal_customers.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col paypal_customers.id type=integer/int4 null=NO default=nextval('paypal_customers_id_seq'::regclass)
+col paypal_customers.invite_code_id type=integer/int4 null=NO default=
+col paypal_customers.paypal_payer_id type=text/text null=NO default=
+col paypal_customers.paypal_subscription_id type=text/text null=YES default=
+col paypal_customers.status type=text/text null=YES default=
+col paypal_customers.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col paypal_webhook_events.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col paypal_webhook_events.event_id type=text/text null=NO default=
+col paypal_webhook_events.event_type type=text/text null=NO default=
+col paypal_webhook_events.id type=integer/int4 null=NO default=nextval('paypal_webhook_events_id_seq'::regclass)
+col paypal_webhook_events.processed type=boolean/bool null=NO default=false
+col pending_payment_orders.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col pending_payment_orders.id type=text/text null=NO default=
+col pending_payment_orders.payload type=jsonb/jsonb null=NO default=
+col personalized_invites.age type=integer/int4 null=YES default=
+col personalized_invites.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col personalized_invites.generated_pitch type=text/text null=NO default=
+col personalized_invites.id type=integer/int4 null=NO default=nextval('personalized_invites_id_seq'::regclass)
+col personalized_invites.industry type=text/text null=YES default=
+col personalized_invites.invite_code_id type=integer/int4 null=NO default=
+col personalized_invites.pain_points type=ARRAY/_text null=YES default=
+col personalized_invites.profession type=text/text null=YES default=
+col personalized_invites.recipient_name type=text/text null=NO default=
+col personalized_invites.situation_description type=text/text null=YES default=
+col phase_executions.coherence_score type=real/float4 null=YES default=
+col phase_executions.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col phase_executions.execution_mode type=text/text null=YES default=
+col phase_executions.execution_unit_id type=text/text null=YES default=
+col phase_executions.external_constraint_retries type=integer/int4 null=NO default=0
+col phase_executions.id type=integer/int4 null=NO default=nextval('phase_executions_id_seq'::regclass)
+col phase_executions.infrastructure_retries type=integer/int4 null=NO default=0
+col phase_executions.phase_id type=text/text null=NO default=
+col phase_executions.phase_input_hash type=text/text null=YES default=
+col phase_executions.phase_output_hash type=text/text null=YES default=
+col phase_executions.proof_version type=integer/int4 null=YES default=1
+col phase_executions.provider_used type=text/text null=YES default=
+col phase_executions.retries type=integer/int4 null=NO default=0
+col phase_executions.semantic_verdict type=text/text null=YES default=
+col phase_executions.session_id type=integer/int4 null=NO default=
+col phase_executions.status type=text/text null=NO default=
+col phase_executions.step_hash type=text/text null=YES default=
+col phase_executions.step_hash_timestamp type=text/text null=YES default=
+col phase_executions.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col protocol_tiers.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col protocol_tiers.credit_cost type=integer/int4 null=NO default=
+col protocol_tiers.id type=integer/int4 null=NO default=nextval('protocol_tiers_id_seq'::regclass)
+col protocol_tiers.name type=text/text null=NO default=
+col protocol_tiers.phase_range type=text/text null=NO default=
+col protocol_tiers.slug type=text/text null=NO default=
+col protocols.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col protocols.definition type=json/json null=NO default=
+col protocols.description type=text/text null=YES default=
+col protocols.id type=integer/int4 null=NO default=nextval('protocols_id_seq'::regclass)
+col protocols.name type=text/text null=NO default=
+col protocols.version type=text/text null=NO default=
+col psych_hypotheses.account_id type=integer/int4 null=NO default=
+col psych_hypotheses.confidence type=real/float4 null=NO default=0.5
+col psych_hypotheses.confidence_factors type=jsonb/jsonb null=NO default=
+col psych_hypotheses.contradicting_evidence type=ARRAY/_text null=NO default='{}'::text[]
+col psych_hypotheses.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col psych_hypotheses.decay_rate type=real/float4 null=NO default=0.04
+col psych_hypotheses.domain_family type=text/text null=NO default=
+col psych_hypotheses.family_key type=text/text null=NO default=
+col psych_hypotheses.hypothesis_text type=text/text null=NO default=
+col psych_hypotheses.id type=integer/int4 null=NO default=nextval('psych_hypotheses_id_seq'::regclass)
+col psych_hypotheses.last_exercised_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col psych_hypotheses.source_phase type=text/text null=NO default=
+col psych_hypotheses.status type=text/text null=NO default='candidate'::text
+col psych_hypotheses.supporting_evidence type=ARRAY/_text null=NO default='{}'::text[]
+col psych_hypotheses.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col psych_hypotheses.version type=integer/int4 null=NO default=1
+col rate_limits.count type=integer/int4 null=NO default=1
+col rate_limits.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col rate_limits.expires_at type=timestamp without time zone/timestamp null=NO default=
+col rate_limits.id type=integer/int4 null=NO default=nextval('rate_limits_id_seq'::regclass)
+col rate_limits.key type=text/text null=NO default=
+col rate_limits.window_ms type=integer/int4 null=NO default=60000
+col reasoning_weights.claim_id type=integer/int4 null=NO default=
+col reasoning_weights.claim_type_weight type=real/float4 null=NO default=0
+col reasoning_weights.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col reasoning_weights.directness type=real/float4 null=NO default=0
+col reasoning_weights.effect_magnitude type=real/float4 null=NO default=0
+col reasoning_weights.elimination_condition type=text/text null=YES default=
+col reasoning_weights.elimination_eligible type=boolean/bool null=NO default=false
+col reasoning_weights.id type=integer/int4 null=NO default=nextval('reasoning_weights_id_seq'::regclass)
+col reasoning_weights.memory_eligible type=boolean/bool null=NO default=false
+col reasoning_weights.memory_ineligible_reason type=text/text null=YES default=
+col reasoning_weights.reasoning_weight type=real/float4 null=NO default=0
+col reasoning_weights.replication_support type=real/float4 null=NO default=0
+col reasoning_weights.specificity type=real/float4 null=NO default=0
+col reasoning_weights.strength_score type=real/float4 null=NO default=0
+col reasoning_weights.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col referrals.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col referrals.id type=integer/int4 null=NO default=nextval('referrals_id_seq'::regclass)
+col referrals.referred_access_request_id type=integer/int4 null=YES default=
+col referrals.referred_completed_run type=boolean/bool null=NO default=false
+col referrals.referred_invite_code_id type=integer/int4 null=YES default=
+col referrals.referrer_invite_code_id type=integer/int4 null=NO default=
+col referrals.reward_granted type=boolean/bool null=NO default=false
+col regression_benchmark_runs.completed_at type=timestamp without time zone/timestamp null=YES default=
+col regression_benchmark_runs.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col regression_benchmark_runs.deployment_recommendation type=text/text null=YES default=
+col regression_benchmark_runs.holdout_pass_rate type=numeric/numeric null=YES default=
+col regression_benchmark_runs.id type=integer/int4 null=NO default=nextval('regression_benchmark_runs_id_seq'::regclass)
+col regression_benchmark_runs.patch_id type=text/text null=YES default=
+col regression_benchmark_runs.run_key type=text/text null=NO default=
+col regression_benchmark_runs.started_at type=timestamp without time zone/timestamp null=NO default=
+col regression_benchmark_runs.targeted_family_keys type=ARRAY/_text null=NO default='{}'::text[]
+col regression_benchmark_runs.tested_family_keys type=ARRAY/_text null=NO default='{}'::text[]
+col regression_benchmark_runs.total_cases_failed type=integer/int4 null=NO default=0
+col regression_benchmark_runs.total_cases_passed type=integer/int4 null=NO default=0
+col regression_benchmark_runs.total_cases_run type=integer/int4 null=NO default=0
+col regression_benchmark_runs.trigger_type type=text/text null=NO default='manual'::text
+col regression_benchmark_runs.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col research_citations.abstract_excerpt type=text/text null=YES default=
+col research_citations.authors type=ARRAY/_text null=NO default='{}'::text[]
+col research_citations.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col research_citations.doi type=text/text null=YES default=
+col research_citations.id type=integer/int4 null=NO default=nextval('research_citations_id_seq'::regclass)
+col research_citations.paper_title type=text/text null=NO default=
+col research_citations.query_terms type=ARRAY/_text null=NO default='{}'::text[]
+col research_citations.relevance_score type=integer/int4 null=NO default=0
+col research_citations.session_id type=integer/int4 null=NO default=
+col research_citations.source_api type=text/text null=NO default=
+col research_citations.year type=integer/int4 null=YES default=
+col resolver_accumulated_counters.counters type=jsonb/jsonb null=NO default=
+col resolver_accumulated_counters.id type=integer/int4 null=NO default=1
+col resolver_accumulated_counters.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col resonance_patterns.archetype_cluster type=ARRAY/_text null=NO default='{}'::text[]
+col resonance_patterns.average_resonance_score type=numeric/numeric null=NO default='0'::numeric
+col resonance_patterns.behavior_signature type=json/json null=YES default=
+col resonance_patterns.confidence type=numeric/numeric null=NO default='0'::numeric
+col resonance_patterns.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col resonance_patterns.first_seen type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col resonance_patterns.id type=integer/int4 null=NO default=nextval('resonance_patterns_id_seq'::regclass)
+col resonance_patterns.last_seen type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col resonance_patterns.memory_status type=text/text null=NO default='eligible'::text
+col resonance_patterns.occurrence_count type=integer/int4 null=NO default=1
+col resonance_patterns.session_ids type=ARRAY/_int4 null=NO default='{}'::integer[]
+col resonance_patterns.status type=text/text null=NO default='active'::text
+col resonance_patterns.symbol_cluster type=ARRAY/_text null=NO default='{}'::text[]
+col resonance_patterns.tone_cluster type=ARRAY/_text null=NO default='{}'::text[]
+col resonance_patterns.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col rewards_claimed.granted_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col rewards_claimed.id type=integer/int4 null=NO default=nextval('rewards_claimed_id_seq'::regclass)
+col rewards_claimed.invite_code_id type=integer/int4 null=NO default=
+col rewards_claimed.metadata type=json/json null=YES default=
+col rewards_claimed.reward_type type=text/text null=NO default=
+col run_hardening_logs.ades_attempts type=integer/int4 null=NO default=0
+col run_hardening_logs.affected_output_segment type=text/text null=YES default=
+col run_hardening_logs.correction_rules_applied type=ARRAY/_text null=NO default='{}'::text[]
+col run_hardening_logs.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col run_hardening_logs.exact_failure_trigger type=text/text null=YES default=
+col run_hardening_logs.hard_fail_cap type=boolean/bool null=NO default=false
+col run_hardening_logs.id type=integer/int4 null=NO default=nextval('run_hardening_logs_id_seq'::regclass)
+col run_hardening_logs.passed type=boolean/bool null=NO default=
+col run_hardening_logs.primary_failure_code type=text/text null=YES default=
+col run_hardening_logs.scenario_signature type=text/text null=YES default=
+col run_hardening_logs.secondary_codes type=ARRAY/_text null=NO default='{}'::text[]
+col run_hardening_logs.session_id type=integer/int4 null=YES default=
+col run_hardening_logs.severity_score type=integer/int4 null=NO default=1
+col runtime_attribution_records.cache_stats type=jsonb/jsonb null=NO default=
+col runtime_attribution_records.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col runtime_attribution_records.governor_tier type=text/text null=NO default=
+col runtime_attribution_records.id type=integer/int4 null=NO default=nextval('runtime_attribution_records_id_seq'::regclass)
+col runtime_attribution_records.justified_high type=boolean/bool null=YES default=
+col runtime_attribution_records.justified_high_rationale type=text/text null=YES default=
+col runtime_attribution_records.per_phase type=jsonb/jsonb null=NO default=
+col runtime_attribution_records.schema_version type=integer/int4 null=NO default=1
+col runtime_attribution_records.session_id type=integer/int4 null=NO default=
+col runtime_attribution_records.tier_evidence type=jsonb/jsonb null=NO default=
+col runtime_attribution_records.total_continuations type=integer/int4 null=NO default=0
+col runtime_attribution_records.total_duration_ms type=integer/int4 null=NO default=
+col runtime_attribution_records.total_lock_wait_ms type=integer/int4 null=NO default=0
+col runtime_attribution_records.total_retries type=integer/int4 null=NO default=0
+col runtime_attribution_records.total_validator_failures type=integer/int4 null=NO default=0
+col session_guidance.generated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col session_guidance.generation_error type=text/text null=YES default=
+col session_guidance.guidance_facts_vs_assumptions type=jsonb/jsonb null=YES default=
+col session_guidance.guidance_if_you_do_nothing type=text/text null=YES default=
+col session_guidance.guidance_primary_tradeoff type=text/text null=YES default=
+col session_guidance.guidance_supports type=text/text null=YES default=
+col session_guidance.guidance_what_matters_most type=text/text null=YES default=
+col session_guidance.guidance_what_would_change_this type=jsonb/jsonb null=YES default=
+col session_guidance.id type=integer/int4 null=NO default=nextval('session_guidance_id_seq'::regclass)
+col session_guidance.session_id type=integer/int4 null=NO default=
+col session_snapshot_corrections.chain_depth type=integer/int4 null=NO default=0
+col session_snapshot_corrections.corrected_at type=bigint/int8 null=NO default=
+col session_snapshot_corrections.corrected_by type=text/text null=NO default=
+col session_snapshot_corrections.correction_reason type=text/text null=NO default=
+col session_snapshot_corrections.created_at type=timestamp without time zone/timestamp null=NO default=now()
+col session_snapshot_corrections.id type=integer/int4 null=NO default=nextval('session_snapshot_corrections_id_seq'::regclass)
+col session_snapshot_corrections.original_snapshot_id type=text/text null=YES default=
+col session_snapshot_corrections.session_id type=integer/int4 null=NO default=
+col session_snapshot_corrections.snapshot_data type=jsonb/jsonb null=NO default=
+col session_snapshot_corrections.superseded type=boolean/bool null=NO default=true
+col sessions.account_id type=integer/int4 null=YES default=
+col sessions.adaptive_intelligence type=json/json null=YES default=
+col sessions.advisory_reason type=text/text null=YES default=
+col sessions.analysis_type type=json/json null=YES default=
+col sessions.archetype_prediction type=json/json null=YES default=
+col sessions.artifact_document type=jsonb/jsonb null=YES default=
+col sessions.baseline_completed_at type=timestamp without time zone/timestamp null=YES default=
+col sessions.baseline_error_code type=text/text null=YES default=
+col sessions.baseline_last_attempt_at type=timestamp without time zone/timestamp null=YES default=
+col sessions.baseline_last_error type=text/text null=YES default=
+col sessions.baseline_retry_available type=boolean/bool null=NO default=false
+col sessions.baseline_retry_count type=integer/int4 null=NO default=0
+col sessions.baseline_status type=text/text null=YES default=
+col sessions.behavioral_signals type=json/json null=YES default=
+col sessions.benchmark_eligible type=boolean/bool null=YES default=false
+col sessions.clarification_deadline type=timestamp without time zone/timestamp null=YES default=
+col sessions.clarification_question type=text/text null=YES default=
+col sessions.client_ip type=text/text null=YES default=
+col sessions.comparison_group_id type=text/text null=YES default=
+col sessions.compression_integrity_pass type=boolean/bool null=YES default=
+col sessions.conversion_score type=real/float4 null=YES default=
+col sessions.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col sessions.current_phase_index type=integer/int4 null=NO default=0
+col sessions.decisive_reasoning_elements type=json/json null=YES default=
+col sessions.device_info type=json/json null=YES default=
+col sessions.display_mode type=text/text null=YES default='STANDARD'::text
+col sessions.engagement_score type=real/float4 null=YES default=
+col sessions.execution_mode type=text/text null=NO default='user'::text
+col sessions.execution_path type=text/text null=YES default=
+col sessions.execution_version type=text/text null=YES default=
+col sessions.failure_reason type=text/text null=YES default=
+col sessions.falsifiability_conclusion_id type=text/text null=YES default=
+col sessions.falsifiability_condition type=text/text null=YES default=
+col sessions.falsifiability_timeframe type=text/text null=YES default=
+col sessions.final_status type=text/text null=YES default=
+col sessions.has_bypass_bug type=boolean/bool null=NO default=false
+col sessions.has_expandable_deep_view type=boolean/bool null=YES default=
+col sessions.has_user_input type=boolean/bool null=NO default=false
+col sessions.id type=integer/int4 null=NO default=nextval('sessions_id_seq'::regclass)
+col sessions.internal_execution_depth type=text/text null=YES default='FULL_PROTOCOL'::text
+col sessions.invite_code_id type=integer/int4 null=YES default=
+col sessions.is_public type=boolean/bool null=NO default=true
+col sessions.last_phase_completed_at type=timestamp without time zone/timestamp null=YES default=
+col sessions.notify_email type=text/text null=YES default=
+col sessions.objective_scores type=json/json null=YES default=
+col sessions.output_status type=text/text null=YES default=
+col sessions.phase_route type=json/json null=YES default=
+col sessions.prior_context type=text/text null=YES default=
+col sessions.prior_session_id type=integer/int4 null=YES default=
+col sessions.protocol_id type=integer/int4 null=NO default=
+col sessions.protocol_version type=text/text null=YES default=
+col sessions.provider type=text/text null=NO default=
+col sessions.public_show_prompt type=boolean/bool null=NO default=true
+col sessions.rendered_compression_level type=text/text null=YES default='NONE'::text
+col sessions.research_citations type=json/json null=YES default=
+col sessions.resonance_rating type=real/float4 null=YES default=
+col sessions.route_family type=text/text null=YES default=
+col sessions.route_family_classifier_version type=text/text null=YES default=
+col sessions.route_family_confidence type=real/float4 null=YES default=
+col sessions.route_family_signals_matched type=text/text null=YES default=
+col sessions.route_profile type=text/text null=YES default=
+col sessions.runtime_layers type=json/json null=YES default=
+col sessions.search_vector type=tsvector/tsvector null=YES default=
+col sessions.snapshot_status type=text/text null=YES default=
+col sessions.standard_error type=text/text null=YES default=
+col sessions.standard_output type=text/text null=YES default=
+col sessions.status type=text/text null=NO default=
+col sessions.symbol_stack type=json/json null=YES default=
+col sessions.synthesized_output type=text/text null=YES default=
+col sessions.synthesized_output_stale type=boolean/bool null=NO default=false
+col sessions.terminal_assessment type=jsonb/jsonb null=YES default=
+col sessions.terminal_truth_snapshot type=jsonb/jsonb null=YES default=
+col sessions.tone_code type=json/json null=YES default=
+col sessions.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col sessions.user_session_id type=integer/int4 null=YES default=
+col sessions.verification_id type=text/text null=YES default=
+col sessions.withhold_reason type=text/text null=YES default=
+col source_documents.byte_range_end type=integer/int4 null=YES default=
+col source_documents.byte_range_start type=integer/int4 null=YES default=
+col source_documents.char_count type=integer/int4 null=NO default=
+col source_documents.chunk_count type=integer/int4 null=NO default=0
+col source_documents.extracted_text type=text/text null=NO default=
+col source_documents.extraction_method type=text/text null=YES default=
+col source_documents.filename type=text/text null=NO default=
+col source_documents.id type=integer/int4 null=NO default=nextval('source_documents_id_seq'::regclass)
+col source_documents.ingestion_status type=text/text null=NO default='pending'::text
+col source_documents.mime_type type=text/text null=NO default='application/pdf'::text
+col source_documents.original_char_count type=integer/int4 null=YES default=
+col source_documents.provenance_hash type=text/text null=YES default=
+col source_documents.session_id type=integer/int4 null=YES default=
+col source_documents.stored_char_count type=integer/int4 null=YES default=
+col source_documents.uploaded_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col source_documents.user_session_id type=integer/int4 null=YES default=
+col source_documents.was_truncated type=boolean/bool null=NO default=false
+col subscription_plans.allowed_tiers type=ARRAY/_text null=NO default='{}'::text[]
+col subscription_plans.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col subscription_plans.description type=text/text null=YES default=
+col subscription_plans.display_order type=integer/int4 null=NO default=0
+col subscription_plans.features type=ARRAY/_text null=NO default='{}'::text[]
+col subscription_plans.id type=integer/int4 null=NO default=nextval('subscription_plans_id_seq'::regclass)
+col subscription_plans.is_active type=boolean/bool null=NO default=true
+col subscription_plans.max_concurrency type=integer/int4 null=NO default=1
+col subscription_plans.monthly_credits type=integer/int4 null=NO default=
+col subscription_plans.monthly_price type=numeric/numeric null=NO default=0.00
+col subscription_plans.name type=text/text null=NO default=
+col subscription_plans.overage_rate type=numeric/numeric null=NO default=1.0000
+col subscription_plans.rate_limit_per_minute type=integer/int4 null=NO default=5
+col subscription_plans.slug type=text/text null=NO default=
+col subscription_plans.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col symbol_extractions.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col symbol_extractions.id type=integer/int4 null=NO default=nextval('symbol_extractions_id_seq'::regclass)
+col symbol_extractions.lens type=text/text null=NO default=
+col symbol_extractions.raw_section type=text/text null=YES default=
+col symbol_extractions.session_id type=integer/int4 null=NO default=
+col symbol_extractions.symbols type=ARRAY/_text null=NO default=
+col synthesis_attempts.abort_reason type=text/text null=YES default=
+col synthesis_attempts.attempt_id type=text/text null=NO default=
+col synthesis_attempts.completed_at type=timestamp without time zone/timestamp null=YES default=
+col synthesis_attempts.expected_timeout_ms type=integer/int4 null=NO default=
+col synthesis_attempts.id type=integer/int4 null=NO default=nextval('synthesis_attempts_id_seq'::regclass)
+col synthesis_attempts.ladder_step type=text/text null=NO default=
+col synthesis_attempts.last_heartbeat_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col synthesis_attempts.provider_call_id type=text/text null=YES default=
+col synthesis_attempts.session_id type=integer/int4 null=NO default=
+col synthesis_attempts.started_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col synthesis_attempts.status type=text/text null=NO default='running'::text
+col user_memory_profiles.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col user_memory_profiles.id type=integer/int4 null=NO default=nextval('user_memory_profiles_id_seq'::regclass)
+col user_memory_profiles.invite_code_id type=integer/int4 null=NO default=
+col user_memory_profiles.past_corrections type=json/json null=NO default='[]'::json
+col user_memory_profiles.patterns_detected type=json/json null=NO default='[]'::json
+col user_memory_profiles.project_continuity_markers type=json/json null=NO default='[]'::json
+col user_memory_profiles.reasoning_preferences type=json/json null=NO default='[]'::json
+col user_memory_profiles.recurring_errors type=json/json null=NO default='[]'::json
+col user_memory_profiles.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col user_profiles.behavioral_summary type=json/json null=YES default=
+col user_profiles.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col user_profiles.id type=integer/int4 null=NO default=nextval('user_profiles_id_seq'::regclass)
+col user_profiles.identifier_type type=text/text null=NO default=
+col user_profiles.identifier_value type=text/text null=NO default=
+col user_profiles.last_analyzed_at type=timestamp without time zone/timestamp null=YES default=
+col user_profiles.psych_profile type=json/json null=YES default=
+col user_profiles.risk_breakdown type=json/json null=YES default=
+col user_profiles.risk_score type=integer/int4 null=YES default=
+col user_profiles.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col user_sessions.account_id type=integer/int4 null=YES default=
+col user_sessions.created_at type=timestamp without time zone/timestamp null=YES default=now()
+col user_sessions.display_mode_preference type=text/text null=YES default=
+col user_sessions.has_run type=boolean/bool null=NO default=false
+col user_sessions.id type=integer/int4 null=NO default=nextval('user_sessions_id_seq'::regclass)
+col user_sessions.invite_code_id type=integer/int4 null=NO default=
+col user_sessions.is_admin type=boolean/bool null=NO default=false
+col user_sessions.memory_enabled type=boolean/bool null=NO default=false
+col user_sessions.session_token type=text/text null=NO default=
+col user_sessions.terms_accepted_at type=timestamp without time zone/timestamp null=YES default=
+col validation_artifacts.artifact type=json/json null=NO default=
+col validation_artifacts.campaign_id type=text/text null=NO default=
+col validation_artifacts.cause_taxonomy type=text/text null=YES default=
+col validation_artifacts.classification type=text/text null=NO default=
+col validation_artifacts.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_artifacts.failure_category type=text/text null=NO default=
+col validation_artifacts.id type=integer/int4 null=NO default=nextval('validation_artifacts_id_seq'::regclass)
+col validation_artifacts.isolation_marker type=text/text null=NO default=
+col validation_artifacts.prompt_id type=text/text null=NO default=
+col validation_artifacts.session_id type=integer/int4 null=YES default=
+col validation_campaigns.campaign_id type=text/text null=NO default=
+col validation_campaigns.completed_prompts type=integer/int4 null=NO default=0
+col validation_campaigns.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_campaigns.finished_at type=timestamp without time zone/timestamp null=YES default=
+col validation_campaigns.id type=integer/int4 null=NO default=nextval('validation_campaigns_id_seq'::regclass)
+col validation_campaigns.infrastructure_failure type=boolean/bool null=NO default=false
+col validation_campaigns.patent_readiness_status type=text/text null=NO default=
+col validation_campaigns.started_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_campaigns.status type=text/text null=NO default=
+col validation_campaigns.suite_hash type=text/text null=YES default=
+col validation_campaigns.suite_id type=text/text null=NO default=
+col validation_campaigns.suite_version type=text/text null=NO default=
+col validation_campaigns.summary type=json/json null=NO default=
+col validation_campaigns.total_prompts type=integer/int4 null=NO default=0
+col validation_campaigns.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_suite_hashes.first_seen_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_suite_hashes.id type=integer/int4 null=NO default=nextval('validation_suite_hashes_id_seq'::regclass)
+col validation_suite_hashes.suite_hash type=text/text null=NO default=
+col validation_suite_hashes.suite_id type=text/text null=NO default=
+col validation_suite_hashes.suite_version type=text/text null=NO default=
+con access_requests f access_requests_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con access_requests p access_requests_pkey: PRIMARY KEY (id)
+con accounts u accounts_email_unique: UNIQUE (email)
+con accounts f accounts_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con accounts p accounts_pkey: PRIMARY KEY (id)
+con adaptive_memory_entries p adaptive_memory_entries_pkey: PRIMARY KEY (id)
+con adaptive_memory_entries f adaptive_memory_entries_source_session_id_sessions_id_fk: FOREIGN KEY (source_session_id) REFERENCES sessions(id)
+con admin_auth_attempts u admin_auth_attempts_ip_unique: UNIQUE (ip)
+con admin_auth_attempts p admin_auth_attempts_pkey: PRIMARY KEY (id)
+con api_access_requests f api_access_requests_org_id_organizations_id_fk: FOREIGN KEY (org_id) REFERENCES organizations(id)
+con api_access_requests p api_access_requests_pkey: PRIMARY KEY (id)
+con api_keys u api_keys_key_hash_unique: UNIQUE (key_hash)
+con api_keys f api_keys_org_id_organizations_id_fk: FOREIGN KEY (org_id) REFERENCES organizations(id)
+con api_keys p api_keys_pkey: PRIMARY KEY (id)
+con app_settings p app_settings_pkey: PRIMARY KEY (key)
+con audit_logs f audit_logs_phase_execution_id_phase_executions_id_fk: FOREIGN KEY (phase_execution_id) REFERENCES phase_executions(id)
+con audit_logs p audit_logs_pkey: PRIMARY KEY (id)
+con audit_logs f audit_logs_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con auth_sessions f auth_sessions_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFERENCES accounts(id)
+con auth_sessions p auth_sessions_pkey: PRIMARY KEY (id)
+con auth_sessions u auth_sessions_token_unique: UNIQUE (token)
+con auto_benchmark_cases p auto_benchmark_cases_pkey: PRIMARY KEY (id)
+con behavioral_events p behavioral_events_pkey: PRIMARY KEY (id)
+con behavioral_events f behavioral_events_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con behavioral_pattern_archive u behavioral_pattern_archive_pattern_id_unique: UNIQUE (pattern_id)
+con behavioral_pattern_archive p behavioral_pattern_archive_pkey: PRIMARY KEY (id)
+con behavioral_resonance_scores p behavioral_resonance_scores_pkey: PRIMARY KEY (id)
+con behavioral_resonance_scores f behavioral_resonance_scores_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con behavioral_resonance_scores u behavioral_resonance_scores_session_id_unique: UNIQUE (session_id)
+con benchmark_case_items u benchmark_case_items_case_key_key: UNIQUE (case_key)
+con benchmark_case_items f benchmark_case_items_family_id_fkey: FOREIGN KEY (family_id) REFERENCES benchmark_families(id)
+con benchmark_case_items p benchmark_case_items_pkey: PRIMARY KEY (id)
+con benchmark_case_results f benchmark_case_results_benchmark_case_id_fkey: FOREIGN KEY (benchmark_case_id) REFERENCES benchmark_case_items(id)
+con benchmark_case_results f benchmark_case_results_benchmark_run_id_fkey: FOREIGN KEY (benchmark_run_id) REFERENCES regression_benchmark_runs(id)
+con benchmark_case_results p benchmark_case_results_pkey: PRIMARY KEY (id)
+con benchmark_cases p benchmark_cases_pkey: PRIMARY KEY (id)
+con benchmark_cases u benchmark_cases_slug_unique: UNIQUE (slug)
+con benchmark_families u benchmark_families_family_key_key: UNIQUE (family_key)
+con benchmark_families p benchmark_families_pkey: PRIMARY KEY (id)
+con benchmark_family_results f benchmark_family_results_benchmark_family_id_fkey: FOREIGN KEY (benchmark_family_id) REFERENCES benchmark_families(id)
+con benchmark_family_results f benchmark_family_results_benchmark_run_id_fkey: FOREIGN KEY (benchmark_run_id) REFERENCES regression_benchmark_runs(id)
+con benchmark_family_results p benchmark_family_results_pkey: PRIMARY KEY (id)
+con benchmark_results f benchmark_results_benchmark_id_benchmarks_id_fk: FOREIGN KEY (benchmark_id) REFERENCES benchmarks(id)
+con benchmark_results f benchmark_results_pipeline_session_id_fkey: FOREIGN KEY (pipeline_session_id) REFERENCES sessions(id)
+con benchmark_results p benchmark_results_pkey: PRIMARY KEY (id)
+con benchmark_results f benchmark_results_run_id_benchmark_runs_id_fk: FOREIGN KEY (run_id) REFERENCES benchmark_runs(id)
+con benchmark_runs p benchmark_runs_pkey: PRIMARY KEY (id)
+con benchmarks p benchmarks_pkey: PRIMARY KEY (id)
+con billing_api_keys f billing_api_keys_org_id_billing_organizations_id_fk: FOREIGN KEY (org_id) REFERENCES billing_organizations(id)
+con billing_api_keys p billing_api_keys_pkey: PRIMARY KEY (id)
+con billing_events f billing_events_org_id_organizations_id_fk: FOREIGN KEY (org_id) REFERENCES organizations(id)
+con billing_events f billing_events_parse_run_id_parse_runs_id_fk: FOREIGN KEY (parse_run_id) REFERENCES parse_runs(id)
+con billing_events u billing_events_parse_run_id_unique: UNIQUE (parse_run_id)
+con billing_events p billing_events_pkey: PRIMARY KEY (id)
+con billing_events f billing_events_tier_id_protocol_tiers_id_fk: FOREIGN KEY (tier_id) REFERENCES protocol_tiers(id)
+con billing_organizations p billing_organizations_pkey: PRIMARY KEY (id)
+con billing_organizations u billing_organizations_slug_unique: UNIQUE (slug)
+con broad_term_definitions p broad_term_definitions_pkey: PRIMARY KEY (id)
+con broad_term_definitions f broad_term_definitions_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con calibration_profiles f calibration_profiles_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con calibration_profiles u calibration_profiles_invite_code_id_unique: UNIQUE (invite_code_id)
+con calibration_profiles p calibration_profiles_pkey: PRIMARY KEY (id)
+con claim_objects f claim_objects_evidence_id_evidence_objects_id_fk: FOREIGN KEY (evidence_id) REFERENCES evidence_objects(id) ON DELETE CASCADE
+con claim_objects p claim_objects_pkey: PRIMARY KEY (id)
+con claim_weight_adjustments f claim_weight_adjustments_claim_id_evidence_claims_id_fk: FOREIGN KEY (claim_id) REFERENCES evidence_claims(id) ON DELETE CASCADE
+con claim_weight_adjustments p claim_weight_adjustments_pkey: PRIMARY KEY (id)
+con claim_weight_adjustments f claim_weight_adjustments_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con claim_weight_adjustments f claim_weight_adjustments_source_conflict_id_evidence_conflicts_: FOREIGN KEY (source_conflict_id) REFERENCES evidence_conflicts(id) ON DELETE CASCADE
+con conversations p conversations_pkey: PRIMARY KEY (id)
+con credibility_dimension_scores f credibility_dimension_scores_claim_id_evidence_claims_id_fk: FOREIGN KEY (claim_id) REFERENCES evidence_claims(id) ON DELETE CASCADE
+con credibility_dimension_scores p credibility_dimension_scores_pkey: PRIMARY KEY (id)
+con credibility_dimension_scores f credibility_dimension_scores_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con credibility_scores f credibility_scores_claim_id_claim_objects_id_fk: FOREIGN KEY (claim_id) REFERENCES claim_objects(id)
+con credibility_scores u credibility_scores_claim_id_unique: UNIQUE (claim_id)
+con credibility_scores p credibility_scores_pkey: PRIMARY KEY (id)
+con credits_ledger f credits_ledger_org_id_organizations_id_fk: FOREIGN KEY (org_id) REFERENCES organizations(id)
+con credits_ledger p credits_ledger_pkey: PRIMARY KEY (id)
+con cross_run_patterns f cross_run_patterns_first_seen_run_id_sessions_id_fk: FOREIGN KEY (first_seen_run_id) REFERENCES sessions(id)
+con cross_run_patterns f cross_run_patterns_latest_seen_run_id_sessions_id_fk: FOREIGN KEY (latest_seen_run_id) REFERENCES sessions(id)
+con cross_run_patterns u cross_run_patterns_pattern_signature_unique: UNIQUE (pattern_signature)
+con cross_run_patterns p cross_run_patterns_pkey: PRIMARY KEY (id)
+con decision_calibration_processed_resolutions u decision_calibration_processed_res_falsifiability_record_id_key: UNIQUE (falsifiability_record_id)
+con decision_calibration_processed_resolutions p decision_calibration_processed_resolutions_pkey: PRIMARY KEY (id)
+con decision_calibration_profiles u decision_calibration_profiles_context_key_key: UNIQUE (context_key)
+con decision_calibration_profiles p decision_calibration_profiles_pkey: PRIMARY KEY (id)
+con decision_certificates u decision_certificates_certificate_hash_unique: UNIQUE (certificate_hash)
+con decision_certificates p decision_certificates_pkey: PRIMARY KEY (id)
+con decision_certificates f decision_certificates_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con decision_certificates u decision_certificates_session_id_unique: UNIQUE (session_id)
+con decision_proof_objects p decision_proof_objects_pkey: PRIMARY KEY (id)
+con decision_proof_objects f decision_proof_objects_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con decision_proof_objects u decision_proof_objects_session_id_unique: UNIQUE (session_id)
+con document_chunks p document_chunks_pkey: PRIMARY KEY (id)
+con document_chunks f document_chunks_source_document_id_fkey: FOREIGN KEY (source_document_id) REFERENCES source_documents(id)
+con ecpe_pattern_memory f ecpe_pattern_memory_claim_id_claim_objects_id_fk: FOREIGN KEY (claim_id) REFERENCES claim_objects(id)
+con ecpe_pattern_memory p ecpe_pattern_memory_pkey: PRIMARY KEY (id)
+con emergent_functions u emergent_functions_ef_id_unique: UNIQUE (ef_id)
+con emergent_functions p emergent_functions_pkey: PRIMARY KEY (id)
+con emergent_stress_runs p emergent_stress_runs_pkey: PRIMARY KEY (id)
+con emergent_stress_runs u emergent_stress_runs_run_id_unique: UNIQUE (run_id)
+con enterprise_audit_entries p enterprise_audit_entries_pkey: PRIMARY KEY (id)
+con enterprise_audit_entries f enterprise_audit_entries_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con entitlements f entitlements_org_id_organizations_id_fk: FOREIGN KEY (org_id) REFERENCES organizations(id)
+con entitlements p entitlements_pkey: PRIMARY KEY (id)
+con entitlements f entitlements_tier_id_protocol_tiers_id_fk: FOREIGN KEY (tier_id) REFERENCES protocol_tiers(id)
+con evaluation_responses f evaluation_responses_evaluation_set_id_evaluation_sets_id_fk: FOREIGN KEY (evaluation_set_id) REFERENCES evaluation_sets(id)
+con evaluation_responses p evaluation_responses_pkey: PRIMARY KEY (id)
+con evaluation_sets u evaluation_sets_evaluation_token_unique: UNIQUE (evaluation_token)
+con evaluation_sets p evaluation_sets_pkey: PRIMARY KEY (id)
+con evaluation_sets f evaluation_sets_source_session_id_sessions_id_fk: FOREIGN KEY (source_session_id) REFERENCES sessions(id)
+con evidence_claims f evidence_claims_evidence_item_id_evidence_items_id_fk: FOREIGN KEY (evidence_item_id) REFERENCES evidence_items(id) ON DELETE CASCADE
+con evidence_claims p evidence_claims_pkey: PRIMARY KEY (id)
+con evidence_claims f evidence_claims_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con evidence_conflicts f evidence_conflicts_claim_id_a_evidence_claims_id_fk: FOREIGN KEY (claim_id_a) REFERENCES evidence_claims(id) ON DELETE CASCADE
+con evidence_conflicts f evidence_conflicts_claim_id_b_evidence_claims_id_fk: FOREIGN KEY (claim_id_b) REFERENCES evidence_claims(id) ON DELETE CASCADE
+con evidence_conflicts p evidence_conflicts_pkey: PRIMARY KEY (id)
+con evidence_conflicts f evidence_conflicts_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con evidence_decision_outcomes f evidence_decision_outcomes_evidence_item_id_evidence_items_id_f: FOREIGN KEY (evidence_item_id) REFERENCES evidence_items(id) ON DELETE CASCADE
+con evidence_decision_outcomes p evidence_decision_outcomes_pkey: PRIMARY KEY (id)
+con evidence_decision_outcomes f evidence_decision_outcomes_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con evidence_items p evidence_items_pkey: PRIMARY KEY (id)
+con evidence_items f evidence_items_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con evidence_objects p evidence_objects_pkey: PRIMARY KEY (id)
+con evidence_objects f evidence_objects_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con evidence_quarantine f evidence_quarantine_claim_id_evidence_claims_id_fk: FOREIGN KEY (claim_id) REFERENCES evidence_claims(id) ON DELETE CASCADE
+con evidence_quarantine f evidence_quarantine_evidence_item_id_evidence_items_id_fk: FOREIGN KEY (evidence_item_id) REFERENCES evidence_items(id) ON DELETE CASCADE
+con evidence_quarantine p evidence_quarantine_pkey: PRIMARY KEY (id)
+con evidence_quarantine f evidence_quarantine_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con executive_summaries p executive_summaries_pkey: PRIMARY KEY (id)
+con executive_summaries f executive_summaries_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con executive_summaries u executive_summaries_session_id_unique: UNIQUE (session_id)
+con explanations p explanations_pkey: PRIMARY KEY (id)
+con failure_promotion_records p failure_promotion_records_pkey: PRIMARY KEY (id)
+con failure_promotion_records u failure_promotion_records_structural_signature_key: UNIQUE (structural_signature)
+con falsifiability_records p falsifiability_records_pkey: PRIMARY KEY (id)
+con falsifiability_records f falsifiability_records_run_id_fkey: FOREIGN KEY (run_id) REFERENCES sessions(id)
+con feedback p feedback_pkey: PRIMARY KEY (id)
+con feedback f feedback_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con generated_assets p generated_assets_pkey: PRIMARY KEY (id)
+con generated_assets f generated_assets_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con goal_validation_results p goal_validation_results_pkey: PRIMARY KEY (id)
+con goal_validation_results f goal_validation_results_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con hardening_memory_entries f hardening_memory_entries_last_seen_session_id_fkey: FOREIGN KEY (last_seen_session_id) REFERENCES sessions(id)
+con hardening_memory_entries p hardening_memory_entries_pkey: PRIMARY KEY (id)
+con invite_codes u invite_codes_code_unique: UNIQUE (code)
+con invite_codes f invite_codes_nda_version_id_fk: FOREIGN KEY (nda_version_id) REFERENCES nda_versions(id) ON DELETE SET NULL
+con invite_codes p invite_codes_pkey: PRIMARY KEY (id)
+con invite_codes u invite_codes_referral_slug_unique: UNIQUE (referral_slug)
+con ip_bans u ip_bans_ip_unique: UNIQUE (ip)
+con ip_bans p ip_bans_pkey: PRIMARY KEY (id)
+con ip_intelligence u ip_intelligence_ip_unique: UNIQUE (ip)
+con ip_intelligence p ip_intelligence_pkey: PRIMARY KEY (id)
+con log_sessions p log_sessions_pkey: PRIMARY KEY (id)
+con longitudinal_benchmark_metrics f longitudinal_benchmark_metrics_benchmark_run_id_fkey: FOREIGN KEY (benchmark_run_id) REFERENCES regression_benchmark_runs(id)
+con longitudinal_benchmark_metrics p longitudinal_benchmark_metrics_pkey: PRIMARY KEY (id)
+con memory_entries f memory_entries_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con memory_entries p memory_entries_pkey: PRIMARY KEY (id)
+con memory_entries f memory_entries_source_session_id_sessions_id_fk: FOREIGN KEY (source_session_id) REFERENCES sessions(id)
+con messages f messages_conversation_id_conversations_id_fk: FOREIGN KEY (conversation_id) REFERENCES conversations(id)
+con messages p messages_pkey: PRIMARY KEY (id)
+con nda_acceptance_events u nda_acceptance_events_acceptance_event_id_key: UNIQUE (acceptance_event_id)
+con nda_acceptance_events f nda_acceptance_events_invite_code_id_fkey: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con nda_acceptance_events f nda_acceptance_events_nda_version_id_fkey: FOREIGN KEY (nda_version_id) REFERENCES nda_versions(id)
+con nda_acceptance_events p nda_acceptance_events_pkey: PRIMARY KEY (id)
+con nda_acceptance_events f nda_acceptance_events_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con nda_acceptance_events f nda_acceptance_events_user_session_id_fkey: FOREIGN KEY (user_session_id) REFERENCES user_sessions(id)
+con nda_agreements p nda_agreements_pkey: PRIMARY KEY (id)
+con nda_versions f nda_versions_agreement_id_fkey: FOREIGN KEY (agreement_id) REFERENCES nda_agreements(id)
+con nda_versions p nda_versions_pkey: PRIMARY KEY (id)
+con organizations p organizations_pkey: PRIMARY KEY (id)
+con outcome_feedback c chk_outcome_rating: CHECK ((rating = ANY (ARRAY['spot_on'::text, 'partially_right'::text, 'missed_the_mark'::text, 'too_early'::text])))
+con outcome_feedback f outcome_feedback_account_id_fkey: FOREIGN KEY (account_id) REFERENCES accounts(id)
+con outcome_feedback f outcome_feedback_invite_code_id_fkey: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con outcome_feedback p outcome_feedback_pkey: PRIMARY KEY (id)
+con outcome_feedback f outcome_feedback_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con output_bundles p output_bundles_pkey: PRIMARY KEY (id)
+con output_bundles f output_bundles_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con output_bundles u output_bundles_session_id_unique: UNIQUE (session_id)
+con parse_phase_events f parse_phase_events_parse_run_id_parse_runs_id_fk: FOREIGN KEY (parse_run_id) REFERENCES parse_runs(id)
+con parse_phase_events p parse_phase_events_pkey: PRIMARY KEY (id)
+con parse_runs f parse_runs_api_key_id_api_keys_id_fk: FOREIGN KEY (api_key_id) REFERENCES api_keys(id)
+con parse_runs f parse_runs_org_id_organizations_id_fk: FOREIGN KEY (org_id) REFERENCES organizations(id)
+con parse_runs p parse_runs_pkey: PRIMARY KEY (id)
+con parse_runs f parse_runs_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con parse_runs f parse_runs_tier_id_protocol_tiers_id_fk: FOREIGN KEY (tier_id) REFERENCES protocol_tiers(id)
+con password_reset_tokens f password_reset_tokens_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFERENCES accounts(id)
+con password_reset_tokens p password_reset_tokens_pkey: PRIMARY KEY (id)
+con password_reset_tokens u password_reset_tokens_token_unique: UNIQUE (token)
+con patch_impact_reports f patch_impact_reports_benchmark_run_id_fkey: FOREIGN KEY (benchmark_run_id) REFERENCES regression_benchmark_runs(id)
+con patch_impact_reports u patch_impact_reports_benchmark_run_id_key: UNIQUE (benchmark_run_id)
+con patch_impact_reports p patch_impact_reports_pkey: PRIMARY KEY (id)
+con patent_change_logs p patent_change_logs_pkey: PRIMARY KEY (id)
+con pattern_evolution_log f pattern_evolution_log_pattern_id_resonance_patterns_id_fk: FOREIGN KEY (pattern_id) REFERENCES resonance_patterns(id)
+con pattern_evolution_log p pattern_evolution_log_pkey: PRIMARY KEY (id)
+con pattern_evolution_log f pattern_evolution_log_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con paypal_customers f paypal_customers_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con paypal_customers u paypal_customers_invite_code_id_unique: UNIQUE (invite_code_id)
+con paypal_customers u paypal_customers_paypal_payer_id_unique: UNIQUE (paypal_payer_id)
+con paypal_customers p paypal_customers_pkey: PRIMARY KEY (id)
+con paypal_webhook_events u paypal_webhook_events_event_id_unique: UNIQUE (event_id)
+con paypal_webhook_events p paypal_webhook_events_pkey: PRIMARY KEY (id)
+con pending_payment_orders p pending_payment_orders_pkey: PRIMARY KEY (id)
+con personalized_invites f personalized_invites_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con personalized_invites u personalized_invites_invite_code_id_unique: UNIQUE (invite_code_id)
+con personalized_invites p personalized_invites_pkey: PRIMARY KEY (id)
+con phase_executions p phase_executions_pkey: PRIMARY KEY (id)
+con phase_executions f phase_executions_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con protocol_tiers p protocol_tiers_pkey: PRIMARY KEY (id)
+con protocol_tiers u protocol_tiers_slug_unique: UNIQUE (slug)
+con protocols p protocols_pkey: PRIMARY KEY (id)
+con psych_hypotheses f psych_hypotheses_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+con psych_hypotheses c psych_hypotheses_domain_family_check: CHECK ((domain_family = ANY (ARRAY['relationship'::text, 'identity'::text, 'grief'::text, 'career'::text, 'ethics'::text, 'self_worth'::text, 'conflict'::text])))
+con psych_hypotheses p psych_hypotheses_pkey: PRIMARY KEY (id)
+con psych_hypotheses c psych_hypotheses_status_check: CHECK ((status = ANY (ARRAY['candidate'::text, 'corroborated'::text, 'contradicted'::text, 'retired'::text])))
+con rate_limits p rate_limits_pkey: PRIMARY KEY (id)
+con reasoning_weights f reasoning_weights_claim_id_claim_objects_id_fk: FOREIGN KEY (claim_id) REFERENCES claim_objects(id)
+con reasoning_weights p reasoning_weights_pkey: PRIMARY KEY (id)
+con referrals p referrals_pkey: PRIMARY KEY (id)
+con referrals f referrals_referred_access_request_id_access_requests_id_fk: FOREIGN KEY (referred_access_request_id) REFERENCES access_requests(id)
+con referrals f referrals_referred_invite_code_id_invite_codes_id_fk: FOREIGN KEY (referred_invite_code_id) REFERENCES invite_codes(id)
+con referrals f referrals_referrer_invite_code_id_invite_codes_id_fk: FOREIGN KEY (referrer_invite_code_id) REFERENCES invite_codes(id)
+con regression_benchmark_runs p regression_benchmark_runs_pkey: PRIMARY KEY (id)
+con regression_benchmark_runs u regression_benchmark_runs_run_key_key: UNIQUE (run_key)
+con research_citations p research_citations_pkey: PRIMARY KEY (id)
+con research_citations f research_citations_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con resolver_accumulated_counters p resolver_accumulated_counters_pkey: PRIMARY KEY (id)
+con resonance_patterns p resonance_patterns_pkey: PRIMARY KEY (id)
+con rewards_claimed f rewards_claimed_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con rewards_claimed p rewards_claimed_pkey: PRIMARY KEY (id)
+con run_hardening_logs p run_hardening_logs_pkey: PRIMARY KEY (id)
+con run_hardening_logs f run_hardening_logs_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con runtime_attribution_records p runtime_attribution_records_pkey: PRIMARY KEY (id)
+con runtime_attribution_records f runtime_attribution_records_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con session_guidance p session_guidance_pkey: PRIMARY KEY (id)
+con session_guidance f session_guidance_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con session_snapshot_corrections p session_snapshot_corrections_pkey: PRIMARY KEY (id)
+con session_snapshot_corrections f session_snapshot_corrections_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con sessions c chk_completed_has_output: CHECK (((status <> 'completed'::text) OR ((synthesized_output IS NOT NULL) AND (length(TRIM(BOTH FROM synthesized_output)) > 0))))
+con sessions f sessions_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFERENCES accounts(id)
+con sessions c sessions_completed_requires_standard_output: CHECK (((status <> ALL (ARRAY['completed'::text, 'completed_with_errors'::text])) OR (standard_output IS NOT NULL) OR (final_status = 'hardlocked'::text)))
+con sessions p sessions_pkey: PRIMARY KEY (id)
+con sessions f sessions_protocol_id_protocols_id_fk: FOREIGN KEY (protocol_id) REFERENCES protocols(id)
+con source_documents p source_documents_pkey: PRIMARY KEY (id)
+con source_documents f source_documents_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con source_documents f source_documents_user_session_id_fkey: FOREIGN KEY (user_session_id) REFERENCES user_sessions(id)
+con subscription_plans p subscription_plans_pkey: PRIMARY KEY (id)
+con subscription_plans u subscription_plans_slug_unique: UNIQUE (slug)
+con symbol_extractions p symbol_extractions_pkey: PRIMARY KEY (id)
+con symbol_extractions f symbol_extractions_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+con synthesis_attempts p synthesis_attempts_pkey: PRIMARY KEY (id)
+con synthesis_attempts f synthesis_attempts_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con user_memory_profiles f user_memory_profiles_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con user_memory_profiles u user_memory_profiles_invite_code_id_unique: UNIQUE (invite_code_id)
+con user_memory_profiles p user_memory_profiles_pkey: PRIMARY KEY (id)
+con user_profiles p user_profiles_pkey: PRIMARY KEY (id)
+con user_sessions f user_sessions_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFERENCES accounts(id)
+con user_sessions f user_sessions_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con user_sessions p user_sessions_pkey: PRIMARY KEY (id)
+con user_sessions u user_sessions_session_token_unique: UNIQUE (session_token)
+con validation_artifacts f validation_artifacts_campaign_id_fkey: FOREIGN KEY (campaign_id) REFERENCES validation_campaigns(campaign_id) ON DELETE CASCADE
+con validation_artifacts u validation_artifacts_campaign_prompt_unique: UNIQUE (campaign_id, prompt_id)
+con validation_artifacts p validation_artifacts_pkey: PRIMARY KEY (id)
+con validation_campaigns u validation_campaigns_campaign_id_key: UNIQUE (campaign_id)
+con validation_campaigns p validation_campaigns_pkey: PRIMARY KEY (id)
+con validation_suite_hashes u validation_suite_hashes_id_version_unique: UNIQUE (suite_id, suite_version)
+con validation_suite_hashes p validation_suite_hashes_pkey: PRIMARY KEY (id)
+idx access_requests.access_requests_pkey: CREATE UNIQUE INDEX access_requests_pkey ON public.access_requests USING btree (id)
+idx accounts.accounts_email_unique: CREATE UNIQUE INDEX accounts_email_unique ON public.accounts USING btree (email)
+idx accounts.accounts_pkey: CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
+idx adaptive_memory_entries.adaptive_memory_entries_pkey: CREATE UNIQUE INDEX adaptive_memory_entries_pkey ON public.adaptive_memory_entries USING btree (id)
+idx admin_auth_attempts.admin_auth_attempts_ip_unique: CREATE UNIQUE INDEX admin_auth_attempts_ip_unique ON public.admin_auth_attempts USING btree (ip)
+idx admin_auth_attempts.admin_auth_attempts_pkey: CREATE UNIQUE INDEX admin_auth_attempts_pkey ON public.admin_auth_attempts USING btree (id)
+idx api_access_requests.api_access_requests_pkey: CREATE UNIQUE INDEX api_access_requests_pkey ON public.api_access_requests USING btree (id)
+idx api_keys.api_keys_key_hash_unique: CREATE UNIQUE INDEX api_keys_key_hash_unique ON public.api_keys USING btree (key_hash)
+idx api_keys.api_keys_pkey: CREATE UNIQUE INDEX api_keys_pkey ON public.api_keys USING btree (id)
+idx app_settings.app_settings_pkey: CREATE UNIQUE INDEX app_settings_pkey ON public.app_settings USING btree (key)
+idx audit_logs.audit_logs_clarification_timeout_email_sent_unique: CREATE UNIQUE INDEX audit_logs_clarification_timeout_email_sent_unique ON public.audit_logs USING btree (session_id) WHERE (action = 'clarification_timeout_email_sent'::text)
+idx audit_logs.audit_logs_created_at_idx: CREATE INDEX audit_logs_created_at_idx ON public.audit_logs USING btree (created_at DESC)
+idx audit_logs.audit_logs_pkey: CREATE UNIQUE INDEX audit_logs_pkey ON public.audit_logs USING btree (id)
+idx audit_logs.audit_logs_search_vector_gin_idx: CREATE INDEX audit_logs_search_vector_gin_idx ON public.audit_logs USING gin (search_vector)
+idx audit_logs.idx_audit_logs_action: CREATE INDEX idx_audit_logs_action ON public.audit_logs USING btree (action)
+idx audit_logs.idx_audit_logs_session_id: CREATE INDEX idx_audit_logs_session_id ON public.audit_logs USING btree (session_id)
+idx auth_sessions.auth_sessions_pkey: CREATE UNIQUE INDEX auth_sessions_pkey ON public.auth_sessions USING btree (id)
+idx auth_sessions.auth_sessions_token_unique: CREATE UNIQUE INDEX auth_sessions_token_unique ON public.auth_sessions USING btree (token)
+idx auto_benchmark_cases.auto_benchmark_cases_created_idx: CREATE INDEX auto_benchmark_cases_created_idx ON public.auto_benchmark_cases USING btree (created_at)
+idx auto_benchmark_cases.auto_benchmark_cases_pkey: CREATE UNIQUE INDEX auto_benchmark_cases_pkey ON public.auto_benchmark_cases USING btree (id)
+idx auto_benchmark_cases.auto_benchmark_cases_route_type_idx: CREATE INDEX auto_benchmark_cases_route_type_idx ON public.auto_benchmark_cases USING btree (route_type)
+idx auto_benchmark_cases.auto_benchmark_cases_session_idx: CREATE UNIQUE INDEX auto_benchmark_cases_session_idx ON public.auto_benchmark_cases USING btree (session_id)
+idx auto_benchmark_cases.auto_benchmark_cases_terminal_class_idx: CREATE INDEX auto_benchmark_cases_terminal_class_idx ON public.auto_benchmark_cases USING btree (terminal_class)
+idx behavioral_events.behavioral_events_pkey: CREATE UNIQUE INDEX behavioral_events_pkey ON public.behavioral_events USING btree (id)
+idx behavioral_pattern_archive.behavioral_pattern_archive_pattern_id_unique: CREATE UNIQUE INDEX behavioral_pattern_archive_pattern_id_unique ON public.behavioral_pattern_archive USING btree (pattern_id)
+idx behavioral_pattern_archive.behavioral_pattern_archive_pkey: CREATE UNIQUE INDEX behavioral_pattern_archive_pkey ON public.behavioral_pattern_archive USING btree (id)
+idx behavioral_resonance_scores.behavioral_resonance_scores_pkey: CREATE UNIQUE INDEX behavioral_resonance_scores_pkey ON public.behavioral_resonance_scores USING btree (id)
+idx behavioral_resonance_scores.behavioral_resonance_scores_session_id_unique: CREATE UNIQUE INDEX behavioral_resonance_scores_session_id_unique ON public.behavioral_resonance_scores USING btree (session_id)
+idx benchmark_case_items.benchmark_case_items_case_key_key: CREATE UNIQUE INDEX benchmark_case_items_case_key_key ON public.benchmark_case_items USING btree (case_key)
+idx benchmark_case_items.benchmark_case_items_pkey: CREATE UNIQUE INDEX benchmark_case_items_pkey ON public.benchmark_case_items USING btree (id)
+idx benchmark_case_results.benchmark_case_results_pkey: CREATE UNIQUE INDEX benchmark_case_results_pkey ON public.benchmark_case_results USING btree (id)
+idx benchmark_cases.benchmark_cases_pkey: CREATE UNIQUE INDEX benchmark_cases_pkey ON public.benchmark_cases USING btree (id)
+idx benchmark_cases.benchmark_cases_slug_unique: CREATE UNIQUE INDEX benchmark_cases_slug_unique ON public.benchmark_cases USING btree (slug)
+idx benchmark_families.benchmark_families_family_key_key: CREATE UNIQUE INDEX benchmark_families_family_key_key ON public.benchmark_families USING btree (family_key)
+idx benchmark_families.benchmark_families_pkey: CREATE UNIQUE INDEX benchmark_families_pkey ON public.benchmark_families USING btree (id)
+idx benchmark_family_results.benchmark_family_results_pkey: CREATE UNIQUE INDEX benchmark_family_results_pkey ON public.benchmark_family_results USING btree (id)
+idx benchmark_results.benchmark_results_pipeline_session_id_idx: CREATE INDEX benchmark_results_pipeline_session_id_idx ON public.benchmark_results USING btree (pipeline_session_id) WHERE (pipeline_session_id IS NOT NULL)
+idx benchmark_results.benchmark_results_pkey: CREATE UNIQUE INDEX benchmark_results_pkey ON public.benchmark_results USING btree (id)
+idx benchmark_runs.benchmark_runs_pkey: CREATE UNIQUE INDEX benchmark_runs_pkey ON public.benchmark_runs USING btree (id)
+idx benchmarks.benchmarks_pkey: CREATE UNIQUE INDEX benchmarks_pkey ON public.benchmarks USING btree (id)
+idx billing_api_keys.billing_api_keys_pkey: CREATE UNIQUE INDEX billing_api_keys_pkey ON public.billing_api_keys USING btree (id)
+idx billing_events.billing_events_parse_run_id_unique: CREATE UNIQUE INDEX billing_events_parse_run_id_unique ON public.billing_events USING btree (parse_run_id)
+idx billing_events.billing_events_pkey: CREATE UNIQUE INDEX billing_events_pkey ON public.billing_events USING btree (id)
+idx billing_organizations.billing_organizations_pkey: CREATE UNIQUE INDEX billing_organizations_pkey ON public.billing_organizations USING btree (id)
+idx billing_organizations.billing_organizations_slug_unique: CREATE UNIQUE INDEX billing_organizations_slug_unique ON public.billing_organizations USING btree (slug)
+idx broad_term_definitions.broad_term_definitions_pkey: CREATE UNIQUE INDEX broad_term_definitions_pkey ON public.broad_term_definitions USING btree (id)
+idx calibration_profiles.calibration_profiles_invite_code_id_unique: CREATE UNIQUE INDEX calibration_profiles_invite_code_id_unique ON public.calibration_profiles USING btree (invite_code_id)
+idx calibration_profiles.calibration_profiles_pkey: CREATE UNIQUE INDEX calibration_profiles_pkey ON public.calibration_profiles USING btree (id)
+idx claim_objects.claim_objects_pkey: CREATE UNIQUE INDEX claim_objects_pkey ON public.claim_objects USING btree (id)
+idx claim_weight_adjustments.claim_weight_adjustments_pkey: CREATE UNIQUE INDEX claim_weight_adjustments_pkey ON public.claim_weight_adjustments USING btree (id)
+idx conversations.conversations_pkey: CREATE UNIQUE INDEX conversations_pkey ON public.conversations USING btree (id)
+idx credibility_dimension_scores.credibility_dimension_scores_pkey: CREATE UNIQUE INDEX credibility_dimension_scores_pkey ON public.credibility_dimension_scores USING btree (id)
+idx credibility_scores.credibility_scores_claim_id_unique: CREATE UNIQUE INDEX credibility_scores_claim_id_unique ON public.credibility_scores USING btree (claim_id)
+idx credibility_scores.credibility_scores_pkey: CREATE UNIQUE INDEX credibility_scores_pkey ON public.credibility_scores USING btree (id)
+idx credits_ledger.credits_ledger_pkey: CREATE UNIQUE INDEX credits_ledger_pkey ON public.credits_ledger USING btree (id)
+idx cross_run_patterns.cross_run_patterns_pattern_signature_unique: CREATE UNIQUE INDEX cross_run_patterns_pattern_signature_unique ON public.cross_run_patterns USING btree (pattern_signature)
+idx cross_run_patterns.cross_run_patterns_pkey: CREATE UNIQUE INDEX cross_run_patterns_pkey ON public.cross_run_patterns USING btree (id)
+idx decision_calibration_processed_resolutions.decision_calibration_processed_context_idx: CREATE INDEX decision_calibration_processed_context_idx ON public.decision_calibration_processed_resolutions USING btree (context_key)
+idx decision_calibration_processed_resolutions.decision_calibration_processed_res_falsifiability_record_id_key: CREATE UNIQUE INDEX decision_calibration_processed_res_falsifiability_record_id_key ON public.decision_calibration_processed_resolutions USING btree (falsifiability_record_id)
+idx decision_calibration_processed_resolutions.decision_calibration_processed_resolutions_pkey: CREATE UNIQUE INDEX decision_calibration_processed_resolutions_pkey ON public.decision_calibration_processed_resolutions USING btree (id)
+idx decision_calibration_profiles.decision_calibration_profiles_context_key_key: CREATE UNIQUE INDEX decision_calibration_profiles_context_key_key ON public.decision_calibration_profiles USING btree (context_key)
+idx decision_calibration_profiles.decision_calibration_profiles_pkey: CREATE UNIQUE INDEX decision_calibration_profiles_pkey ON public.decision_calibration_profiles USING btree (id)
+idx decision_calibration_profiles.decision_calibration_profiles_updated_idx: CREATE INDEX decision_calibration_profiles_updated_idx ON public.decision_calibration_profiles USING btree (updated_at)
+idx decision_certificates.decision_certificates_certificate_hash_unique: CREATE UNIQUE INDEX decision_certificates_certificate_hash_unique ON public.decision_certificates USING btree (certificate_hash)
+idx decision_certificates.decision_certificates_pkey: CREATE UNIQUE INDEX decision_certificates_pkey ON public.decision_certificates USING btree (id)
+idx decision_certificates.decision_certificates_session_id_unique: CREATE UNIQUE INDEX decision_certificates_session_id_unique ON public.decision_certificates USING btree (session_id)
+idx decision_proof_objects.decision_proof_objects_pkey: CREATE UNIQUE INDEX decision_proof_objects_pkey ON public.decision_proof_objects USING btree (id)
+idx decision_proof_objects.decision_proof_objects_session_id_unique: CREATE UNIQUE INDEX decision_proof_objects_session_id_unique ON public.decision_proof_objects USING btree (session_id)
+idx document_chunks.document_chunks_pkey: CREATE UNIQUE INDEX document_chunks_pkey ON public.document_chunks USING btree (id)
+idx document_chunks.document_chunks_source_chunk_unique: CREATE UNIQUE INDEX document_chunks_source_chunk_unique ON public.document_chunks USING btree (source_document_id, chunk_index)
+idx ecpe_pattern_memory.ecpe_pattern_memory_pkey: CREATE UNIQUE INDEX ecpe_pattern_memory_pkey ON public.ecpe_pattern_memory USING btree (id)
+idx emergent_functions.emergent_functions_ef_id_unique: CREATE UNIQUE INDEX emergent_functions_ef_id_unique ON public.emergent_functions USING btree (ef_id)
+idx emergent_functions.emergent_functions_pkey: CREATE UNIQUE INDEX emergent_functions_pkey ON public.emergent_functions USING btree (id)
+idx emergent_stress_runs.emergent_stress_runs_pkey: CREATE UNIQUE INDEX emergent_stress_runs_pkey ON public.emergent_stress_runs USING btree (id)
+idx emergent_stress_runs.emergent_stress_runs_run_id_unique: CREATE UNIQUE INDEX emergent_stress_runs_run_id_unique ON public.emergent_stress_runs USING btree (run_id)
+idx enterprise_audit_entries.enterprise_audit_entries_pkey: CREATE UNIQUE INDEX enterprise_audit_entries_pkey ON public.enterprise_audit_entries USING btree (id)
+idx entitlements.entitlements_pkey: CREATE UNIQUE INDEX entitlements_pkey ON public.entitlements USING btree (id)
+idx evaluation_responses.evaluation_responses_pkey: CREATE UNIQUE INDEX evaluation_responses_pkey ON public.evaluation_responses USING btree (id)
+idx evaluation_sets.evaluation_sets_evaluation_token_unique: CREATE UNIQUE INDEX evaluation_sets_evaluation_token_unique ON public.evaluation_sets USING btree (evaluation_token)
+idx evaluation_sets.evaluation_sets_pkey: CREATE UNIQUE INDEX evaluation_sets_pkey ON public.evaluation_sets USING btree (id)
+idx evidence_claims.evidence_claims_pkey: CREATE UNIQUE INDEX evidence_claims_pkey ON public.evidence_claims USING btree (id)
+idx evidence_conflicts.evidence_conflicts_pkey: CREATE UNIQUE INDEX evidence_conflicts_pkey ON public.evidence_conflicts USING btree (id)
+idx evidence_decision_outcomes.evidence_decision_outcomes_pkey: CREATE UNIQUE INDEX evidence_decision_outcomes_pkey ON public.evidence_decision_outcomes USING btree (id)
+idx evidence_items.evidence_items_pkey: CREATE UNIQUE INDEX evidence_items_pkey ON public.evidence_items USING btree (id)
+idx evidence_objects.evidence_objects_pkey: CREATE UNIQUE INDEX evidence_objects_pkey ON public.evidence_objects USING btree (id)
+idx evidence_quarantine.evidence_quarantine_pkey: CREATE UNIQUE INDEX evidence_quarantine_pkey ON public.evidence_quarantine USING btree (id)
+idx executive_summaries.executive_summaries_pkey: CREATE UNIQUE INDEX executive_summaries_pkey ON public.executive_summaries USING btree (id)
+idx executive_summaries.executive_summaries_session_id_unique: CREATE UNIQUE INDEX executive_summaries_session_id_unique ON public.executive_summaries USING btree (session_id)
+idx explanations.explanations_active_unique: CREATE UNIQUE INDEX explanations_active_unique ON public.explanations USING btree (target_type, target_id, source_hash) WHERE (status = ANY (ARRAY['ready'::text, 'regenerating'::text]))
+idx explanations.explanations_pkey: CREATE UNIQUE INDEX explanations_pkey ON public.explanations USING btree (id)
+idx explanations.explanations_target_idx: CREATE INDEX explanations_target_idx ON public.explanations USING btree (target_type, target_id)
+idx failure_promotion_records.failure_promotion_records_pkey: CREATE UNIQUE INDEX failure_promotion_records_pkey ON public.failure_promotion_records USING btree (id)
+idx failure_promotion_records.failure_promotion_records_structural_signature_key: CREATE UNIQUE INDEX failure_promotion_records_structural_signature_key ON public.failure_promotion_records USING btree (structural_signature)
+idx falsifiability_records.falsifiability_records_pkey: CREATE UNIQUE INDEX falsifiability_records_pkey ON public.falsifiability_records USING btree (id)
+idx falsifiability_records.falsifiability_records_run_statement_unique: CREATE UNIQUE INDEX falsifiability_records_run_statement_unique ON public.falsifiability_records USING btree (run_id, statement_hash)
+idx falsifiability_records.falsifiability_records_status_due_idx: CREATE INDEX falsifiability_records_status_due_idx ON public.falsifiability_records USING btree (status, evaluation_due_at)
+idx feedback.feedback_pkey: CREATE UNIQUE INDEX feedback_pkey ON public.feedback USING btree (id)
+idx generated_assets.generated_assets_pkey: CREATE UNIQUE INDEX generated_assets_pkey ON public.generated_assets USING btree (id)
+idx goal_validation_results.goal_validation_results_pkey: CREATE UNIQUE INDEX goal_validation_results_pkey ON public.goal_validation_results USING btree (id)
+idx hardening_memory_entries.hardening_memory_entries_pkey: CREATE UNIQUE INDEX hardening_memory_entries_pkey ON public.hardening_memory_entries USING btree (id)
+idx invite_codes.invite_codes_code_unique: CREATE UNIQUE INDEX invite_codes_code_unique ON public.invite_codes USING btree (code)
+idx invite_codes.invite_codes_pkey: CREATE UNIQUE INDEX invite_codes_pkey ON public.invite_codes USING btree (id)
+idx invite_codes.invite_codes_referral_slug_unique: CREATE UNIQUE INDEX invite_codes_referral_slug_unique ON public.invite_codes USING btree (referral_slug)
+idx ip_bans.ip_bans_ip_unique: CREATE UNIQUE INDEX ip_bans_ip_unique ON public.ip_bans USING btree (ip)
+idx ip_bans.ip_bans_pkey: CREATE UNIQUE INDEX ip_bans_pkey ON public.ip_bans USING btree (id)
+idx ip_intelligence.ip_intelligence_ip_unique: CREATE UNIQUE INDEX ip_intelligence_ip_unique ON public.ip_intelligence USING btree (ip)
+idx ip_intelligence.ip_intelligence_pkey: CREATE UNIQUE INDEX ip_intelligence_pkey ON public.ip_intelligence USING btree (id)
+idx log_sessions.log_sessions_pkey: CREATE UNIQUE INDEX log_sessions_pkey ON public.log_sessions USING btree (id)
+idx longitudinal_benchmark_metrics.longitudinal_benchmark_metrics_pkey: CREATE UNIQUE INDEX longitudinal_benchmark_metrics_pkey ON public.longitudinal_benchmark_metrics USING btree (id)
+idx longitudinal_benchmark_metrics.longitudinal_metrics_family_bucket_run_idx: CREATE UNIQUE INDEX longitudinal_metrics_family_bucket_run_idx ON public.longitudinal_benchmark_metrics USING btree (family_key, time_bucket, benchmark_run_id)
+idx memory_entries.memory_entries_pkey: CREATE UNIQUE INDEX memory_entries_pkey ON public.memory_entries USING btree (id)
+idx messages.messages_pkey: CREATE UNIQUE INDEX messages_pkey ON public.messages USING btree (id)
+idx nda_acceptance_events.nda_acceptance_events_acceptance_event_id_key: CREATE UNIQUE INDEX nda_acceptance_events_acceptance_event_id_key ON public.nda_acceptance_events USING btree (acceptance_event_id)
+idx nda_acceptance_events.nda_acceptance_events_pkey: CREATE UNIQUE INDEX nda_acceptance_events_pkey ON public.nda_acceptance_events USING btree (id)
+idx nda_agreements.nda_agreements_pkey: CREATE UNIQUE INDEX nda_agreements_pkey ON public.nda_agreements USING btree (id)
+idx nda_versions.nda_versions_pkey: CREATE UNIQUE INDEX nda_versions_pkey ON public.nda_versions USING btree (id)
+idx organizations.organizations_pkey: CREATE UNIQUE INDEX organizations_pkey ON public.organizations USING btree (id)
+idx outcome_feedback.outcome_feedback_pkey: CREATE UNIQUE INDEX outcome_feedback_pkey ON public.outcome_feedback USING btree (id)
+idx outcome_feedback.outcome_feedback_session_idx: CREATE UNIQUE INDEX outcome_feedback_session_idx ON public.outcome_feedback USING btree (session_id)
+idx output_bundles.output_bundles_pkey: CREATE UNIQUE INDEX output_bundles_pkey ON public.output_bundles USING btree (id)
+idx output_bundles.output_bundles_session_id_unique: CREATE UNIQUE INDEX output_bundles_session_id_unique ON public.output_bundles USING btree (session_id)
+idx parse_phase_events.parse_phase_events_pkey: CREATE UNIQUE INDEX parse_phase_events_pkey ON public.parse_phase_events USING btree (id)
+idx parse_runs.parse_runs_org_idempotency_idx: CREATE UNIQUE INDEX parse_runs_org_idempotency_idx ON public.parse_runs USING btree (org_id, idempotency_key)
+idx parse_runs.parse_runs_pkey: CREATE UNIQUE INDEX parse_runs_pkey ON public.parse_runs USING btree (id)
+idx password_reset_tokens.password_reset_tokens_pkey: CREATE UNIQUE INDEX password_reset_tokens_pkey ON public.password_reset_tokens USING btree (id)
+idx password_reset_tokens.password_reset_tokens_token_unique: CREATE UNIQUE INDEX password_reset_tokens_token_unique ON public.password_reset_tokens USING btree (token)
+idx patch_impact_reports.patch_impact_reports_benchmark_run_id_key: CREATE UNIQUE INDEX patch_impact_reports_benchmark_run_id_key ON public.patch_impact_reports USING btree (benchmark_run_id)
+idx patch_impact_reports.patch_impact_reports_pkey: CREATE UNIQUE INDEX patch_impact_reports_pkey ON public.patch_impact_reports USING btree (id)
+idx patent_change_logs.patent_change_logs_pkey: CREATE UNIQUE INDEX patent_change_logs_pkey ON public.patent_change_logs USING btree (id)
+idx pattern_evolution_log.pattern_evolution_log_pkey: CREATE UNIQUE INDEX pattern_evolution_log_pkey ON public.pattern_evolution_log USING btree (id)
+idx paypal_customers.paypal_customers_invite_code_id_unique: CREATE UNIQUE INDEX paypal_customers_invite_code_id_unique ON public.paypal_customers USING btree (invite_code_id)
+idx paypal_customers.paypal_customers_paypal_payer_id_unique: CREATE UNIQUE INDEX paypal_customers_paypal_payer_id_unique ON public.paypal_customers USING btree (paypal_payer_id)
+idx paypal_customers.paypal_customers_pkey: CREATE UNIQUE INDEX paypal_customers_pkey ON public.paypal_customers USING btree (id)
+idx paypal_webhook_events.paypal_webhook_events_event_id_unique: CREATE UNIQUE INDEX paypal_webhook_events_event_id_unique ON public.paypal_webhook_events USING btree (event_id)
+idx paypal_webhook_events.paypal_webhook_events_pkey: CREATE UNIQUE INDEX paypal_webhook_events_pkey ON public.paypal_webhook_events USING btree (id)
+idx pending_payment_orders.pending_payment_orders_pkey: CREATE UNIQUE INDEX pending_payment_orders_pkey ON public.pending_payment_orders USING btree (id)
+idx personalized_invites.personalized_invites_invite_code_id_unique: CREATE UNIQUE INDEX personalized_invites_invite_code_id_unique ON public.personalized_invites USING btree (invite_code_id)
+idx personalized_invites.personalized_invites_pkey: CREATE UNIQUE INDEX personalized_invites_pkey ON public.personalized_invites USING btree (id)
+idx phase_executions.phase_executions_pkey: CREATE UNIQUE INDEX phase_executions_pkey ON public.phase_executions USING btree (id)
+idx phase_executions.phase_executions_session_phase_unique: CREATE UNIQUE INDEX phase_executions_session_phase_unique ON public.phase_executions USING btree (session_id, phase_id)
+idx protocol_tiers.protocol_tiers_pkey: CREATE UNIQUE INDEX protocol_tiers_pkey ON public.protocol_tiers USING btree (id)
+idx protocol_tiers.protocol_tiers_slug_unique: CREATE UNIQUE INDEX protocol_tiers_slug_unique ON public.protocol_tiers USING btree (slug)
+idx protocols.protocols_pkey: CREATE UNIQUE INDEX protocols_pkey ON public.protocols USING btree (id)
+idx psych_hypotheses.psych_hypotheses_account_family_unique: CREATE UNIQUE INDEX psych_hypotheses_account_family_unique ON public.psych_hypotheses USING btree (account_id, family_key)
+idx psych_hypotheses.psych_hypotheses_pkey: CREATE UNIQUE INDEX psych_hypotheses_pkey ON public.psych_hypotheses USING btree (id)
+idx rate_limits.rate_limits_key_idx: CREATE UNIQUE INDEX rate_limits_key_idx ON public.rate_limits USING btree (key)
+idx rate_limits.rate_limits_pkey: CREATE UNIQUE INDEX rate_limits_pkey ON public.rate_limits USING btree (id)
+idx reasoning_weights.reasoning_weights_pkey: CREATE UNIQUE INDEX reasoning_weights_pkey ON public.reasoning_weights USING btree (id)
+idx referrals.referrals_pkey: CREATE UNIQUE INDEX referrals_pkey ON public.referrals USING btree (id)
+idx regression_benchmark_runs.regression_benchmark_runs_pkey: CREATE UNIQUE INDEX regression_benchmark_runs_pkey ON public.regression_benchmark_runs USING btree (id)
+idx regression_benchmark_runs.regression_benchmark_runs_run_key_key: CREATE UNIQUE INDEX regression_benchmark_runs_run_key_key ON public.regression_benchmark_runs USING btree (run_key)
+idx research_citations.research_citations_pkey: CREATE UNIQUE INDEX research_citations_pkey ON public.research_citations USING btree (id)
+idx resolver_accumulated_counters.resolver_accumulated_counters_pkey: CREATE UNIQUE INDEX resolver_accumulated_counters_pkey ON public.resolver_accumulated_counters USING btree (id)
+idx resonance_patterns.resonance_patterns_pkey: CREATE UNIQUE INDEX resonance_patterns_pkey ON public.resonance_patterns USING btree (id)
+idx rewards_claimed.rewards_claimed_code_type_idx: CREATE UNIQUE INDEX rewards_claimed_code_type_idx ON public.rewards_claimed USING btree (invite_code_id, reward_type)
+idx rewards_claimed.rewards_claimed_pkey: CREATE UNIQUE INDEX rewards_claimed_pkey ON public.rewards_claimed USING btree (id)
+idx run_hardening_logs.run_hardening_logs_pkey: CREATE UNIQUE INDEX run_hardening_logs_pkey ON public.run_hardening_logs USING btree (id)
+idx runtime_attribution_records.runtime_attribution_created_at_idx: CREATE INDEX runtime_attribution_created_at_idx ON public.runtime_attribution_records USING btree (created_at)
+idx runtime_attribution_records.runtime_attribution_records_pkey: CREATE UNIQUE INDEX runtime_attribution_records_pkey ON public.runtime_attribution_records USING btree (id)
+idx runtime_attribution_records.runtime_attribution_session_idx: CREATE INDEX runtime_attribution_session_idx ON public.runtime_attribution_records USING btree (session_id)
+idx session_guidance.idx_session_guidance_session_id: CREATE UNIQUE INDEX idx_session_guidance_session_id ON public.session_guidance USING btree (session_id)
+idx session_guidance.session_guidance_pkey: CREATE UNIQUE INDEX session_guidance_pkey ON public.session_guidance USING btree (id)
+idx session_snapshot_corrections.session_snapshot_corrections_corrected_at_idx: CREATE INDEX session_snapshot_corrections_corrected_at_idx ON public.session_snapshot_corrections USING btree (corrected_at DESC)
+idx session_snapshot_corrections.session_snapshot_corrections_pkey: CREATE UNIQUE INDEX session_snapshot_corrections_pkey ON public.session_snapshot_corrections USING btree (id)
+idx session_snapshot_corrections.session_snapshot_corrections_session_id_idx: CREATE INDEX session_snapshot_corrections_session_id_idx ON public.session_snapshot_corrections USING btree (session_id)
+idx sessions.idx_sessions_adaptive_prompt_hash: CREATE INDEX idx_sessions_adaptive_prompt_hash ON public.sessions USING btree (((adaptive_intelligence ->> 'promptHash'::text)))
+idx sessions.idx_sessions_advisory_reason: CREATE INDEX idx_sessions_advisory_reason ON public.sessions USING btree (advisory_reason) WHERE (advisory_reason IS NOT NULL)
+idx sessions.idx_sessions_client_ip: CREATE INDEX idx_sessions_client_ip ON public.sessions USING btree (client_ip)
+idx sessions.idx_sessions_created_at: CREATE INDEX idx_sessions_created_at ON public.sessions USING btree (created_at DESC)
+idx sessions.idx_sessions_invite_code_id: CREATE INDEX idx_sessions_invite_code_id ON public.sessions USING btree (invite_code_id)
+idx sessions.idx_sessions_status: CREATE INDEX idx_sessions_status ON public.sessions USING btree (status)
+idx sessions.idx_sessions_user_session_id: CREATE INDEX idx_sessions_user_session_id ON public.sessions USING btree (user_session_id)
+idx sessions.idx_sessions_withhold_reason: CREATE INDEX idx_sessions_withhold_reason ON public.sessions USING btree (withhold_reason) WHERE (withhold_reason IS NOT NULL)
+idx sessions.sessions_pkey: CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
+idx sessions.sessions_search_vector_gin_idx: CREATE INDEX sessions_search_vector_gin_idx ON public.sessions USING gin (search_vector)
+idx sessions.sessions_snapshot_status_idx: CREATE INDEX sessions_snapshot_status_idx ON public.sessions USING btree (snapshot_status) WHERE (snapshot_status IS NOT NULL)
+idx sessions.sessions_terminal_class_benchmark_eligible_idx: CREATE INDEX sessions_terminal_class_benchmark_eligible_idx ON public.sessions USING btree (((terminal_truth_snapshot ->> 'terminalClass'::text)), ((terminal_truth_snapshot ->> 'benchmarkEligible'::text))) WHERE (terminal_truth_snapshot IS NOT NULL)
+idx sessions.sessions_verification_id_idx: CREATE INDEX sessions_verification_id_idx ON public.sessions USING btree (verification_id) WHERE (verification_id IS NOT NULL)
+idx source_documents.source_documents_pkey: CREATE UNIQUE INDEX source_documents_pkey ON public.source_documents USING btree (id)
+idx subscription_plans.subscription_plans_pkey: CREATE UNIQUE INDEX subscription_plans_pkey ON public.subscription_plans USING btree (id)
+idx subscription_plans.subscription_plans_slug_unique: CREATE UNIQUE INDEX subscription_plans_slug_unique ON public.subscription_plans USING btree (slug)
+idx symbol_extractions.symbol_extractions_pkey: CREATE UNIQUE INDEX symbol_extractions_pkey ON public.symbol_extractions USING btree (id)
+idx synthesis_attempts.synthesis_attempts_attempt_id_idx: CREATE INDEX synthesis_attempts_attempt_id_idx ON public.synthesis_attempts USING btree (attempt_id)
+idx synthesis_attempts.synthesis_attempts_heartbeat_idx: CREATE INDEX synthesis_attempts_heartbeat_idx ON public.synthesis_attempts USING btree (last_heartbeat_at)
+idx synthesis_attempts.synthesis_attempts_pkey: CREATE UNIQUE INDEX synthesis_attempts_pkey ON public.synthesis_attempts USING btree (id)
+idx synthesis_attempts.synthesis_attempts_session_status_idx: CREATE INDEX synthesis_attempts_session_status_idx ON public.synthesis_attempts USING btree (session_id, status)
+idx user_memory_profiles.user_memory_profiles_invite_code_id_unique: CREATE UNIQUE INDEX user_memory_profiles_invite_code_id_unique ON public.user_memory_profiles USING btree (invite_code_id)
+idx user_memory_profiles.user_memory_profiles_pkey: CREATE UNIQUE INDEX user_memory_profiles_pkey ON public.user_memory_profiles USING btree (id)
+idx user_profiles.user_profiles_identity_idx: CREATE UNIQUE INDEX user_profiles_identity_idx ON public.user_profiles USING btree (identifier_type, identifier_value)
+idx user_profiles.user_profiles_pkey: CREATE UNIQUE INDEX user_profiles_pkey ON public.user_profiles USING btree (id)
+idx user_sessions.user_sessions_pkey: CREATE UNIQUE INDEX user_sessions_pkey ON public.user_sessions USING btree (id)
+idx user_sessions.user_sessions_session_token_unique: CREATE UNIQUE INDEX user_sessions_session_token_unique ON public.user_sessions USING btree (session_token)
+idx validation_artifacts.validation_artifacts_campaign_idx: CREATE INDEX validation_artifacts_campaign_idx ON public.validation_artifacts USING btree (campaign_id)
+idx validation_artifacts.validation_artifacts_campaign_prompt_unique: CREATE UNIQUE INDEX validation_artifacts_campaign_prompt_unique ON public.validation_artifacts USING btree (campaign_id, prompt_id)
+idx validation_artifacts.validation_artifacts_pkey: CREATE UNIQUE INDEX validation_artifacts_pkey ON public.validation_artifacts USING btree (id)
+idx validation_campaigns.validation_campaigns_campaign_id_key: CREATE UNIQUE INDEX validation_campaigns_campaign_id_key ON public.validation_campaigns USING btree (campaign_id)
+idx validation_campaigns.validation_campaigns_pkey: CREATE UNIQUE INDEX validation_campaigns_pkey ON public.validation_campaigns USING btree (id)
+idx validation_campaigns.validation_campaigns_started_at_idx: CREATE INDEX validation_campaigns_started_at_idx ON public.validation_campaigns USING btree (started_at DESC)
+idx validation_suite_hashes.validation_suite_hashes_id_version_unique: CREATE UNIQUE INDEX validation_suite_hashes_id_version_unique ON public.validation_suite_hashes USING btree (suite_id, suite_version)
+idx validation_suite_hashes.validation_suite_hashes_pkey: CREATE UNIQUE INDEX validation_suite_hashes_pkey ON public.validation_suite_hashes USING btree (id)

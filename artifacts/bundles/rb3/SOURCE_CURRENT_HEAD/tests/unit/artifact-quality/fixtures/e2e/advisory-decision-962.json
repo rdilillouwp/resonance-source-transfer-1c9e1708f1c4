@@ -1,0 +1,46 @@
+{
+  "_source": {
+    "sessionId": 962,
+    "tracePath": "attached_assets/session_962_results_1775269270652.txt",
+    "captured": "2026-04-03",
+    "note": "completed_with_errors / review_required / Confidence: Low / Stability: Fragile. Treated as ADVISORY because the resolver delivered a recommendation but the trust gate would not sign it. Two missing inputs reflect what the trace flagged as 'what would change the answer'."
+  },
+  "runId": "run-962",
+  "verifyId": "v-962-review",
+  "routeFamily": "decision",
+  "publicationState": "advisory",
+  "conclusion": "Accept the new role to advance your career and improve your financial situation",
+  "why": "limited growth in the current role is the dominant pressure on the next few years",
+  "recommendedAction": "Accept the offer only if you can negotiate explicit written boundaries on hours within the first 30 days",
+  "alternatives": [
+    "Stay in the current role for one more cycle and re-open the search in twelve months"
+  ],
+  "verifyBeforeActing": [
+    "the new employer agrees in writing to a 50-hour weekly cap during ramp"
+  ],
+  "confidenceScore": 0.55,
+  "missingInputs": [
+    "concrete on-call and travel expectations from the new role",
+    "personal recovery capacity at the higher demand level"
+  ],
+  "supportSignals": [
+    "Current role offers limited career advancement",
+    "Financial upside of the new role is material"
+  ],
+  "weaknessSignals": [
+    "Stability and pressure both score fragile in the trace",
+    "No measurable indicator of personal sustainability under longer hours"
+  ],
+  "unresolvedContradictions": [],
+  "assumptions": [
+    "The new employer will honor a written hours boundary"
+  ],
+  "validationChecks": [
+    "Cross-phase contradiction check passed.",
+    "Confidence evaluator returned Low; advisory gate engaged.",
+    "Reversal trigger present but soft; recommendation released as advisory."
+  ],
+  "futureDependent": true,
+  "falsifiabilityCondition": "the negotiated hours boundary is not honored within the first quarter on the job",
+  "falsifiabilityTimeframe": "3 months"
+}

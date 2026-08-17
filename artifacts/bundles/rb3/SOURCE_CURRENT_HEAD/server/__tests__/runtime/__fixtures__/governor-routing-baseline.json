@@ -1,0 +1,14 @@
+{
+  "_comment": "Task #759 routing-decision baseline. Captured pre-consolidation behavior for execution-governor + helpers (decision-route-authority, route-families, cognitive-router). Any change to these values must be a deliberate behavior change, not a side effect of structural refactoring. Update only with explicit task authorization.",
+  "capturedAt": "2026-04-18",
+  "schemaVersion": 1,
+  "decisions": [
+    { "input": "What is the capital of France?", "governorTier": "LOW", "isDecision": false, "decisionConfidence": "high", "routeFamily": "personal_advisory_reflection", "cognitiveTier": "bypass" },
+    { "input": "Should I quit my job to start a company? I have a family and a mortgage, and the upside could be huge but the downside is financial ruin.", "governorTier": "MEDIUM", "isDecision": true, "decisionConfidence": "high", "routeFamily": "decision_ethics_tradeoff", "cognitiveTier": "standard" },
+    { "input": "Analyze the symbolism in this song's lyrics about grief and loss.", "governorTier": "HIGH", "isDecision": false, "decisionConfidence": "high", "routeFamily": "symbolic_creative_platform", "cognitiveTier": "full" },
+    { "input": "Our microservices architecture has cascading failures during peak traffic. How do I debug the latency spikes?", "governorTier": "LOW", "isDecision": true, "decisionConfidence": "low", "routeFamily": "diagnostic_software_architecture", "cognitiveTier": "bypass" },
+    { "input": "Is it ethical to use AI to make hiring decisions when the training data has known biases?", "governorTier": "LOW", "isDecision": false, "decisionConfidence": "high", "routeFamily": "decision_ethics_tradeoff", "cognitiveTier": "bypass" },
+    { "input": "Compare the empirical evidence for two competing economic theories.", "governorTier": "LOW", "isDecision": false, "decisionConfidence": "high", "routeFamily": "research_analysis_evidence", "cognitiveTier": "bypass" },
+    { "input": "Help me decide between two job offers — one pays more, the other has better growth.", "governorTier": "LOW", "isDecision": true, "decisionConfidence": "low", "routeFamily": "personal_advisory_reflection", "cognitiveTier": "bypass" }
+  ]
+}

@@ -1,0 +1,50 @@
+6917d7487 Fix two pre-existing test failures
+3515bf085 Apply FINAL_RELEASE_RUNTIME_READINESS_AUDIT_FIX + regression fixes
+26204914d Update agent asset metadata and add evidence bundle checksums
+b15ec300f fix: cast adaptive_intelligence::jsonb in two more patch-added raw SQL functions
+83a53f734 memory: server-ready gate before canary — wait for port 5000 before starting any canary or test
+29f580bc2 fix: cast adaptive_intelligence to jsonb in tryClaimStaleSessionForTerminalization
+777e1a81c feat: heartbeat liveness + terminal execution fencing (Patch #2)
+18c1c72ea Update agent assets metadata
+81c9d2217 Apply RESONANCE Atomic Collective-Plan Seal + Cognitive Singleflight Fix
+3b246a999 Apply collective scheduler/completion fix (rebased to 7d661e021)
+7d661e021 Update server routes and add binary download file
+9ee09c129 Update server route definitions
+db655b2e6 Update server routes configuration
+c5bad3c4d Register resonance forensic bundle metadata and checksum
+fdafaf675 Update agent assets metadata definitions
+91895e828 Update memory: CEA canary partial execution gap + structured output schema invariant
+48cd6ecc2 Fix structured output schemas: additionalProperties:false + required on items objects
+2ba00d4a9 Add documentation for transient global model cascade promotion
+70217c0a3 Apply Collective Execution Authority (CEA) corrective fix package
+a8e833677 Update runtime model cascade logic
+13335078e Update phase executor logic
+6d0c0baaa Add ethical decision responses report and update agent metadata
+fa2189756 Add ethical decision responses output file
+f5a4c1519 Document collective cognition reconciliation process in memory agents
+cdadf7943 Apply Collective Cognition Routing patch + 5 reconciliation edits
+ba2585064 Refactor components and update admin report panel logic
+c26376672 UI/UX redesign: remove terminal aesthetic, apply Inter font and new color palette
+f422e6fb8 Published your App
+03ee0e38d Remove unused server routes
+b6b4263f7 Update server route definitions
+057799d73 Add new routes to the server configuration
+34f38e15b Update agent assets metadata
+153a08959 Register new historical evidence artifact and update agent assets metadata
+731168d13 Add deployignore configuration file
+3484a24eb Heartbeat-governed session lifetime fix
+74ca3f162 Task #2915: Fix finalization watchdog race — synthesis-age timer, CPA recovery, pre-finalizing reentry fence
+3ec040f22 Fix pre-phase watchdog race: durable execution_heartbeat + lease-based stall classification
+c4c5f3005 Fix post-#2913 canary blockers: CONTROL_STAGE_NAMES count, ledger endLine, providers mock, benchmark URL
+e47e1a3b2 Task #2913: Canonical Model Waterfall — implementation + audit baseline repairs
+ad80acf7f Add documentation for benchmark app requirements
+f7d4c8695 fix: remove gpt-5-mini from route classifier cascade (consistently empty output); promote gpt-4o-mini to primary
+f6de687cb Fix canary gate blockers: remove routeAuthoritySource from canary-diagnostics (LeakGuard), add correction phrases to fp-biz-01
+b70efab82 benchmark: add 'canary' stage to CONTROL_STAGE_NAMES so canary gate is recognised
+e8cdaa81b benchmark: point benchmark-official-part1 workflow at localhost for dev smoke
+c8d438b48 memory: add monotonicity fix and audit-sync limits lessons
+81823718c Fix publication-state defects + repair structural proof audit baselines
+e2fefdc00 fix: widen full-export eligibility to completed_with_errors + make canary observability non-brittle
+ae86983f3 Update Replit configuration settings
+d3c46b3ed prepub: pass RESONANCE_ALLOW_DIRTY=1 from readiness orchestrator to canary/pilot subprocesses so in-session memory writes don't fail requireCleanGit
+4a203c61d memory: document integration test baseline failures, e2e protocol load sensitivity, and --force-live pattern

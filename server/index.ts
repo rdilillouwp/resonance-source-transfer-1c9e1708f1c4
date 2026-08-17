@@ -91,6 +91,23 @@ app.use(
 console.log("[compression] gzip middleware registered; SSE/chunked/streaming routes bypassed");
 
 app.use(cookieParser());
+
+// Temporary admin bundle download — streams workspace bundle ZIP
+app.get("/dl/bundle", (req: Request, res: Response) => {
+  const path = require("path");
+  const bundlePath = path.join(process.cwd(), "artifacts/bundles/rb3/BUNDLE.zip");
+  if (!fs.existsSync(bundlePath)) {
+    res.status(503).json({ error: "Bundle not ready yet — check back in ~3 minutes" });
+    return;
+  }
+  const stat = fs.statSync(bundlePath);
+  res.setHeader("Content-Type", "application/zip");
+  res.setHeader("Content-Disposition", `attachment; filename="RESONANCE_FINAL_PHASE_RESILIENCE_6917d748.zip"`);
+  res.setHeader("Content-Length", stat.size);
+  res.setHeader("x-no-compression", "1");
+  fs.createReadStream(bundlePath).pipe(res);
+});
+
 const httpServer = createServer(app);
 
 // Task #1554 — apply HTTP server-level timeouts after server creation.

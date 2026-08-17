@@ -1,0 +1,47 @@
+{
+  "_source": {
+    "sessionId": 9998,
+    "tracePath": "attached_assets/lodge-west-oaks-review/session-view.json",
+    "captured": "2026-04-20",
+    "note": "routeFamily=decision_ethics_tradeoff, status=failed, withheld with cross-phase contradiction. The decisionState in the trace did reach 'Walk away from this deal to avoid severe financial loss.' but the certificate gate held. We pass the held publication state through and let the artifact gate produce a WITHHELD honest artifact."
+  },
+  "runId": "run-9998",
+  "verifyId": "v-9998-lodge",
+  "routeFamily": "ethics_tradeoff",
+  "publicationState": "withheld",
+  "conclusion": "Walk away from this deal to avoid severe financial loss",
+  "why": "high leverage with floating-rate debt amplifies an unrealistic exit-cap assumption",
+  "recommendedAction": "Decline the current deal structure and request a re-underwrite at a defensible exit cap",
+  "alternatives": [
+    "Re-engage only if leverage drops below 65 percent and exit cap is held above 6 percent"
+  ],
+  "verifyBeforeActing": [
+    "sponsor produces a competitive analysis supporting the lease-up timeline"
+  ],
+  "confidenceScore": 0.4,
+  "missingInputs": [
+    "competitive analysis supporting the lease-up timeline",
+    "stress test of the exit-cap assumption against rate volatility"
+  ],
+  "supportSignals": [
+    "Strong prior negative sentiment from the investor side",
+    "Sponsors have limited operational expertise for this strategy"
+  ],
+  "weaknessSignals": [
+    "75 to 76 percent loan-to-cost on floating-rate debt",
+    "Assumed 5.5 percent exit cap in a volatile rate environment",
+    "Current 80 percent occupancy with no robust competitive analysis"
+  ],
+  "unresolvedContradictions": [
+    "The sponsor pro-forma and the cross-phase referee disagree on whether the lease-up timeline is supportable"
+  ],
+  "assumptions": [
+    "Investor capital preservation outweighs upside capture in the current rate regime"
+  ],
+  "validationChecks": [
+    "Cross-phase contradiction check failed.",
+    "Ethics-route balance gate flagged unresolved tension between capital preservation and upside capture.",
+    "Certificate precondition gate held the publication."
+  ],
+  "futureDependent": false
+}

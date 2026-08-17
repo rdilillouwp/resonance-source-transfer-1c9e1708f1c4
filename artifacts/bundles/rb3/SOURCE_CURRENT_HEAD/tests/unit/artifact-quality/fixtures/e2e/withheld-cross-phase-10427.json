@@ -1,0 +1,43 @@
+{
+  "_source": {
+    "sessionId": 10427,
+    "tracePath": "attached_assets/lodge-rerun-854-validation/session-view.json",
+    "captured": "2026-04-21",
+    "note": "publication_state=withheld, publication_reason_code=WITHHELD_CROSS_PHASE_CONTRADICTION, r6_outcome_reason='Cross-phase blockers present beyond field projection: R6.' The fields decision/primary_risk/why/reversal_condition/next_action/confidence were all flagged missing — captured here as missingInputs."
+  },
+  "runId": "run-10427",
+  "verifyId": "v-10427-withheld",
+  "routeFamily": "decision",
+  "publicationState": "withheld",
+  "conclusion": "No defensible decision was reached for this submission",
+  "why": "cross-phase referee found certificate preconditions violated",
+  "recommendedAction": "Hold any decision and resubmit once the missing certificate fields are populated",
+  "alternatives": [],
+  "verifyBeforeActing": [
+    "decision field is supplied",
+    "primary risk is supplied",
+    "reversal condition is supplied"
+  ],
+  "confidenceScore": 0.2,
+  "missingInputs": [
+    "decision",
+    "primary_risk",
+    "why",
+    "reversal_condition",
+    "next_action",
+    "confidence"
+  ],
+  "supportSignals": [],
+  "weaknessSignals": [
+    "Cross-phase referee blocked at R6"
+  ],
+  "unresolvedContradictions": [
+    "Cross-phase blockers present beyond field projection at R6"
+  ],
+  "assumptions": [],
+  "validationChecks": [
+    "Cross-phase contradiction check failed at R6.",
+    "Certificate precondition gate failed for six required fields."
+  ],
+  "futureDependent": false
+}
