@@ -92,16 +92,20 @@ console.log("[compression] gzip middleware registered; SSE/chunked/streaming rou
 
 app.use(cookieParser());
 
-// Temporary admin bundle download — streams workspace bundle ZIP
-app.get("/dl/bundle", (req: Request, res: Response) => {
-  const bundlePath = process.cwd() + "/artifacts/bundles/rb3/BUNDLE.zip";
-  if (!fs.existsSync(bundlePath)) {
-    res.status(503).json({ error: "Bundle not ready yet — check back in ~3 minutes" });
-    return;
-  }
+// Temporary bundle downloads — 3 parts all under 500 MB
+const BUNDLE_PARTS: Record<string, { file: string; name: string }> = {
+  "1": { file: "PART1_meta_sessions_logs.zip",          name: "RESONANCE_bundle_part1_meta_sessions_logs.zip" },
+  "2": { file: "PART2_readiness_archive.zip.part1",     name: "RESONANCE_bundle_part2_readiness.zip.part1" },
+  "3": { file: "PART3_readiness_archive.zip.part2",     name: "RESONANCE_bundle_part3_readiness.zip.part2" },
+};
+app.get("/dl/bundle/:part", (req: Request, res: Response) => {
+  const entry = BUNDLE_PARTS[req.params.part];
+  if (!entry) { res.status(404).json({ error: "Unknown part. Use /dl/bundle/1, /dl/bundle/2, or /dl/bundle/3" }); return; }
+  const bundlePath = process.cwd() + "/artifacts/bundles/rb3/" + entry.file;
+  if (!fs.existsSync(bundlePath)) { res.status(503).json({ error: "File not found on disk" }); return; }
   const stat = fs.statSync(bundlePath);
-  res.setHeader("Content-Type", "application/zip");
-  res.setHeader("Content-Disposition", `attachment; filename="RESONANCE_FINAL_PHASE_RESILIENCE_6917d748.zip"`);
+  res.setHeader("Content-Type", "application/octet-stream");
+  res.setHeader("Content-Disposition", `attachment; filename="${entry.name}"`);
   res.setHeader("Content-Length", stat.size);
   res.setHeader("x-no-compression", "1");
   fs.createReadStream(bundlePath).pipe(res);
