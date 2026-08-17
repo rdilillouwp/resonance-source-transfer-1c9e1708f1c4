@@ -4457,3 +4457,17 @@ uri = "file://.local/downloads/forensic-bundle/PART_02_SESSION_EVIDENCE_REPORTS_
 type = "unspecified"
 title = "Part 2 — Sessions / Forensics / Reports / Inventories"
 description = "SESSIONS/ (6 sessions + audit logs), FORENSICS_43096/, INVENTORIES/, REPORTS/ (8 reports), CURRENT_CONTRACT/, COMPARISON/, METADATA/ — 2.7 MB"
+
+[[outputs]]
+id = "hpNX0k3yt4E9RBJDBbpeM"
+uri = "file://.bundle_downloads/RESONANCE_FINAL_LITERAL_FIX_SOURCE_EVIDENCE_PART_01_CURRENT_SOURCE_TESTS_AUDITS_b15ec300_20260817T045158Z.zip"
+type = "unspecified"
+title = "PART 01 — Source, Tests, Audits, Reports, Inventories (27 MB)"
+description = "Complete tracked source at HEAD b15ec300f, history patches, 10 source inventories, 138 test files, audit baselines, finalization claim source, metadata. SHA-256: 918a7d20210ed9dd8611cc84c9ec61f09e9e7695cb4799ad0f65be4754dbfb44"
+
+[[outputs]]
+id = "0JHTZ0jfCxZZk-rQ17mI0"
+uri = "file://.bundle_downloads/RESONANCE_FINAL_LITERAL_FIX_SOURCE_EVIDENCE_PART_02_SESSION_RUNTIME_VALIDATION_EVIDENCE_b15ec300_20260817T045209Z.zip"
+type = "unspecified"
+title = "PART 02 — Sessions & Forensics (3.4 MB)"
+description = "Complete DB export for all 8 sessions (41500–44476), FORENSICS_44476 (canary evidence A–G), FORENSICS_43096 (watchdog/lease/fencing). SHA-256: 211ab989022372c82a728734522894c43ce46b718c3dc631a116fef1153cb59b"
