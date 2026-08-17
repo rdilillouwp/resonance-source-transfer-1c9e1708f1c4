@@ -65,12 +65,20 @@ export interface RuntimeModelAttemptTrace {
   provider: RuntimeProviderName;
   model: string;
   role: string;
+  attemptNumber?: number;
+  startedAt?: string;
+  finishedAt?: string;
   /** Non-secret credential health scope used for this attempt. */
   healthScope?: string;
   outcome: "success" | "skipped_unhealthy" | "empty_output" | "error";
   failureKind?: RuntimeModelFailureKind;
   error?: string;
   durationMs?: number;
+  finishReason?: string | null;
+  visibleOutputLength?: number | null;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  providerRequestId?: string | null;
 }
 
 export interface RuntimeModelCandidate {
@@ -260,6 +268,11 @@ export interface RuntimeWaterfallOptions<T> {
     value: T,
     candidate: RuntimeModelCandidate,
   ) => RuntimeWaterfallValidation;
+  summarizeResult?: (
+    value: T,
+    candidate: RuntimeModelCandidate,
+  ) => Partial<Pick<RuntimeModelAttemptTrace,
+    "finishReason" | "visibleOutputLength" | "promptTokens" | "completionTokens" | "providerRequestId">>;
   onFailure?: (
     candidate: RuntimeModelCandidate,
     kind: RuntimeModelFailureKind,
@@ -308,6 +321,7 @@ export async function executeRuntimeModelWaterfall<T>(
     : getRuntimeProviderPriority(options.primaryProvider);
   const attempts: RuntimeModelAttemptTrace[] = [];
   let lastError: unknown = null;
+  let attemptNumber = 0;
 
   for (const provider of providers) {
     const models = buildProviderAttemptModels(
@@ -327,10 +341,15 @@ export async function executeRuntimeModelWaterfall<T>(
       const healthScope = resolveCandidateHealthScope(options, candidate);
       const unhealthy = getRuntimeModelSkipReason(provider, model, role, healthScope);
       if (unhealthy) {
+        attemptNumber += 1;
+        const skippedAt = new Date().toISOString();
         attempts.push({
           provider,
           model,
           role,
+          attemptNumber,
+          startedAt: skippedAt,
+          finishedAt: skippedAt,
           healthScope,
           outcome: "skipped_unhealthy",
           failureKind: unhealthy.kind,
@@ -339,9 +358,12 @@ export async function executeRuntimeModelWaterfall<T>(
         continue;
       }
 
+      attemptNumber += 1;
       const startedAt = Date.now();
+      const startedAtIso = new Date(startedAt).toISOString();
       try {
         const value = await options.execute(candidate);
+        const summary = options.summarizeResult?.(value, candidate) ?? {};
         const validation = options.validateResult?.(value, candidate) ?? { ok: true };
         if (!validation.ok) {
           const kind = validation.failureKind ?? "unknown";
@@ -354,6 +376,9 @@ export async function executeRuntimeModelWaterfall<T>(
             provider,
             model,
             role,
+            attemptNumber,
+            startedAt: startedAtIso,
+            finishedAt: new Date().toISOString(),
             healthScope,
             outcome: kind === "empty_output" ? "empty_output" : "error",
             failureKind: kind,
@@ -361,6 +386,7 @@ export async function executeRuntimeModelWaterfall<T>(
               ? error.message.slice(0, 500)
               : String(error).slice(0, 500),
             durationMs: Date.now() - startedAt,
+            ...summary,
           });
           options.onFailure?.(candidate, kind, error);
           if (shouldAdvanceProvider(kind)) break;
@@ -372,9 +398,13 @@ export async function executeRuntimeModelWaterfall<T>(
           provider,
           model,
           role,
+          attemptNumber,
+          startedAt: startedAtIso,
+          finishedAt: new Date().toISOString(),
           healthScope,
           outcome: "success",
           durationMs: Date.now() - startedAt,
+          ...summary,
         });
         return { value, provider, model, attempts };
       } catch (error: unknown) {
@@ -391,6 +421,9 @@ export async function executeRuntimeModelWaterfall<T>(
           provider,
           model,
           role,
+          attemptNumber,
+          startedAt: startedAtIso,
+          finishedAt: new Date().toISOString(),
           healthScope,
           outcome: "error",
           failureKind: kind,

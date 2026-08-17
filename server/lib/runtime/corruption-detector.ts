@@ -92,7 +92,7 @@ const DECISION_CORE_ENTITIES = [
 
 const NON_DECISION_TASK_PATTERNS = [
   /\b(here is a (?:list|breakdown|summary) of (?:songs|tracks|albums|artists))\b/i,
-  /\b(language used|vocal delivery characteristics|instrumentation|production style)\b/i,
+  /\b(lyrics?\s+language|vocal delivery characteristics|musical instrumentation|instrumentation\s*:\s*(?:guitar|piano|drums?|bass|synth|strings?|brass)|music production style)\b/i,
   /\b(cover art description|music video summary)\b/i,
   /\b(I don't see any (?:specific )?songs|no songs.*listed|no.*artists.*listed|no.*albums.*listed)\b/i,
   /\b(provide the actual list of titles|provide.*(?:songs|artists|albums).*you want covered)\b/i,
@@ -195,7 +195,7 @@ function checkTaskMatch(phaseId: string, output: string, userInput: string, rout
     if (pattern.test(output)) {
       return {
         phaseId,
-        reason: `Task-type mismatch: output treats input as media/music content when user asked a decision question.`,
+        reason: `Task-type mismatch: output contains an affirmative music/media-analysis construct absent from the user request.`,
         category: "task",
       };
     }

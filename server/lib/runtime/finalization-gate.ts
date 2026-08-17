@@ -5531,6 +5531,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
     const structuralDegraded = degradedSubsystems.length > 0 ||
       degradedPhaseExecIds.length > 0 ||
       hadEcreDegradationTombstone ||
+      ai.partialCollectiveSynthesis === true ||
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||

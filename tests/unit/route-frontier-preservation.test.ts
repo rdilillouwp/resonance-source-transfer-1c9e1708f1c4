@@ -112,25 +112,25 @@ describe("applyRouteAdaptation — route frontier preservation (D2 fix)", () => 
     expect(result[0]).toBe("phase_1");
   });
 
-  it("correctly removes phases from the tail while preserving order of remaining phases", () => {
-    // D2 fix + closing-segment semantic:
-    //   body phases (phase_3, phase_17) keep their existing order,
+  it("ignores removal proposals and preserves the sealed tail order", () => {
+    // A sealed collective plan is additive-only at runtime:
+    //   body phases (including phase_15) keep their existing order,
     //   toInsert (phase_9b) is placed BEFORE the closing segment (phase_23),
-    //   closing phases stay at the tail in canonical CLOSING_SEQUENCE order.
-    // Result: [executed…, phase_3, phase_17, phase_9b, phase_23]
+    //   `removed` is retained only as audit metadata.
     const currentRoute = ["phase_1", "phase_2", "phase_3", "phase_15", "phase_17", "phase_23"];
     const completedPhaseIds = new Set(["phase_1", "phase_2"]);
     const adaptation = { added: ["phase_9b"], removed: ["phase_15"] };
 
     const result = applyRouteAdaptation(currentRoute, adaptation, completedPhaseIds);
 
-    expect(result).not.toContain("phase_15");
+    expect(result).toContain("phase_15");
     expect(result[2]).toBe("phase_3");
-    expect(result[3]).toBe("phase_17");
+    expect(result[3]).toBe("phase_15");
+    expect(result[4]).toBe("phase_17");
     // phase_9b (analysis phase) is inserted before the closing segment
-    expect(result[4]).toBe("phase_9b");
+    expect(result[5]).toBe("phase_9b");
     // phase_23 (closing phase) stays at the tail
-    expect(result[5]).toBe("phase_23");
+    expect(result[6]).toBe("phase_23");
   });
 
   it("handles an empty adaptation (no adds, no removes) without reordering", () => {

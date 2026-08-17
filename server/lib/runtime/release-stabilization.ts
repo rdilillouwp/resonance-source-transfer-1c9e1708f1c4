@@ -19,6 +19,7 @@ export type CollectiveLogicalDisposition =
   | "completed_clean"
   | "completed_degraded"
   | "failed"
+  | "blocked_by_failed_prerequisite"
   | "missing";
 
 export interface PhaseDegradationRecord {
@@ -32,9 +33,10 @@ export interface PhaseDegradationRecord {
 
 export interface ProgressivePhaseDisposition {
   phaseId: string;
-  status: "passed" | "failed" | "hardlocked";
+  status: "passed" | "failed" | "hardlocked" | "blocked";
   phaseStatus?: string | null;
   degradationReason?: string | null;
+  blockReason?: string | null;
 }
 
 export interface ProgressiveCollectiveSnapshot {
@@ -43,6 +45,7 @@ export interface ProgressiveCollectiveSnapshot {
   completedPhaseIds: string[];
   degradedPhaseIds: string[];
   failedPhaseIds: string[];
+  blockedPhaseIds: string[];
   missingPhaseIds: string[];
   phaseDegradationRecords: PhaseDegradationRecord[];
   rawPhasePassedEvents?: number;
@@ -123,6 +126,7 @@ export function buildRequiredCollectiveAuthorityFromRoute(args: {
     completedPhaseIds: [],
     degradedPhaseIds: [],
     failedPhaseIds: [],
+    blockedPhaseIds: [],
     missingPhaseIds: [...phaseIds],
     phaseDegradationRecords: [],
     source: "pre_execution_plan_seal",
@@ -176,6 +180,7 @@ export function mergeProgressiveCollectiveSnapshot(args: {
   const completed = new Set((args.previous?.completedPhaseIds ?? []).filter(id => plannedSet.has(id)));
   const degraded = new Set((args.previous?.degradedPhaseIds ?? []).filter(id => plannedSet.has(id)));
   const failed = new Set((args.previous?.failedPhaseIds ?? []).filter(id => plannedSet.has(id)));
+  const blocked = new Set((args.previous?.blockedPhaseIds ?? []).filter(id => plannedSet.has(id)));
   const records = new Map<string, PhaseDegradationRecord>();
   for (const record of args.previous?.phaseDegradationRecords ?? []) records.set(record.phaseId, record);
 
@@ -184,6 +189,7 @@ export function mergeProgressiveCollectiveSnapshot(args: {
     if (disposition.status === "passed") {
       completed.add(disposition.phaseId);
       failed.delete(disposition.phaseId);
+      blocked.delete(disposition.phaseId);
       const record = classifyDegradation({
         phaseId: disposition.phaseId,
         phaseStatus: disposition.phaseStatus,
@@ -195,17 +201,24 @@ export function mergeProgressiveCollectiveSnapshot(args: {
         degraded.add(disposition.phaseId);
         records.set(disposition.phaseId, record);
       }
+    } else if (disposition.status === "blocked") {
+      blocked.add(disposition.phaseId);
+      failed.delete(disposition.phaseId);
+      completed.delete(disposition.phaseId);
+      degraded.delete(disposition.phaseId);
+      records.delete(disposition.phaseId);
     } else {
       failed.add(disposition.phaseId);
+      blocked.delete(disposition.phaseId);
       completed.delete(disposition.phaseId);
       degraded.delete(disposition.phaseId);
       records.delete(disposition.phaseId);
     }
   }
 
-  const missing = planned.filter(id => !completed.has(id) && !failed.has(id));
+  const missing = planned.filter(id => !completed.has(id) && !failed.has(id) && !blocked.has(id));
   const status: ProgressiveCollectiveSnapshot["status"] =
-    failed.size > 0 ? "partial_phase_failure" :
+    failed.size > 0 || blocked.size > 0 ? "partial_phase_failure" :
     missing.length === 0 ? "complete" :
     completed.size > 0 ? "in_progress" : "pending";
   return {
@@ -214,6 +227,7 @@ export function mergeProgressiveCollectiveSnapshot(args: {
     completedPhaseIds: planned.filter(id => completed.has(id)),
     degradedPhaseIds: planned.filter(id => degraded.has(id)),
     failedPhaseIds: planned.filter(id => failed.has(id)),
+    blockedPhaseIds: planned.filter(id => blocked.has(id)),
     missingPhaseIds: missing,
     phaseDegradationRecords: planned.flatMap(id => records.has(id) ? [records.get(id)!] : []),
     rawPhasePassedEvents: args.previous?.rawPhasePassedEvents,
@@ -309,6 +323,7 @@ export async function persistProgressiveCollectiveSnapshot(args: {
   sessionId: number;
   dispositions: readonly ProgressivePhaseDisposition[];
   source: string;
+  capturedGeneration?: number;
 }): Promise<ProgressiveCollectiveSnapshot | null> {
   const session = await args.storage.getSession(args.sessionId);
   if (!session) return null;
@@ -321,14 +336,34 @@ export async function persistProgressiveCollectiveSnapshot(args: {
     dispositions: args.dispositions,
     source: args.source,
   });
-  await args.storage.updateSessionAdaptiveIntelligence(args.sessionId, {
-    collectivePlanExecution: snapshot,
-    phaseDegradationRecords: snapshot.phaseDegradationRecords,
-  });
-  await args.storage.createAuditLog({
-    sessionId: args.sessionId,
-    action: "collective_plan_execution_progress",
-    details: snapshot,
-  });
+  await args.storage.updateSessionAdaptiveIntelligence(
+    args.sessionId,
+    {
+      collectivePlanExecution: snapshot,
+      phaseDegradationRecords: snapshot.phaseDegradationRecords,
+    },
+    args.capturedGeneration,
+  );
+  if (args.capturedGeneration === undefined) {
+    await args.storage.createAuditLog({
+      sessionId: args.sessionId,
+      action: "collective_plan_execution_progress",
+      details: snapshot,
+    });
+  } else {
+    const result = await args.storage.createAuditLogIfGenerationMatches(
+      args.sessionId,
+      args.capturedGeneration,
+      {
+        action: "collective_plan_execution_progress",
+        details: snapshot,
+      },
+    );
+    if (!result?.written) {
+      throw new Error(
+        `[COLLECTIVE_PROGRESS_FENCE_LOST] session=${args.sessionId} generation=${args.capturedGeneration}`,
+      );
+    }
+  }
   return snapshot;
 }

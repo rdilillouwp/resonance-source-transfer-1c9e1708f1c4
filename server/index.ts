@@ -100,7 +100,7 @@ const BUNDLE_PARTS: Record<string, { file: string; name: string }> = {
   "3":  { file: "PART3_readiness_archive.zip.part2",    name: "RESONANCE_bundle_part3_readiness.zip.part2" },
 };
 app.get("/dl/bundle/:part", (req: Request, res: Response) => {
-  const entry = BUNDLE_PARTS[req.params.part];
+  const entry = BUNDLE_PARTS[req.params["part"] as string];
   if (!entry) { res.status(404).json({ error: "Unknown part. Use /dl/bundle/1, /dl/bundle/2, or /dl/bundle/3" }); return; }
   const bundlePath = process.cwd() + "/artifacts/bundles/rb3/" + entry.file;
   if (!fs.existsSync(bundlePath)) { res.status(503).json({ error: "File not found on disk" }); return; }

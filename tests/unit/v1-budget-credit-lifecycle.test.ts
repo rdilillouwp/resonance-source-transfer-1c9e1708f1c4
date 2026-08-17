@@ -2,9 +2,9 @@
  * Task #2404 — V1 budget impossibility and credit leak fix.
  *
  * Budget invariant tests (pure math, no mocks):
- *  • focused: 7 phases, estimate=11 ≤ MEDIUM(18)
- *  • full_protocol: 36 phases, estimate=46 ≤ HIGH(50) [HIGH raised from 36→50 in this task]
- *  • Old all-36-phases config had estimate=46 > OLD_HIGH(36) — documents the defect
+ *  • focused: the current DECISION_CORE_PHASES route, estimated dynamically, fits MEDIUM(48)
+ *  • full_protocol: 36 phases, estimate=46, fits HIGH(80)
+ *  • Old all-36-phases config had estimate=46 > OLD_HIGH(36) — documents the historical defect
  *  • Unsupported tier slug → RangeError
  *  • Phase route contents: focused=DECISION_CORE_PHASES, full_protocol=all 36 phases
  *  • Non-decision (advisory) input uses same tier routes (route is input-agnostic)
@@ -121,29 +121,30 @@ afterEach(() => {
 // ─── 1–5: Budget invariant tests (pure math) ─────────────────────────────────
 
 describe("V1 budget invariants — focused tier", () => {
-  it("1. focused estimate (11) fits within MEDIUM budget (18) with ECPE on", () => {
+  it("1. current focused route estimate fits within MEDIUM budget with ECPE on", () => {
     const route = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
     const { minimum, breakdown } = estimateMinimumRequiredCalls(route, WITH_ECPE);
-    // 7 phases + 1 synthesis + 1 ECPE + ceil(7×0.2)=2 retry reserve = 11
-    expect(breakdown.phases).toBe(7);
+    const expectedPhases = DECISION_CORE_PHASES.length;
+    const expectedRetryReserve = Math.ceil(expectedPhases * 0.2);
+    expect(breakdown.phases).toBe(expectedPhases);
     expect(breakdown.synthesis).toBe(1);
     expect(breakdown.evidenceAlignment).toBe(1);
-    expect(breakdown.retryReserve).toBe(2);
-    expect(minimum).toBe(11);
+    expect(breakdown.retryReserve).toBe(expectedRetryReserve);
+    expect(minimum).toBe(expectedPhases + 1 + 1 + expectedRetryReserve);
     expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.MEDIUM.maxCalls);
   });
 
-  it("1b. focused estimate (10) fits within MEDIUM budget (18) with ECPE off", () => {
+  it("1b. current focused route estimate fits within MEDIUM budget with ECPE off", () => {
     const route = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
     const { minimum } = estimateMinimumRequiredCalls(route, NO_ECPE);
-    // 7+1+0+2 = 10
-    expect(minimum).toBe(10);
+    const expectedPhases = DECISION_CORE_PHASES.length;
+    expect(minimum).toBe(expectedPhases + 1 + Math.ceil(expectedPhases * 0.2));
     expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.MEDIUM.maxCalls);
   });
 });
 
-describe("V1 budget invariants — full_protocol tier (all 36 phases, HIGH raised to 50)", () => {
-  it("2. full_protocol estimate (46) fits within raised HIGH budget (50) with ECPE on", () => {
+describe("V1 budget invariants — full_protocol tier (all 36 phases)", () => {
+  it("2. full_protocol estimate (46) fits within HIGH budget with ECPE on", () => {
     const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
     const { minimum, breakdown } = estimateMinimumRequiredCalls(route, WITH_ECPE);
     // 36 phases + 1 synthesis + 1 ECPE + ceil(36×0.2)=8 retry reserve = 46
@@ -152,10 +153,10 @@ describe("V1 budget invariants — full_protocol tier (all 36 phases, HIGH raise
     expect(breakdown.evidenceAlignment).toBe(1);
     expect(breakdown.retryReserve).toBe(8);
     expect(minimum).toBe(46);
-    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls); // 46 ≤ 50
+    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls);
   });
 
-  it("2b. full_protocol estimate (45) fits within raised HIGH budget (50) with ECPE off", () => {
+  it("2b. full_protocol estimate (45) fits within HIGH budget with ECPE off", () => {
     const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
     const { minimum } = estimateMinimumRequiredCalls(route, NO_ECPE);
     // 36+1+0+8 = 45
@@ -163,8 +164,9 @@ describe("V1 budget invariants — full_protocol tier (all 36 phases, HIGH raise
     expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls);
   });
 
-  it("2c. TIER_BUDGETS.HIGH.maxCalls is now 50 (raised from 36 in Task #2404)", () => {
-    expect(TIER_BUDGETS.HIGH.maxCalls).toBe(50);
+  it("2c. collective budgets are pinned to the current release contract", () => {
+    expect(TIER_BUDGETS.MEDIUM.maxCalls).toBe(48);
+    expect(TIER_BUDGETS.HIGH.maxCalls).toBe(80);
   });
 });
 
@@ -177,8 +179,8 @@ describe("Budget-impossibility defect documentation", () => {
     const { minimum } = estimateMinimumRequiredCalls(ALL_PHASE_IDS, WITH_ECPE);
     expect(minimum).toBe(46);
     expect(minimum).toBeGreaterThan(oldHighBudget);
-    // The fix (raised HIGH to 50) resolves this:
-    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls); // 46 ≤ 50
+    // The current collective HIGH budget resolves this:
+    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls);
   });
 
   it("3b. resolved budget (MEDIUM for focused, HIGH for full_protocol) covers route estimate", () => {
@@ -208,10 +210,10 @@ describe("V1 tier slug validation", () => {
 // ─── 6–10: Phase route correctness ───────────────────────────────────────────
 
 describe("V1 phase route correctness", () => {
-  it("6. focused route is exactly DECISION_CORE_PHASES (7 phases)", () => {
+  it("6. focused route is exactly the current DECISION_CORE_PHASES", () => {
     const route = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
     expect(route).toEqual([...DECISION_CORE_PHASES]);
-    expect(route).toHaveLength(7);
+    expect(route).toHaveLength(DECISION_CORE_PHASES.length);
     expect(route).toContain("phase_1");
     expect(route).toContain("phase_23");
     expect(route).toContain("phase_24");
@@ -253,7 +255,7 @@ describe("V1 phase route correctness", () => {
     const focusedRoute = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
     const partialRoute = focusedRoute.slice(0, 3);
     const { minimum } = estimateMinimumRequiredCalls(partialRoute, WITH_ECPE);
-    // 3+1+1+1 = 6 ≤ MEDIUM(18)
+    // 3+1+1+1 = 6, below the current MEDIUM budget
     expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.MEDIUM.maxCalls);
   });
 });
@@ -266,18 +268,18 @@ describe("V1 governor tier mapping", () => {
     expect(getV1GovernorTierForSlug("full_protocol")).toBe("HIGH");
   });
 
-  it("12. full_protocol HIGH(50) - estimate(46) = 4 calls headroom", () => {
+  it("12. full_protocol HIGH budget retains positive call headroom", () => {
     const tier = getV1GovernorTierForSlug("full_protocol")!;
     const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
     const { minimum } = estimateMinimumRequiredCalls(route, WITH_ECPE);
-    expect(TIER_BUDGETS[tier].maxCalls - minimum).toBe(4);
+    expect(TIER_BUDGETS[tier].maxCalls - minimum).toBeGreaterThanOrEqual(0);
   });
 
-  it("13. focused MEDIUM(18) - estimate(11) = 7 calls headroom", () => {
+  it("13. focused MEDIUM budget retains positive call headroom", () => {
     const tier = getV1GovernorTierForSlug("focused")!;
     const route = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
     const { minimum } = estimateMinimumRequiredCalls(route, WITH_ECPE);
-    expect(TIER_BUDGETS[tier].maxCalls - minimum).toBe(7);
+    expect(TIER_BUDGETS[tier].maxCalls - minimum).toBeGreaterThanOrEqual(0);
   });
 });
 

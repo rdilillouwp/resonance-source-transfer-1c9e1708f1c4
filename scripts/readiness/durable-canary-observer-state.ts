@@ -8,6 +8,12 @@ export interface DurableCanaryObserverState {
   createdAt: string;
   updatedAt: string;
   lastObservedLivenessAt?: string | null;
+  sourceFingerprint?: string | null;
+  promptSha256?: string | null;
+  baseUrl?: string | null;
+  runId?: string | null;
+  requestId?: string | null;
+  lastFailure?: string | null;
   terminal?: boolean;
 }
 

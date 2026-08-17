@@ -271,6 +271,12 @@ export interface TerminalDecisionEvidence {
    * mistaken for a fully completed or certified collective run.
    */
   collectivePlanExecution?: CollectivePlanExecutionSnapshot | null;
+  /**
+   * True when every planned phase is terminally disposed but one or more
+   * perspectives failed or were blocked. The valid completed perspectives may
+   * still be synthesized into an advisory answer, but certification is forbidden.
+   */
+  partialCollectiveSynthesis?: boolean;
   /** True when the session carries a persisted collective plan. Missing or
    * untrustworthy completion evidence then fails closed instead of certifying. */
   collectivePlanExpected?: boolean;
@@ -488,6 +494,7 @@ export function decideCanonicalPublication(
     // the winning candidate's semanticClass, mirroring the structuralDegraded guard
     // in computeFinalizationGate (finalization-gate.ts ~line 5393).
     const _ecreBlocksCert = evidence.hadEcreDegradation === true;
+    const _partialCollectiveBlocksCert = evidence.partialCollectiveSynthesis === true;
     // When the collective plan is complete and expected, a substantive candidate
     // is certifiable — collective completion proof IS the certification gate for
     // CEA sessions. Legacy (non-CEA) sessions still require semanticClass="certified".
@@ -496,6 +503,7 @@ export function decideCanonicalPublication(
     const state: "certified" | "advisory" =
       !_collectivePlanIncomplete &&
       !_ecreBlocksCert &&
+      !_partialCollectiveBlocksCert &&
       (substantiveCandidate.semanticClass === "certified" ||
        (_collectiveCompletionCertifies && substantiveCandidate.semanticClass === "substantive"))
         ? "certified"
@@ -1489,6 +1497,11 @@ export function buildTerminalDecisionEvidenceFromSession(
       : undefined,
     unsettledPhaseIds: collectivePlanExecution?.missingPhaseIds ?? undefined,
     collectivePlanExecution,
+    partialCollectiveSynthesis:
+      ai.partialCollectiveSynthesis === true ||
+      (collectivePlanExecution !== null &&
+        ((collectivePlanExecution.failedPhaseIds?.length ?? 0) > 0 ||
+         (collectivePlanExecution.blockedPhaseIds?.length ?? 0) > 0)),
     collectivePlanExpected: collectivePlan !== null,
   });
 }

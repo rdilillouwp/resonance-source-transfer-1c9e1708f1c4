@@ -233,7 +233,13 @@ import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhase
 import { runDeterministicCognitionPipeline, validateCognitionStateIntegrity } from "./deterministic-cognition";
 import { createCognitiveCommitToken } from "./cognitive-commit-token";
 import { resolveCognitiveTimeoutFromInputLength, resolveCognitiveTimeoutFromDocumentCharCount } from "./cognitive-timeout-resolver";
-import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
+import { detectPhaseCorruption, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
+import {
+  buildCleanRoomCorruptionRetryInput,
+  createSealedTaskIdentity,
+  verifySealedTaskIdentity,
+  type SealedTaskIdentity,
+} from "./task-identity";
 import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
@@ -575,7 +581,24 @@ export function findUnsatisfiedPrerequisiteIndex(
   passedPhaseIds: ReadonlySet<unknown>,
   currentPhaseIndex: number,
   internalGroupStartIndex?: number,
+  prerequisitePhaseIdsByPhase?: ReadonlyMap<string, readonly string[]>,
 ): number | null {
+  const currentPhaseId = phases[currentPhaseIndex]?.id;
+  if (currentPhaseId && prerequisitePhaseIdsByPhase?.has(currentPhaseId)) {
+    const explicitPrerequisites = prerequisitePhaseIdsByPhase.get(currentPhaseId) ?? [];
+    for (const prerequisiteId of explicitPrerequisites) {
+      if (passedPhaseIds.has(prerequisiteId)) continue;
+      const prerequisiteIndex = phases.findIndex((phase) => phase.id === prerequisiteId);
+      // A sealed plan must never be blocked by a prerequisite outside the actual
+      // route. Missing external IDs are planning defects and are handled by the
+      // execution-plan validator, not by treating an unrelated earlier phase as
+      // the prerequisite.
+      if (prerequisiteIndex >= 0) return prerequisiteIndex;
+    }
+    return null;
+  }
+
+  // Legacy/unplanned sessions retain the historical ordered-spine fallback.
   const limit = computePrerequisiteScanLimit(currentPhaseIndex, internalGroupStartIndex);
   for (let index = 0; index < limit; index++) {
     if (!passedPhaseIds.has(phases[index].id)) return index;
@@ -5546,6 +5569,13 @@ Return ONLY the question text, nothing else.`,
           governorTier: synthGovernorTier,
           adesRecovery: synthAdesRecovery,
           outputStatus: (synthSession?.outputStatus as string | null) ?? null,
+          partialCollectiveDisclosure: (synthCurrentAI.partialCollectiveDisclosure as string | null) ?? null,
+          partialCollectiveFailedPhaseIds: Array.isArray(synthCurrentAI.partialCollectiveFailedPhaseIds)
+            ? synthCurrentAI.partialCollectiveFailedPhaseIds as string[]
+            : null,
+          partialCollectiveBlockedPhaseIds: Array.isArray(synthCurrentAI.partialCollectiveBlockedPhaseIds)
+            ? synthCurrentAI.partialCollectiveBlockedPhaseIds as string[]
+            : null,
           sessionTerminalClass: (synthCurrentAI.terminalClass as string | null) ?? null,
           warmStartArtifacts: _t905WarmArtifacts,
           // Task #1352: thread explicit source-document presence so the synthesis
@@ -12576,10 +12606,13 @@ async function runSessionToCompletionInner(
         llmCalls: llmCallsAfter - llmCallsBefore,
         hardlocked: result.hardlocked,
         hardlockReason: result.hardlockReason,
-        /** Phase output for governor adapt and invariant extraction — only present on success. */
-        phaseOutput: result.success ? (result.result?.output ?? undefined) : undefined,
-        phaseStatus: result.success ? ((result.result as Record<string, unknown> | undefined)?.phaseStatus as string | undefined) : undefined,
-        degradationReason: result.success ? (((result.result as Record<string, unknown> | undefined)?.degradationReason as string | undefined) ?? ((result.result as Record<string, unknown> | undefined)?.phaseStatusReason as string | undefined)) : undefined,
+        /** Phase output for governor adapt/invariant extraction when the attempt produced one. */
+        phaseOutput: typeof result.result?.output === "string" ? result.result.output : undefined,
+        phaseStatus: ((result.result as Record<string, unknown> | undefined)?.phaseStatus as string | undefined),
+        degradationReason: (((result.result as Record<string, unknown> | undefined)?.degradationReason as string | undefined) ?? ((result.result as Record<string, unknown> | undefined)?.phaseStatusReason as string | undefined)),
+        dependencyViolation: result.dependencyViolation === true,
+        blockReason: result.completionSignal?.blockReason,
+        completionSignalStatus: result.completionSignal?.status,
         /**
          * True when advanceSession returned nextPhaseIndex=-1 (lock-contention sentinel):
          * another process holds the session lock for this phase.
@@ -12606,10 +12639,13 @@ async function runSessionToCompletionInner(
         llmCalls: llmCallsAfter - llmCallsBefore,
         hardlocked: result.hardlocked,
         hardlockReason: result.hardlockReason,
-        /** Phase output for governor adapt and invariant extraction — only present on success. */
-        phaseOutput: result.success ? (result.result?.output ?? undefined) : undefined,
-        phaseStatus: result.success ? ((result.result as Record<string, unknown> | undefined)?.phaseStatus as string | undefined) : undefined,
-        degradationReason: result.success ? (((result.result as Record<string, unknown> | undefined)?.degradationReason as string | undefined) ?? ((result.result as Record<string, unknown> | undefined)?.phaseStatusReason as string | undefined)) : undefined,
+        /** Phase output for governor adapt/invariant extraction when the attempt produced one. */
+        phaseOutput: typeof result.result?.output === "string" ? result.result.output : undefined,
+        phaseStatus: ((result.result as Record<string, unknown> | undefined)?.phaseStatus as string | undefined),
+        degradationReason: (((result.result as Record<string, unknown> | undefined)?.degradationReason as string | undefined) ?? ((result.result as Record<string, unknown> | undefined)?.phaseStatusReason as string | undefined)),
+        dependencyViolation: result.dependencyViolation === true,
+        blockReason: result.completionSignal?.blockReason,
+        completionSignalStatus: result.completionSignal?.status,
         isLockContention: result.nextPhaseIndex === -1,
       };
     };
@@ -12791,7 +12827,10 @@ async function runSessionToCompletionInner(
             const anyGroupHardlocked = groupResults.some(r => r.hardlocked);
             const _coordinatorDisposition = classifySchedulerGroupDisposition(groupResults);
             const groupFinalIndex = _groupRouteStart + group.length;
-            if (!anyGroupHardlocked && _coordinatorDisposition === "continue") {
+            if (
+              !anyGroupHardlocked &&
+              (_coordinatorDisposition === "continue" || _coordinatorDisposition === "continue_with_failures")
+            ) {
               try {
                 const coordinatorWrite = await storage.updateSessionProgressIfGenerationMatches(
                   sessionId,
@@ -12811,7 +12850,10 @@ async function runSessionToCompletionInner(
                 console.warn(`[PARALLEL-DISPATCH] Session ${sessionId}: Coordinator currentPhaseIndex write failed (index=${groupFinalIndex}):`, coordWriteErr instanceof Error ? coordWriteErr.message : String(coordWriteErr));
               }
             } else {
-              console.log(`[PARALLEL-DISPATCH] Session ${sessionId}: Skipping coordinator currentPhaseIndex write — at least one group member hardlocked`);
+              console.log(
+                `[PARALLEL-DISPATCH] Session ${sessionId}: Skipping coordinator currentPhaseIndex write — ` +
+                `group disposition=${_coordinatorDisposition} hardlocked=${anyGroupHardlocked}`,
+              );
             }
 
             try {
@@ -12971,23 +13013,42 @@ async function runSessionToCompletionInner(
       .filter((r) => r.isLockContention)
       .map((r) => r.phaseId);
 
-    if (_groupDisposition === "stop_failure") {
-      // A failed intended phase means the current sealed plan is not complete.
-      // Stop here instead of burning through later groups while repeatedly
-      // dispatching a stale currentPhaseIndex. Finalization/CEA will classify
-      // and, when possible, deliver an honestly-labelled partial advisory.
-      await _persistCollectiveExecutionSnapshot("phase_group_failed", "phase", null);
+    if (_groupDisposition === "continue_with_failures") {
+      // Ordinary exhausted phase failures are terminal dispositions for those
+      // phase identities, not permission to abandon every later independent
+      // perspective in the sealed plan. True dependants will be marked BLOCKED
+      // by the explicit prerequisite gate; independent groups continue.
       await storage.createAuditLog({
         sessionId,
-        action: "phase_group_execution_stopped",
+        action: "phase_group_execution_failed_continuing",
         details: {
           group: _effectiveGroup,
           failedPhaseIds: _nonLockFailedGroupPhaseIds,
+          blockedPhaseIds: groupResults.filter((result) => result.dependencyViolation).map((result) => result.phaseId),
           groupStartIndex: _effectiveGroupStart,
-          reason: "non_lock_phase_failure",
+          reason: "terminal_phase_disposition_continue_independent_plan",
         },
       }).catch(() => {});
-      break;
+
+      // Serial phase failure leaves the per-phase index unchanged. Advance the
+      // coordinator to the end of the fully disposed group so the next scheduler
+      // iteration cannot redispatch the same failed/blocked phase.
+      if (!useParallel) {
+        const groupFinalIndex = _groupRouteStart + group.length;
+        const coordinatorWrite = await storage.updateSessionProgressIfGenerationMatches(
+          sessionId,
+          _coordinatorGeneration,
+          groupFinalIndex,
+        );
+        if (!coordinatorWrite) {
+          throw new SessionExecutionFenceLostError(
+            sessionId,
+            _coordinatorGeneration,
+            `serial-failed-group-coordinator:${groupFinalIndex}`,
+          );
+        }
+        invalidatePhaseSnapshot(sessionId);
+      }
     }
 
     if (_groupDisposition === "defer_peer") {
@@ -13018,15 +13079,18 @@ async function runSessionToCompletionInner(
       await persistProgressiveCollectiveSnapshot({
         storage,
         sessionId,
-        source: `phase_group_settled[base=${_effectiveGroupStart}]`,
+        source: `${_groupDisposition === "continue_with_failures" ? "phase_group_failed_or_blocked" : "phase_group_settled"}[base=${_effectiveGroupStart}]`,
+        capturedGeneration: _coordinatorGeneration,
         dispositions: groupResults.map(result => ({
           phaseId: result.phaseId,
-          // SchedulerPhaseStatus "degraded" means the phase completed (passed) with degradation.
-          // ProgressivePhaseDisposition.status only distinguishes passed/failed/hardlocked;
-          // degradation is captured separately via phaseStatus + degradationReason.
-          status: (result.status === "degraded" ? "passed" : result.status) as "passed" | "failed" | "hardlocked",
-          phaseStatus: result.phaseStatus ?? null,
+          // BLOCKED is a terminal plan disposition but not the same thing as an
+          // attempted phase failure. Keep it separate in the durable ledger.
+          status: result.dependencyViolation
+            ? "blocked"
+            : (result.status === "degraded" ? "passed" : result.status),
+          phaseStatus: result.phaseStatus ?? (result.status === "degraded" ? "degraded" : null),
           degradationReason: result.degradationReason ?? null,
+          blockReason: result.blockReason ?? null,
         })),
       });
     } catch (progressError) {
@@ -13390,45 +13454,80 @@ async function runSessionToCompletionInner(
       "phase_loop_incomplete_before_synthesis",
       "phase",
     );
-    console.error(
-      `[COLLECTIVE-PLAN] Session ${sessionId}: refusing full synthesis with ` +
-      `${_preSynthesisCollectiveSnapshot.missingPhaseIds.length} planned phase(s) incomplete`,
-    );
-    await patchAdaptiveIntelligence(sessionId, {
-      collectivePlanExecution: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
-      collectivePlanExecutionStatus: _preSynthesisCollectiveSnapshot.status,
-      synthesisStatus: "skipped_with_reason",
-      synthesisSkippedReason: "collective_plan_incomplete_before_synthesis",
-      synthesisMs: 0,
-    }).catch(() => {});
-    await storage.createAuditLog({
-      sessionId,
-      action: "collective_plan_incomplete_before_synthesis",
-      details: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
-    }).catch(() => {});
-    try {
-      const { applyFinalizationGate } = await import("./finalization-gate");
-      await applyFinalizationGate(sessionId, { allowModelRecovery: false });
-      return {
-        finalized: true,
-        hardlocked: false,
-        partialCollectiveExecution: true,
-        phaseEvents,
-      };
-    } catch (partialGateError) {
+    const _blockedBeforeSynthesis = _preSynthesisCollectiveSnapshot.blockedPhaseIds ?? [];
+    const _allPlannedPhasesDisposed =
+      _preSynthesisCollectiveSnapshot.missingPhaseIds.length === 0 &&
+      (_preSynthesisCollectiveSnapshot.failedPhaseIds.length > 0 || _blockedBeforeSynthesis.length > 0);
+
+    if (_allPlannedPhasesDisposed) {
+      const disclosure =
+        `The selected collective plan reached a terminal disposition for every perspective, ` +
+        `but ${_preSynthesisCollectiveSnapshot.failedPhaseIds.length} perspective(s) failed and ` +
+        `${_blockedBeforeSynthesis.length} were blocked by failed prerequisites. ` +
+        `The final answer must synthesize all valid completed perspectives, identify unavailable perspectives, ` +
+        `bound confidence, and remain advisory.`;
+      await patchAdaptiveIntelligence(sessionId, {
+        collectivePlanExecution: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
+        collectivePlanExecutionStatus: _preSynthesisCollectiveSnapshot.status,
+        partialCollectiveSynthesis: true,
+        partialCollectiveFailedPhaseIds: _preSynthesisCollectiveSnapshot.failedPhaseIds,
+        partialCollectiveBlockedPhaseIds: _blockedBeforeSynthesis,
+        partialCollectiveDisclosure: disclosure,
+        certificationBlockedByPartialCollectiveExecution: true,
+      });
       await storage.createAuditLog({
         sessionId,
-        action: "collective_plan_partial_rescue_failed",
+        action: "partial_collective_synthesis_authorized",
         details: {
           ..._preSynthesisCollectiveSnapshot,
-          error: null,
-          source: "phase_loop_incomplete_before_synthesis",
-          rescueError: partialGateError instanceof Error
-            ? partialGateError.message
-            : String(partialGateError),
+          blockedPhaseIds: _blockedBeforeSynthesis,
+          disclosure,
+          error: _preSynthesisCollectiveSnapshot.error != null
+            ? JSON.stringify(_preSynthesisCollectiveSnapshot.error)
+            : null,
         },
+      });
+    } else {
+      console.error(
+        `[COLLECTIVE-PLAN] Session ${sessionId}: refusing synthesis with ` +
+        `${_preSynthesisCollectiveSnapshot.missingPhaseIds.length} planned phase(s) without a terminal disposition`,
+      );
+      await patchAdaptiveIntelligence(sessionId, {
+        collectivePlanExecution: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
+        collectivePlanExecutionStatus: _preSynthesisCollectiveSnapshot.status,
+        synthesisStatus: "skipped_with_reason",
+        synthesisSkippedReason: "collective_plan_incomplete_before_synthesis",
+        synthesisMs: 0,
       }).catch(() => {});
-      throw partialGateError;
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_incomplete_before_synthesis",
+        details: _preSynthesisCollectiveSnapshot as unknown as Record<string, unknown>,
+      }).catch(() => {});
+      try {
+        const { applyFinalizationGate } = await import("./finalization-gate");
+        await applyFinalizationGate(sessionId, { allowModelRecovery: false });
+        return {
+          finalized: true,
+          hardlocked: false,
+          partialCollectiveExecution: true,
+          phaseEvents,
+        };
+      } catch (partialGateError) {
+        await storage.createAuditLog({
+          sessionId,
+          action: "collective_plan_partial_rescue_failed",
+          details: {
+            ..._preSynthesisCollectiveSnapshot,
+            error: null,
+            source: "phase_loop_incomplete_before_synthesis",
+            rescueError: partialGateError instanceof Error
+              ? partialGateError.message
+              : String(partialGateError),
+          },
+        }).catch(() => {});
+        throw partialGateError;
+      }
     }
   }
 
@@ -13722,6 +13821,64 @@ async function advanceSessionInner(
     (session as Record<string, unknown>).routeExecutionGeneration as number ?? 0;
 
   const pcSessionAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+
+  // Immutable task identity: every phase, retry and cache lookup must remain
+  // bound to the original user request, sealed collective plan and execution
+  // generation.  This prevents a corrupted continuation or stale cache entry
+  // from silently changing the task domain mid-session.
+  const _authoritativeOriginalTaskInput =
+    (typeof pcSessionAI.userInput === "string" && pcSessionAI.userInput.trim().length > 0)
+      ? pcSessionAI.userInput
+      : (rawUserPrompt ?? userInput);
+  const _taskIdentityInput = {
+    sessionId,
+    originalInput: _authoritativeOriginalTaskInput,
+    routeFamily: (pcSessionAI.lockedRouteFamily ?? pcSessionAI.routeFamily ?? null) as string | null,
+    routeProfile: (session.routeProfile ?? pcSessionAI.routeProfile ?? null) as string | null,
+    collectivePlanId: (pcSessionAI.collectivePlanId ?? null) as string | null,
+    executionGeneration: _capturedRouteGeneration,
+  };
+  let _sealedTaskIdentity = pcSessionAI.taskIdentity as unknown as SealedTaskIdentity | null | undefined;
+  if (!_sealedTaskIdentity) {
+    _sealedTaskIdentity = createSealedTaskIdentity(_taskIdentityInput);
+    await patchAdaptiveIntelligence(sessionId, {
+      taskIdentity: _sealedTaskIdentity as unknown as Record<string, unknown>,
+      taskIdentityHash: _sealedTaskIdentity.identityHash,
+      userInput: _authoritativeOriginalTaskInput,
+    });
+    Object.assign(pcSessionAI, {
+      taskIdentity: _sealedTaskIdentity,
+      taskIdentityHash: _sealedTaskIdentity.identityHash,
+      userInput: _authoritativeOriginalTaskInput,
+    });
+    await storage.createAuditLog({
+      sessionId,
+      action: "task_identity_sealed",
+      details: {
+        identityHash: _sealedTaskIdentity.identityHash,
+        collectivePlanId: _sealedTaskIdentity.collectivePlanId,
+        executionGeneration: _sealedTaskIdentity.executionGeneration,
+        routeFamily: _sealedTaskIdentity.routeFamily,
+        routeProfile: _sealedTaskIdentity.routeProfile,
+      },
+    });
+  } else {
+    const _taskIdentityVerification = verifySealedTaskIdentity(_sealedTaskIdentity, _taskIdentityInput);
+    if (!_taskIdentityVerification.valid) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "task_identity_mismatch_blocked",
+        details: {
+          identityHash: _sealedTaskIdentity.identityHash,
+          errors: _taskIdentityVerification.errors,
+          phaseId: undefined,
+        },
+      }).catch(() => {});
+      throw new Error(
+        `[TASK_IDENTITY_MISMATCH] Session ${sessionId}: ${_taskIdentityVerification.errors.join("; ")}`,
+      );
+    }
+  }
 
   // B-2 fix: canonical terminal lock is the strongest no-execution signal.
   // Check it before status-column checks because a direct caller can race the
@@ -14259,19 +14416,35 @@ async function advanceSessionInner(
   let _registeredInFlight = false;
 
   try {
-  const priorLogs = await storage.getAuditLogs(sessionId);
+  // Prerequisite authority must not depend on the default latest-1000 audit
+  // window. Long sessions routinely exceed that volume during synthesis and
+  // semantic verification, which previously made a completed early phase
+  // disappear and falsely blocked a later phase. Read the largest supported
+  // audit window and merge it with durable canonical phase-attempt receipts.
+  const [priorLogs, priorExecutions] = await Promise.all([
+    storage.getAuditLogs(sessionId, 5000),
+    storage.getPhaseExecutions(sessionId),
+  ]);
   // Treat all skip variants as "prerequisite satisfied" — including
   // route_contamination_blocked (domain hard-exclusion) and governor
   // pre-skips. A downstream phase must not block on a prerequisite the
   // runtime was always going to skip; otherwise a single domain-hard
   // exclusion (e.g. phase_15b for personal_advisory_reflection) cascades
   // into BLOCKED for every dependent phase and forces FAILED_PHASE_GATE.
-  const passedPhaseIds = new Set(
+  const passedPhaseIds = new Set<string>(
     priorLogs
-      .filter((l) => isSatisfiedPrerequisiteAuditEvent(l))
+      .filter((l) => isSatisfiedPrerequisiteAuditEvent(l, pcSessionAI.collectivePlanRequired !== true))
       .map(l => l.details?.phaseId)
-      .filter(Boolean)
+      .filter((phaseId): phaseId is string => typeof phaseId === "string" && phaseId.length > 0),
   );
+  for (const execution of priorExecutions) {
+    if (
+      execution.terminalAttemptStatus === "canonical" &&
+      ["passed", "degraded", "timed_out"].includes(execution.status)
+    ) {
+      passedPhaseIds.add(execution.phaseId);
+    }
+  }
 
   // Task #1573 — when running inside a parallel group, _internalGroupStartIndex
   // holds the route index of the first phase in the group. Co-group members are
@@ -14281,8 +14454,19 @@ async function advanceSessionInner(
   // first in the group. Limit the scan to phases strictly BEFORE the group start.
   // When running serially (_internalGroupStartIndex is undefined), fall back to
   // the full currentPhaseIndex bound — the existing correct behaviour.
+  const _executionPlanForPrerequisites = (pcSessionAI.executionPlan ?? null) as SessionExecutionPlan | null;
+  const _explicitPrerequisites = new Map<string, readonly string[]>(
+    (_executionPlanForPrerequisites?.phaseEligibility ?? []).map((phase) => [
+      phase.phaseId,
+      phase.prerequisitePhaseIds ?? [],
+    ] as const),
+  );
   const unsatisfiedPrerequisiteIndex = findUnsatisfiedPrerequisiteIndex(
-    phases, passedPhaseIds, currentPhaseIndex, _internalGroupStartIndex,
+    phases,
+    passedPhaseIds,
+    currentPhaseIndex,
+    _internalGroupStartIndex,
+    _explicitPrerequisites,
   );
   if (unsatisfiedPrerequisiteIndex !== null) {
       const priorPhase = phases[unsatisfiedPrerequisiteIndex];
@@ -14326,22 +14510,45 @@ async function advanceSessionInner(
   // is never made and no duplicate audit entries are produced.
   // Layer B (synthesis-boundary dedup at collectPhasePassedCandidates) remains as a
   // second line of defense for entries that pre-date this guard.
-  const _existingPhasePassedEntry = priorLogs.find(
-    l =>
-      l.action === "phase_passed" &&
-      typeof l.details === "object" &&
-      l.details !== null &&
-      (l.details as Record<string, unknown>).phaseId === currentPhase.id,
+  const _existingCanonicalExecution = priorExecutions.find(
+    execution =>
+      execution.phaseId === currentPhase.id &&
+      execution.terminalAttemptStatus === "canonical" &&
+      ["passed", "degraded", "timed_out"].includes(execution.status),
   );
-  if (_existingPhasePassedEntry) {
+  const _existingCompletionSignal = priorLogs.find(
+    log =>
+      log.action === "phase_completion_signal" &&
+      typeof log.details === "object" &&
+      log.details !== null &&
+      (log.details as Record<string, unknown>).phaseId === currentPhase.id &&
+      ["PASS", "PARTIAL"].includes(String((log.details as Record<string, unknown>).status ?? "")),
+  );
+  const _existingLegacyPhasePass = pcSessionAI.collectivePlanRequired !== true
+    ? priorLogs.find(
+        log =>
+          log.action === "phase_passed" &&
+          typeof log.details === "object" &&
+          log.details !== null &&
+          (log.details as Record<string, unknown>).phaseId === currentPhase.id,
+      )
+    : undefined;
+  const _existingCompletionReceipt =
+    _existingCanonicalExecution ?? _existingCompletionSignal ?? _existingLegacyPhasePass;
+  if (_existingCompletionReceipt) {
     console.warn(
       `[FIX-001-LAYER-A] Session ${sessionId}: Duplicate dispatch of phase ${currentPhase.id} — ` +
-      `phase already has a phase_passed entry (audit_log_id=${_existingPhasePassedEntry.id}). Discarding.`,
+      `phase already has a canonical/post-semantic completion receipt. Discarding.`,
     );
     logSessionEvent(sessionId, "phase_duplicate_dispatch_discarded", {
       phaseId: currentPhase.id,
-      existingAuditLogId: _existingPhasePassedEntry.id,
-      reason: "phase_already_completed_sequential_duplicate",
+      existingPhaseExecutionId: "phaseId" in _existingCompletionReceipt
+        ? (_existingCompletionReceipt as { id?: number }).id ?? null
+        : null,
+      existingAuditLogId: "action" in _existingCompletionReceipt
+        ? (_existingCompletionReceipt as { id?: number }).id ?? null
+        : null,
+      reason: "phase_already_has_canonical_completion",
     }).catch(logNonFatal(sessionId, "phase_duplicate_dispatch_discarded"));
     return {
       success: true,
@@ -16159,7 +16366,17 @@ async function advanceSessionInner(
     // downstream consumers prefer this resolved value over raw domainFamily.
     effectiveRouteFamily: _ctxRouteAuth.effectiveFamily ?? undefined,
     signal,
-    hardeningContextBlock: hardeningCtxBlock,
+    hardeningContextBlock: [
+      hardeningCtxBlock,
+      [
+        "IMMUTABLE TASK IDENTITY — DO NOT CHANGE DOMAINS OR TASK TYPES",
+        `Task identity: ${_sealedTaskIdentity.identityHash}`,
+        `Original request SHA-256: ${_sealedTaskIdentity.originalInputSha256}`,
+        `Normalized request SHA-256: ${_sealedTaskIdentity.normalizedInputSha256}`,
+        `Authoritative route family: ${_sealedTaskIdentity.routeFamily ?? "unclassified"}`,
+        "Every claim and example must answer the authoritative original request. Ignore unrelated cached, prior-session, or continuation content.",
+      ].join("\n"),
+    ].filter((value): value is string => typeof value === "string" && value.length > 0).join("\n\n"),
     contextAssembly: phaseContextAssembly,
     // Task #1924 — thread complexity tier so the provider dispatch layer can
     // activate model upgrades (extended thinking on Anthropic HIGH, o3 on
@@ -16840,6 +17057,7 @@ async function advanceSessionInner(
     // Governor tier determines token budgets and prompt constraints — a
     // LOW-tier cached result must never be served to a HIGH-tier call.
     governorTier,
+    taskIdentityHash: _sealedTaskIdentity.identityHash,
   });
   const reuseKeyHash = hashCacheKey(reuseKey);
   const reuseLoad = reuseEnabled
@@ -17050,15 +17268,44 @@ async function advanceSessionInner(
         reasons: corruptionCheck.reasons,
       });
 
+      // A corrupted output is never eligible to seed a retry through cache or
+      // prior model prose. Invalidate this phase and all downstream cache entries,
+      // then rebuild a clean-room context from the immutable task identity.
+      invalidateReuseCascade(
+        sessionId,
+        currentPhase.id,
+        sessionPhaseRoute || phases.map((phase) => phase.id),
+        "task_identity_corruption",
+      );
       let recovered = false;
       for (let attempt = 0; attempt < MAX_CORRUPTION_RECOVERY_ATTEMPTS; attempt++) {
         integrity.recoveryAttempted = true;
-        console.log(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Attempt ${attempt + 1}/${MAX_CORRUPTION_RECOVERY_ATTEMPTS}`);
+        console.log(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Clean-room attempt ${attempt + 1}/${MAX_CORRUPTION_RECOVERY_ATTEMPTS}`);
 
-        const retryContext = buildCorruptionRetryContext(userInput, corruptionCheck.reasons, currentPhase.id);
+        const retryInput = buildCleanRoomCorruptionRetryInput({
+          identity: _sealedTaskIdentity,
+          originalUserInput: _authoritativeOriginalTaskInput,
+          phaseId: currentPhase.id,
+          corruptionReasons: corruptionCheck.reasons,
+          attempt: attempt + 1,
+        });
+        await logGenerationFencedWorkerEvent(
+          sessionId,
+          _capturedRouteGeneration,
+          "phase_corruption_clean_room_retry",
+          {
+            phaseId: currentPhase.id,
+            attempt: attempt + 1,
+            taskIdentityHash: _sealedTaskIdentity.identityHash,
+            priorOutputsIncluded: 0,
+            cachedContinuationAllowed: false,
+          },
+        );
         const retryCtx: PhaseExecutionContext = {
           ...ctx,
-          userInput: retryContext + "\n\n---\nORIGINAL USER INPUT:\n" + processedInput,
+          userInput: retryInput,
+          priorOutputs: {},
+          hardeningContextBlock: undefined,
         };
 
         try {
@@ -17117,13 +17364,17 @@ async function advanceSessionInner(
           console.error(`[CORRUPTION] Failed to correct phase execution status:`, fixErrMsg);
         }
 
-        const CORE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8", "phase_9", "phase_10"];
-        if (CORE_PHASES.includes(currentPhase.id)) {
-          result = { ...result, status: "hardlocked", hardlockReason: `Corrupted phase output: ${corruptionCheck.reasons[0]?.reason || "unknown"}` } as PhaseExecutionResult;
-        } else {
-          console.warn(`[CORRUPTION] Session ${sessionId} phase ${currentPhase.id}: Non-core phase — skipping instead of hardlocking`);
-          result = { ...result, status: "failed", output: "", _corruptionSkipped: true } as PhaseExecutionResult;
-        }
+        // Task/domain corruption is a terminal failure for this phase identity,
+        // not a hard safety block for the entire collective run. The scheduler
+        // records this phase as failed, blocks only true dependants, and continues
+        // every independent perspective before partial advisory synthesis.
+        result = {
+          ...result,
+          status: "failed",
+          output: "",
+          hardlockReason: `Task-identity corruption unrecoverable: ${corruptionCheck.reasons[0]?.reason || "unknown"}`,
+          _corruptionSkipped: false,
+        } as PhaseExecutionResult;
       }
     }
   }
@@ -17271,11 +17522,17 @@ async function advanceSessionInner(
   // Enforcement gate: only applies to fully-passed phases — timed-out phases always produce the timeout message.
   if (!phaseEnforcementFailed && result.status === "passed" && isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     phaseEnforcementFailed = true;
-    console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Required phase produced empty/insufficient output (${typeof result.output === "string" ? result.output.trim().length : 0} chars) — treating as enforcement skip`);
+    const _emptyOutputLength = typeof result.output === "string" ? result.output.trim().length : 0;
+    (result as { status: string; hardlockReason?: string }).status = "failed";
+    (result as { hardlockReason?: string }).hardlockReason =
+      `Required phase exhausted its provider waterfall without a substantive output (${_emptyOutputLength} chars)`;
+    console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Required phase produced empty/insufficient output (${_emptyOutputLength} chars) — terminally failing this phase while independent planned phases continue`);
     await logSessionEvent(sessionId, "required_phase_empty_output", {
       phaseId: currentPhase.id,
-      outputLength: typeof result.output === "string" ? result.output.trim().length : 0,
+      outputLength: _emptyOutputLength,
       classification: "REQUIRED_ENFORCEMENT_PHASE",
+      terminalDisposition: "failed",
+      schedulerAction: "continue_independent_plan",
     });
   } else if (result.status === "passed" && !isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     // BUG-18: Optional phases with empty output were silently ignored — no log entry, no
@@ -18108,9 +18365,10 @@ async function advanceSessionInner(
   const isHardlocked = result.status === "hardlocked";
   const isKnowledgeGap = result.status === "knowledge_gap";
   const isTimedOut = result.status === "timed_out";
-  const corruptionSkipped = result.status === "failed" && result._corruptionSkipped === true;
   // Timed-out phases advance the session (graceful degradation) but are reported as degraded, not passed.
-  const shouldAdvance = result.status === "passed" || isTimedOut || corruptionSkipped;
+  // Ordinary failed/corrupted phases are advanced only by the group coordinator
+  // after their terminal disposition is durably recorded.
+  const shouldAdvance = result.status === "passed" || isTimedOut;
   const nextPhaseIndex = terminalExitTriggered ? phases.length : (shouldAdvance ? currentPhaseIndex + 1 : currentPhaseIndex);
   const isComplete = terminalExitTriggered || ((result.status === "passed" || isTimedOut) && nextPhaseIndex >= phases.length);
 
@@ -18233,6 +18491,17 @@ async function advanceSessionInner(
       ? "phase_enforcement_failed"
       : (result.ecreStatus ?? null),
   });
+  // Canonical phase-attempt disposition is written only after corruption repair,
+  // semantic verification, enforcement, and completion status are settled. This
+  // gives prerequisite/resume logic a durable source that cannot disappear from
+  // a capped audit-log window.
+  await finalizeCanonicalWorkerPhaseAttempt(
+    sessionId,
+    currentPhase.id,
+    result.status,
+    completionStatus,
+    _capturedRouteGeneration,
+  );
   await logPhaseCompletionSignal(sessionId, completionSignal, _capturedRouteGeneration);
 
   // ── Task #906: record validated phase output into the reuse cache ───────
@@ -18513,6 +18782,62 @@ async function updateWorkerPhaseExecution(
     options.terminalAttemptStatus,
     capturedGeneration,
   );
+}
+
+async function finalizeCanonicalWorkerPhaseAttempt(
+  sessionId: number,
+  phaseId: string,
+  resultStatus: string,
+  completionStatus: PhaseCompletionStatus,
+  capturedGeneration: number,
+): Promise<number | null> {
+  const executions = await storage.getPhaseExecutions(sessionId);
+  const execution = executions
+    .filter((candidate) => candidate.phaseId === phaseId)
+    .sort((left, right) => {
+      const leftOrdinal = Number(left.attemptOrdinal ?? 0);
+      const rightOrdinal = Number(right.attemptOrdinal ?? 0);
+      if (leftOrdinal !== rightOrdinal) return rightOrdinal - leftOrdinal;
+      return Number(right.id) - Number(left.id);
+    })[0];
+  if (!execution) {
+    await logGenerationFencedWorkerEvent(sessionId, capturedGeneration, "phase_attempt_canonicalization_missing", {
+      phaseId,
+      resultStatus,
+      completionStatus,
+    });
+    return null;
+  }
+
+  const canonicalStatus = resultStatus === "timed_out"
+    ? "timed_out"
+    : completionStatus === "PARTIAL"
+      ? "degraded"
+      : completionStatus === "PASS"
+        ? "passed"
+        : "failed";
+  await updateWorkerPhaseExecution(
+    execution.id,
+    canonicalStatus,
+    execution.retries ?? 0,
+    capturedGeneration,
+    {
+      externalConstraintRetries: execution.externalConstraintRetries ?? undefined,
+      providerUsed: execution.providerUsed ?? undefined,
+      infrastructureRetries: execution.infrastructureRetries ?? undefined,
+      coherenceScore: execution.coherenceScore ?? undefined,
+      semanticVerdict: execution.semanticVerdict ?? undefined,
+      terminalAttemptStatus: "canonical",
+    },
+  );
+  await logGenerationFencedWorkerEvent(sessionId, capturedGeneration, "phase_attempt_canonicalized", {
+    phaseId,
+    phaseExecutionId: execution.id,
+    canonicalStatus,
+    completionStatus,
+    attemptOrdinal: execution.attemptOrdinal ?? null,
+  });
+  return execution.id;
 }
 
 async function logGenerationFencedWorkerEvent(

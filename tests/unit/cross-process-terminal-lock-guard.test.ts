@@ -84,6 +84,14 @@ vi.mock("../../server/storage", () => ({
     updateSessionRuntimeLayers: vi.fn().mockResolvedValue(undefined),
     updateSessionDisplayMode: vi.fn().mockResolvedValue(undefined),
     writeOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
+    getRouteExecutionGeneration: vi.fn().mockResolvedValue(1),
+    checkRouteExecutionGeneration: vi.fn().mockResolvedValue({ current: true, generation: 1 }),
+    createAuditLogIfGenerationMatches: vi.fn().mockResolvedValue({ written: true, id: 1 }),
+    updateSessionProgressIfGenerationMatches: vi.fn().mockResolvedValue(true),
+    updateCollectivePlanExecutionIfGenerationMatches: vi.fn().mockResolvedValue(true),
+    updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches: vi.fn().mockResolvedValue(true),
+    touchSessionHeartbeatIfGenerationMatches: vi.fn().mockResolvedValue(true),
+    touchLastPhaseCompletedIfGenerationMatches: vi.fn().mockResolvedValue(true),
   },
 }));
 
@@ -471,6 +479,16 @@ describe("cross-process terminal lock — G1: advanceSession entry guard", () =>
 describe("cross-process terminal lock — G2: group-loop terminal-status poll (runSessionToCompletion)", () => {
   beforeEach(() => {
     vi.mocked(computeParallelGroups).mockReturnValue([["phase_1"], ["phase_2"]]);
+    storageGetSessionStub.mockResolvedValue({
+      ...buildSession(false),
+      phaseRoute: ["phase_1", "phase_2"],
+      adaptiveIntelligence: {
+        collectivePlanRequired: true,
+        collectivePlanId: "cp-test-phase-1-phase-2",
+        collectivePlanSeal: { version: 1, algorithm: "sha256", hash: "test", sealedAt: new Date().toISOString() },
+        collectivePhasePlan: { phaseIds: ["phase_1", "phase_2"] },
+      },
+    });
   });
 
   afterEach(() => {

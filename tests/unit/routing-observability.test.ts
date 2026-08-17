@@ -289,7 +289,7 @@ describe("Task #1915 — routing observability instrumentation", () => {
         route,
         completedPhaseIds,
         undefined,
-        { originalInput: "Explain how cars work.", isDecisionSession: false, domainFamily: null },
+        { originalInput: "Explain how cars work.", isDecisionSession: false, domainFamily: null, collectivePlanApplied: true },
       );
       expect("midRunEscalation" in result).toBe(true);
       expect(result.midRunEscalation).toBeNull();

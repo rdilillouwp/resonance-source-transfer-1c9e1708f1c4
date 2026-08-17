@@ -47,6 +47,8 @@ export interface PhaseCacheKey {
   handoff_version: string;
   provider_key: string;
   route_type: string;
+  /** Immutable task identity prevents any cache result from crossing task boundaries. */
+  task_identity_hash: string;
   /** Temperature override encoded in the key — different temperatures produce
    *  different outputs and must not share a cache entry. "default" when unset. */
   temperature_key: string;
@@ -197,6 +199,8 @@ export interface ComputeKeyParams {
    *  token budgets and prompt constraints — a cached result from a LOW tier
    *  must not be reused when the session is later classified as HIGH. */
   governorTier?: string;
+  /** Sealed task identity hash for this session/plan/input. */
+  taskIdentityHash?: string;
 }
 
 export function computePhaseCacheKey(p: ComputeKeyParams): PhaseCacheKey {
@@ -211,6 +215,7 @@ export function computePhaseCacheKey(p: ComputeKeyParams): PhaseCacheKey {
     handoff_version: HANDOFF_VERSION,
     provider_key: `${p.provider}/${p.model ?? "default"}`,
     route_type: p.routeProfile || "standard",
+    task_identity_hash: p.taskIdentityHash ?? "legacy-unsealed-task",
     temperature_key: p.temperature !== undefined ? String(p.temperature) : "default",
     governor_tier: p.governorTier ?? "MEDIUM",
   };
@@ -251,7 +256,7 @@ export function tryLoadFromCache(sessionId: number, phaseId: string, key: PhaseC
   const fields: (keyof PhaseCacheKey)[] = [
     "input_hash", "dependency_hash", "prompt_version",
     "validator_version", "phase_logic_version", "handoff_version",
-    "provider_key", "route_type", "temperature_key", "governor_tier",
+    "provider_key", "route_type", "task_identity_hash", "temperature_key", "governor_tier",
   ];
   for (const f of fields) {
     if (existing.key[f] !== key[f]) {

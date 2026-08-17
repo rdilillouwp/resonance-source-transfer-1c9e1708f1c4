@@ -180,6 +180,13 @@ export interface SynthesisInput {
   governorTier?: GovernorTier;
   preSynthesisDecisionType?: "deterministic" | "conditional" | "underdetermined";
   adesRecovery?: AdesRecoverySignal | null;
+  /**
+   * Mandatory disclosure when every planned phase is terminally disposed but
+   * one or more perspectives failed or were blocked.
+   */
+  partialCollectiveDisclosure?: string | null;
+  partialCollectiveFailedPhaseIds?: string[] | null;
+  partialCollectiveBlockedPhaseIds?: string[] | null;
   /** Task #672: Hard withhold enforcement — set by phase gate or integrity gate upstream */
   outputStatus?: string | null;
   sessionTerminalClass?: string | null;
@@ -3612,6 +3619,19 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Your output must use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains (e.g., startup terminology in a compliance context, or regulatory language in a career context). Cross-domain contamination is a synthesis failure.\n`
     : "";
 
+  const partialCollectiveBlock = input.partialCollectiveDisclosure
+    ? `
+PARTIAL COLLECTIVE EXECUTION — MANDATORY DISCLOSURE:
+${input.partialCollectiveDisclosure}
+` +
+      `Failed perspective IDs: ${(input.partialCollectiveFailedPhaseIds ?? []).join(", ") || "none"}.
+` +
+      `Blocked perspective IDs: ${(input.partialCollectiveBlockedPhaseIds ?? []).join(", ") || "none"}.
+` +
+      `Use every valid completed perspective, explicitly bound confidence, and do not claim the failed/blocked perspective was evaluated. This output is advisory and may not be certified.
+`
+    : "";
+
   // Task #1700: Domain-aware anti-cadence instructions — injected BEFORE generation so the LLM
   // avoids default balanced-perspective rhetoric in the first place (not just post-hoc detection).
   const _1700Domain = classifyDecisionOutputDomain(input.originalUserInput);
@@ -3668,7 +3688,7 @@ ${PRIORITY_ENFORCEMENT}
 ${ANTI_GENERIC_FILTER}
 
 ${SYNTHESIS_QUALITY_ENFORCEMENT}${_domainVoice1576}
-${decisionContract}${domainBoundary}${domainWhyGuidance}${_1701CognitiveModeBlock}
+${decisionContract}${domainBoundary}${partialCollectiveBlock}${domainWhyGuidance}${_1701CognitiveModeBlock}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
@@ -4899,24 +4919,6 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
       corePrompt = buildSynthesisPrompt(input);
   }
 
-  // Task #2216 (Slice 4) — additive capability composition.
-  // PRIMARY dispatch is resolved exactly as today (route string unchanged).
-  // Under flag + composite, WRAP the primary-family prompt with an additive
-  // ACTIVE REASONING ANGLES directive that restates the primary contract,
-  // integrates every secondary angle inside the single primary shell, and
-  // mandates disclosure of every high-severity cross-capability tension. The
-  // directive is folded into corePrompt here so the downstream psych /
-  // direction-lock / grounding prepends still apply unchanged and the mandate
-  // reads last (recency). Flag OFF or non-composite ⇒ corePrompt byte-identical.
-  const _mergedDoc2216 = input.mergedCapabilityDocument;
-  if (
-    featureFlags.additiveCapabilityCompositionV1 &&
-    _mergedDoc2216 &&
-    _mergedDoc2216.activeSet.isComposite
-  ) {
-    corePrompt = buildCompositionSynthesisPrompt(input, corePrompt, _mergedDoc2216);
-  }
-
   // Collective-cognition contract: the locked route selects the public shell and
   // emphasis only. It is never permission to ignore a completed phase output.
   // Every material perspective that reached the synthesis seam must be reconciled
@@ -4932,6 +4934,20 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
 === COLLECTIVE COGNITION CONTRACT ===
 The route-specific structure above controls presentation and emphasis only. It does NOT authorize you to discard any completed phase perspective. Reconcile every materially relevant phase output supplied in this prompt into one coherent answer. When perspectives disagree, state the tension and explain the prioritization. Do not expose phase IDs, route names, or internal protocol labels to the user.
 ===`;
+  }
+
+  // Task #2216 (Slice 4) — additive capability composition.
+  // Positioned AFTER the COLLECTIVE COGNITION CONTRACT so the composition
+  // directive is strictly additive — corePrompt with the contract is the
+  // unchanged prefix, and the directive is the final appended content.
+  // Flag OFF or non-composite ⇒ corePrompt byte-identical.
+  const _mergedDoc2216 = input.mergedCapabilityDocument;
+  if (
+    featureFlags.additiveCapabilityCompositionV1 &&
+    _mergedDoc2216 &&
+    _mergedDoc2216.activeSet.isComposite
+  ) {
+    corePrompt = buildCompositionSynthesisPrompt(input, corePrompt, _mergedDoc2216);
   }
 
   // Task #2048 — universal psych-hypothesis injection for non-PAR routes.

@@ -171,6 +171,20 @@ export interface AdaptiveIntelligenceShape {
   phaseDegradationRecords?: unknown[] | null;
   /** Last infra-retry metadata written by the collective execution coordinator. */
   lastCollectiveInfraRetry?: Record<string, unknown> | null;
+  /** Immutable original-task identity shared by phases, retries, cache and synthesis. */
+  taskIdentity?: Record<string, unknown> | null;
+  /** Convenience mirror of taskIdentity.identityHash for audit/search surfaces. */
+  taskIdentityHash?: string | null;
+  /** True when synthesis is intentionally built from a fully disposed plan with failed/blocked perspectives. */
+  partialCollectiveSynthesis?: boolean | null;
+  /** Planned phases with a terminal failed disposition. */
+  partialCollectiveFailedPhaseIds?: string[] | null;
+  /** Planned phases blocked by an explicitly failed prerequisite. */
+  partialCollectiveBlockedPhaseIds?: string[] | null;
+  /** Disclosure text that synthesis must preserve when perspectives failed or were blocked. */
+  partialCollectiveDisclosure?: string | null;
+  /** Certification must remain advisory because some planned perspectives failed/blocked. */
+  certificationBlockedByPartialCollectiveExecution?: boolean | null;
 
   // ─── Cognition / modeling ─────────────────────────────────────────────────
   cognitiveModelingResult?: Record<string, unknown> | null;

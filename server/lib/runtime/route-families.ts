@@ -549,6 +549,14 @@ function _detectSemanticIntent(input: string): Partial<Record<RouteFamilyId, num
   return boosts;
 }
 
+export function isInformationalTechnicalComparison(input: string): boolean {
+  const technicalSubject = /\b(relational|document[- ]oriented|document database|sql|nosql|database|datastore|api|framework|library|language|runtime|architecture|microservice|monolith|technology|system|protocol)\b/i.test(input);
+  const comparisonFraming = /\b(compare|comparison|versus|vs\.?|difference(?:s)?\s+between|trade[- ]?offs?\s+between|advantages?\s+and\s+disadvantages?|pros?\s+and\s+cons?)\b/i.test(input);
+  const actionCommitment = /\b(should\s+(?:i|we)|which\s+(?:one\s+)?should|choose|adopt|migrate|implement|deploy|buy|purchase|commit|recommend\s+for\s+(?:my|our)|for\s+our\s+(?:company|team|production)|decision\s+I\s+must\s+make|given\s+my\s+constraints?)\b/i.test(input);
+  const normativeEthics = /\b(ethical|ethically|moral|morally|fairness|justice|harm\s+to|stakeholders?|rights?|duties?)\b/i.test(input);
+  return technicalSubject && comparisonFraming && !actionCommitment && !normativeEthics;
+}
+
 function scoreFamily(input: string, family: RouteFamilyDefinition): { score: number; matchedSignals: string[] } {
   const matchedSignals: string[] = [];
   const patterns = family.signalPatterns;
@@ -914,6 +922,23 @@ export function classifyRouteFamily(
     // Annotate signal only — do NOT change bestFamily or bestScore.
     scores.personal_advisory_reflection.matchedSignals.push(
       `personal_stakes_secondary_context(primary=${bestFamily},primaryScore=${bestScore.toFixed(3)},personal=${scores.personal_advisory_reflection.score.toFixed(3)})`,
+    );
+  }
+
+
+  // Informational technical comparisons are analyses, not action decisions.
+  // Bare "versus" / "trade-off" wording previously let the ethics family win
+  // even when the user only asked how two database or architecture approaches
+  // differ. Preserve decision/ethics only when the prompt contains an explicit
+  // commitment, owner, consequence, or normative signal.
+  if (bestFamily === "decision_ethics_tradeoff" && isInformationalTechnicalComparison(input)) {
+    hintApplied = "INFORMATIONAL_TECHNICAL_COMPARISON_OVERRIDE";
+    const previousScore = bestScore;
+    const technicalScore = scores.diagnostic_software_architecture.score;
+    bestFamily = "diagnostic_software_architecture";
+    bestScore = Math.max(technicalScore, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+    scores.diagnostic_software_architecture.matchedSignals.push(
+      `precedence_technical_analysis_over_decision(ethics=${previousScore.toFixed(3)},technical=${technicalScore.toFixed(3)})`,
     );
   }
 

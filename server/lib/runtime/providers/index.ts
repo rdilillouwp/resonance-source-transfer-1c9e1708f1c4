@@ -823,7 +823,7 @@ class RuntimeAttemptTimeoutError extends Error {
 
 function persistCascadeAuditBestEffort(
   sessionId: number | undefined,
-  action: "model_cascade_fallback" | "model_cascade_exhausted",
+  action: "model_cascade_completed" | "model_cascade_fallback" | "model_cascade_exhausted",
   role: string,
   attempts: RuntimeModelAttemptTrace[],
   selected?: { provider: ProviderName; model: string },
@@ -839,8 +839,16 @@ function persistCascadeAuditBestEffort(
       attempts: attempts.map(a => ({
         provider: a.provider,
         model: a.model,
+        attemptNumber: a.attemptNumber ?? null,
+        startedAt: a.startedAt ?? null,
+        finishedAt: a.finishedAt ?? null,
         outcome: a.outcome,
         failureKind: a.failureKind ?? null,
+        finishReason: a.finishReason ?? null,
+        visibleOutputLength: a.visibleOutputLength ?? null,
+        promptTokens: a.promptTokens ?? null,
+        completionTokens: a.completionTokens ?? null,
+        providerRequestId: a.providerRequestId ?? null,
         durationMs: a.durationMs ?? null,
         healthScope: a.healthScope ?? "operator",
       })),
@@ -1039,6 +1047,13 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
         }
         return { ok: true };
       },
+      summarizeResult: (result) => ({
+        finishReason: result.finishReason ?? null,
+        visibleOutputLength: typeof result.output === "string" ? result.output.trim().length : 0,
+        promptTokens: Number.isFinite(result.promptTokens) ? result.promptTokens : null,
+        completionTokens: Number.isFinite(result.completionTokens) ? result.completionTokens : null,
+        providerRequestId: result.providerRequestId ?? null,
+      }),
       onFailure: ({ provider, model }, kind, error) => {
         // executeRuntimeModelWaterfall already updates the canonical shared
         // health registry when this attempt uses operator credentials. Do not
@@ -1060,14 +1075,14 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
         `[MODEL-CASCADE] role=${role} selected=${provider}/${selectedModel} ` +
         `path=${formatCascadeFailure(attempts)}`,
       );
-      persistCascadeAuditBestEffort(
-        options.sessionId,
-        "model_cascade_fallback",
-        role,
-        attempts,
-        { provider, model: selectedModel },
-      );
     }
+    persistCascadeAuditBestEffort(
+      options.sessionId,
+      attempts.length > 1 ? "model_cascade_fallback" : "model_cascade_completed",
+      role,
+      attempts,
+      { provider, model: selectedModel },
+    );
     return {
       ...result,
       provider,

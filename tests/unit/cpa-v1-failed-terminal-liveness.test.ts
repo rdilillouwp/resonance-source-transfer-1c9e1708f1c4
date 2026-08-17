@@ -385,14 +385,14 @@ describe("B. clearFinalizationClaim — atomically clears finalizationLease when
 
   it("B-structural: db.execute with matching claimId removes lease (SQL targets finalizationLease → claimId path)", () => {
     // Verify the JSON path used is the correct one:
-    //   adaptive_intelligence -> 'finalizationLease' ->> 'claimId'
+    //   adaptive_intelligence::jsonb -> 'finalizationLease' ->> 'claimId'
     // This is the path that reads claimId out of the lease blob.
     const src = readSource("server/storage.ts");
     const fnIndex = src.indexOf("async clearFinalizationClaim(");
     const execIndex = src.indexOf("db.execute(", fnIndex);
     const sqlRegion = src.slice(execIndex, execIndex + 800);
 
-    expect(sqlRegion).toContain("adaptive_intelligence -> 'finalizationLease' ->> 'claimId'");
+    expect(sqlRegion).toContain("adaptive_intelligence::jsonb -> 'finalizationLease' ->> 'claimId'");
   });
 });
 

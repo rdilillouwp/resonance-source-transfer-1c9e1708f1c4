@@ -17,12 +17,10 @@ import type { RouteFamilyId } from "../../server/lib/runtime/route-families";
 import { featureFlags } from "../../server/lib/runtime/feature-flags";
 
 // Task #2216 (Slice 4/4) — synthesis CONSUMES the MergedCapabilityDocument.
-// These tests pin the two flag invariants:
-//   1. Flag OFF (or non-composite / absent doc) ⇒ output is byte-for-byte
-//      identical whether or not a merged document is supplied.
-//   2. Flag ON + composite ⇒ the additive composition is woven in, purely
-//      appended to the unchanged primary contract (no dispatch hijack, no
-//      bypass of any guard).
+// Collective composition is a production invariant. The legacy environment
+// variable remains for compatibility but cannot disable the shared cognition
+// contract. These tests pin additive composition, dispatch authority, and the
+// fact that an old OFF value no longer re-enables exclusive cognition.
 // The silent-omission disclosure detector is flag-independent (deterministic,
 // no LLM) and is pinned separately.
 
@@ -155,29 +153,24 @@ describe("selectAndBuildSynthesisPrompt — additive composition (T001)", () => 
   const COMPOSITION_HEADER =
     "=== ACTIVE REASONING ANGLES (additive capability composition) ===";
 
-  it("flag OFF: a composite doc is ignored — byte-for-byte identical to no doc", () => {
+  it("legacy flag OFF cannot disable collective composition", () => {
     setFlag(false);
-    expect(featureFlags.additiveCapabilityCompositionV1).toBe(false);
+    expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
 
     const withoutDoc = selectAndBuildSynthesisPrompt(makeSynthInput());
     const withDoc = selectAndBuildSynthesisPrompt(
       makeSynthInput({ mergedCapabilityDocument: makeCompositeDoc() }),
     );
 
-    expect(withDoc).toBe(withoutDoc);
-    expect(withDoc).not.toContain(COMPOSITION_HEADER);
+    expect(withDoc.startsWith(withoutDoc)).toBe(true);
+    expect(withDoc).toContain(COMPOSITION_HEADER);
   });
 
   it("flag ON + composite: appends the directive to the unchanged primary prompt", () => {
     setFlag(true);
     expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
 
-    const offBaseline = (() => {
-      setFlag(false);
-      const p = selectAndBuildSynthesisPrompt(makeSynthInput());
-      setFlag(true);
-      return p;
-    })();
+    const offBaseline = selectAndBuildSynthesisPrompt(makeSynthInput());
 
     const composed = selectAndBuildSynthesisPrompt(
       makeSynthInput({ mergedCapabilityDocument: makeCompositeDoc() }),
@@ -210,12 +203,7 @@ describe("selectAndBuildSynthesisPrompt — additive composition (T001)", () => 
 
   it("flag ON + non-composite doc: no directive (gated on isComposite)", () => {
     setFlag(true);
-    const offBaseline = (() => {
-      setFlag(false);
-      const p = selectAndBuildSynthesisPrompt(makeSynthInput());
-      setFlag(true);
-      return p;
-    })();
+    const offBaseline = selectAndBuildSynthesisPrompt(makeSynthInput());
 
     const result = selectAndBuildSynthesisPrompt(
       makeSynthInput({ mergedCapabilityDocument: makeNonCompositeDoc() }),
@@ -318,20 +306,22 @@ describe("buildNonDecisionPersonalAdvisoryBody — angle disclosure (T007)", () 
     "Take a breath and notice what is actually within your control right now. " +
     "The weight you are carrying is real, and there is no single correct pace for working through it.";
 
-  it("flag OFF: generic-path output identical with or without a composite doc", () => {
+  it("legacy flag OFF cannot disable generic-path angle disclosure", () => {
     setFlag(false);
+    expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
     const withoutDoc = buildNonDecisionPersonalAdvisoryBody("feeling lost", null);
     const withDoc = buildNonDecisionPersonalAdvisoryBody(
       "feeling lost",
       null,
       makeCompositeDoc(),
     );
-    expect(withDoc).toBe(withoutDoc);
-    expect(withDoc).not.toContain("Angles considered:");
+    expect(withDoc.startsWith(withoutDoc)).toBe(true);
+    expect(withDoc).toContain("Angles considered:");
   });
 
-  it("flag OFF: M-2 (substantive fragment) path identical with or without a composite doc", () => {
+  it("legacy flag OFF cannot disable M-2 angle disclosure", () => {
     setFlag(false);
+    expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
     const withoutDoc = buildNonDecisionPersonalAdvisoryBody(
       "feeling lost",
       SUBSTANTIVE_FRAGMENT,
@@ -341,8 +331,8 @@ describe("buildNonDecisionPersonalAdvisoryBody — angle disclosure (T007)", () 
       SUBSTANTIVE_FRAGMENT,
       makeCompositeDoc(),
     );
-    expect(withDoc).toBe(withoutDoc);
-    expect(withDoc).not.toContain("Angles considered:");
+    expect(withDoc.startsWith(withoutDoc)).toBe(true);
+    expect(withDoc).toContain("Angles considered:");
   });
 
   it("flag ON + composite (generic path): appends the angles disclosure", () => {

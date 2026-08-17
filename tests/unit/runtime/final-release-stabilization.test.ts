@@ -34,6 +34,22 @@ describe("final release stabilization contract", () => {
     expect(snapshot.phaseDegradationRecords[0]?.severity).toBe("certification_blocking");
   });
 
+  it("records failed and blocked perspectives as terminal dispositions rather than missing", () => {
+    const snapshot = mergeProgressiveCollectiveSnapshot({
+      plannedPhaseIds: ["phase_1", "phase_2", "phase_3"],
+      dispositions: [
+        { phaseId: "phase_1", status: "passed" },
+        { phaseId: "phase_2", status: "failed" },
+        { phaseId: "phase_3", status: "blocked", blockReason: "phase_2 failed" },
+      ],
+      source: "test",
+    });
+    expect(snapshot.status).toBe("partial_phase_failure");
+    expect(snapshot.failedPhaseIds).toEqual(["phase_2"]);
+    expect(snapshot.blockedPhaseIds).toEqual(["phase_3"]);
+    expect(snapshot.missingPhaseIds).toEqual([]);
+  });
+
   it("normalizes delivery state from canonical publication/output fields", () => {
     expect(deriveCanonicalDeliveryState("certified", "delivered")).toBe("delivered");
     expect(deriveCanonicalDeliveryState("advisory", "delivered")).toBe("delivered_advisory");

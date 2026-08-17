@@ -103,7 +103,7 @@ describe("Task #1371 — ethics route adaptation regression", () => {
       expect(result.length).toBe(standardRoute.length);
     });
 
-    it("correctly handles addition and removal for standard routes (no regression)", () => {
+    it("preserves planner-selected phases when adaptation proposes removal", () => {
       const route = ALL_PHASE_IDS.slice(0, 6);
       const completed = new Set([route[0], route[1]]);
       const adaptation: RouteAdaptation = {
@@ -111,9 +111,12 @@ describe("Task #1371 — ethics route adaptation regression", () => {
         removed: [route[3]],
       };
       const result = applyRouteAdaptation(route, adaptation, completed);
-      expect(result).not.toContain(route[3]);
+      // Route adaptation is additive after the material-value plan is sealed.
+      // `removed` remains audit metadata and cannot delete a selected phase.
+      expect(result).toContain(route[3]);
       expect(result).toContain(route[0]);
       expect(result).toContain(route[1]);
+      expect(result).toEqual(route);
     });
   });
 

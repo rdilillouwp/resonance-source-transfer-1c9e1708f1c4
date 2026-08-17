@@ -123,6 +123,9 @@ const password = requireEnv("RESONANCE_ADMIN_PASSWORD");
 const totpCode = process.env.RESONANCE_ADMIN_TOTP_CODE?.trim() || undefined;
 const provider = process.env.RESONANCE_CANARY_PROVIDER?.trim() || "openai";
 const model = process.env.RESONANCE_CANARY_MODEL?.trim() || undefined;
+const canaryPrompt = process.env.RESONANCE_CANARY_PROMPT ??
+  "I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.";
+const canaryPromptSha256 = sha256Text(canaryPrompt);
 // Session lifetime is heartbeat-governed, not wall-clock-governed.
 // A healthy run may take arbitrarily long; the canary fails only when durable
 // runtime liveness goes stale. Keep this threshold comfortably above the 30 s
@@ -156,6 +159,8 @@ let sessionId: number | null = null;
 let requestId: string | null = null;
 let finalPoll: PollResponse | null = null;
 let failure: string | null = null;
+let reusedInterruptedSession = false;
+let lastObserverLivenessAt: string | null = null;
 let phasePassedCount = 0;
 let collectiveAccounting: CollectiveCanaryAccounting | null = null;
 let phaseExecutorPassedCount = 0;
@@ -326,28 +331,60 @@ try {
     throw new Error("Admin authentication succeeded without a resonance_auth cookie");
   }
 
-  const prompt = process.env.RESONANCE_CANARY_PROMPT ??
-    "I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.";
-  const idempotencyKey = `readiness:${provenance.head}:${provenance.sourceFingerprint}:${runId}`;
-  const run = await fetchJson<RunResponse>(`${baseUrl}/api/public/run`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-csrf-token": csrfToken,
-      cookie: userCookieHeader,
-      "idempotency-key": idempotencyKey,
-      "x-readiness-run-id": runId,
-      "x-readiness-git-head": provenance.head,
-      "x-readiness-source-fingerprint": provenance.sourceFingerprint,
-    },
-    body: JSON.stringify({ input: prompt, provider, ...(model ? { model } : {}) }),
-  }, 60_000);
-  recordHttp("public_run", run);
-  writeResponse("04_run_response.json", run.text);
-  requestId = run.headers["x-request-id"] ?? run.json?.requestId ?? null;
-  if (!run.ok) throw new Error(`Public run failed with HTTP ${run.status}`);
-  sessionId = Number(run.json?.sessionId);
-  if (!Number.isFinite(sessionId) || sessionId <= 0) throw new Error("Public run returned no valid sessionId");
+  const recoveredSessionId = await recoverCurrentHeadCanarySession(
+    provenance.head,
+    provenance.sourceFingerprint,
+    canaryPromptSha256,
+    baseUrl,
+  );
+  if (recoveredSessionId !== null) {
+    sessionId = recoveredSessionId;
+    reusedInterruptedSession = true;
+    const recovered = {
+      sessionId,
+      recovered: true,
+      reason: "durable_observer_reconnected_to_existing_nonterminal_session",
+      head: provenance.head,
+      sourceFingerprint: provenance.sourceFingerprint,
+      promptSha256: canaryPromptSha256,
+    };
+    writeResponse("04_run_response.json", JSON.stringify(recovered, null, 2));
+    httpLedger.push({
+      name: "public_run_recovered",
+      at: new Date().toISOString(),
+      status: 200,
+      request_id: null,
+      response_sha256: sha256Text(JSON.stringify(recovered)),
+    });
+  } else {
+    const idempotencyKey = `readiness:${provenance.head}:${provenance.sourceFingerprint}:${canaryPromptSha256}`;
+    const run = await fetchJson<RunResponse>(`${baseUrl}/api/public/run`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-csrf-token": csrfToken,
+        cookie: userCookieHeader,
+        "idempotency-key": idempotencyKey,
+        "x-readiness-run-id": runId,
+        "x-readiness-git-head": provenance.head,
+        "x-readiness-source-fingerprint": provenance.sourceFingerprint,
+      },
+      body: JSON.stringify({ input: canaryPrompt, provider, ...(model ? { model } : {}) }),
+    }, 60_000);
+    recordHttp("public_run", run);
+    writeResponse("04_run_response.json", run.text);
+    requestId = run.headers["x-request-id"] ?? run.json?.requestId ?? null;
+    if (!run.ok) throw new Error(`Public run failed with HTTP ${run.status}`);
+    sessionId = Number(run.json?.sessionId);
+    if (!Number.isFinite(sessionId) || sessionId <= 0) throw new Error("Public run returned no valid sessionId");
+    await persistCurrentHeadCanarySession(provenance.head, sessionId, {
+      sourceFingerprint: provenance.sourceFingerprint,
+      promptSha256: canaryPromptSha256,
+      baseUrl,
+      runId,
+      requestId,
+    });
+  }
 
   const pollingStartedAtMs = Date.now();
   let pollIndex = 0;
@@ -415,6 +452,19 @@ try {
           lastLiveness = parseSessionLiveness(livenessResponse.json.liveness);
           if (lastLiveness && lastLiveness.ageMs <= stallTimeoutMs) {
             lastFreshLivenessObservedAtMs = Date.now();
+            lastObserverLivenessAt = lastLiveness.at;
+            await updateCurrentHeadCanaryObserver({
+              head: provenance.head,
+              sessionId,
+              sourceFingerprint: provenance.sourceFingerprint,
+              promptSha256: canaryPromptSha256,
+              baseUrl,
+              runId,
+              requestId,
+              lastObservedLivenessAt: lastObserverLivenessAt,
+              terminal: false,
+              lastFailure: null,
+            });
           }
         }
       } catch (error) {
@@ -445,6 +495,18 @@ try {
   if (!finalPoll || !TERMINAL_PUBLICATION_STATES.has(finalPoll.publicationState ?? "")) {
     throw new Error("Canary ended without a sealed terminal publication");
   }
+  await updateCurrentHeadCanaryObserver({
+    head: provenance.head,
+    sessionId,
+    sourceFingerprint: provenance.sourceFingerprint,
+    promptSha256: canaryPromptSha256,
+    baseUrl,
+    runId,
+    requestId,
+    lastObservedLivenessAt: lastObserverLivenessAt,
+    terminal: true,
+    lastFailure: null,
+  });
 
   const publicationState = finalPoll.publicationState ?? "";
   if (!DELIVERABLE_PUBLICATION_STATES.has(publicationState)) {
@@ -609,6 +671,22 @@ try {
   };
 } catch (error) {
   failure = error instanceof Error ? error.stack ?? error.message : String(error);
+  if (sessionId !== null && !TERMINAL_PUBLICATION_STATES.has(finalPoll?.publicationState ?? "")) {
+    try {
+      await updateCurrentHeadCanaryObserver({
+        head: provenance.head,
+        sessionId,
+        sourceFingerprint: provenance.sourceFingerprint,
+        promptSha256: canaryPromptSha256,
+        baseUrl,
+        runId,
+        requestId,
+        lastObservedLivenessAt: lastObserverLivenessAt,
+        terminal: false,
+        lastFailure: failure,
+      });
+    } catch { /* preserve original failure */ }
+  }
 }
 
 const finishedAt = new Date();
@@ -632,6 +710,8 @@ const manifest = {
   observability_authentication: "admin_account",
   request_id: requestId,
   session_id: sessionId,
+  observer_reused_existing_session: reusedInterruptedSession,
+  prompt_sha256: canaryPromptSha256,
   publication_state: finalPoll?.publicationState ?? null,
   publication_id: finalPoll?.publication?.publicationId ?? null,
   public_answer_sha256: finalPoll?.publicResponse?.answer ? sha256Text(finalPoll.publicResponse.answer) : null,
@@ -661,11 +741,75 @@ console.log(JSON.stringify({ ...manifest, evidence_dir: outputRoot }, null, 2));
 if (failure) process.exit(1);
 
 
-export async function persistCurrentHeadCanarySession(head: string, sessionId: number): Promise<void> {
-  await writeObserverState({ version: 1, head, sessionId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), terminal: false });
+interface CurrentHeadCanaryObserverPatch {
+  sourceFingerprint: string;
+  promptSha256: string;
+  baseUrl: string;
+  runId: string;
+  requestId: string | null;
+  lastObservedLivenessAt?: string | null;
+  terminal?: boolean;
+  lastFailure?: string | null;
 }
 
-export async function recoverCurrentHeadCanarySession(head: string): Promise<number | null> {
+export async function persistCurrentHeadCanarySession(
+  head: string,
+  sessionId: number,
+  patch: CurrentHeadCanaryObserverPatch,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await writeObserverState({
+    version: 1,
+    head,
+    sessionId,
+    createdAt: now,
+    updatedAt: now,
+    sourceFingerprint: patch.sourceFingerprint,
+    promptSha256: patch.promptSha256,
+    baseUrl: patch.baseUrl,
+    runId: patch.runId,
+    requestId: patch.requestId,
+    lastObservedLivenessAt: patch.lastObservedLivenessAt ?? null,
+    terminal: patch.terminal ?? false,
+    lastFailure: patch.lastFailure ?? null,
+  });
+}
+
+export async function updateCurrentHeadCanaryObserver(args: {
+  head: string;
+  sessionId: number;
+} & CurrentHeadCanaryObserverPatch): Promise<void> {
+  const existing = await readObserverState();
+  const createdAt = existing && existing.head === args.head && existing.sessionId === args.sessionId
+    ? existing.createdAt
+    : new Date().toISOString();
+  await writeObserverState({
+    version: 1,
+    head: args.head,
+    sessionId: args.sessionId,
+    createdAt,
+    updatedAt: new Date().toISOString(),
+    sourceFingerprint: args.sourceFingerprint,
+    promptSha256: args.promptSha256,
+    baseUrl: args.baseUrl,
+    runId: args.runId,
+    requestId: args.requestId,
+    lastObservedLivenessAt: args.lastObservedLivenessAt ?? null,
+    terminal: args.terminal ?? false,
+    lastFailure: args.lastFailure ?? null,
+  });
+}
+
+export async function recoverCurrentHeadCanarySession(
+  head: string,
+  sourceFingerprint?: string,
+  promptSha256?: string,
+  expectedBaseUrl?: string,
+): Promise<number | null> {
   const state = await readObserverState();
-  return state && state.head === head && !state.terminal ? state.sessionId : null;
+  if (!state || state.terminal || state.head !== head) return null;
+  if (sourceFingerprint !== undefined && state.sourceFingerprint !== sourceFingerprint) return null;
+  if (promptSha256 !== undefined && state.promptSha256 !== promptSha256) return null;
+  if (expectedBaseUrl !== undefined && state.baseUrl !== expectedBaseUrl) return null;
+  return state.sessionId;
 }

@@ -14,7 +14,7 @@
 //   3. Clean bodies always pass through to the storage layer unchanged.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from "vitest";
 import {
   __setTerminalOutcomeV2FlagForTests,
   __resetTerminalOutcomeV2FlagForTests,
@@ -49,14 +49,36 @@ vi.mock("../../server/storage", () => ({
 
 vi.unmock("../../server/lib/runtime/feature-flags");
 
+const contractConsoleSpies: Array<ReturnType<typeof vi.spyOn>> = [];
+
+beforeAll(() => {
+  // persistTerminalOutcome emits non-blocking lifecycle telemetry. Vitest 4 can
+  // tear down the worker while a console-RPC message from that telemetry is
+  // still pending, producing EnvironmentTeardownError even though every
+  // contract assertion passed. Keep this contract file silent and explicitly
+  // drain two event-loop turns after each persistence call.
+  contractConsoleSpies.push(
+    vi.spyOn(console, "log").mockImplementation(() => {}),
+    vi.spyOn(console, "warn").mockImplementation(() => {}),
+    vi.spyOn(console, "error").mockImplementation(() => {}),
+  );
+});
+
 beforeEach(() => {
   captures.length = 0;
   __setTerminalOutcomeV2FlagForTests(true);
   process.env.NODE_ENV = "test";
 });
 
-afterAll(() => {
+afterEach(async () => {
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => setImmediate(resolve));
   __resetTerminalOutcomeV2FlagForTests();
+  for (const spy of contractConsoleSpies) spy.mockRestore();
 });
 
 // ─── Helpers ───────────────────────────────────────────────────────────────

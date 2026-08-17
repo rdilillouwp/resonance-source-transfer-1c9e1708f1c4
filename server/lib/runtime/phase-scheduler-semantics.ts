@@ -26,7 +26,6 @@ export function classifySchedulerPhaseResult(
 }
 
 export const SATISFIED_PREREQUISITE_AUDIT_ACTIONS = new Set<string>([
-  "phase_passed",
   "phase_degraded",
   "phase_timed_out",
   "phase_skipped_irrelevant",
@@ -49,8 +48,13 @@ export function isSatisfiedPrerequisiteAuditAction(action: string): boolean {
  */
 export function isSatisfiedPrerequisiteAuditEvent(
   event: { action?: unknown; details?: unknown },
+  allowLegacyRawPhasePass = false,
 ): boolean {
   const action = typeof event.action === "string" ? event.action : "";
+  // phase_passed is a pre-semantic validation receipt. New collective sessions
+  // require the canonical attempt or post-semantic completion signal; legacy
+  // sessions may opt into this fallback when no stronger durable receipt exists.
+  if (allowLegacyRawPhasePass && action === "phase_passed") return true;
   if (isSatisfiedPrerequisiteAuditAction(action)) return true;
   if (action !== "phase_completion_signal" || !event.details || typeof event.details !== "object") {
     return false;
@@ -59,16 +63,15 @@ export function isSatisfiedPrerequisiteAuditEvent(
   return status === "PASS" || status === "PARTIAL";
 }
 
-export type SchedulerGroupDisposition = "continue" | "stop_failure" | "defer_peer";
+export type SchedulerGroupDisposition = "continue" | "continue_with_failures" | "defer_peer";
 
 export function classifySchedulerGroupDisposition(
   results: ReadonlyArray<{ status: SchedulerPhaseStatus; isLockContention?: boolean }>,
 ): SchedulerGroupDisposition {
-  if (results.some((result) => result.status === "failed" && !result.isLockContention)) {
-    return "stop_failure";
-  }
-  if (results.some((result) => result.isLockContention === true)) {
-    return "defer_peer";
-  }
+  const hasNonLockFailure = results.some(
+    (result) => result.status === "failed" && result.isLockContention !== true,
+  );
+  if (hasNonLockFailure) return "continue_with_failures";
+  if (results.some((result) => result.isLockContention === true)) return "defer_peer";
   return "continue";
 }

@@ -26,18 +26,19 @@ describe("collective scheduler wiring", () => {
     expect(source).toMatch(/const _indexEligibleGroup = _collectivePlanRuntime\s*\? group\s*:/s);
   });
 
-  it("does not advance the parallel coordinator past a failed group", () => {
+  it("advances the parallel coordinator after every terminal group disposition", () => {
     expect(source).toContain("const _coordinatorDisposition = classifySchedulerGroupDisposition(groupResults)");
-    expect(source).toContain('if (!anyGroupHardlocked && _coordinatorDisposition === "continue")');
+    expect(source).toContain('_coordinatorDisposition === "continue" || _coordinatorDisposition === "continue_with_failures"');
   });
 
   it("serial tails reuse the group lock instead of contending with their own coordinator", () => {
     expect(source).toContain("const _tailResult = await runOneParallel(_tailPhaseId, _tailPhaseIdx)");
   });
 
-  it("stops scheduling after an undisposed non-lock phase failure", () => {
-    expect(source).toContain('action: "phase_group_execution_stopped"');
-    expect(source).toContain('if (_groupDisposition === "stop_failure")');
+  it("continues independent plan work after a terminal non-lock phase failure", () => {
+    expect(source).toContain('action: "phase_group_execution_failed_continuing"');
+    expect(source).toContain('if (_groupDisposition === "continue_with_failures")');
+    expect(source).toContain('terminal_phase_disposition_continue_independent_plan');
   });
 
   it("does not count a group done until after successful/degraded disposition", () => {
